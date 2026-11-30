@@ -1,6 +1,6 @@
 # sbmlsim-compare
 
-Comparison and benchmarking of SBML simulators: the engine of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), through [sbmlsim](https://github.com/matthiaskoenig/sbmlsim), against libroadrunner, COPASI and AMICI over the SBML Test Suite, BioModels, the PEtab suites and complex models, natively (Rust, C++) and through Python, with an interactive dashboard of the results.
+Comparison and benchmarking of SBML simulators: the engine of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), through [sbmlsim](https://github.com/matthiaskoenig/sbmlsim), against libroadrunner, COPASI and AMICI. Today the package has the three engines with their executors and the python scan path, moved from sbmlsim 0.59.0, the entry points `simulate` and `run`, `DataSetsComparison` and the benchmark of the engines on four packaged models and one large model (`scripts/engine_benchmark.py`). Planned: runners of the corpora (the SBML Test Suite, BioModels, the PEtab suites, complex models), native benchmarks (Rust, C++) next to the python ones, and a dashboard of the results.
 
 roadrunner, COPASI and AMICI run the plans which sbmlsim compiles, so every engine simulates exactly what sbmlsim specifies and a difference between two engines points at their integrators. The package builds on public names of sbmlsim only, listed in [`sbmlsim_api.txt`](sbmlsim_api.txt).
 

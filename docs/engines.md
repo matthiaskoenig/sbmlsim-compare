@@ -1,6 +1,6 @@
 # The engines
 
-roadrunner, COPASI and AMICI are the three engines of `sbmlsim-compare`. They moved here from sbmlsim 0.59.0, where they were engines of its simulator next to the engine core, as they were: their models, their executors and the python scan path they run on, adapted only to build on the [public API of sbmlsim](public-api.md). sbmlsim simulates with the engine core alone, and this package compares the engine core with them.
+roadrunner, COPASI and AMICI are the three engines of `sbmlsim-compare`. They moved here from sbmlsim 0.59.0, where they are engines of its simulator next to the engine core, as they were: their models, their executors and the python scan path they run on, adapted only to build on the [public API of sbmlsim](public-api.md). The package runs on sbmlsim 0.59.0, which still carries its own copies of the three engines, so the moved ones are compared with them (see [The proof of the move](#the-proof-of-the-move)). sbmlsim is planned to simulate with the engine core alone; this package is then where the engine core is compared with the three others.
 
 ## What an engine runs
 
