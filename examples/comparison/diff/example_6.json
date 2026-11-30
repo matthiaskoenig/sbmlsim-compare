@@ -1,0 +1,31 @@
+{
+  "type": "Simulation",
+  "time_unit": null,
+  "start": 0.0,
+  "end": 600,
+  "preinit_changes": {
+    "X": 20
+  },
+  "changes": [
+    {
+      "times": [
+        120
+      ],
+      "values": {
+        "n": 20
+      }
+    },
+    {
+      "times": [
+        360
+      ],
+      "values": {
+        "n": 2
+      }
+    }
+  ],
+  "presimulation": null,
+  "times": null,
+  "steps": 300,
+  "time_shift": 0.0
+}
