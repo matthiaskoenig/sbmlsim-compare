@@ -34,10 +34,10 @@ the core now to the rule:
   the absolute tolerance) of the recorded value; a text, a flag and an
   integer equal to it.
 
-A case the core did not compute in the record (`core_error`) is a known
-failure: a core which still fails is no finding, a core which now computes it
-lies within max(2.7e-7 x the magnitude, the absolute tolerance) of
-roadrunner. The keys which describe a run and are no result (`settings`,
+A case the core did not compute in the record (`core_error`, or a reference
+of the core which is `None`) is a known failure: a core which still fails is
+no finding, a core which now computes it lies within max(2.7e-7 x the
+magnitude, the absolute tolerance) of roadrunner. The keys which describe a run and are no result (`settings`,
 `simulator`, `options`, the texts of a check) are not compared, nor is the
 retired `cross_simulator` check of a battery.
 """
@@ -75,6 +75,9 @@ RETIRED_CHECKS: Final = frozenset({"cross_simulator"})
 
 #: the keys which identify an item of a list, which items are matched by
 _IDENTITY: Final = ("check", "uid", "id", "variant", "case")
+
+#: the failure of a value which has no reference of the core in its record
+NO_REFERENCE: Final = "no reference of the core"
 
 #: the last key of the path of the order of the items of a list
 ORDER: Final = "@order"
@@ -332,7 +335,7 @@ def _with_core(
             roadrunner=rr,
             magnitude=magnitude,
             floor=floor,
-            failure=error,
+            failure=error or (NO_REFERENCE if core is None else None),
         )
         return
     if "value" in data:
@@ -345,7 +348,7 @@ def _with_core(
             roadrunner=rr,
             magnitude=r.column_magnitude(rr if rr is not None else core),
             floor=floor,
-            failure=error,
+            failure=error or (NO_REFERENCE if core is None else None),
         )
         return
     mirrored, sides = _mirror(data)
