@@ -118,7 +118,7 @@ class ModelSpec:
         engine: the engine which simulates the model.
         source: the SBML of the model as the parent loaded it, see
             `EngineModel.sbml`, or the path of the file
-            `parallel.shared_payloads` shares it in. It is flattened and the
+            `sbmlsim_compare.util.payloads.shared_payloads` shares it in. It is flattened and the
             path is absolute, so nothing is resolved against a directory.
         parameters: the parameters added to the model, see `AbstractModel`.
         jit_optimization: the optimization level the model is compiled with,

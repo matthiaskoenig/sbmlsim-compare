@@ -2,12 +2,17 @@
 
 `sbmlsim-compare` needs python 3.14 or newer. It depends on [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) and [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), and on a build of the `develop` branch of [libroadrunner](https://github.com/sys-bio/roadrunner), which is not on PyPI: the executor of roadrunner relies on fixes of libroadrunner which are not released yet. The builds are served by the package index of [matthiaskoenig/roadrunner-wheels](https://github.com/matthiaskoenig/roadrunner-wheels), so an install names that index.
 
+## sbmlsim without engines
+
+The package runs on sbmlsim without engines, whose one engine is sbmlsim-core: the branch `feat/engine-removal` of sbmlsim, which is released as sbmlsim 0.60.0. Until then `pyproject.toml` takes sbmlsim from that branch as a git source pinned to a commit (`tool.uv.sources`), which the lock records, and an install from a checkout gets it from there; the weekly run of the corpora follows the head of the branch (`.github/workflows/corpora.yml`). Once sbmlsim 0.60.0 is released, the source goes, the requirement becomes `sbmlsim>=0.60.0` and the weekly run follows `develop` of sbmlsim.
+
 ## With pip
 
 Install the build of libroadrunner from the index first and then the package, whose requirement the installed build satisfies:
 
 ```bash
 pip install --no-deps --index-url https://matthiaskoenig.github.io/roadrunner-wheels/simple/ "libroadrunner>=2.12.0.dev714"
+pip install "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@feat/engine-removal"
 pip install sbmlsim-compare
 ```
 

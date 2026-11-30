@@ -16,7 +16,9 @@ from sbmlsim.simulation import Dimension, Scan, Simulation
 
 from sbmlsim_compare.model import RoadrunnerSBMLModel
 from sbmlsim_compare.simulator import ScanError
+from sbmlsim_compare.simulator import simulator as simulator_module
 from sbmlsim_compare.simulator.worker import ModelSpec, ScanPointError
+from sbmlsim_compare.util.payloads import shared_payloads
 from tests.pools import fresh_worker_cache
 from tests.simulator.models import PROBE, roadrunner_simulator, sbml
 
@@ -87,7 +89,7 @@ def test_reused_pool_gets_small_snapshot_descriptors_and_correct_models(
 def test_duplicate_payloads_share_one_file_and_cleanup_after_error() -> None:
     with (
         pytest.raises(RuntimeError, match="failure"),
-        parallel.shared_payloads(["one", "one", "two"]) as paths,
+        shared_payloads(["one", "one", "two"]) as paths,
     ):
         assert paths[0] == paths[1]
         assert len(list(Path(paths[0]).parent.iterdir())) == 2
@@ -205,6 +207,6 @@ def test_serial_execution_creates_no_shared_payloads(
     def no_payloads(*args: Any) -> Any:
         raise AssertionError("serial execution created files")
 
-    monkeypatch.setattr(parallel, "shared_payloads", no_payloads)
+    monkeypatch.setattr(simulator_module, "shared_payloads", no_payloads)
     result = roadrunner_simulator(n_workers=1).run(sbml(), _scan(), keep=["A"])
     assert result["A"].shape == (24, 2)

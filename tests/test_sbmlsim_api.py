@@ -18,6 +18,16 @@ follow, and the set must be the committed `sbmlsim_api.txt`, so a new
 dependency on sbmlsim is a visible change of that file;
 `python -m tests.test_sbmlsim_api` writes it and the table of the names in
 `docs/public-api.md`.
+
+The names must hold against the stable API of sbmlsim, the names sbmlsim
+keeps within a minor (`docs/api-stability.md` and `tests/test_api_stability.py`
+of sbmlsim), whose list is copied into `sbmlsim_stable_api.txt`
+(`python -m tests.test_sbmlsim_api --stable <sbmlsim checkout>`): every name
+in use is a stable name, a module on the path of one, or an attribute of a
+stable object which is no part of sbmlsim (e.g. `dict.get`), except the
+names below `UNSTABLE`, the runners of sbmlsim's PEtab corpora which the
+runners of the PEtab corpora of this package reuse; and every name resolves
+in the installed sbmlsim.
 """
 
 import ast
@@ -42,6 +52,17 @@ EXCLUDED = ("scripts/record_*.py", "scripts/recording/*.py")
 
 #: the committed list of the names of sbmlsim the repository uses
 API_FILE = ROOT / "sbmlsim_api.txt"
+
+#: the copy of the stable API of sbmlsim
+STABLE_FILE = ROOT / "sbmlsim_stable_api.txt"
+
+#: the paths of sbmlsim outside its stable API which the package uses, with
+#: the reason: a change of them is a change of this package to follow
+UNSTABLE: dict[str, str] = {
+    "sbmlsim.fit.petab_v2": "the PEtab corpora are read, converted and evaluated "
+    "by the core as sbmlsim's own runners of the PEtab test suite and the "
+    "benchmark collection do (`sbmlsim_compare.corpora.petab`)",
+}
 
 #: the page of the documentation whose last section is the table of the list
 API_PAGE = ROOT / "docs" / "public-api.md"
@@ -227,6 +248,107 @@ def test_the_names_of_sbmlsim_are_the_committed_list() -> None:
     )
 
 
+def stable_names() -> set[str]:
+    """Get the copy of the stable API of sbmlsim, without its comments."""
+    return {
+        line
+        for line in STABLE_FILE.read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith("#")
+    }
+
+
+def _covered(name: str, stable: set[str]) -> bool:
+    """Whether a name in use is held by the stable API of sbmlsim or by `UNSTABLE`."""
+    parent, _, child = name.partition(":")
+    path = f"{parent}.{child}"
+    if name in stable:
+        return True
+    parents = {s.partition(":")[0] for s in stable}
+    leaves = {s.replace(":", ".") for s in stable}
+    # a module on the path of a stable name, or an attribute of a stable object
+    if any(p == path or p.startswith(f"{path}.") for p in parents) or parent in leaves:
+        return True
+    return any(
+        path == u or path.startswith(f"{u}.") or u.startswith(f"{path}.")
+        for u in UNSTABLE
+    )
+
+
+def test_the_names_in_use_are_stable_names_of_sbmlsim() -> None:
+    stable = stable_names()
+    outside = sorted(n for n in used_names() if not _covered(n, stable))
+    assert not outside, f"names of sbmlsim outside its stable API: {outside}"
+
+
+def _resolve(path: str) -> object:
+    """Get the object of a dotted path of sbmlsim, importing its modules."""
+    import importlib
+
+    parts = path.split(".")
+    for k in range(len(parts), 0, -1):
+        try:
+            value: object = importlib.import_module(".".join(parts[:k]))
+        except ImportError:
+            continue
+        for part in parts[k:]:
+            value = getattr(value, part)
+        return value
+    raise ImportError(path)
+
+
+def test_every_name_in_use_resolves_in_the_installed_sbmlsim() -> None:
+    missing = []
+    for name in sorted(used_names()):
+        parent, _, child = name.partition(":")
+        try:
+            owner = _resolve(parent)
+            if not hasattr(owner, child):
+                _resolve(f"{parent}.{child}")
+        except ImportError, AttributeError:
+            missing.append(name)
+    assert not missing, f"names of sbmlsim which do not resolve: {missing}"
+
+
+def test_the_coverage_of_a_name() -> None:
+    stable = {"sbmlsim.model:SBMLModel", "sbmlsim.console:console"}
+    assert _covered("sbmlsim.model:SBMLModel", stable)
+    assert _covered("sbmlsim:model", stable)
+    assert _covered("sbmlsim.console.console:log", stable)
+    assert _covered("sbmlsim.fit.petab_v2.core:evaluate", stable)
+    assert not _covered("sbmlsim.model:load_model", stable)
+    assert not _covered("sbmlsim:memory", stable)
+
+
+def write_stable(checkout: Path) -> None:
+    """Copy the stable API of a checkout of sbmlsim into `STABLE_FILE`."""
+    import subprocess
+
+    source = checkout / "tests" / "test_api_stability.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    names: tuple[str, ...] = ()
+    for node in tree.body:
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "STABLE_API"
+            and node.value is not None
+        ):
+            names = ast.literal_eval(node.value)
+    commit = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    header = [
+        "# The stable API of sbmlsim (`STABLE_API` of `tests/test_api_stability.py` and the page",
+        "# `docs/api-stability.md` of sbmlsim), one `parent:child` per step of a path, copied from",
+        f"# sbmlsim at {commit} by",
+        "# `python -m tests.test_sbmlsim_api --stable <sbmlsim checkout>`; see tests/test_sbmlsim_api.py.",
+    ]
+    STABLE_FILE.write_text("\n".join([*header, *sorted(names)]) + "\n", "utf-8")
+
+
 def names_table(names: list[str]) -> str:
     """Get the section of the page of the documentation which lists the names."""
     by_module: dict[str, list[str]] = {}
@@ -338,6 +460,10 @@ def test_the_package_itself_is_no_name_of_sbmlsim() -> None:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--stable":
+        write_stable(Path(sys.argv[2]))
+        sys.stdout.write(f"{STABLE_FILE}\n")
+        raise SystemExit(0)
     used = sorted(used_names())
     API_FILE.write_text("".join(f"{n}\n" for n in used), "utf-8")
     API_PAGE.write_text(_page_with(used), "utf-8")

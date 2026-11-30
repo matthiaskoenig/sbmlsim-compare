@@ -15,7 +15,6 @@ import numpy as np
 import pandas as pd
 import roadrunner
 from roadrunner import _roadrunner  # ty: ignore[missing-module-member]
-from sbmlsim.memory import release_freed_memory
 from sbmlsim.model import AbstractModel
 from sbmlsim.model.model_resources import Source
 from sbmlsim.model.symbols import TargetKind
@@ -31,6 +30,7 @@ from sbmlsim_compare.model.model_engine import (
     _flatten,
     _is_helper,
 )
+from sbmlsim_compare.util.memory import release_freed_memory
 
 if TYPE_CHECKING:
     from sbmlsim.simulator.plan import Assignment
@@ -169,7 +169,7 @@ def load_roadrunner(
     its optimization level (roadrunner #1420), and a model taken from the
     cache integrates as a compiled one (roadrunner #1383, sbmlsim#313), so a
     model loaded again is not compiled again. The memory the compilation
-    freed is returned to the system (`sbmlsim.memory.release_freed_memory`).
+    freed is returned to the system (`sbmlsim_compare.util.memory.release_freed_memory`).
 
     A model which references models of other files (`externalModelDefinition`)
     is flattened first, its references resolved relative to its file (to the

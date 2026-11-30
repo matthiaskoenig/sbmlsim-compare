@@ -15,7 +15,8 @@ import xarray as xr
 from sbmlsim.console import console
 from sbmlsim.plot.chart import Chart, ChartAxis
 from sbmlsim.result.scan import POINT, TIME
-from sbmlsim.utils import timeit
+
+from sbmlsim_compare.util.timing import timeit
 
 logger = logging.getLogger(__name__)
 
