@@ -46,6 +46,19 @@ CREDIBILITY_MODELS = (
     "torasemide",
 )
 
+#: the output calls of the traces which carry an error of a mirror, by script and
+#: mirror: every call of the scripts of spt, whose model draws with distrib, and
+#: the 60-day simulate of droplets_liver, which the core fails at rtol 1e-6
+ERRORS: dict[tuple[str, str], set[int] | str] = {
+    **{
+        (script, field): "all"
+        for script in TPM_SCRIPTS
+        if script.startswith("spt.simulations.spt_liver")
+        for field in ("core", "tight")
+    },
+    ("fat.simulations.droplets_liver", "core"): {145},
+}
+
 #: the record files of every package, but the pieces of the records of the tests
 EXPECTED: dict[str, set[str]] = {
     "sbmlsim": {
@@ -340,11 +353,35 @@ def test_the_records_of_pkdb_models_have_every_case_settings_and_the_core() -> N
             if call["call"] == "simulate":
                 assert call["core_mode"] == "continuous"
         made = [call for call in calls if call.get("tight_settings")]
-        assert made or all(
-            "core_error" in call for call in calls if call["call"] == "simulate"
-        ), script
         for call in made:
-            assert call["tight_settings"]["relative_tolerance"] <= 1e-12
+            settings = call["tight_settings"]
+            assert settings["relative_tolerance"] <= 1e-12
+            assert settings["maximum_num_steps"] == 1e7
+            per_state = settings["absolute_tolerance"]["per_state"]
+            assert len(per_state) == len(settings["state_ids"])
+        # the floor of a concentration: the size of its compartment at every row
+        compartments = next(
+            (c["tight_settings"]["species_compartments"] for c in made), {}
+        )
+        columns: list[str] = []
+        for call in calls:
+            if call["call"] != "simulate" or "tight" not in call:
+                continue
+            columns = call["columns"] or columns
+            needed = {
+                compartments[c[1:-1]]
+                for c in columns
+                if c.startswith("[") and c[1:-1] in compartments
+            }
+            assert set(call.get("tight_volumes", {})) == needed, script
+        # exactly the known failures carry an error
+        outputs_at = [k for k, c in enumerate(calls) if c["call"] in outputs]
+        for field in ("core", "tight"):
+            failed = {k for k in outputs_at if f"{field}_error" in calls[k]}
+            expected = ERRORS.get((script, field), set())
+            if expected == "all":
+                expected = set(outputs_at)
+            assert failed == expected, (script, field, sorted(failed)[:5])
     # the scripts whose model the stepper compiles have the rows of the core
     for script in (
         "acetaminophen.simulations.apap_liver_minimal",
