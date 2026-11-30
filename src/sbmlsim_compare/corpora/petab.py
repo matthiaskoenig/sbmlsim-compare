@@ -517,6 +517,7 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
             },
         )
     observables = {o.id: o for o in petab_problem.observables}
+    tasks = reader.tasks()
 
     # the formulas of every measurement and the symbols of its experiment
     plans: list[tuple[str, Any, dict[str, Any], Any, dict[str, Any], str, str]] = []
@@ -531,7 +532,7 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
 
     for measurement, (key, position) in zip(measurements, rows, strict=True):
         experiment = measurement.experiment_id or DEFAULT_EXPERIMENT
-        model_id = reader.tasks()[f"task_{experiment}"].model_id
+        model_id = tasks[f"task_{experiment}"].model_id
         observable_model = reader.observable_model(key)
         if observable_model is None:
             formula = compile_(
@@ -594,7 +595,7 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
     simulate = 0.0
     results: dict[str, tuple[np.ndarray, list[str]]] = {}
     for experiment, needed in symbols.items():
-        model_id = reader.tasks()[f"task_{experiment}"].model_id
+        model_id = tasks[f"task_{experiment}"].model_id
         started = time.perf_counter()
         if model_id not in loaded:
             loaded[model_id] = simulator.load(models[model_id])
