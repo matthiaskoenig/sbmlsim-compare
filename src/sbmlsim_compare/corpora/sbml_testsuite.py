@@ -312,9 +312,14 @@ def _seed(model: Any) -> None:
 
 
 def _first_line(error: BaseException) -> str:
-    """Get the first line of an error, at most 300 characters."""
-    text = str(error).strip().splitlines()
-    return (text[0] if text else type(error).__name__)[:300]
+    """Get the message of an error on one line, at most 300 characters.
+
+    The lines of a message are joined, since the first line of some engines
+    is a header only (COPASI: `COPASI reports errors on the model ...:
+    >EXCEPTION <time><` and the error on the next line).
+    """
+    text = " ".join(str(error).split())
+    return (text or type(error).__name__)[:300]
 
 
 @dataclass

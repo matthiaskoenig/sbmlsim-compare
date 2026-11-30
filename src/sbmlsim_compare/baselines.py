@@ -83,14 +83,15 @@ def write(documents: Iterable[Mapping[str, Any]], directory: Path) -> list[Path]
     for (corpus, version, engine), outcomes in sorted(group(documents).items()):
         previous = read(directory, corpus, engine)
         merged = dict(outcomes)
+        content = baseline(corpus, version, engine, merged)
         if previous is not None and previous.get("version") == version:
             merged = {**previous.get("outcomes", {}), **outcomes}
+            content = baseline(corpus, version, engine, merged)
+            if previous.get("unstable"):
+                content["unstable"] = previous["unstable"]
         path = path_of(directory, corpus, engine)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(baseline(corpus, version, engine, merged), indent=1) + "\n",
-            encoding="utf-8",
-        )
+        path.write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
         written.append(path)
     return written
 
@@ -127,7 +128,10 @@ def differences(
             )
             continue
         expected = previous.get("outcomes", {})
+        unstable = previous.get("unstable", {})
         for model_id, value in sorted(outcomes.items()):
+            if value in unstable.get(model_id, {}).get("outcomes", ()):
+                continue
             if expected.get(model_id) != value:
                 lines.append(
                     f"{corpus} {engine} {model_id}: {value}, the baseline "

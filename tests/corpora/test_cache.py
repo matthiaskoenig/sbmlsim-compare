@@ -56,20 +56,56 @@ def test_an_interrupted_download_leaves_no_corpus(tmp_path: Path) -> None:
     assert list((tmp_path / "cache").iterdir()) == []
 
 
-@pytest.mark.network
-def test_the_suite_of_a_commit_is_downloaded(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The archive of the pinned commit of the SBML Test Suite (about 100 MB)."""
+def _require_network() -> None:
+    """Skip a test of a download without a network."""
     import socket
-
-    from sbmlsim_compare.corpora import sbml_testsuite
 
     try:
         socket.create_connection(("github.com", 443), timeout=5).close()
     except OSError:
         pytest.skip("no network")
+
+
+@pytest.mark.network
+def test_the_suite_of_a_commit_is_downloaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The archive of the pinned commit of the SBML Test Suite (about 100 MB)."""
+    from sbmlsim_compare.corpora import sbml_testsuite
+
+    _require_network()
     monkeypatch.setenv(cache.CACHE_VARIABLE, str(tmp_path))
     monkeypatch.delenv(sbml_testsuite.PATH_VARIABLE, raising=False)
     root = sbml_testsuite.fetch()
     assert (root / "00001" / "00001-settings.txt").is_file()
+
+
+@pytest.mark.network
+def test_the_petab_suite_of_a_commit_is_downloaded_and_converted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cases of the PEtab test suite, those of PEtab v1 converted to PEtab v2."""
+    from sbmlsim_compare.corpora import petab
+
+    _require_network()
+    monkeypatch.setenv(cache.CACHE_VARIABLE, str(tmp_path))
+    monkeypatch.delenv(petab.TESTSUITE_VARIABLE, raising=False)
+    root = petab.fetch_testsuite()
+    ids = [problem.pid for problem in petab.testsuite_problems(root)]
+    assert "sbml/0001" in ids and any(pid.startswith("v1/sbml/") for pid in ids)
+
+
+@pytest.mark.network
+def test_the_benchmark_collection_of_a_commit_is_downloaded_and_converted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The problems of the collection in PEtab v2 and the log-likelihoods of AMICI."""
+    from sbmlsim_compare.corpora import petab
+
+    _require_network()
+    monkeypatch.setenv(cache.CACHE_VARIABLE, str(tmp_path))
+    monkeypatch.delenv(petab.BENCHMARK_VARIABLE, raising=False)
+    root = petab.fetch_benchmark()
+    assert (root / "amici.yaml").is_file()
+    problem = petab.benchmark_problem(root, "Boehm_JProteomeRes2014")
+    assert problem.yaml_file is not None and problem.llh is not None

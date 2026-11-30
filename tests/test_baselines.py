@@ -80,3 +80,18 @@ def test_a_full_run_which_lost_a_model_is_a_difference(tmp_path: Path) -> None:
     assert baselines.differences(run, tmp_path, full=True) == [
         "sbml-testsuite core 00002: not measured, the baseline pass"
     ]
+
+
+def test_an_unstable_model_may_have_any_of_its_outcomes(tmp_path: Path) -> None:
+    baselines.write([_document("00285", "pass")], tmp_path)
+    path = baselines.path_of(tmp_path, "sbml-testsuite", "core")
+    content = json.loads(path.read_text(encoding="utf-8"))
+    content["unstable"] = {
+        "00285": {"outcomes": ["pass", "not_read"], "reason": "flaky"}
+    }
+    path.write_text(json.dumps(content), encoding="utf-8")
+    assert baselines.differences([_document("00285", "not_read")], tmp_path) == []
+    assert baselines.differences([_document("00285", "tolerance")], tmp_path) != []
+    # writing again keeps the list
+    baselines.write([_document("00285", "pass")], tmp_path)
+    assert "unstable" in json.loads(path.read_text(encoding="utf-8"))

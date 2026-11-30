@@ -1794,5 +1794,21 @@
   "01821": "tolerance",
   "01822": "pass",
   "01823": "tolerance"
+ },
+ "unstable": {
+  "00285": {
+   "outcomes": [
+    "pass",
+    "not_read"
+   ],
+   "reason": "COPASI reports an error on the import in some runs of the whole suite and not in others; alone the case passes (COPASI is not reproducible across loads of a model)"
+  },
+  "01627": {
+   "outcomes": [
+    "simulation_error",
+    "repeat"
+   ],
+   "reason": "LSODA fails with 'TCRIT behind TOUT' in the first simulation of some runs and in a repeated simulation of others"
+  }
  }
 }
