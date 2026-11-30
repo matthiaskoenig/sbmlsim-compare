@@ -11,7 +11,8 @@ string, which a test runs in a process of its own, is scanned as well. No path
 component and no name may be private (a
 leading underscore, dunders such as `__version__` excepted), and the set must
 be the committed `sbmlsim_api.txt`, so a new dependency on sbmlsim is a
-visible change of that file; `python -m tests.test_sbmlsim_api` writes it.
+visible change of that file; `python -m tests.test_sbmlsim_api` writes it and
+the table of the names in `docs/public-api.md`.
 """
 
 import ast
@@ -28,6 +29,12 @@ SCANNED = ("src", "tests", "examples", "scripts")
 
 #: the committed list of the names of sbmlsim the repository uses
 API_FILE = ROOT / "sbmlsim_api.txt"
+
+#: the page of the documentation whose last section is the table of the list
+API_PAGE = ROOT / "docs" / "public-api.md"
+
+#: the heading of that section, which runs to the end of the page
+NAMES_HEADING = "## The names in use"
 
 
 def _is_module(name: str) -> bool:
@@ -135,6 +142,32 @@ def test_the_names_of_sbmlsim_are_the_committed_list() -> None:
     )
 
 
+def names_table(names: list[str]) -> str:
+    """Get the section of the page of the documentation which lists the names."""
+    by_module: dict[str, list[str]] = {}
+    for name in names:
+        module, _, attribute = name.partition(":")
+        by_module.setdefault(module, []).append(attribute)
+    rows = "".join(
+        f"| `{module}` | {', '.join(f'`{a}`' for a in attributes)} |\n"
+        for module, attributes in sorted(by_module.items())
+    )
+    return f"{NAMES_HEADING}\n\n| Module | Names |\n|---|---|\n{rows}"
+
+
+def _page_with(names: list[str]) -> str:
+    """Get the page of the documentation with the section of the names."""
+    page = API_PAGE.read_text(encoding="utf-8")
+    return page[: page.index(NAMES_HEADING)] + names_table(names)
+
+
+def test_the_documentation_lists_the_committed_names() -> None:
+    names = API_FILE.read_text(encoding="utf-8").splitlines()
+    assert API_PAGE.read_text(encoding="utf-8") == _page_with(names), (
+        "write the page with `python -m tests.test_sbmlsim_api`"
+    )
+
+
 def test_the_scan_finds_an_import_a_module_and_its_attributes() -> None:
     tree = ast.parse(
         "from sbmlsim import parallel\n"
@@ -159,5 +192,7 @@ def test_the_scan_finds_an_import_a_module_and_its_attributes() -> None:
 
 
 if __name__ == "__main__":
-    API_FILE.write_text("".join(f"{n}\n" for n in sorted(used_names())), "utf-8")
-    sys.stdout.write(f"{API_FILE}\n")
+    used = sorted(used_names())
+    API_FILE.write_text("".join(f"{n}\n" for n in used), "utf-8")
+    API_PAGE.write_text(_page_with(used), "utf-8")
+    sys.stdout.write(f"{API_FILE}\n{API_PAGE}\n")
