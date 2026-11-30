@@ -386,6 +386,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--check", action="store_true")
     parser.add_argument(
+        "--describe",
+        action="store_true",
+        help="write the descriptions and rules of the parts into the manifest only",
+    )
+    parser.add_argument(
         "--select",
         nargs="*",
         default=None,
@@ -523,6 +528,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.parts:
         parts = [p for p in parts if p.name in args.parts]
     store = Store("sbmlsim", repository, PACKAGES, out=args.out)
+    if args.describe:
+        return store.describe(parts)
     return store.run(parts, check=args.check)
 
 

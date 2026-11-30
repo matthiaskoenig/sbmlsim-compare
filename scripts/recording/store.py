@@ -28,14 +28,17 @@ from recording.common import differences, git_revision, read_json, versions, wri
 #: record which is no test (written into the manifest of every such record)
 RULE = (
     "After the switch the result of the engine core equals the reference of the "
-    "core of this record (`core`, taken with the same sbmlsim-core in the same "
-    "environment) within the native rule of sbmlsim (the same double where the C "
-    "library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is "
-    "unchanged; otherwise every value lies within max(2 x the recorded difference "
-    "of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of "
-    "its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at "
-    "atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a "
-    "finding, never a new record."
+    "core of this record (`core`) within the native rule of sbmlsim (the same "
+    "double where the C library is glibc, 1e-7 relative elsewhere) as long as "
+    "sbmlsim-core is unchanged, that is the version of sbmlsim-core in the "
+    "provenance of the record is the installed one; otherwise every value lies "
+    "within max(2 x the recorded difference of roadrunner and the core of that "
+    "value, 2.7e-7 x the largest magnitude of its quantity in roadrunner (the "
+    "criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10; "
+    "for a scalar record the magnitude of the value itself), the absolute "
+    "tolerance the record ran with (of the state of the value where the "
+    "tolerance is one per state)) of the value of roadrunner. A value beyond is "
+    "a finding, never a new record."
 )
 
 #: the rule of a record of the tests
@@ -43,7 +46,9 @@ TEST_RULE = (
     "After the switch the actual value of a test on the engine core lies within "
     "the tolerance the test compares it with, as captured (rel and abs of "
     "pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and "
-    "abs_tol of math.isclose), and equals the recorded value exactly for an exact "
+    "abs_tol of math.isclose), with the absolute tolerance of the simulator of "
+    "the test as its floor (the settings the test gives its simulator, else the "
+    "defaults of sbmlsim), and equals the recorded value exactly for an exact "
     "comparison; a re-baselined expectation keeps the recorded value of "
     "roadrunner as its reference. A value beyond is a finding, never a new record."
 )
@@ -143,6 +148,33 @@ class Store:
         for line in problems:
             print(line)
         return 1 if problems else 0
+
+    def describe(self, parts: Iterable[Part]) -> int:
+        """Write the descriptions and rules of the parts into the manifest.
+
+        The entries of the records of the parts get the `what`, `guards`,
+        `after`, `rule` and `check_rtol` of their part, the records themselves
+        are not touched: a change of the text of a rule needs no recording.
+
+        Returns:
+            The exit code, 0.
+        """
+        manifest_path = self.out / "manifest.json"
+        manifest = read_json(manifest_path)
+        for part in parts:
+            for name, entry in manifest["records"].items():
+                if name == part.file or name.startswith(f"{part.name}/"):
+                    entry.update(
+                        {
+                            "what": part.what,
+                            "guards": part.guards,
+                            "after": part.after,
+                            "rule": part.rule,
+                            "check_rtol": part.rtol,
+                        }
+                    )
+        write_json(manifest_path, manifest)
+        return 0
 
     def write(self, part: Part, data: Any, seconds: float) -> None:
         """Write a record, or its pieces, and the entries of the manifest."""
