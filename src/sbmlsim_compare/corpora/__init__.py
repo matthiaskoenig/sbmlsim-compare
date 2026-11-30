@@ -5,6 +5,8 @@
 | `sbml-testsuite` | the commit sbmlsim pins | the timecourse cases of the semantic suite | the expected results of a case |
 | `petab-testsuite` | the commit sbmlsim pins | the cases of the models, PEtab v2 and v1 converted | the solution of a case |
 | `petab-benchmark` | the commit sbmlsim pins | the problems of the benchmark collection | its simulations and the log-likelihood of AMICI |
+| `biomodels` | the hash of the committed list of entries | the SED-ML time course of every usable curated entry | the engine core |
+| `complex-models` | the commit of pkdb_models | the models of the benchmark and the panels of every variant of pkdb_models | the engine core |
 
 A corpus (`Corpus`) is fetched into its cache once (`fetch`), lists its
 models (`items`), runs one model on engines (`run_item`, the engine core
@@ -112,11 +114,55 @@ def _petab_benchmark() -> Corpus:
     )
 
 
+def _biomodels() -> Corpus:
+    from sbmlsim_compare.corpora import biomodels as b
+    from sbmlsim_compare.corpora import timecourse as t
+
+    version = b.version()
+    return Corpus(
+        name=b.CORPUS,
+        version=version,
+        fetch=b.fetch,
+        items=lambda root, ids: b.entries(root, ids),
+        run_item=lambda model, engines, root: t.run_engines(
+            model, engines, b.CORPUS, version
+        ),
+        key=lambda model: model.key,
+        failed=lambda model, engines, root, message: t.failed_documents(
+            model, engines, b.CORPUS, version, message, TIME_LIMIT
+        ),
+        smoke=b.SMOKE,
+    )
+
+
+def _complex_models() -> Corpus:
+    from sbmlsim_compare.corpora import complex_models as c
+    from sbmlsim_compare.corpora import timecourse as t
+
+    version = c.version()
+    return Corpus(
+        name=c.CORPUS,
+        version=version,
+        fetch=c.fetch,
+        items=lambda root, ids: c.models(root, ids),
+        run_item=lambda model, engines, root: t.run_engines(
+            model, engines, c.CORPUS, version
+        ),
+        key=lambda model: model.key,
+        failed=lambda model, engines, root, message: t.failed_documents(
+            model, engines, c.CORPUS, version, message, TIME_LIMIT
+        ),
+        smoke=c.SMOKE,
+    )
+
+
 #: the corpora by their names
 CORPORA: dict[str, Callable[[], Corpus]] = {
     "sbml-testsuite": _sbml_testsuite,
     "petab-testsuite": _petab_testsuite,
     "petab-benchmark": _petab_benchmark,
+    "biomodels": _biomodels,
+    "complex-models": _complex_models,
 }
 
 

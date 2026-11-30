@@ -1,0 +1,216 @@
+"""The corpus of the complex models: the panels of the web apps of pkdb_models as time courses."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from sbmlsim_compare import measurement as m
+from sbmlsim_compare.corpora import complex_models as c
+from sbmlsim_compare.corpora import timecourse as t
+
+#: a decay of a species, the model of a project of the fixture
+SBML = """<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="decay" timeUnits="min">
+    <listOfUnitDefinitions>
+      <unitDefinition id="min"><listOfUnits>
+        <unit kind="second" exponent="1" scale="0" multiplier="60"/>
+      </listOfUnits></unitDefinition>
+    </listOfUnitDefinitions>
+    <listOfCompartments>
+      <compartment id="V" size="1" constant="true" spatialDimensions="3"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="A" compartment="V" initialConcentration="1" hasOnlySubstanceUnits="false"
+               boundaryCondition="false" constant="false"/>
+    </listOfSpecies>
+    <listOfParameters>
+      <parameter id="k" value="K_VALUE" constant="true"/>
+    </listOfParameters>
+    <listOfReactions>
+      <reaction id="R" reversible="false">
+        <listOfReactants>
+          <speciesReference species="A" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <kineticLaw><math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply><times/><ci>k</ci><ci>A</ci></apply>
+        </math></kineticLaw>
+      </reaction>
+    </listOfReactions>
+  </model>
+</sbml>
+"""
+
+
+def _panel(sha256: str) -> dict:
+    """Get a panel of a bundle: a knob of the dose, a dosing protocol and a derived target."""
+    return {
+        "declaration": {
+            "axes": [
+                {"id": "dose", "default": 2.0},
+                {"id": "interval", "default": 2.0},
+                {"id": "clearance", "default": 4.0},
+            ],
+            "simulation": {"derived": {"k": "clearance / 20"}},
+        },
+        "run": {
+            "variant": "male",
+            "model": "male",
+            "model_sha256": sha256,
+            "start": 0.0,
+            "end": 10.0,
+            "points": 20,
+            "x": [0.0] * 21,
+            "preinit": [["V", 1.0]],
+            "knobs": {
+                "dose": {"target": "A", "factor": 1.0},
+                "interval": {"target": None, "factor": None},
+                "clearance": {"target": None, "factor": None, "parameter": "p"},
+            },
+            "dosing": [
+                {
+                    "target": "A",
+                    "dose": "dose",
+                    "interval": "interval",
+                    "interval_factor": 1.0,
+                    "duration": None,
+                }
+            ],
+            "curves": {"A": {"selection": "[A]"}},
+        },
+    }
+
+
+@pytest.fixture
+def pkdb_models(tmp_path: Path) -> Path:
+    """Get a checkout of pkdb_models of one project with two variants, one without panels."""
+    directory = (
+        tmp_path / "pkdb_models" / "models" / "toy" / "models" / "output" / "models"
+    )
+    directory.mkdir(parents=True)
+    male = directory / "toy_body_flat.xml"
+    male.write_text(SBML.replace("K_VALUE", "0.1"), encoding="utf-8")
+    female = directory / "toy_body_female_flat.xml"
+    female.write_text(SBML.replace("K_VALUE", "0.3"), encoding="utf-8")
+    for stem in ("toy_body_flat", "toy_body_female_flat"):
+        (directory / "wasm" / stem).mkdir(parents=True)
+        (directory / "wasm" / stem / "model.json").write_text("{}", encoding="utf-8")
+    sha = hashlib.sha256(male.read_bytes()).hexdigest()
+    bundle = {
+        "contract": "panelbundle/1",
+        "answers": {
+            "": {"panels": {"decay_0": _panel(sha), "decay_1": _panel(sha)}},
+            "male": {"panels": {"decay_0": _panel(sha)}},
+        },
+    }
+    (directory / "toy_app.html").write_text(
+        '<html><script type="application/json" id="sbmlsim-bundle">'
+        + json.dumps(bundle).replace("</", "<\\/")
+        + "</script></html>",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def test_the_run_of_a_panel_is_its_knobs_at_their_defaults() -> None:
+    preinit, changes, times, selections = c.panel_run(_panel("0" * 64))
+    assert preinit == {"A": 2.0, "V": 1.0, "k": 0.2}
+    assert changes == (((2.0, 4.0, 6.0, 8.0), {"A": "A + 2.0"}),)
+    assert len(times) == 21
+    assert times[0] == 0.0 and times[-1] == 10.0
+    assert selections == ("time", "[A]")
+
+
+def test_the_doses_are_given_before_the_duration_and_the_end() -> None:
+    assert c.dose_times(0.0, None, 10.0) == []
+    assert c.dose_times(4.0, None, 10.0) == [4.0, 8.0]
+    assert c.dose_times(2.0, 5.0, 10.0) == [2.0, 4.0]
+
+
+def test_the_variants_of_a_project_are_its_compiled_models(pkdb_models: Path) -> None:
+    models = c.pkdb_models(pkdb_models)
+    keys = [model.key for model in models]
+    assert keys == [
+        "pkdb_models/toy/toy_body_female_flat",
+        "pkdb_models/toy/toy_body_flat",
+    ]
+    female, male = models
+    # the panels of one run are one simulation, named by the first of them
+    assert [run.id for run in male.runs] == ["pkdb_models/toy/toy_body_flat/decay_0"]
+    assert "variant:male" in male.runs[0].tags
+    # a variant which no panel shows gets the default panel of the web app
+    assert [run.id.rsplit("/", 1)[-1] for run in female.runs] == ["species"]
+    assert female.runs[0].selections == ("time", "[A]")
+    assert female.runs[0].end == 100.0
+
+
+def test_a_selection_of_the_corpus_is_a_model_or_the_models_below_it(
+    pkdb_models: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(c.PATH_VARIABLE, str(pkdb_models))
+    root = c.fetch()
+    assert root == pkdb_models
+    assert [m.key for m in c.models(root, ["pkdb_models/toy"])] == [
+        "pkdb_models/toy/toy_body_female_flat",
+        "pkdb_models/toy/toy_body_flat",
+    ]
+    assert [m.key for m in c.models(root, ["benchmark/demo"])] == ["benchmark/demo"]
+    with pytest.raises(ValueError, match="No complex models"):
+        list(c.models(root, ["pkdb_models/unknown"]))
+
+
+def test_the_benchmark_models_are_part_of_the_corpus() -> None:
+    names = [model.key for model in c.benchmark_models()]
+    assert names == [
+        "benchmark/repressilator",
+        "benchmark/demo",
+        "benchmark/midazolam",
+        "benchmark/hctz",
+        "benchmark/perfusion",
+    ]
+
+
+def test_the_engines_agree_on_the_variants(pkdb_models: Path) -> None:
+    model = c.pkdb_models(pkdb_models)[1]
+    documents = t.run_engines(model, ["core", "roadrunner"], c.CORPUS, "test")
+    for document in documents:
+        m.validate(document)
+    outcomes = {d["engine"]["name"]: d["status"]["outcome"] for d in documents}
+    assert outcomes == {"core": "pass", "roadrunner": "pass"}
+    roadrunner = documents[1]
+    assert roadrunner["agreement"]["core"]["passed"]
+    assert roadrunner["simulation"]["changes"][0] == {
+        "preinit": {"A": 2.0, "V": 1.0, "k": 0.2}
+    }
+    assert roadrunner["model"]["source"] == (
+        "pkdb_models/models/toy/models/output/models/toy_body_flat.xml"
+    )
+
+
+def test_a_model_an_engine_does_not_read_is_its_outcome(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.xml"
+    broken.write_text("<sbml/>", encoding="utf-8")
+    model = t.TimecourseModel(
+        key="broken",
+        source=broken,
+        root=tmp_path,
+        runs=(t.TimecourseRun(id="broken", start=0.0, times=(0.0, 1.0)),),
+    )
+    documents = t.run_engines(model, ["core", "roadrunner"], "complex-models", "test")
+    assert [d["status"]["outcome"] for d in documents] == ["not_read", "not_read"]
+    failed = t.failed_documents(
+        model, ["core"], "complex-models", "test", "x", "time_limit"
+    )
+    assert failed[0]["status"]["outcome"] == "time_limit"
+
+
+def test_an_engine_beyond_the_core_differs() -> None:
+    reference = {"time": np.linspace(0, 1, 3), "A": np.array([1.0, 0.5, 0.25])}
+    observed = {"time": reference["time"], "A": np.array([1.0, 0.5, 0.26])}
+    agreement = m.scaled_agreement(
+        reference, observed, t.TOLERANCES["absolute_tolerance"]
+    )
+    assert not agreement["passed"]

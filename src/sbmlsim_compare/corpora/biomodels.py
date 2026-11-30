@@ -1,0 +1,613 @@
+"""The corpus of BioModels: the curated entries with a SED-ML time course.
+
+The entries are pinned in a committed list, `resources/biomodels.json`, which
+`select` writes from the REST API of BioModels (`API`): every manually curated
+entry with its latest revision, the SHA-256 of its SBML and of its SED-ML, and
+whether it is run. An entry is
+
+- `usable`: its SED-ML has a task of a `uniformTimeCourse` on the SBML of the
+  entry which the runner expresses (`simulation`: the start, the output start,
+  the end and the steps, the changes of the model and the variables of the
+  data generators of the task as selections);
+- `no_simulation`: it has no SED-ML;
+- `not_expressible`: its SED-ML has no such task, with the reason
+  (`reason`), e.g. a `repeatedTask` only, a change of the model other than a
+  `changeAttribute` of a value or another model than the SBML of the entry;
+- `no_sbml`: its main file is no SBML.
+
+No entry is dropped silently: the list holds every curated entry. A refresh
+of the list is `python -m sbmlsim_compare select biomodels`, whose result is a
+reviewed diff of the list. The version of the corpus is the first 12 hex
+digits of the SHA-256 of the entries of the list, so a new list is a new
+directory of the cache.
+
+`fetch` downloads the SBML and the SED-ML of the usable entries at their
+pinned revision into `~/.cache/sbmlsim-compare/biomodels/<version>/<entry>/`
+(`SBMLSIM_COMPARE_BIOMODELS` points at such a directory instead) and checks
+their SHA-256. A usable entry is one time course (`timecourse.run_engines`):
+no reference values exist, so every engine is compared with the engine core.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from importlib import resources
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+
+from sbmlsim_compare.corpora import cache, timecourse
+
+logger = logging.getLogger(__name__)
+
+#: the name of the corpus
+CORPUS: Final = "biomodels"
+
+#: the REST API of BioModels
+API: Final = "https://www.biomodels.org"
+
+#: the query of the curated entries
+QUERY: Final = 'curationstatus:"Manually curated"'
+
+#: the environment variable of a directory of the files instead of the cache
+PATH_VARIABLE: Final = "SBMLSIM_COMPARE_BIOMODELS"
+
+#: the version of the format of the list
+SELECTION_SCHEMA: Final = "biomodels-selection/1"
+
+#: the name of the committed list in the resources of the package
+SELECTION_FILE: Final = "biomodels.json"
+
+USABLE: Final = "usable"
+NO_SIMULATION: Final = "no_simulation"
+NOT_EXPRESSIBLE: Final = "not_expressible"
+NO_SBML: Final = "no_sbml"
+
+#: the statuses of an entry, in the order of the counts of the list
+STATUSES: Final = (USABLE, NO_SIMULATION, NOT_EXPRESSIBLE, NO_SBML)
+
+#: the entries of the smoke set
+SMOKE: Final = ("BIOMD0000000001", "BIOMD0000000010", "BIOMD0000000012")
+
+#: the seconds between two requests
+PAUSE: Final = 0.2
+
+#: the attributes of an SBML element a `changeAttribute` sets, and the
+#: selection of the value it sets
+_ATTRIBUTES: Final[dict[tuple[str, str], str]] = {
+    ("parameter", "value"): "{id}",
+    ("compartment", "size"): "{id}",
+    ("compartment", "volume"): "{id}",
+    ("species", "initialConcentration"): "[{id}]",
+    ("species", "initialAmount"): "{id}",
+}
+
+_TARGET = re.compile(
+    r"^/sbml:sbml/sbml:model/sbml:listOf\w+/sbml:(?P<kind>\w+)"
+    r"\[@id=['\"](?P<id>[^'\"]+)['\"]\](?:/@(?P<attribute>\w+))?$"
+)
+
+
+class NotExpressible(ValueError):
+    """A SED-ML file whose time course the runner does not express."""
+
+
+# -- the selection -----------------------------------------------------------
+
+
+def _local(tag: str) -> str:
+    """Get the name of an XML element without its namespace."""
+    return tag.rsplit("}", 1)[-1]
+
+
+def _children(element: ET.Element, name: str) -> list[ET.Element]:
+    """Get the elements of a name below an element, at any depth."""
+    return [e for e in element.iter() if _local(e.tag) == name]
+
+
+def _species_only_substance(sbml: str) -> set[str]:
+    """Get the species of an SBML which have only substance units."""
+    try:
+        root = ET.fromstring(sbml)
+    except ET.ParseError:
+        return set()
+    return {
+        s.get("id", "")
+        for s in _children(root, "species")
+        if s.get("hasOnlySubstanceUnits") == "true"
+    }
+
+
+def _selection(target: str, only_substance: set[str]) -> str | None:
+    """Get the selection of the XPath of a variable of SED-ML, `None` for another."""
+    match = _TARGET.match(target.strip())
+    if match is None or match["attribute"] is not None:
+        return None
+    sid = match["id"]
+    if match["kind"] == "species":
+        return sid if sid in only_substance else f"[{sid}]"
+    if match["kind"] in ("parameter", "compartment", "reaction"):
+        return sid
+    return None
+
+
+def _number(element: ET.Element, *names: str) -> float:
+    """Get the first of the numbers of attributes of an element."""
+    for name in names:
+        if element.get(name) is not None:
+            return float(element.get(name, ""))
+    raise NotExpressible(f"the {_local(element.tag)} has none of {', '.join(names)}")
+
+
+def _model_changes(
+    model: ET.Element, models: Mapping[str, ET.Element], sbml_file: str
+) -> dict[str, float]:
+    """Get the changes of a model of SED-ML on the SBML of the entry, following its sources."""
+    changes: dict[str, float] = {}
+    seen: set[str] = set()
+    current: ET.Element | None = model
+    chain: list[ET.Element] = []
+    while current is not None:
+        mid = current.get("id", "")
+        if mid in seen:
+            raise NotExpressible(f"the model '{mid}' is its own source")
+        seen.add(mid)
+        chain.append(current)
+        source = current.get("source", "")
+        if source.startswith("#"):
+            source = source[1:]
+        if source in models:
+            current = models[source]
+            continue
+        name = urllib.parse.unquote(source.rsplit("/", 1)[-1])
+        if name != sbml_file and not source.startswith("urn:miriam:biomodels.db:"):
+            raise NotExpressible(
+                f"the model '{mid}' is '{source}' and not the SBML of the entry"
+            )
+        current = None
+    for element in reversed(chain):
+        for change in element:
+            if _local(change.tag) != "listOfChanges":
+                continue
+            for item in change:
+                kind = _local(item.tag)
+                if kind != "changeAttribute":
+                    raise NotExpressible(f"the model has a change '{kind}'")
+                match = _TARGET.match(item.get("target", "").strip())
+                if match is None or match["attribute"] is None:
+                    raise NotExpressible(
+                        f"the change of '{item.get('target')}' is no value"
+                    )
+                key = (match["kind"], match["attribute"])
+                if key not in _ATTRIBUTES:
+                    raise NotExpressible(
+                        f"the change of the {match['attribute']} of a {match['kind']}"
+                    )
+                target = _ATTRIBUTES[key].format(id=match["id"])
+                changes[target] = float(item.get("newValue", "nan"))
+    return changes
+
+
+def parse_sedml(text: str, sbml_file: str, sbml: str = "") -> dict[str, Any]:
+    """Get the time course of a SED-ML file of an entry.
+
+    The first task of a `uniformTimeCourse` on the SBML of the entry, in the
+    order of the file: its start (`initialTime`), output start, end and steps
+    (`numberOfSteps`, or `numberOfPoints` of level 1 version 1 to 3, which
+    are steps as well), the values its model changes and the variables of the
+    data generators of the task as selections (`time` first, a species its
+    concentration `[S]` unless it has only substance units).
+
+    Args:
+        text: the SED-ML.
+        sbml_file: the name of the SBML file of the entry.
+        sbml: the SBML, which tells the species of only substance units.
+
+    Returns:
+        The simulation of the entry.
+
+    Raises:
+        NotExpressible: with the reason, for a file without such a task.
+    """
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as err:
+        raise NotExpressible(f"the SED-ML is no XML: {err}") from err
+    models = {e.get("id", ""): e for e in _children(root, "model")}
+    simulations = {
+        e.get("id", ""): e
+        for e in root.iter()
+        if _local(e.tag) in ("uniformTimeCourse", "oneStep", "steadyState", "analysis")
+    }
+    only_substance = _species_only_substance(sbml)
+    reasons: list[str] = []
+    tasks = _children(root, "task")
+    if not tasks:
+        kinds = sorted({_local(e.tag) for e in _children(root, "repeatedTask")})
+        raise NotExpressible(
+            "the SED-ML has no task" + (f", only a {kinds[0]}" if kinds else "")
+        )
+    for task in tasks:
+        tid = task.get("id", "")
+        simulation = simulations.get(task.get("simulationReference", ""))
+        if simulation is None or _local(simulation.tag) != "uniformTimeCourse":
+            kind = "none" if simulation is None else _local(simulation.tag)
+            reasons.append(f"the task '{tid}' is a simulation of {kind}")
+            continue
+        model = models.get(task.get("modelReference", ""))
+        if model is None:
+            reasons.append(f"the task '{tid}' has no model")
+            continue
+        try:
+            changes = _model_changes(model, models, sbml_file)
+            start = _number(simulation, "initialTime")
+            output_start = _number(simulation, "outputStartTime")
+            end = _number(simulation, "outputEndTime")
+            steps = int(_number(simulation, "numberOfSteps", "numberOfPoints"))
+        except NotExpressible as err:
+            reasons.append(f"the task '{tid}': {err}")
+            continue
+        if not (start <= output_start <= end) or steps < 1 or end <= start:
+            reasons.append(
+                f"the task '{tid}' runs from {start:g} over {output_start:g} to "
+                f"{end:g} in {steps} steps"
+            )
+            continue
+        selections = ["time"]
+        for variable in _children(root, "variable"):
+            if variable.get("taskReference") != tid:
+                continue
+            if variable.get("symbol", "").endswith(":time"):
+                continue
+            selection = _selection(variable.get("target", ""), only_substance)
+            if selection is not None and selection not in selections:
+                selections.append(selection)
+        algorithm = next(
+            (a.get("kisaoID") for a in _children(simulation, "algorithm")), None
+        )
+        return {
+            "task": tid,
+            "start": start,
+            "output_start": output_start,
+            "end": end,
+            "steps": steps,
+            "changes": changes,
+            "selections": selections,
+            "algorithm": algorithm,
+        }
+    raise NotExpressible("; ".join(reasons) or "the SED-ML has no time course")
+
+
+#: the tries of a request which the API answers with too many requests or an
+#: error of the server, and the seconds before the first retry, doubled
+TRIES: Final = 6
+BACKOFF: Final = 5.0
+
+
+def _request(url: str, accept: str | None = None) -> bytes:
+    """Get the content of a URL, retried while the API asks to wait or fails."""
+    import urllib.error
+
+    headers = {"User-Agent": "sbmlsim-compare"}
+    if accept:
+        headers["Accept"] = accept
+    delay = BACKOFF
+    for attempt in range(TRIES):
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=cache.TIMEOUT) as response:
+                return response.read()
+        except urllib.error.HTTPError as err:
+            if err.code not in (429, 500, 502, 503, 504) or attempt == TRIES - 1:
+                raise
+            wait = err.headers.get("Retry-After") if err.headers else None
+            seconds = float(wait) if wait and wait.isdigit() else delay
+            logger.info("%s answered %s, retried in %g s", url, err.code, seconds)
+            time.sleep(seconds)
+            delay *= 2
+    raise AssertionError("unreachable")
+
+
+def _get_json(url: str) -> Any:
+    """Get the JSON of a URL of the API."""
+    return json.loads(_request(url, "application/json").decode("utf-8"))
+
+
+def _get_bytes(url: str) -> bytes:
+    """Get the content of a URL."""
+    return _request(url)
+
+
+def file_url(entry: str, revision: int, name: str) -> str:
+    """Get the URL of a file of a revision of an entry."""
+    quoted = urllib.parse.quote(name)
+    return f"{API}/model/download/{entry}.{revision}?filename={quoted}"
+
+
+def curated_ids(get: Callable[[str], Any] = _get_json, page: int = 100) -> list[str]:
+    """Get the ids of the curated entries, sorted."""
+    ids: list[str] = []
+    offset = 0
+    query = urllib.parse.quote(QUERY)
+    while True:
+        answer = get(
+            f"{API}/search?query={query}&numResults={page}&offset={offset}&format=json"
+        )
+        found = [str(model["id"]) for model in answer.get("models", [])]
+        ids.extend(found)
+        offset += page
+        if not found or offset >= int(answer.get("matches", 0)):
+            break
+    return sorted(set(ids))
+
+
+def _sha256(content: bytes) -> str:
+    """Get the SHA-256 of bytes."""
+    return hashlib.sha256(content).hexdigest()
+
+
+def select_entry(
+    entry: str,
+    get: Callable[[str], Any] = _get_json,
+    download: Callable[[str], bytes] = _get_bytes,
+) -> dict[str, Any]:
+    """Get the line of the list of an entry, see the module.
+
+    Args:
+        entry: the id of the entry.
+        get: gets the JSON of a URL.
+        download: gets the content of a URL.
+
+    Returns:
+        The entry: its id, name, revision, SBML and SED-ML files with their
+        SHA-256, status, reason and simulation.
+    """
+    info = get(f"{API}/{entry}?format=json")
+    revisions = info.get("history", {}).get("revisions", [])
+    revision = max((int(r["version"]) for r in revisions), default=1)
+    files = info.get("files", {})
+    main = files.get("main", [])
+    line: dict[str, Any] = {
+        "id": entry,
+        "name": info.get("name", ""),
+        "revision": revision,
+        "format": info.get("format", {}).get("name"),
+        "sbml": None,
+        "sedml": None,
+        "status": NO_SBML,
+        "reason": None,
+        "simulation": None,
+    }
+    sbml = next(
+        (f for f in main if str(f.get("name", "")).lower().endswith(".xml")),
+        main[0] if main else None,
+    )
+    if line["format"] != "SBML" or sbml is None:
+        line["reason"] = f"the main file is {line['format'] or 'no file'}, not SBML"
+        return line
+    line["sbml"] = {"file": sbml["name"], "sha256": sbml.get("sha256sum")}
+    sedmls = sorted(
+        (
+            f
+            for f in files.get("additional", [])
+            if str(f.get("name", "")).lower().endswith(".sedml")
+        ),
+        key=lambda f: str(f["name"]),
+    )
+    if not sedmls:
+        line["status"] = NO_SIMULATION
+        line["reason"] = "the entry has no SED-ML"
+        return line
+    sbml_text = download(file_url(entry, revision, sbml["name"])).decode(
+        "utf-8", "replace"
+    )
+    reasons = []
+    for sedml in sedmls:
+        content = download(file_url(entry, revision, sedml["name"]))
+        try:
+            simulation = parse_sedml(
+                content.decode("utf-8", "replace"), sbml["name"], sbml_text
+            )
+        except NotExpressible as err:
+            reasons.append(f"{sedml['name']}: {err}")
+            continue
+        line["sedml"] = {"file": sedml["name"], "sha256": _sha256(content)}
+        line["status"] = USABLE
+        line["simulation"] = simulation
+        return line
+    line["sedml"] = {"file": sedmls[0]["name"], "sha256": sedmls[0].get("sha256sum")}
+    line["status"] = NOT_EXPRESSIBLE
+    line["reason"] = "; ".join(reasons)[:500]
+    return line
+
+
+def version_of(entries: Sequence[Mapping[str, Any]]) -> str:
+    """Get the version of a list: the first 12 hex digits of the SHA-256 of its entries."""
+    text = json.dumps(list(entries), sort_keys=True, separators=(",", ":"))
+    return _sha256(text.encode("utf-8"))[:12]
+
+
+def selection(
+    entries: Sequence[Mapping[str, Any]], selected: str | None = None
+) -> dict[str, Any]:
+    """Get the list of entries as it is committed, with its counts and version."""
+    ordered = sorted(entries, key=lambda e: str(e["id"]))
+    counts = dict.fromkeys(STATUSES, 0)
+    for entry in ordered:
+        counts[str(entry["status"])] = counts.get(str(entry["status"]), 0) + 1
+    return {
+        "schema": SELECTION_SCHEMA,
+        "api": API,
+        "query": QUERY,
+        "selected": selected or time.strftime("%Y-%m-%d"),
+        "version": version_of(ordered),
+        "counts": {"curated": len(ordered), **counts},
+        "entries": list(ordered),
+    }
+
+
+def select(
+    out: Path,
+    ids: Sequence[str] | None = None,
+    get: Callable[[str], Any] = _get_json,
+    download: Callable[[str], bytes] = _get_bytes,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+) -> dict[str, Any]:
+    """Select the entries from the API and write their list.
+
+    Args:
+        out: the file of the list, see `selection_path`.
+        ids: the entries, every curated one without.
+        get: gets the JSON of a URL.
+        download: gets the content of a URL.
+        progress: called with the line of every entry.
+
+    Returns:
+        The list written.
+    """
+    entries = []
+    for entry in ids or curated_ids(get):
+        try:
+            line = select_entry(entry, get, download)
+        except Exception as err:  # an entry the API does not answer is listed
+            line = {
+                "id": entry,
+                "name": "",
+                "revision": None,
+                "format": None,
+                "sbml": None,
+                "sedml": None,
+                "status": NO_SBML,
+                "reason": f"the API did not answer: {type(err).__name__}: {err}"[:300],
+                "simulation": None,
+            }
+        entries.append(line)
+        if progress is not None:
+            progress(line)
+        time.sleep(PAUSE)
+    content = selection(entries)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
+    return content
+
+
+# -- the corpus --------------------------------------------------------------
+
+
+def selection_path() -> Path:
+    """Get the committed list of the package."""
+    return Path(str(resources.files("sbmlsim_compare") / "resources" / SELECTION_FILE))
+
+
+def read_selection(path: Path | None = None) -> dict[str, Any]:
+    """Read a list of entries, the committed one without."""
+    return json.loads((path or selection_path()).read_text(encoding="utf-8"))
+
+
+def version() -> str:
+    """Get the version of the committed list."""
+    return str(read_selection()["version"])
+
+
+def _download_entry(entry: Mapping[str, Any], directory: Path) -> None:
+    """Download the SBML and the SED-ML of an entry and check their SHA-256.
+
+    A file which is there with its SHA-256 is kept, so an interrupted
+    download goes on where it ended.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    for kind in ("sbml", "sedml"):
+        pinned = entry[kind]
+        path = directory / pinned["file"]
+        if path.is_file() and _sha256(path.read_bytes()) == pinned.get("sha256"):
+            continue
+        content = _get_bytes(file_url(entry["id"], entry["revision"], pinned["file"]))
+        if pinned.get("sha256") and _sha256(content) != pinned["sha256"]:
+            raise OSError(
+                f"The {kind} of {entry['id']}.{entry['revision']} is not the pinned "
+                f"one (sha256 {_sha256(content)}, pinned {pinned['sha256']}); "
+                "select the entries again."
+            )
+        path.write_bytes(content)
+        time.sleep(PAUSE)
+
+
+def fetch(listing: Mapping[str, Any] | None = None) -> Path:
+    """Get the directory of the usable entries, downloading them once.
+
+    The files are downloaded into `<version>.partial` next to the directory
+    of the version, which is renamed into place when every entry is there, so
+    an interrupted download goes on and never leaves a directory which looks
+    complete. The variable `PATH_VARIABLE` points at such a directory instead.
+    """
+    listing = listing or read_selection()
+    target = cache.corpus_path(CORPUS, str(listing["version"]), PATH_VARIABLE)
+    if target.is_dir():
+        return target
+    partial = target.with_name(f"{target.name}.partial")
+    for entry in listing["entries"]:
+        if entry["status"] == USABLE:
+            _download_entry(entry, partial / entry["id"])
+    if not target.exists():
+        partial.replace(target)
+    return target
+
+
+def output_times(simulation: Mapping[str, Any]) -> tuple[float, ...]:
+    """Get the output times of a time course: `steps + 1` from the output start to the end."""
+    times = np.linspace(
+        float(simulation["output_start"]),
+        float(simulation["end"]),
+        int(simulation["steps"]) + 1,
+    )
+    return tuple(float(t) for t in times)
+
+
+def model_of(entry: Mapping[str, Any], root: Path) -> timecourse.TimecourseModel:
+    """Get the model of a usable entry and its time course."""
+    simulation = entry["simulation"]
+    sedml = Path(entry["id"]) / entry["sedml"]["file"]
+    run = timecourse.TimecourseRun(
+        id=str(entry["id"]),
+        start=float(simulation["start"]),
+        times=output_times(simulation),
+        preinit=dict(simulation["changes"]),
+        selections=tuple(simulation["selections"]),
+        reference=str(sedml),
+        tags=(f"revision:{entry['revision']}",),
+    )
+    return timecourse.TimecourseModel(
+        key=str(entry["id"]),
+        source=root / entry["id"] / entry["sbml"]["file"],
+        root=root,
+        runs=(run,),
+    )
+
+
+def entries(
+    root: Path,
+    ids: Sequence[str] | None = None,
+    listing: Mapping[str, Any] | None = None,
+) -> Iterator[timecourse.TimecourseModel]:
+    """Get the usable entries of a directory, a selection of ids or all.
+
+    Raises:
+        ValueError: for an id which is no usable entry of the list.
+    """
+    listing = listing or read_selection()
+    usable = {e["id"]: e for e in listing["entries"] if e["status"] == USABLE}
+    wanted = list(ids) if ids else sorted(usable)
+    unknown = [i for i in wanted if i not in usable]
+    if unknown:
+        raise ValueError(f"No usable entries of BioModels: {', '.join(unknown)}")
+    for entry in wanted:
+        yield model_of(usable[entry], root)
