@@ -21,7 +21,7 @@ The parts (`--parts`, all without):
   (`credibility/<model>.json.gz`, `--parts credibility` runs all of them).
 - `tpm/<script>`: what roadrunner answers the scripts of the tissue models of
   `pkdb_models/tpm` which `tpm/common/simulation.py` drives
-  (`tpm/<script>.json.gz`, `--parts tpm` runs all of them);
+  (`tpm/<script>/<piece>.json.gz`, `--parts tpm` runs all of them);
   the `oneStep` chain of `tpm/fat/simulations/iri_droplets_liver.py` is the
   oracle of the stepper of sbmlsim-core (`testdata/stepper` of sbmlsim-core,
   `scripts/stepper_oracle.py`) and not recorded again.
@@ -53,9 +53,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from recording.battery import battery_runs
 from recording.common import encode
-from recording.store import RECORDS, RULE, TEST_RULE, Part, Store
+from recording.store import RECORDS, TEST_RULE, Part, Store
 from recording.suite import check_suite, merge_suite, run_suite, split_suite
-from recording.trace import traced
+from recording.trace import merge_trace, split_trace, traced
 
 #: the distributions whose versions a record names
 PACKAGES = (
@@ -99,17 +99,28 @@ CREDIBILITY_MODELS = (
     "torasemide",
 )
 
-#: the rule of the traces of the tissue models: the one of every record, with how
-#: the reference of the core steps
-TPM_RULE = RULE + (
-    " The reference of the core of a trace is the same calls on a stepper of "
-    "sbmlsim-core (recording.trace.CoreMirror): a simulate is one advance per "
-    "interval of its grid, the integrator started again for every interval "
-    "(operator splitting), where roadrunner integrates the whole simulate in one "
-    "run of CVODE; the recorded difference measures both, the integrators and "
-    "the stepping. A call the stepper does not repeat (core_error: a model with "
-    "a draw of distrib, getReducedJacobian, steadyState) has no reference of the "
-    "core and is held by the other bounds."
+#: the rule of the traces of the tissue models: judged against the tight reference
+TPM_RULE = (
+    "After the switch the result of the engine core equals the reference of the "
+    "core of this trace (`core`) within the native rule of sbmlsim (the same "
+    "double where the C library is glibc, 1e-7 relative elsewhere) as long as "
+    "sbmlsim-core is unchanged, that is the version of sbmlsim-core in the "
+    "provenance of the record is the installed one; otherwise every value lies "
+    "within max(2 x the recorded difference of the core and the tight reference "
+    "of that value, 2.7e-7 x the largest magnitude of its quantity in the tight "
+    "reference (for a scalar record the magnitude of the value itself), the "
+    "absolute tolerance the record ran with (of the state of the value, the "
+    "tolerances are one per state)) of the tight reference (`tight`: the same "
+    "calls on the engine core at the relative tolerance 1e-12 and the absolute "
+    "tolerances scaled by the same factor). Both mirror roadrunner like for like "
+    "on a stepper of sbmlsim-core (recording.trace.CoreMirror): a simulate, one "
+    "continuous run of CVODE in roadrunner, is one continuous integration over "
+    "its output times (`core_mode` continuous), a oneStep one advance (`core_mode` "
+    "step). The values of roadrunner stay recorded for information: on the "
+    "exchange rates of the cell models they carry roadrunner's own error at its "
+    "tolerances. A call the core does not repeat carries `core_error` or "
+    "`tight_error` and is held by the other bounds. A value beyond is a finding, "
+    "never a new record."
 )
 
 #: the most rows of the grid of the battery kept of a simulation of a model
@@ -182,20 +193,23 @@ def tpm_part(script: str) -> Part:
             "simulate (its rows thinned) and oneStep with the settings of the "
             "integrator, getValue, steadyState, getReducedJacobian and the inputs "
             "setValue, Integrator.setValue and the resets, in their order, each "
-            "repeated on a stepper of sbmlsim-core (`core`, `core_settings`, "
-            "`core_error`)"
+            "repeated like for like on the engine core with the settings of "
+            "roadrunner (`core`) and as the tight reference at rtol 1e-12 (`tight`), "
+            "with their settings and errors"
         ),
         guards=(
             "pkdb_models/tpm/common/simulation.py and the scripts of the tissue "
             "models on roadrunner (load_model, set_values, load_instances)"
         ),
         after=(
-            "the script on the stepper of sbmlsim-core: every value of a call by "
-            "the rule, against the reference of the core of the same call"
+            "the script on the engine core: every value of a call by the rule, "
+            "against the tight reference of the same call"
         ),
         compute=lambda: traced(f"pkdb_models.tpm.{script}"),
         compressed=True,
         rule=TPM_RULE,
+        split=split_trace,
+        merge=merge_trace,
     )
 
 

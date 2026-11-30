@@ -190,7 +190,10 @@ class Store:
                     records.pop(name, None)
                     (self.out / name).unlink(missing_ok=True)
         else:
-            for name in [n for n in records if n.startswith(f"{part.name}/")]:
+            stale = [n for n in records if n.startswith(f"{part.name}/")]
+            # a record of the part written before as one file
+            stale += [n for n in (part.file, f"{part.name}.json") if n in records]
+            for name in stale:
                 del records[name]
                 (self.out / name).unlink(missing_ok=True)
             pieces = {
