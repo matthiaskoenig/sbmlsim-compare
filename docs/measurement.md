@@ -37,7 +37,9 @@ document = measurement.measurement(
     simulation={"kind": "timecourse", "start": 0.0, "end": 10.0, "steps": 10},
     engine="roadrunner",
     status=measurement.status(measurement.OK, outcome="pass"),
-    timings={"simulate": measurement.timing([1.2e-3, 1.1e-3, 1.3e-3], calls=20, warmups=3)},
+    timings={
+        "simulate": measurement.timing([1.2e-3, 1.1e-3, 1.3e-3], calls=20, warmups=3)
+    },
     agreement_core=measurement.scaled_agreement(
         {"x": np.array([1.0, 0.5, 0.25])}, {"x": np.array([1.0, 0.5, 0.2500001])}
     ),
