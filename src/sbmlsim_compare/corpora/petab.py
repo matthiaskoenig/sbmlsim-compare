@@ -472,6 +472,36 @@ def _formula_value(formula: Any, env: Mapping[str, float]) -> float:
     return float(formula.evaluate([env[symbol] for symbol in formula.symbols]))
 
 
+#: the extension of PEtab of sbmlsim, which the core reads
+SBMLSIM_EXTENSION: Final[str] = "sbmlsim"
+
+
+def refusal(problem: Problem) -> str | None:
+    """Get why the other engines do not evaluate a problem as the core does, `None` when they do.
+
+    The other engines evaluate the observables and the noise of PEtab v2
+    themselves and read nothing of the extension `sbmlsim` of a problem (its
+    settings, versioned parameters, kinds and weights of the data), which the
+    core reads, nor a measurement at a change on the state before it.
+    """
+    value = getattr(
+        problem.settings.data_at_change, "value", problem.settings.data_at_change
+    )
+    if value != "after":
+        return (
+            f"a measurement at a change is read on the state '{value}' it, the "
+            "other engines read the state after it as PEtab does"
+        )
+    if problem.yaml_file is not None:
+        config = yaml.safe_load(problem.yaml_file.read_text(encoding="utf-8")) or {}
+        if SBMLSIM_EXTENSION in (config.get("extensions") or {}):
+            return (
+                "the problem carries the extension 'sbmlsim', which only the engine "
+                "core evaluates"
+            )
+    return None
+
+
 def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
     """Simulate a problem with roadrunner, COPASI or AMICI, see the module.
 
@@ -486,6 +516,9 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
 
     if problem.yaml_file is None:
         raise ValueError(problem.error)
+    refused = refusal(problem)
+    if refused:
+        raise NotImplementedError(refused)
     started = time.perf_counter()
     reader = PetabReader.from_yaml(problem.yaml_file)
     petab_problem = reader.petab_problem
@@ -697,8 +730,10 @@ def tolerances(settings: Any) -> tuple[float, float]:
     """Get the absolute and relative tolerance of the settings of a problem.
 
     The absolute tolerance of the settings is a number or one per kind of
-    state (`AbsoluteTolerance`), whose smallest one sbmlsim-core takes as its
-    one tolerance, as the other engines do.
+    state (`AbsoluteTolerance`), whose smallest one is the absolute tolerance
+    the measurement records and the other engines are given (COPASI and AMICI
+    take one tolerance, roadrunner and the core compute one per state from
+    it).
     """
     absolute = settings.absolute_tolerance
     if not isinstance(absolute, int | float):

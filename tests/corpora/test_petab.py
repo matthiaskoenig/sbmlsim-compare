@@ -123,3 +123,31 @@ def test_the_simulations_of_a_corpus_are_matched_to_the_measurements() -> None:
     np.testing.assert_array_equal(
         p._matched(measurements, shuffled), [1.0, np.nan, 3.0]
     )
+
+
+def test_the_other_engines_refuse_what_only_the_core_evaluates(
+    corpora: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An extension `sbmlsim` or a measurement at a change on the state before it."""
+    import dataclasses
+
+    import yaml
+
+    problem = p.testsuite_problem(p.fetch_testsuite(), "sbml/0001")
+    assert p.refusal(problem) is None
+    assert problem.yaml_file is not None
+    config = yaml.safe_load(problem.yaml_file.read_text(encoding="utf-8"))
+    config.setdefault("extensions", {})["sbmlsim"] = {"version": "0.5.0"}
+    problem.yaml_file.write_text(yaml.safe_dump(config), encoding="utf-8")
+    assert "extension 'sbmlsim'" in (p.refusal(problem) or "")
+    [document] = p.run_engines(problem, ["roadrunner"])
+    assert document["status"]["code"] == "unsupported"
+
+    data_at_change = type(p.CASE_SETTINGS.data_at_change)
+    before = dataclasses.replace(
+        p.testsuite_problem(p.fetch_testsuite(), "v1/sbml/0016"),
+        settings=dataclasses.replace(
+            p.CASE_SETTINGS, data_at_change=data_at_change("before")
+        ),
+    )
+    assert "state 'before'" in (p.refusal(before) or "")
