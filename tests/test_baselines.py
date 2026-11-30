@@ -71,3 +71,12 @@ def test_an_outcome_which_changed_is_a_difference(tmp_path: Path) -> None:
             0
         ]
     )
+
+
+def test_a_full_run_which_lost_a_model_is_a_difference(tmp_path: Path) -> None:
+    baselines.write([_document("00001", "pass"), _document("00002", "pass")], tmp_path)
+    run = [_document("00001", "pass")]
+    assert baselines.differences(run, tmp_path) == []
+    assert baselines.differences(run, tmp_path, full=True) == [
+        "sbml-testsuite core 00002: not measured, the baseline pass"
+    ]

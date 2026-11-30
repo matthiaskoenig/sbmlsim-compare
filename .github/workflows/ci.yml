@@ -127,7 +127,7 @@ jobs:
       run: |
         uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core amici --out results
         uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core amici --out results
-        uv run --no-sync python -m sbmlsim_compare baseline results --check
+        uv run --no-sync python -m sbmlsim_compare baseline results --check --engines amici
 
   tests:
     # the name the branch protection requires, see .github/rulesets/develop.json;

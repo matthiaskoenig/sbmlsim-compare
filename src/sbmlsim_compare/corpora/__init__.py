@@ -16,7 +16,10 @@ corpus.
 
 from __future__ import annotations
 
+import functools
 import logging
+import time
+from collections import deque
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +29,10 @@ from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
 
 logger = logging.getLogger(__name__)
+
+#: the outcome of a model which did not answer within its time limit, or
+#: whose worker ended
+TIME_LIMIT = "time_limit"
 
 
 @dataclass(frozen=True)
@@ -39,6 +46,8 @@ class Corpus:
         items: gets the models of the directory, a selection of ids or all.
         run_item: runs a model on engines into measurements.
         key: the id of a model.
+        failed: the measurements of a model which did not answer, e.g.
+            within its time limit, one per engine.
         smoke: the ids of the smoke set.
     """
 
@@ -48,6 +57,7 @@ class Corpus:
     items: Callable[[Path, Sequence[str] | None], Iterable[Any]]
     run_item: Callable[[Any, Sequence[str], Path], list[dict[str, Any]]]
     key: Callable[[Any], str]
+    failed: Callable[[Any, Sequence[str], Path, str], list[dict[str, Any]]]
     smoke: tuple[str, ...]
 
 
@@ -61,6 +71,9 @@ def _sbml_testsuite() -> Corpus:
         items=lambda root, ids: s.cases(root, ids),
         run_item=lambda case, engines, root: s.run_engines(case, engines, root),
         key=lambda case: case.cid,
+        failed=lambda case, engines, root, message: s.failed_documents(
+            case, engines, root, message, TIME_LIMIT
+        ),
         smoke=("00001", "00026", "00102", "00952", "01160"),
     )
 
@@ -75,6 +88,9 @@ def _petab_testsuite() -> Corpus:
         items=lambda root, ids: p.testsuite_problems(root, ids),
         run_item=lambda problem, engines, root: p.run_engines(problem, engines),
         key=lambda problem: problem.pid,
+        failed=lambda problem, engines, root, message: p.failed_documents(
+            problem, engines, message, TIME_LIMIT
+        ),
         smoke=("sbml/0001", "sbml/0016"),
     )
 
@@ -89,6 +105,9 @@ def _petab_benchmark() -> Corpus:
         items=lambda root, ids: p.benchmark_problems(root, ids),
         run_item=lambda problem, engines, root: p.run_engines(problem, engines),
         key=lambda problem: problem.pid,
+        failed=lambda problem, engines, root, message: p.failed_documents(
+            problem, engines, message, TIME_LIMIT
+        ),
         smoke=("Boehm_JProteomeRes2014",),
     )
 
@@ -129,6 +148,7 @@ def run(
     smoke: bool = False,
     workers: int = 1,
     progress: Callable[[str, list[dict[str, Any]]], None] | None = None,
+    timeout: float | None = None,
 ) -> list[Path]:
     """Run a corpus on engines into a directory of measurements.
 
@@ -141,6 +161,9 @@ def run(
         smoke: run the smoke set of the corpus (with `ids` both).
         workers: the processes the models are run in, `1` in this process.
         progress: called with the id and the measurements of every model.
+        timeout: the seconds a model may take on its engines, `None` without
+            a limit; with one the models run in a pool even for one worker,
+            see `_run_pooled`.
 
     Returns:
         The files written.
@@ -166,19 +189,108 @@ def run(
         if progress is not None:
             progress(selected.key(item), documents)
 
-    if workers <= 1 or len(items) <= 1:
+    if timeout is None and (workers <= 1 or len(items) <= 1):
         for item in items:
             keep(item, _run_one(name, item, chosen, root))
         return written
+    _run_pooled(
+        selected,
+        functools.partial(_run_one, name),
+        items,
+        chosen,
+        root,
+        max(1, workers),
+        timeout,
+        keep,
+    )
+    return written
+
+
+def _run_pooled(
+    selected: Corpus,
+    function: Callable[[Any, Sequence[str], Path], list[dict[str, Any]]],
+    items: list[Any],
+    engines: list[str],
+    root: Path,
+    workers: int,
+    timeout: float | None,
+    keep: Callable[[Any, list[dict[str, Any]]], None],
+) -> None:
+    """Run the models in a pool, each within its time limit.
+
+    A model is submitted when a worker is free, so its time runs from its
+    submission. A model which does not answer within its time limit, or whose
+    worker ended, is a failed measurement of every engine (`TIME_LIMIT`); the
+    pool is stopped and the models it was running besides are run again in a
+    new one, once, so one hung or crashing model costs its own measurement and
+    not the run.
+
+    Args:
+        selected: the corpus.
+        function: runs a model on engines in a worker, picklable.
+        items: the models.
+        engines: the engines.
+        root: the directory of the corpus.
+        workers: the processes.
+        timeout: the seconds a model may take, `None` without a limit.
+        keep: called with every model and its measurements.
+    """
+    from concurrent.futures import FIRST_COMPLETED, wait
 
     from sbmlsim import parallel
 
+    queue: deque[tuple[Any, int]] = deque((item, 0) for item in items)
+    running: dict[Any, tuple[Any, int, float]] = {}
     executor = parallel.pool(workers)
-    futures = [executor.submit(_run_one, name, item, chosen, root) for item in items]
     try:
-        for item, future in zip(items, futures, strict=True):
-            keep(item, future.result())
+        while queue or running:
+            while queue and len(running) < workers:
+                item, tries = queue.popleft()
+                future = executor.submit(function, item, engines, root)
+                running[future] = (item, tries, time.monotonic())
+            done, _ = wait(list(running), timeout=1.0, return_when=FIRST_COMPLETED)
+            broken = False
+            for future in done:
+                item, tries, _started = running.pop(future)
+                try:
+                    keep(item, future.result())
+                except Exception as err:  # the worker of the model ended
+                    broken = True
+                    message = (
+                        f"the worker of the model ended: {type(err).__name__}: {err}"
+                    )
+                    keep(item, selected.failed(item, engines, root, message[:300]))
+            now = time.monotonic()
+            expired = [
+                future
+                for future, (_item, _tries, started) in running.items()
+                if timeout is not None and now - started > timeout
+            ]
+            for future in expired:
+                item, _tries, _started = running.pop(future)
+                message = (
+                    f"the model did not answer within its time limit of {timeout:g} s"
+                )
+                logger.warning("'%s': %s", selected.key(item), message)
+                keep(item, selected.failed(item, engines, root, message))
+            if expired or broken:
+                # the others of the pool run again in a new one, once
+                parallel.stop(executor)
+                for item, tries, _started in running.values():
+                    if tries == 0:
+                        queue.appendleft((item, tries + 1))
+                    else:
+                        keep(
+                            item,
+                            selected.failed(
+                                item,
+                                engines,
+                                root,
+                                "the worker of the model ended twice",
+                            ),
+                        )
+                running.clear()
+                executor = parallel.pool(workers)
     except BaseException:
         parallel.stop(executor)
         raise
-    return written

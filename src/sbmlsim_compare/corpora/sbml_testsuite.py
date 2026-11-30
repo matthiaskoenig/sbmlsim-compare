@@ -351,16 +351,7 @@ def run_case(
     Returns:
         The measurement and the simulated variables.
     """
-    tolerances = {"absolute": INTEGRATOR_TOLERANCE, "relative": INTEGRATOR_TOLERANCE}
-    simulation = {
-        "kind": "timecourse",
-        "start": case.start,
-        "end": case.start + case.duration,
-        "steps": case.steps,
-        "selections": case.selections,
-        "tolerances": tolerances,
-        "reference": str((case.path / f"{case.cid}-settings.txt").relative_to(root)),
-    }
+    simulation = _simulation_of(case, root)
     timings: dict[str, dict[str, Any]] = {}
 
     def document(
@@ -533,6 +524,56 @@ def repeat_check(
             if np.all(agree):
                 return ""
     return difference
+
+
+def _simulation_of(case: Case, root: Path) -> dict[str, Any]:
+    """Get the simulation of a case as a measurement records it."""
+    return {
+        "kind": "timecourse",
+        "start": case.start,
+        "end": case.start + case.duration,
+        "steps": case.steps,
+        "selections": case.selections,
+        "tolerances": {
+            "absolute": INTEGRATOR_TOLERANCE,
+            "relative": INTEGRATOR_TOLERANCE,
+        },
+        "reference": str((case.path / f"{case.cid}-settings.txt").relative_to(root)),
+    }
+
+
+def failed_documents(
+    case: Case,
+    engines: Sequence[str],
+    root: Path,
+    message: str,
+    outcome: str,
+    commit: str = SUITE_COMMIT,
+) -> list[dict[str, Any]]:
+    """Get the measurements of a case which did not answer, one per engine.
+
+    Args:
+        case: the case.
+        engines: the engines.
+        root: the directory of the semantic cases.
+        message: why the case did not answer, e.g. its time limit.
+        outcome: the outcome, e.g. `time_limit`.
+        commit: the commit of the suite.
+    """
+    return [
+        m.measurement(
+            corpus=CORPUS,
+            corpus_version=commit,
+            model_id=case.cid,
+            source=str(case.model_file.relative_to(root)),
+            sha256=m.file_sha256(case.model_file),
+            simulation=_simulation_of(case, root),
+            engine=engine,
+            status=m.status(m.FAILED, message, outcome),
+            tags=case.tags,
+        )
+        for engine in engines
+    ]
 
 
 def run_engines(

@@ -95,11 +95,20 @@ def write(documents: Iterable[Mapping[str, Any]], directory: Path) -> list[Path]
     return written
 
 
-def differences(documents: Iterable[Mapping[str, Any]], directory: Path) -> list[str]:
+def differences(
+    documents: Iterable[Mapping[str, Any]], directory: Path, full: bool = False
+) -> list[str]:
     """Get every outcome of measurements which differs from its baseline.
 
     A model which the baseline does not have, an engine without a baseline
     and a baseline of another version of the corpus are differences as well.
+
+    Args:
+        documents: the measurements.
+        directory: the directory of the baselines.
+        full: the measurements are a run of every model of the corpus, so a
+            model of the baseline which the run did not measure, e.g. one a
+            new format of the corpus lost, is a difference too.
 
     Returns:
         A line per difference, empty when every outcome is the one of its
@@ -124,4 +133,10 @@ def differences(documents: Iterable[Mapping[str, Any]], directory: Path) -> list
                     f"{corpus} {engine} {model_id}: {value}, the baseline "
                     f"{expected.get(model_id, 'has no outcome')}"
                 )
+        if full:
+            lines.extend(
+                f"{corpus} {engine} {model_id}: not measured, the baseline {value}"
+                for model_id, value in sorted(expected.items())
+                if model_id not in outcomes
+            )
     return lines

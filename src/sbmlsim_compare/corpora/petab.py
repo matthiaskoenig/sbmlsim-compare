@@ -836,6 +836,40 @@ def run_problem(
     )
 
 
+def failed_documents(
+    problem: Problem, engines: Sequence[str], message: str, outcome: str
+) -> list[dict[str, Any]]:
+    """Get the measurements of a problem which did not answer, one per engine.
+
+    Args:
+        problem: the problem.
+        engines: the engines.
+        message: why the problem did not answer, e.g. its time limit.
+        outcome: the outcome, e.g. `time_limit`.
+    """
+    absolute, relative = tolerances(problem.settings)
+    reference_file = (
+        str(problem.yaml_file.relative_to(problem.root)) if problem.yaml_file else None
+    )
+    return [
+        m.measurement(
+            corpus=problem.corpus,
+            corpus_version=problem.version,
+            model_id=problem.pid,
+            source=reference_file or problem.pid,
+            sha256=m.file_sha256(problem.yaml_file) if problem.yaml_file else None,
+            simulation={
+                "kind": "petab",
+                "tolerances": {"absolute": absolute, "relative": relative},
+                "reference": reference_file,
+            },
+            engine=engine,
+            status=m.status(m.FAILED, message, outcome),
+        )
+        for engine in engines
+    ]
+
+
 def run_engines(problem: Problem, engines: Sequence[str]) -> list[dict[str, Any]]:
     """Run a problem on engines, the engine core first so the others are compared with it."""
     core: Evaluation | None = None

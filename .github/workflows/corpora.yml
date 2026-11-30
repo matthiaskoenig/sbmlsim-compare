@@ -33,18 +33,26 @@ jobs:
   corpus:
     name: ${{ matrix.corpus }} (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    # a full run of AMICI on the SBML Test Suite compiles about 1100 models
+    # from cold, about an hour on four cores of a workstation; the AMICI rows
+    # get six hours, the others three
+    timeout-minutes: ${{ matrix.name == 'amici' && 360 || 180 }}
     strategy:
       fail-fast: false
       matrix:
         corpus: [sbml-testsuite, petab-testsuite, petab-benchmark]
         name: [core roadrunner copasi, amici]
         include:
+          # the core runs in both rows, every other engine is compared with
+          # its result in the same process; its baseline is checked in the
+          # first row only (`checked`)
           - name: core roadrunner copasi
             engines: core roadrunner copasi
+            checked: core roadrunner copasi
             extras: --extra dev
           - name: amici
             engines: core amici
+            checked: amici
             extras: --extra dev --extra amici
     steps:
     - uses: actions/checkout@v7
@@ -59,6 +67,8 @@ jobs:
         python-version: "3.14"
         cache-suffix: corpora-${{ matrix.name == 'amici' && 'amici' || 'base' }}
     - name: Resolve the newest versions
+      # `uv add` replaces the pinned commit of the source of sbmlsim with the
+      # head of the branch (`rev = "<branch>"`), which the lock then resolves
       run: |
         uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_BRANCH}"
         uv lock --upgrade
@@ -67,18 +77,32 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ~/.cache/sbmlsim-compare
-        key: corpora-${{ matrix.corpus }}-${{ hashFiles('src/sbmlsim_compare/corpora/*.py') }}
+        key: corpora-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'base' }}-${{ hashFiles('src/sbmlsim_compare/corpora/*.py') }}
+    - name: Restore the compiled models of AMICI
+      if: ${{ matrix.name == 'amici' }}
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/sbmlsim/amici
+        key: amici-models-${{ matrix.corpus }}-${{ github.run_id }}
+        restore-keys: amici-models-${{ matrix.corpus }}-
     - name: Run the corpus
       env:
         CORPUS: ${{ matrix.corpus }}
         ENGINES: ${{ matrix.engines }}
-      # word splitting of the engines is intended
-      run: uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers 4 --out results
+      # word splitting of the engines is intended; a model gets at most half
+      # an hour, a hung one is a failed measurement and not a hung job
+      run: uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers 4 --timeout 1800 --out results
     - name: Report and compare with the baselines
+      # bash with pipefail: a difference of the baselines fails the run
+      shell: bash
+      env:
+        CHECKED: ${{ matrix.checked }}
       run: |
+        set -o pipefail
         uv run --no-sync python -m sbmlsim_compare report results --out results/summary.md
         cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
-        uv run --no-sync python -m sbmlsim_compare baseline results --check | tee results/differences.txt
+        # every model of the corpus, also one the run lost (`--full`)
+        uv run --no-sync python -m sbmlsim_compare baseline results --check --full --engines $CHECKED | tee results/differences.txt
     - name: Upload the measurements
       if: ${{ always() }}
       uses: actions/upload-artifact@v7

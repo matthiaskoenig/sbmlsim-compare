@@ -67,6 +67,11 @@ def _parser() -> argparse.ArgumentParser:
         default=1,
         help="processes of a corpus, workers of the parallel scans of the benchmark",
     )
+    run.add_argument(
+        "--timeout",
+        type=float,
+        help="the seconds a model of a corpus may take on its engines, no limit by default",
+    )
 
     report = commands.add_parser("report", help="summarize a directory of measurements")
     report.add_argument("measurements", type=Path)
@@ -85,6 +90,17 @@ def _parser() -> argparse.ArgumentParser:
     baseline = commands.add_parser("baseline", help="check or write the baselines")
     baseline.add_argument("measurements", type=Path)
     baseline.add_argument("--baselines", type=Path, default=BASELINES)
+    baseline.add_argument(
+        "--engines",
+        nargs="+",
+        choices=ENGINES,
+        help="the engines whose baselines are checked or written, every one without",
+    )
+    baseline.add_argument(
+        "--full",
+        action="store_true",
+        help="the run measured every model: a model of a baseline it lacks is a difference",
+    )
     action = baseline.add_mutually_exclusive_group(required=True)
     action.add_argument(
         "--check", action="store_true", help="exit 1 when an outcome differs"
@@ -133,6 +149,7 @@ def _run(arguments: argparse.Namespace) -> int:
         smoke=arguments.smoke,
         workers=arguments.workers,
         progress=progress,
+        timeout=arguments.timeout,
     )
     return 0
 
@@ -167,12 +184,13 @@ def _baseline(arguments: argparse.Namespace) -> int:
         d
         for d in measurement.read(arguments.measurements)
         if d["corpus"]["name"] != BENCHMARK
+        and (not arguments.engines or d["engine"]["name"] in arguments.engines)
     ]
     if arguments.write:
         for path in baselines.write(documents, arguments.baselines):
             print(path)
         return 0
-    differences = baselines.differences(documents, arguments.baselines)
+    differences = baselines.differences(documents, arguments.baselines, arguments.full)
     for line in differences:
         print(line)
     return 1 if differences else 0

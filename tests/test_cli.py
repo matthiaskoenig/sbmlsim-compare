@@ -40,6 +40,27 @@ def test_a_run_writes_measurements_which_the_report_and_the_baselines_read(
     assert main(["baseline", str(out), "--baselines", str(saved), "--check"]) == 1
     assert main(["baseline", str(out), "--baselines", str(saved), "--write"]) == 0
     assert main(["baseline", str(out), "--baselines", str(saved), "--check"]) == 0
+    assert (
+        main(["baseline", str(out), "--baselines", str(saved), "--check", "--full"])
+        == 0
+    )
+    # the baselines of one engine
+    other = tmp_path / "other"
+    assert (
+        main(
+            [
+                "baseline",
+                str(out),
+                "--baselines",
+                str(other),
+                "--write",
+                "--engines",
+                "core",
+            ]
+        )
+        == 0
+    )
+    assert [p.name for p in (other / "sbml-testsuite").iterdir()] == ["core.json"]
 
 
 def test_an_unknown_corpus_is_a_bad_command_line() -> None:
