@@ -20,8 +20,13 @@ instance and twice (`CoreMirror`, `MIRRORS`): with the settings of roadrunner
 next to it, integrated continuously as roadrunner does (`core_mode`), a
 `oneStep` the state of an advance, a read its value; the call which makes a
 mirror or changes its settings carries them (`core_settings`,
-`tight_settings`), a call a mirror cannot repeat its error (`core_error`,
-`tight_error`).
+`tight_settings`, with the ids of the states of `per_state` and, when the
+mirror is made, the compartment of every species), a `simulate` with
+concentrations `[S]` among its columns the sizes of their compartments at
+its rows (`core_volumes`, `tight_volumes`), and a call a mirror cannot repeat
+its error (`core_error`, `tight_error`). After a failed `simulate` or
+`oneStep` a mirror repeats nothing until the next reset (its state is not
+the one of roadrunner), and every output call carries `<field>_error`.
 """
 
 from __future__ import annotations
@@ -242,6 +247,22 @@ class CoreMirror:
         self.settings = core_settings(r, self.state_ids, tight=tight)
         self.applied: list[tuple[str, float]] = []
         self.stepper = model.stepper(self.settings)
+        self.species_compartments = _species_compartments(sbml)
+        #: whether a call failed since the last reset, the state of the stepper
+        #: is then not the one of roadrunner
+        self.failed = False
+
+    def recorded_settings(self, *, made: bool = False) -> dict[str, Any]:
+        """Get the settings as recorded: with the ids of the states of `per_state`.
+
+        The call which makes the mirror also records the compartment of every
+        species (`species_compartments`), which the floor of a concentration
+        reads.
+        """
+        recorded = {**self.settings, "state_ids": list(self.state_ids)}
+        if made:
+            recorded["species_compartments"] = dict(self.species_compartments)
+        return encode(recorded)
 
     def sync(self, r: Any) -> dict[str, Any]:
         """Take a change of the settings of the integrator of roadrunner."""
@@ -254,11 +275,12 @@ class CoreMirror:
         for key, value in self.applied:
             self.stepper.set_values({key: value})
         self.stepper.set_state(old.state, old.time)
-        return {"settings": encode(settings)}
+        return {"settings": self.recorded_settings()}
 
     def reset(self) -> None:
         """Start again from the model as loaded."""
         self.applied = []
+        self.failed = False
         self.stepper = self.model.stepper(self.settings)
 
     def set_value(self, key: str, value: float) -> None:
@@ -269,7 +291,12 @@ class CoreMirror:
     def simulate(
         self, start: float, end: float, points: int, columns: list[str], rows: list[int]
     ) -> np.ndarray:
-        """Get the rows kept of a `simulate` of roadrunner, integrated continuously."""
+        """Get the rows kept of a `simulate` of roadrunner, integrated continuously.
+
+        The columns of the result are `columns` followed by the sizes of the
+        compartments of the concentrations among them (`volume_ids`).
+        """
+        columns = [*columns, *self.volume_ids(columns)]
         stepper = self.stepper
         stepper.set_state(stepper.state, float(start))
         times = np.linspace(float(start), float(end), int(points))
@@ -289,6 +316,17 @@ class CoreMirror:
             last.advance(float(times[-1]))
         self.stepper = last
         return np.asarray(values)
+
+    def volume_ids(self, columns: list[str]) -> list[str]:
+        """Get the compartments of the concentrations `[S]` among columns, sorted."""
+        found = {
+            self.species_compartments[c[1:-1]]
+            for c in columns
+            if c.startswith("[")
+            and c.endswith("]")
+            and c[1:-1] in self.species_compartments
+        }
+        return sorted(found)
 
     def one_step(self, t: float, dt: float) -> dict[str, Any]:
         """Advance as a `oneStep` of roadrunner and get the state."""
@@ -365,13 +403,19 @@ def _mirror_one(
         mirrors[(id(r), field)] = (r, made)
         if made is None:
             return
-        entry[f"{field}_settings"] = encode(made.settings)
+        entry[f"{field}_settings"] = made.recorded_settings(made=True)
         mirror = made
     elif held[1] is None:
         entry[f"{field}_error"] = "no stepper of the model, see the first call of it"
         return
     else:
         mirror = held[1]
+    if mirror.failed and name not in ("resetToOrigin", "resetAll", "reset"):
+        if name in OUTPUTS:
+            entry[f"{field}_error"] = (
+                "unavailable: a call of the mirror failed since the last reset"
+            )
+        return
     try:
         changed = mirror.sync(r)
         if changed:
@@ -383,9 +427,14 @@ def _mirror_one(
         elif name == "simulate":
             start, end, points = _simulate_grid(r, args, kwargs)
             columns = list(r.timeCourseSelections)
-            entry[field] = encode(
-                mirror.simulate(start, end, points, columns, list(entry["rows"]))
-            )
+            volumes = mirror.volume_ids(columns)
+            values = mirror.simulate(start, end, points, columns, list(entry["rows"]))
+            entry[field] = encode(values[:, : len(columns)])
+            if volumes:
+                entry[f"{field}_volumes"] = {
+                    cid: encode(values[:, len(columns) + k])
+                    for k, cid in enumerate(volumes)
+                }
         elif name == "oneStep":
             entry[field] = mirror.one_step(float(args[0]), float(args[1]))
         elif name in ("getValue", "__getitem__"):
@@ -394,6 +443,20 @@ def _mirror_one(
             entry[field] = None
     except Exception as err:
         entry[f"{field}_error"] = f"{type(err).__name__}: {err}"[:300]
+        if name in ("simulate", "oneStep"):
+            mirror.failed = True
+
+
+#: the calls of roadrunner whose values the mirrors repeat
+OUTPUTS = ("simulate", "oneStep", "getValue", "__getitem__")
+
+
+def _species_compartments(sbml: str) -> dict[str, str]:
+    """Get the compartment of every species of an SBML."""
+    import libsbml
+
+    model = libsbml.readSBMLFromString(sbml).getModel()
+    return {s.getId(): s.getCompartment() for s in model.getListOfSpecies()}
 
 
 def _integrator(r: Any, calls: list[dict[str, Any]]) -> dict[str, Any]:
