@@ -9,7 +9,8 @@ code of the tests makes with tolerances or exactly: `pytest.approx` (its
 `numpy.allclose`, `numpy.isclose`, `numpy.array_equal` and `math.isclose`,
 each only when it is called from a file below the directory of the tests
 (`RECORDING_TESTS`), so the library code which uses them is not recorded. A
-record is the kind of the comparison, the line of the test, the actual value
+record is the kind of the comparison, the file, line and source text of the
+test which made it, the actual value
 (the left one of a numpy comparison, the one compared with the approximation),
 the expected value, the tolerances and whether it held.
 
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import functools
 import json
+import linecache
 import math
 import os
 import sys
@@ -86,13 +88,20 @@ def _encode(value: Any) -> Any:
     return encode(value)
 
 
-def _caller_line() -> int | None:
-    """Get the line of the test file which made the comparison, `None` outside of one."""
+def _caller_line() -> tuple[str, int, str] | None:
+    """Get where in the tests a comparison was made, `None` outside of them.
+
+    Returns:
+        The file relative to the directory of the tests, the line and the
+        stripped source text of the line.
+    """
     frame = sys._getframe(2)
     while frame is not None:
         path = frame.f_code.co_filename
         if path.startswith(str(_TESTS)):
-            return frame.f_lineno
+            line = frame.f_lineno
+            relative = str(Path(path).relative_to(_TESTS.parent))
+            return relative, line, linecache.getline(path, line).strip()[:200]
         if "/numpy/" in path or "/_pytest/" in path or path.endswith("capture.py"):
             frame = frame.f_back
             continue
@@ -100,15 +109,18 @@ def _caller_line() -> int | None:
     return None
 
 
-def _record(kind: str, line: int, entry: dict[str, Any]) -> None:
-    """Add a comparison to the test which runs."""
+def _record(kind: str, where: tuple[str, int, str], entry: dict[str, Any]) -> None:
+    """Add a comparison to the test which runs, with its file, line and source."""
     if _current is None:
         return
     try:
         encoded = {key: _encode(value) for key, value in entry.items()}
     except Exception as err:
         encoded = {"error": repr(err)[:200]}
-    _current["records"].append({"kind": kind, "line": line, **encoded})
+    file, line, source = where
+    _current["records"].append(
+        {"kind": kind, "file": file, "line": line, "source": source, **encoded}
+    )
 
 
 def _all(result: Any) -> bool | None:
@@ -153,6 +165,11 @@ def _recorded(kind: str, function: Callable[..., Any]) -> Callable[..., Any]:
                             for k, v in kwargs.items()
                             if isinstance(v, int | float | bool)
                         },
+                        # the tolerances passed by position, e.g. the rtol of
+                        # `assert_allclose(a, b, 1e-6)`
+                        "positional": [
+                            v for v in args[2:] if isinstance(v, int | float | bool)
+                        ],
                         "passed": passed,
                     },
                 )
