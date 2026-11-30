@@ -58,6 +58,7 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.plot` | `chart` |
 | `sbmlsim.plot.chart` | `Chart`, `ChartAxis` |
 | `sbmlsim.resources` | `DEMO_SBML`, `HCTZ_SBML`, `MIDAZOLAM_SBML`, `REPRESSILATOR_SBML` |
+| `sbmlsim.resources.DEMO_SBML` | `name`, `parent` |
 | `sbmlsim.result` | `ScanResult`, `TimecourseResult`, `scan`, `timecourse` |
 | `sbmlsim.result.ScanResult` | `combine`, `from_netcdf` |
 | `sbmlsim.result.scan` | `BLOCK`, `CHANGES`, `FLAGS`, `INDEX`, `LostErrors`, `MAX_ERRORS`, `POINT`, `STATUS`, `TIME` |

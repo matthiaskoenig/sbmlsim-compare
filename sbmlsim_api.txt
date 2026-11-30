@@ -84,6 +84,8 @@ sbmlsim.parallel:worker_cache
 sbmlsim.plot.chart:Chart
 sbmlsim.plot.chart:ChartAxis
 sbmlsim.plot:chart
+sbmlsim.resources.DEMO_SBML:name
+sbmlsim.resources.DEMO_SBML:parent
 sbmlsim.resources:DEMO_SBML
 sbmlsim.resources:HCTZ_SBML
 sbmlsim.resources:MIDAZOLAM_SBML

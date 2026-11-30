@@ -43,15 +43,15 @@ These runners use names of sbmlsim outside its stable API, the modules of `sbmls
 
 `baselines/<corpus>/<engine>.json` is the outcome of every model of a corpus on an engine, with the version of the corpus, the number of models and of the ones which pass. `baseline --check` exits with 1 when an outcome of a run differs from its baseline, `baseline --write` writes the baselines of a run (a run of a part of a corpus keeps the other outcomes).
 
-<!-- the counts of the baselines, written from them -->
+The models which pass, per corpus and engine, with the other outcomes:
 
 | corpus | core | roadrunner | copasi | amici |
 |---|---|---|---|---|
-| `sbml-testsuite` | | | | |
-| `petab-testsuite` | | | | |
-| `petab-benchmark` | | | | |
+| `sbml-testsuite` | 1754 of 1789 (not_converted 2, not_read 33) | 1576 of 1789 (not_converted 2, not_read 206, simulation_error 5) | 1352 of 1789 (not_converted 2, not_read 371, repeat 6, simulation_error 36, tolerance 22) | 1106 of 1789 (not_converted 2, not_read 668, simulation_error 1, tolerance 12) |
+| `petab-testsuite` | 51 of 51 | 51 of 51 | 51 of 51 | 51 of 51 |
+| `petab-benchmark` | 28 of 34 (tolerance 6) | 28 of 34 (tolerance 6) | 27 of 34 (error 1, tolerance 6) | 27 of 34 (error 1, tolerance 6) |
 
-The outcomes of the engine core on the SBML Test Suite are the ones of sbmlsim's own baseline (`tests/test_committed_baselines.py`).
+The outcomes of the engine core are the ones of sbmlsim's own baselines on all three corpora (`tests/test_committed_baselines.py`): 1754 of 1789 cases of the SBML Test Suite, every case of the PEtab test suite and 28 of 34 problems of the collection, whose 6 others differ from the simulations or the log-likelihood the collection states for reasons sbmlsim's baseline records. roadrunner passes the 1576 cases of the SBML Test Suite it passed in sbmlsim 0.59 (206 not read, 5 failed integrations). The 33 cases the core does not read have a fast reaction, the 2 not converted are cases libsbml does not convert to level 3. Of the problems of the collection, `Isensee_JCB2018` fails in COPASI (LSODA stops) and `Lang_PLOSComputBiol2024` in AMICI (too much work).
 
 ## Continuous integration
 
