@@ -28,7 +28,9 @@ difference = abs(copasi["Cve_hctz"] - roadrunner["Cve_hctz"]).max()
 
 ## What is here
 
-- [Installation](installation.md): the package, its extras and the builds of libroadrunner it runs on.
-- [The engines](engines.md): roadrunner, COPASI and AMICI, their executors and the python scan path, which moved here from sbmlsim 0.59.0.
-- [Benchmarks](benchmarks.md): the load, one simulation and the scans of four packaged models and one large model in every engine, with the agreement of the engines.
-- [The public API of sbmlsim](public-api.md): the rule that this package builds on public names of sbmlsim only, and the list of the names it uses.
+- [Installation](installation.md): the package, its extras, sbmlsim without engines and the builds of libroadrunner it runs on.
+- [The engines](engines.md): roadrunner, COPASI and AMICI, their executors and the python scan path, which moved here from sbmlsim 0.59.0, and the engine core of sbmlsim they are compared with.
+- [Corpora](corpora.md): the SBML Test Suite, the PEtab test suite and the PEtab benchmark collection on every engine, pinned to the commits sbmlsim pins, with the baselines of every engine and the continuous runs.
+- [Measurements](measurement.md): the measurement JSON every corpus and benchmark writes, and its schema.
+- [Benchmarks](benchmarks.md): the load, one simulation and the scans of four packaged models and one large model in every engine, with the agreement of the engines with the engine core.
+- [The public API of sbmlsim](public-api.md): the rule that this package builds on the stable names of sbmlsim only, and the list of the names it uses.

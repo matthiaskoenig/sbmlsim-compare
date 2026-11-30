@@ -1,6 +1,6 @@
 # The engines
 
-roadrunner, COPASI and AMICI are the three engines of `sbmlsim-compare`. They moved here from sbmlsim 0.59.0, where they are engines of its simulator next to the engine core, as they were: their models, their executors and the python scan path they run on, adapted only to build on the [public API of sbmlsim](public-api.md). The package runs on sbmlsim 0.59.0, which still carries its own copies of the three engines, so the moved ones are compared with them (see [The proof of the move](#the-proof-of-the-move)). sbmlsim is planned to simulate with the engine core alone; this package is then where the engine core is compared with the three others.
+roadrunner, COPASI and AMICI are the three engines of `sbmlsim-compare`. They moved here from sbmlsim 0.59.0, the last release where they are engines of its simulator next to the engine core, as they were: their models, their executors and the python scan path they run on, adapted only to build on the [stable API of sbmlsim](public-api.md). sbmlsim now simulates with the engine core alone (sbmlsim-core), so this package is where the engine core is compared with the three others: on the [corpora](corpora.md) and in the [benchmark](benchmarks.md). The results of the engines of sbmlsim 0.59.0 are frozen as records, which the moved engines are compared with (see [The proof of the move](#the-proof-of-the-move)).
 
 ## What an engine runs
 
@@ -35,7 +35,7 @@ Both build a `sbmlsim_compare.simulator.Simulator` of the engine and the setting
 
 ## The proof of the move
 
-`tests/test_sbmlsim_equivalence.py` runs the same simulations and scans with sbmlsim 0.59.0's own `Simulator(engine="roadrunner")` and with this package, in the same process: on the four packaged models of sbmlsim and on a model with events, with changes, events at the changes and a steady state, serially and in a pool, and with a `Formula`, its reduction and a `PK` observable on the HCTZ model, the two give the same numbers to the last bit. COPASI is compared within its integration on a grid, and AMICI, which is deterministic, to the last bit as well. The engine tests of sbmlsim moved with the code and run against it.
+The simulations and scans of `tests/equivalence_cases.py` were run with sbmlsim 0.59.0's own `Simulator(engine=...)` of roadrunner, COPASI and AMICI and frozen as records in `tests/data/sbmlsim_0_59` (`scripts/record_equivalence.py`, the versions in its `manifest.json`: sbmlsim 0.59.0, libroadrunner 2.12.0.dev742, python-copasi 4.48.311, AMICI 1.2.0). `tests/test_sbmlsim_equivalence.py` runs them with this package on the sbmlsim without engines and compares them with the records: on the four packaged models of sbmlsim and on a model with events, with changes, events at the changes and a steady state, serially and in a pool, and with a `Formula`, its reduction and a `PK` observable on the HCTZ model, roadrunner gives the same numbers to the last bit. COPASI is compared within its integration on a grid, and AMICI, which is deterministic, to the last bit as well. The engine tests of sbmlsim moved with the code and run against it.
 
 ## Settings of roadrunner
 

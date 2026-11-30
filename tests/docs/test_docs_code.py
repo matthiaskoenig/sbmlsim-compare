@@ -24,7 +24,7 @@ PAGES = sorted(
 
 
 def test_the_pages_with_code_are_found() -> None:
-    assert PAGES == ["engines.md", "index.md"]
+    assert PAGES == ["engines.md", "index.md", "measurement.md"]
 
 
 @pytest.mark.parametrize("page", PAGES)
