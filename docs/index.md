@@ -1,0 +1,34 @@
+# sbmlsim-compare
+
+[![ci](https://github.com/matthiaskoenig/sbmlsim-compare/actions/workflows/ci.yml/badge.svg)](https://github.com/matthiaskoenig/sbmlsim-compare/actions/workflows/ci.yml) [![lint](https://github.com/matthiaskoenig/sbmlsim-compare/actions/workflows/lint.yml/badge.svg)](https://github.com/matthiaskoenig/sbmlsim-compare/actions/workflows/lint.yml) [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+
+`sbmlsim-compare` compares and benchmarks simulators of models in the [Systems Biology Markup Language](https://sbml.org) (SBML): the Rust engine [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), through [sbmlsim](https://github.com/matthiaskoenig/sbmlsim), against [libroadrunner](https://libroadrunner.org), [COPASI](https://copasi.org) and [AMICI](https://github.com/AMICI-dev/AMICI).
+
+Every engine runs the plans which sbmlsim compiles (the planner of sbmlsim-core), so every engine simulates exactly what sbmlsim specifies: the changes at given times, the events at the changes, the steady states and the rows of the output. A difference between two engines is then a difference of their integrators and not of how each of them reads a simulation, see [The engines](engines.md).
+
+## A first comparison
+
+```python
+import numpy as np
+from sbmlsim.resources import HCTZ_SBML
+from sbmlsim.simulation import Dimension, Scan, Simulation
+
+from sbmlsim_compare import run
+
+# three oral doses of hydrochlorothiazide, followed for a day in minutes
+simulation = Simulation(end=24 * 60, times=np.linspace(0, 24 * 60, 241).tolist())
+scan = Scan(simulation, [Dimension("dose", values={"PODOSE_hctz": [10, 25, 50]}, at=0)])
+
+roadrunner = run("roadrunner", HCTZ_SBML, scan)
+copasi = run("copasi", HCTZ_SBML, scan)
+difference = abs(copasi["Cve_hctz"] - roadrunner["Cve_hctz"]).max()
+```
+
+`run(engine, model, scan)` and `simulate(engine, model, simulation)` are the entry points, for the engines `roadrunner`, `copasi` (the extra `copasi`) and `amici` (the extra `amici`); a scan returns a `ScanResult` of sbmlsim, whose attribute `engine` names the engine, and a simulation a `TimecourseResult`. `DataSetsComparison` (`sbmlsim_compare.comparison.diff`) matches the columns of the results of several simulators and reports their differences above the tolerances.
+
+## What is here
+
+- [Installation](installation.md): the package, its extras and the builds of libroadrunner it runs on.
+- [The engines](engines.md): roadrunner, COPASI and AMICI, their executors and the python scan path, which moved here from sbmlsim 0.59.0.
+- [Benchmarks](benchmarks.md): the load, one simulation and the scans of four packaged models and one large model in every engine, with the agreement of the engines.
+- [The public API of sbmlsim](public-api.md): the rule that this package builds on public names of sbmlsim only, and the list of the names it uses.

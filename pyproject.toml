@@ -1,0 +1,147 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sbmlsim-compare"
+dynamic = ["version"]
+description = "Comparison and benchmarking of SBML simulators: sbmlsim-core against libroadrunner, COPASI and AMICI."
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+	{name="Matthias König", email="konigmatt@googlemail.com"},
+]
+maintainers = [
+	{name="Matthias König", email="konigmatt@googlemail.com"}
+]
+classifiers = [
+	"Development Status :: 3 - Alpha",
+	"Intended Audience :: Science/Research",
+	"Operating System :: OS Independent",
+	"Programming Language :: Python :: 3.14",
+	"Programming Language :: Python :: 3.15",
+	"Programming Language :: Python :: Implementation :: CPython",
+	"Topic :: Scientific/Engineering",
+	"Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+keywords = [
+	"SBML",
+	"simulation",
+	"benchmark",
+	"verification",
+	"roadrunner",
+	"COPASI",
+	"AMICI",
+]
+dependencies = [
+	# the plans of the simulations (compiled by sbmlsim-core), the models, the
+	# results and the units which the engines of this package run on; 0.59.0 is
+	# the last minor which carries the engines itself, the package builds on its
+	# public names only (`sbmlsim_api.txt`)
+	"sbmlsim>=0.59.0,<0.60",
+	# the planner and the engine core the other engines are compared with
+	"sbmlsim-core>=0.49.0",
+	# the develop builds of matthiaskoenig/roadrunner-wheels: the executor of
+	# roadrunner relies on fixes of libroadrunner which are not released yet
+	# (roadrunner #1381, #1382, #1383, #1384, #1420, #1430, #1445, #1446, #1460),
+	# the benchmark on its sparse linear solver KLU (#1450); a direct dependency
+	# so that the source of the index applies to it (`tool.uv.sources`)
+	"libroadrunner>=2.12.0.dev714",
+	# the comparison of the installed libroadrunner with this requirement at
+	# `import sbmlsim_compare` (`sbmlsim_compare.engine.check_roadrunner`)
+	"packaging>=25.0",
+	"python-libsbml>=5.21.2",
+	"numpy>=2.5.3",
+	"pandas>=3.0.6",
+	"xarray>=2026.9.0",
+	"pint>=0.26.1",
+	# the non-compartmental analysis of a PK observable of a scan
+	# (`sbmlsim_compare.simulator.pk`), imported when one is compiled
+	"pkpdutils>=2.0.1",
+]
+
+[project.optional-dependencies]
+# COPASI as an engine of the comparison, see sbmlsim_compare.engine
+copasi = [
+	"python-copasi>=4.48.311",
+]
+# AMICI as an engine of the comparison, built from source on installation (a
+# C++ compiler, a BLAS library and the headers of HDF5 from the system, CMake
+# and SWIG from PyPI) and not part of `dev`; it needs ninja to compile a model
+amici = [
+	"amici>=1.2.0",
+	"ninja",
+]
+dev = [
+	"sbmlsim-compare[copasi]",
+	"ruff>=0.17.4",
+	"pre-commit>=4.6.2",
+	"ty>=0.0.100",
+	"pytest>=9.1.1",
+	"pytest-xdist>=3.8.0",
+	# the probe models of the tests of the executors are written in antimony
+	"antimony>=3.1.3",
+	"zensical>=0.0.68",
+	"mkdocstrings-python>=2.0.9",
+]
+
+[project.urls]
+Homepage = "https://matthiaskoenig.github.io/sbmlsim-compare"
+Documentation = "https://matthiaskoenig.github.io/sbmlsim-compare"
+Repository = "https://github.com/matthiaskoenig/sbmlsim-compare"
+Issues = "https://github.com/matthiaskoenig/sbmlsim-compare/issues"
+
+[tool.hatch.version]
+path = "./src/sbmlsim_compare/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sbmlsim_compare"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# the tests run in parallel (pytest-xdist), `pytest -n 0` runs them in one
+# process; the speed of the scan path is measured on demand,
+# `pytest -m benchmark -n 0 -s tests/simulator/test_benchmark.py`
+addopts = "-n auto --dist worksteal -m 'not benchmark'"
+# a passed subtest is not listed, a failed one is
+verbosity_subtests = 0
+# a warning fails the test which raises it, so a deprecation is fixed when it
+# appears and not when the feature is removed
+filterwarnings = [
+    "error",
+]
+markers = [
+    "benchmark: the speed of the scan path, run on demand with `-n 0 -s`",
+    "slow: a long end-to-end run, deselected on pull requests with `--skip-slow`",
+]
+
+[tool.ty.environment]
+# the package lives in the src layout, the examples, scripts and tests are
+# importable from the root of the repository; the checked python version is
+# inferred from `project.requires-python`
+root = ["./src", "."]
+
+[tool.ty.src]
+include = ["src", "tests", "examples", "scripts"]
+
+[tool.ty.terminal]
+# warnings are failures: keep the codebase free of any diagnostic
+error-on-warning = true
+
+[tool.uv]
+# the version is read from `__init__.py`: a bump of it refreshes the metadata
+# of the editable install, which `importlib.metadata` reads
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/sbmlsim_compare/__init__.py" }]
+
+[tool.uv.sources]
+# the builds of the branch `develop` of libroadrunner, a package index of their
+# wheels (matthiaskoenig/roadrunner-wheels, versions `<version>.dev<run>`);
+# `uv lock --upgrade-package libroadrunner` moves the lock to the latest build
+libroadrunner = { index = "roadrunner-dev" }
+
+[[tool.uv.index]]
+name = "roadrunner-dev"
+url = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/"
+explicit = true

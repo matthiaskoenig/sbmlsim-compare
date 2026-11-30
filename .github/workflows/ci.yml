@@ -1,0 +1,101 @@
+name: ci
+
+on:
+  push:
+    # feature branches are tested through their pull request
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  # the full set of the tests, the long end-to-end runs included, weekly and on
+  # demand; a pull request and a push run the tests without them
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # a newer run supersedes the running one of the same pull request; a push to
+  # develop and a scheduled run are groups of their own and never cancelled
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (ubuntu-latest, 3.14)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up the environment
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        sync: --extra dev
+        # only the pushes to develop save the cache, the other runs restore it
+        save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+    - name: Test
+      env:
+        # the smoke set on a pull request and a push, every test on a schedule
+        # and on demand
+        SKIP_SLOW: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '' || '--skip-slow' }}
+      # word splitting of the option is intended
+      run: uv run --no-sync pytest $SKIP_SLOW --durations=15
+
+  amici:
+    # AMICI is built from source and the tests of its engine compile models, so
+    # the job runs on a push to develop, on a schedule and on demand, and not
+    # for a pull request; a change of the engine runs them locally
+    name: amici engine
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Install the build requirements of AMICI
+      # a C++ compiler, a BLAS library with cblas.h and the headers of HDF5;
+      # CMake and SWIG come from PyPI
+      run: sudo apt-get update && sudo apt-get install -y build-essential libopenblas-dev libhdf5-dev
+    - name: Set up the environment
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        sync: --extra dev --extra amici
+        # the built wheel of amici is cached with the packages, in an entry of
+        # its own
+        cache-suffix: amici
+        save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+    - name: Test
+      # the tests of the engines: every test file with `amici` in its name, the
+      # comparisons of the engines and the equivalence with sbmlsim
+      run: >-
+        uv run --no-sync pytest --skip-slow tests/test_engine.py tests/test_sbmlsim_equivalence.py
+        $(find tests -name 'test_*amici*.py' -o -name 'test_*_engines.py')
+
+  tests:
+    # the name the branch protection requires, see .github/rulesets/develop.json;
+    # it aggregates the jobs, so its name stays when they change
+    name: tests
+    needs: [test, amici]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: Check the results of the tests and of the amici engine
+      env:
+        RESULT: ${{ needs.test.result }}
+        AMICI: ${{ needs.amici.result }}
+        EVENT: ${{ github.event_name }}
+      run: |
+        echo "tests: $RESULT, amici engine: $AMICI"
+        test "$RESULT" = "success"
+        if [ "$EVENT" = "pull_request" ]; then
+          test "$AMICI" = "skipped"
+        else
+          test "$AMICI" = "success"
+        fi

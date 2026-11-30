@@ -1,0 +1,14 @@
+{
+  "type": "Simulation",
+  "time_unit": null,
+  "start": 0.0,
+  "end": 60,
+  "preinit_changes": {
+    "n": 5
+  },
+  "changes": [],
+  "presimulation": null,
+  "times": null,
+  "steps": 60,
+  "time_shift": 0.0
+}

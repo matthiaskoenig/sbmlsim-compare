@@ -1,0 +1,71 @@
+# Checks run before every commit.
+# Install once per checkout with `pre-commit install`.
+#
+# A commit only checks the changed files; `pre-commit run --all-files` checks
+# the whole repository, which is what a newly added hook should be tried with.
+
+# The models of the benchmark and the data of the examples are content, not
+# source, so the whitespace hooks below exclude them.
+
+repos:
+- repo: https://github.com/pre-commit/pre-commit-hooks
+  rev: v6.0.0
+  hooks:
+  - id: check-yaml
+    description: Check yaml files for parseable syntax
+  - id: check-toml
+    description: Check toml files for parseable syntax
+  - id: check-json
+    description: Check json files for parseable syntax
+  - id: check-added-large-files
+    description: Prevent large files from being committed
+    # the models and the data of the examples and tests are large
+    args: [ --maxkb=2000 ]
+    # the large model of the benchmark is larger on purpose, see
+    # benchmarks/models/README.md; it is no part of the package and its
+    # annotations are part of the parse its load measures
+    exclude: ^benchmarks/models/
+  - id: check-merge-conflict
+    description: Check for files that contain merge conflict strings
+  - id: check-symlinks
+    description: Check for symlinks which do not point to anything
+  - id: trailing-whitespace
+    description: Trim trailing whitespaces
+    exclude: '^(benchmarks/models/|examples/comparison/(resources|diff)/)'
+  - id: end-of-file-fixer
+    description: Fix empty lines at ends of files
+    exclude: '^(benchmarks/models/|examples/comparison/(resources|diff)/)'
+  - id: detect-private-key
+    description: Detects the presence of private keys
+  - id: check-case-conflict
+    description: Check for names which conflict on case insensitive filesystems
+  - id: mixed-line-ending
+    description: Normalize mixed line endings
+    args: [ --fix=lf ]
+    exclude: '^(benchmarks/models/|examples/comparison/(resources|diff)/)'
+  - id: debug-statements
+    description: Check for forgotten breakpoints and debugger imports
+
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  # Ruff version, the one locked in uv.lock, which the `ruff` check of
+  # continuous integration installs; raise it when the lock moves.
+  rev: v0.17.6
+  hooks:
+    # Run the linter.
+    - id: ruff-check
+      types_or: [ python, pyi ]
+      args: [ --fix ]
+    # Run the formatter.
+    - id: ruff-format
+      types_or: [ python, pyi ]
+
+- repo: https://github.com/astral-sh/ty-pre-commit
+  # ty version, the one locked in uv.lock, which the `ty` check of continuous
+  # integration runs; raise it when the lock moves.
+  rev: v0.0.114
+  hooks:
+    # Run the type checker on the whole project (see `[tool.ty]` in pyproject.toml).
+    # `--extra dev` syncs the environment with the dev dependencies, so that the
+    # test imports (pytest) resolve.
+    - id: ty
+      args: [ --extra, dev ]
