@@ -1,25 +1,31 @@
 """sbmlsim-compare builds on the public names of sbmlsim only.
 
-Every import of sbmlsim in the package, the tests, the examples and the
-scripts is collected from their syntax trees: `from sbmlsim.a import b` is
-`sbmlsim.a:b`, a module of sbmlsim bound to a name (`from sbmlsim import
-parallel`, `import sbmlsim.simulator.plan as plan`) is `sbmlsim:parallel` and
-`sbmlsim.simulator:plan`, and every attribute read from such a module is
-`sbmlsim.parallel:pool`, also a name set or read by its text on such a module
-(`monkeypatch.setattr(parallel, "pool", ...)`); the code of a script in a
-string, which a test runs in a process of its own, is scanned as well. No path
-component and no name may be private (a
-leading underscore, dunders such as `__version__` excepted), and the set must
-be the committed `sbmlsim_api.txt`, so a new dependency on sbmlsim is a
-visible change of that file; `python -m tests.test_sbmlsim_api` writes it and
-the table of the names in `docs/public-api.md`.
+Every name of sbmlsim the package, the tests, the examples and the scripts
+use is collected from their syntax trees as `parent:child`, every step of its
+path: `from sbmlsim.a import b` is `sbmlsim:a` and `sbmlsim.a:b`, and an import
+binds a name to its path in sbmlsim (`import sbmlsim.a.b` binds `sbmlsim`,
+`import sbmlsim.a.b as x` binds `x`, `from sbmlsim.a import b as c` binds `c`
+whether `b` is a module, a class, a function or a constant), so every
+attribute chain rooted at such a name is followed to its end:
+`sbmlsim.a.b._c`, `model.model_sbml._flatten` and `SBMLModel._planning` are
+all names of sbmlsim. A name set or read by its text (`setattr(parallel,
+"pool", ...)`, `monkeypatch.setattr("sbmlsim.a.b", ...)`) and the code of a
+script in a string, which a test runs in a process of its own, are scanned as
+well. No component may be private (a leading underscore, dunders such as
+`__version__` excepted), no module of sbmlsim may be imported by its name as
+text (`importlib.import_module`, `__import__`), which the syntax tree cannot
+follow, and the set must be the committed `sbmlsim_api.txt`, so a new
+dependency on sbmlsim is a visible change of that file;
+`python -m tests.test_sbmlsim_api` writes it and the table of the names in
+`docs/public-api.md`.
 """
 
 import ast
-import importlib.util
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+
+import pytest
 
 #: the root of the repository
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,68 +43,62 @@ API_PAGE = ROOT / "docs" / "public-api.md"
 NAMES_HEADING = "## The names in use"
 
 
-def _is_module(name: str) -> bool:
-    """Whether a dotted name of sbmlsim is a module (and not a name in one)."""
-    try:
-        return importlib.util.find_spec(name) is not None
-    except ModuleNotFoundError:
-        return False
-
-
 def _private(part: str) -> bool:
     """Whether a component of a name is private: a leading underscore, not a dunder."""
     return part.startswith("_") and not (part.startswith("__") and part.endswith("__"))
 
 
-def _names(tree: ast.Module) -> Iterator[str]:
-    """Get the names of sbmlsim a module imports, as `module:name`."""
-    modules: dict[str, str] = {}
+def _of_sbmlsim(name: str) -> bool:
+    """Whether a dotted name is sbmlsim or in it (and not, e.g., sbmlsim_compare)."""
+    return name == "sbmlsim" or name.startswith("sbmlsim.")
+
+
+def _steps(path: str) -> Iterator[str]:
+    """Get every step of a dotted path of sbmlsim as `parent:child`."""
+    parts = path.split(".")
+    for k in range(1, len(parts)):
+        yield f"{'.'.join(parts[:k])}:{parts[k]}"
+
+
+#: the functions which import a module by its name
+IMPORTERS = ("import_module", "__import__")
+
+#: the functions which read or write an attribute by its name
+ACCESSORS = ("setattr", "getattr", "delattr", "hasattr")
+
+
+def _bindings(tree: ast.Module) -> dict[str, str]:
+    """Get every name an import binds to sbmlsim or to a name of it, by its path.
+
+    `import sbmlsim.a.b` binds `sbmlsim`, `import sbmlsim.a.b as x` binds `x`
+    to `sbmlsim.a.b` and `from sbmlsim.a import b as c` binds `c` to
+    `sbmlsim.a.b`, whether `b` is a module, a class, a function or a constant.
+    """
+    bound: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            if node.module != "sbmlsim" and not node.module.startswith("sbmlsim."):
-                continue
-            for alias in node.names:
-                yield f"{node.module}:{alias.name}"
-                full = f"{node.module}.{alias.name}"
-                if _is_module(full):
-                    modules[alias.asname or alias.name] = full
+            if _of_sbmlsim(node.module):
+                for alias in node.names:
+                    bound[alias.asname or alias.name] = f"{node.module}.{alias.name}"
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name != "sbmlsim" and not alias.name.startswith("sbmlsim."):
-                    continue
-                parent, _, child = alias.name.rpartition(".")
-                if parent:
-                    yield f"{parent}:{child}"
-                if alias.asname:
-                    modules[alias.asname] = alias.name
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Name)
-            and node.value.id in modules
-        ):
-            yield f"{modules[node.value.id]}:{node.attr}"
-        elif (
-            isinstance(node, ast.Call)
-            and len(node.args) >= 2
-            and isinstance(node.args[0], ast.Name)
-            and node.args[0].id in modules
-            and isinstance(node.args[1], ast.Constant)
-            and isinstance(node.args[1].value, str)
-            and _called(node) in ("setattr", "getattr", "delattr", "hasattr")
-        ):
-            yield f"{modules[node.args[0].id]}:{node.args[1].value}"
-        elif (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and "import" in node.value
-            and "sbmlsim" in node.value
-        ):
-            try:
-                script = ast.parse(node.value)
-            except SyntaxError:
-                continue
-            yield from _names(script)
+                if _of_sbmlsim(alias.name):
+                    if alias.asname:
+                        bound[alias.asname] = alias.name
+                    else:
+                        bound["sbmlsim"] = "sbmlsim"
+    return bound
+
+
+def _path(node: ast.expr, bound: dict[str, str]) -> str | None:
+    """Get the path of sbmlsim of an attribute chain rooted at a bound name."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name) or node.id not in bound:
+        return None
+    return ".".join([bound[node.id], *reversed(parts)])
 
 
 def _called(node: ast.Call) -> str:
@@ -110,25 +110,101 @@ def _called(node: ast.Call) -> str:
     return ""
 
 
-def used_names() -> set[str]:
-    """Get every name of sbmlsim the repository uses, see the module."""
-    names: set[str] = set()
+def _text(node: ast.AST) -> str | None:
+    """Get the text of a string constant."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def _names(tree: ast.Module) -> Iterator[str]:
+    """Get the names of sbmlsim a module uses, as `parent:child`, see the module."""
+    bound = _bindings(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            if _of_sbmlsim(node.module):
+                for alias in node.names:
+                    yield from _steps(f"{node.module}.{alias.name}")
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if _of_sbmlsim(alias.name):
+                    yield from _steps(alias.name)
+        elif isinstance(node, ast.Attribute):
+            path = _path(node, bound)
+            if path is not None:
+                yield from _steps(path)
+        elif isinstance(node, ast.Call) and _called(node) in ACCESSORS and node.args:
+            # `setattr(module, "name", ...)` and `setattr("sbmlsim.a.name", ...)`
+            first = node.args[0]
+            target = _text(first)
+            if target is not None and _of_sbmlsim(target):
+                yield from _steps(target)
+            elif len(node.args) >= 2 and (name := _text(node.args[1])) is not None:
+                path = _path(first, bound)
+                if path is not None:
+                    yield from _steps(f"{path}.{name}")
+        elif (text := _text(node)) is not None and "sbmlsim" in text:
+            # the code of a script which a test runs in a process of its own
+            if "import" not in text:
+                continue
+            try:
+                script = ast.parse(text)
+            except SyntaxError:
+                continue
+            yield from _names(script)
+
+
+def _dynamic(tree: ast.Module) -> Iterator[str]:
+    """Get the modules of sbmlsim a module imports by their names as text.
+
+    `importlib.import_module("sbmlsim...")` and `__import__("sbmlsim...")`
+    reach a module the syntax tree cannot follow, so they are refused.
+    """
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _called(node) in IMPORTERS and node.args:
+            module = _text(node.args[0])
+            if module is not None and _of_sbmlsim(module):
+                yield module
+        elif (text := _text(node)) is not None and "sbmlsim" in text and "(" in text:
+            try:
+                script = ast.parse(text)
+            except SyntaxError:
+                continue
+            yield from _dynamic(script)
+
+
+def _scanned() -> Iterator[ast.Module]:
+    """Get the syntax tree of every python file of the repository which is scanned."""
     for directory in SCANNED:
         for path in sorted((ROOT / directory).rglob("*.py")):
             # this module names private names in the test of the scan
             if path == Path(__file__).resolve():
                 continue
-            names.update(_names(ast.parse(path.read_text(encoding="utf-8"))))
-    return names
+            yield ast.parse(path.read_text(encoding="utf-8"))
+
+
+def used_names() -> set[str]:
+    """Get every name of sbmlsim the repository uses, see the module."""
+    return {name for tree in _scanned() for name in _names(tree)}
+
+
+def _privates(names: Iterator[str] | set[str]) -> list[str]:
+    """Get the names which have a private component."""
+    return sorted(
+        name
+        for name in names
+        if any(_private(part) for part in name.replace(":", ".").split("."))
+    )
 
 
 def test_no_private_name_of_sbmlsim_is_used() -> None:
-    private = sorted(
-        name
-        for name in used_names()
-        if any(_private(part) for part in name.replace(":", ".").split("."))
-    )
+    private = _privates(used_names())
     assert not private, f"private names of sbmlsim: {private}"
+
+
+def test_no_module_of_sbmlsim_is_imported_by_its_name() -> None:
+    dynamic = sorted({module for tree in _scanned() for module in _dynamic(tree)})
+    assert not dynamic, f"modules of sbmlsim imported by their names: {dynamic}"
 
 
 def test_the_names_of_sbmlsim_are_the_committed_list() -> None:
@@ -182,13 +258,74 @@ def test_the_scan_finds_an_import_a_module_and_its_attributes() -> None:
         "sbmlsim:parallel",
         "sbmlsim.parallel:pool",
         "sbmlsim.parallel:_CACHE",
+        "sbmlsim:units",
         "sbmlsim.units:ureg",
+        "sbmlsim:simulation",
         "sbmlsim.simulation:Simulation",
+        "sbmlsim:simulator",
         "sbmlsim.simulator:plan",
         "sbmlsim.simulator.plan:Plan",
     }
     assert _private("_flatten")
     assert not _private("__version__")
+
+
+#: a private name of sbmlsim reached through every form of an import, each of
+#: which the scan flags
+PRIVATE_FORMS = {
+    "a name of a module": "from sbmlsim.model.model_sbml import _flatten\n",
+    "a private module": "from sbmlsim import _forkserver\n",
+    "a plain import of a module": (
+        "import sbmlsim.model.model_sbml\nsbmlsim.model.model_sbml._flatten('')\n"
+    ),
+    "a plain import of the package": "import sbmlsim\nsbmlsim._anything\n",
+    "an alias of a module": ("import sbmlsim.model.model_sbml as m\nm._flatten('')\n"),
+    "a chain from a package": "from sbmlsim import model\nmodel.model_sbml._flatten\n",
+    "a member of a class": "from sbmlsim.model import SBMLModel\nSBMLModel._planning\n",
+    "a member of an aliased class": (
+        "from sbmlsim.model import SBMLModel as M\nM()._planning\nM._planning\n"
+    ),
+    "a member of a function": (
+        "from sbmlsim.simulator.plans import compile_scan\ncompile_scan._cache\n"
+    ),
+    "an attribute by its name": (
+        "from sbmlsim import parallel\nmonkeypatch.setattr(parallel, '_CACHE', {})\n"
+    ),
+    "a chain by its name": (
+        "from sbmlsim import model\ngetattr(model.model_sbml, '_flatten')\n"
+    ),
+    "a path by its name": "monkeypatch.setattr('sbmlsim.parallel._CACHE', {})\n",
+    "the code of a script": "SCRIPT = 'import sbmlsim\\nsbmlsim._x\\n'\n",
+}
+
+#: a module of sbmlsim imported by its name, which the scan refuses
+DYNAMIC_FORMS = {
+    "import_module": "import importlib\nimportlib.import_module('sbmlsim.model')\n",
+    "a bare import_module": (
+        "from importlib import import_module\nimport_module('sbmlsim')\n"
+    ),
+    "__import__": "__import__('sbmlsim.parallel')\n",
+    "the code of a script": "SCRIPT = '__import__(\\'sbmlsim.parallel\\')\\n'\n",
+}
+
+
+@pytest.mark.parametrize("form", list(PRIVATE_FORMS))
+def test_a_private_name_is_flagged_in_every_form(form: str) -> None:
+    assert _privates(set(_names(ast.parse(PRIVATE_FORMS[form])))), form
+
+
+@pytest.mark.parametrize("form", list(DYNAMIC_FORMS))
+def test_an_import_by_its_name_is_flagged(form: str) -> None:
+    assert list(_dynamic(ast.parse(DYNAMIC_FORMS[form]))), form
+
+
+def test_the_package_itself_is_no_name_of_sbmlsim() -> None:
+    tree = ast.parse(
+        "import sbmlsim_compare\nfrom sbmlsim_compare import engine\n"
+        "engine._import_optional\nimport_module('sbmlsim_compare._x')\n"
+    )
+    assert not set(_names(tree))
+    assert not list(_dynamic(tree))
 
 
 if __name__ == "__main__":
