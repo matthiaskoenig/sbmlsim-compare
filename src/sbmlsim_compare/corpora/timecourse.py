@@ -19,6 +19,10 @@ The outcome of a run, the word of its baseline:
 | `no_reference` | another | it simulates the run, the core does not |
 | `not_read` | any | the engine does not load the model |
 | `simulation_error` | any | the engine does not simulate the run |
+| `not_compared` | any | the run selects nothing of the model but the time |
+
+A comparison of the time alone does not pass either: nothing of the model is
+compared.
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ DIFFERS: Final = "differs"
 NO_REFERENCE: Final = "no_reference"
 NOT_READ: Final = "not_read"
 SIMULATION_ERROR: Final = "simulation_error"
+NOT_COMPARED: Final = "not_compared"
 
 
 @dataclass(frozen=True)
@@ -212,6 +217,21 @@ def run_engines(
             continue
         for run in model.runs:
             timings = dict(load_timing)
+            if run.selections is not None and not set(run.selections) - {"time"}:
+                if engine == backends.CORE:
+                    core[run.id] = None
+                documents.append(
+                    document(
+                        run,
+                        m.status(
+                            m.FAILED,
+                            "the simulation selects nothing of the model but the time",
+                            NOT_COMPARED,
+                        ),
+                        timings,
+                    )
+                )
+                continue
             try:
                 if run.selections is not None:
                     loaded.set_selections(list(run.selections))
@@ -248,6 +268,9 @@ def run_engines(
             agreement = m.scaled_agreement(
                 reference, columns, TOLERANCES["absolute_tolerance"]
             )
+            if not set(reference) - {"time"}:
+                # nothing of the model is compared, the time alone
+                agreement["passed"] = False
             documents.append(
                 document(
                     run,

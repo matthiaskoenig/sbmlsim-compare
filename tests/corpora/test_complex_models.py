@@ -251,3 +251,17 @@ def test_the_token_reaches_git_through_its_environment_and_no_error(
     assert "failed with exit code" in text
     assert all(token not in a and basic not in a for call in calls for a in call)
     assert c.redact(f"x {basic} {token} y", [basic, token]) == "x *** *** y"
+
+
+def test_a_run_of_the_time_alone_compares_nothing(pkdb_models: Path) -> None:
+    model = c.pkdb_models(pkdb_models)[1]
+    alone = t.TimecourseModel(
+        key=model.key,
+        source=model.source,
+        root=model.root,
+        runs=(t.TimecourseRun(id="time", start=0.0, times=(0.0, 1.0, 2.0)),),
+    )
+    documents = t.run_engines(alone, ["core", "roadrunner"], c.CORPUS, "test")
+    assert [d["status"]["outcome"] for d in documents] == ["not_compared"] * 2
+    for document in documents:
+        m.validate(document)

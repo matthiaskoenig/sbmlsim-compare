@@ -203,11 +203,15 @@ def parse_sedml(text: str, sbml_file: str, sbml: str = "") -> dict[str, Any]:
     """Get the time course of a SED-ML file of an entry.
 
     The first task of a `uniformTimeCourse` on the SBML of the entry, in the
-    order of the file: its start (`initialTime`), output start, end and steps
-    (`numberOfSteps`, or `numberOfPoints` of level 1 version 1 to 3, which
-    are steps as well), the values its model changes and the variables of the
-    data generators of the task as selections (`time` first, a species its
-    concentration `[S]` unless it has only substance units).
+    order of the file, whose data generators name a selection: its start
+    (`initialTime`), output start, end and steps (`numberOfSteps`, or
+    `numberOfPoints` of level 1 version 1 to 3, which are steps as well), the
+    values its model changes and the variables of the data generators of the
+    task as selections (`time` first, a species its concentration `[S]`
+    unless it has only substance units), with the targets of the variables
+    it does not read (`dropped`). A task whose variables name no selection,
+    e.g. one whose outputs are of a `repeatedTask` over it (a scan), is not
+    expressed, so an entry never compares the time alone.
 
     Args:
         text: the SED-ML.
@@ -265,14 +269,37 @@ def parse_sedml(text: str, sbml_file: str, sbml: str = "") -> dict[str, Any]:
             )
             continue
         selections = ["time"]
+        dropped: list[str] = []
         for variable in _children(root, "variable"):
             if variable.get("taskReference") != tid:
                 continue
             if variable.get("symbol", "").endswith(":time"):
                 continue
-            selection = _selection(variable.get("target", ""), only_substance)
-            if selection is not None and selection not in selections:
+            target = variable.get("target", "")
+            selection = _selection(target, only_substance)
+            if selection is None:
+                dropped.append(target or variable.get("symbol", ""))
+            elif selection not in selections:
                 selections.append(selection)
+        if len(selections) == 1:
+            repeated = sorted(
+                r.get("id", "")
+                for r in _children(root, "repeatedTask")
+                if any(sub.get("task") == tid for sub in _children(r, "subTask"))
+            )
+            if repeated:
+                reasons.append(
+                    f"the outputs of the task '{tid}' are of the repeatedTask "
+                    f"'{repeated[0]}' over it"
+                )
+            elif dropped:
+                reasons.append(
+                    f"no variable of the task '{tid}' names a selection the runner "
+                    f"reads ({', '.join(dropped[:3])})"
+                )
+            else:
+                reasons.append(f"no variable of the task '{tid}' names a selection")
+            continue
         algorithm = next(
             (a.get("kisaoID") for a in _children(simulation, "algorithm")), None
         )
@@ -284,6 +311,7 @@ def parse_sedml(text: str, sbml_file: str, sbml: str = "") -> dict[str, Any]:
             "steps": steps,
             "changes": changes,
             "selections": selections,
+            "dropped": dropped,
             "algorithm": algorithm,
         }
     raise NotExpressible("; ".join(reasons) or "the SED-ML has no time course")
@@ -511,6 +539,44 @@ def write_selection(content: Mapping[str, Any], out: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(f'{lines},\n "entries": [\n{entries}\n ]\n}}\n', encoding="utf-8")
     return out
+
+
+def reparse(
+    listing: Mapping[str, Any], root: Path, selected: str | None = None
+) -> dict[str, Any]:
+    """Get a list with the SED-ML of its usable entries parsed again, from the files of a directory.
+
+    For a change of the parser: the pinned files of every usable entry (the
+    directory of the entries, `fetch`) are read again without the API, so an
+    entry the parser now refuses becomes `not_expressible` with its reason;
+    the other entries are kept as they are.
+
+    Args:
+        listing: the list.
+        root: the directory of its entries.
+        selected: the date of the list, today without.
+
+    Returns:
+        The list, of a new version when an entry changed.
+    """
+    entries = []
+    for entry in listing["entries"]:
+        line = dict(entry)
+        if entry["status"] == USABLE:
+            directory = Path(root) / entry["id"]
+            sbml = (directory / entry["sbml"]["file"]).read_text("utf-8", "replace")
+            sedml = (directory / entry["sedml"]["file"]).read_text("utf-8", "replace")
+            try:
+                line["simulation"] = parse_sedml(sedml, entry["sbml"]["file"], sbml)
+                line["reason"] = None
+            except NotExpressible as err:
+                line.update(
+                    status=NOT_EXPRESSIBLE,
+                    simulation=None,
+                    reason=f"{entry['sedml']['file']}: {err}"[:500],
+                )
+        entries.append(line)
+    return selection(entries, selected)
 
 
 # -- the corpus --------------------------------------------------------------

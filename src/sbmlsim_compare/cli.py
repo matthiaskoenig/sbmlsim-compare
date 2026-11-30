@@ -49,6 +49,18 @@ BASELINES = Path("baselines")
 BENCHMARK = "benchmark"
 
 
+def _shard(text: str) -> tuple[int, int]:
+    """Get the shard `K/N` of the command line."""
+    k, _, n = text.partition("/")
+    try:
+        shard = (int(k), int(n))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"a shard is K/N, not '{text}'") from None
+    if not 1 <= shard[0] <= shard[1]:
+        raise argparse.ArgumentTypeError(f"the shard {text} is none of {n}")
+    return shard
+
+
 def _parser() -> argparse.ArgumentParser:
     """Get the parser of the command line."""
     from sbmlsim_compare.backends import ENGINES
@@ -67,6 +79,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--models", nargs="+", help="the ids of the models, all without")
     run.add_argument("--smoke", action="store_true", help="the smoke set of the corpus")
+    run.add_argument(
+        "--shard",
+        type=_shard,
+        help="K/N: the K-th of N shards of the models, every N-th from the K-th on",
+    )
     run.add_argument(
         "--out",
         type=Path,
@@ -127,6 +144,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     select.add_argument(
         "--models", nargs="+", help="the entries, every curated one without"
+    )
+    select.add_argument(
+        "--reparse",
+        action="store_true",
+        help="parse the SED-ML of the usable entries of the list again from the cache, without the API",
     )
 
     records = commands.add_parser(
@@ -193,6 +215,7 @@ def _run(arguments: argparse.Namespace) -> int:
         engines=arguments.engines,
         ids=arguments.models,
         smoke=arguments.smoke,
+        shard=arguments.shard,
         workers=arguments.workers,
         progress=progress,
         timeout=arguments.timeout,
@@ -249,6 +272,20 @@ def _select(arguments: argparse.Namespace) -> int:
     from sbmlsim_compare.corpora import biomodels
 
     out = arguments.out or biomodels.selection_path()
+    if arguments.reparse:
+        import shutil
+
+        listing = biomodels.read_selection()
+        root = biomodels.fetch(listing)
+        list(biomodels.entries(root, None, listing))  # every usable entry is there
+        content = biomodels.reparse(listing, root)
+        biomodels.write_selection(content, out)
+        target = root.with_name(str(content["version"]))
+        if root != target and not target.exists() and root.is_dir():
+            # the files of the entries are the pinned ones of either list
+            shutil.copytree(root, target)
+        print(f"{out}: {content['counts']}, version {content['version']}")
+        return 0
 
     def progress(line: dict) -> None:
         print(

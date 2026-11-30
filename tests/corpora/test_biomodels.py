@@ -75,10 +75,38 @@ def test_the_time_course_of_a_sedml_is_its_first_uniform_time_course() -> None:
         "steps": 30,
         "changes": {"k": 2.5, "[A]": 3.0},
         "selections": ["time", "[A]", "B", "k"],
+        "dropped": [],
         "algorithm": None,
     }
     times = b.output_times(simulation)
     assert len(times) == 31 and times[0] == 5.0 and times[-1] == 20.0
+
+
+def test_a_task_whose_outputs_are_of_a_repeated_task_is_not_expressed() -> None:
+    scan = (
+        _sedml()
+        .replace('taskReference="second"', 'taskReference="scan"')
+        .replace(
+            "</listOfTasks>",
+            '<repeatedTask id="scan" range="r"><listOfSubTasks>'
+            '<subTask task="second"/></listOfSubTasks></repeatedTask></listOfTasks>',
+        )
+    )
+    with pytest.raises(b.NotExpressible, match="repeatedTask 'scan' over it"):
+        b.parse_sedml(scan, "model.xml", SBML)
+    unread = _sedml().replace("species[@id='A']\"/>", "species[@id='A']/@x\"/>")
+    simulation = b.parse_sedml(unread, "model.xml", SBML)
+    assert simulation["dropped"] == [
+        "/sbml:sbml/sbml:model/sbml:listOfSpecies/sbml:species[@id='A']/@x"
+    ]
+    assert simulation["selections"] == ["time", "B", "k"]
+    only_time = _sedml()
+    for selection in ("'A'", "'B'", "'k'"):
+        only_time = only_time.replace(
+            f'[@id={selection}]"/>', f'[@id={selection}]/@x"/>'
+        )
+    with pytest.raises(b.NotExpressible, match="no variable of the task 'second'"):
+        b.parse_sedml(only_time, "model.xml", SBML)
 
 
 def test_the_points_of_level_1_version_3_are_steps() -> None:
@@ -217,3 +245,32 @@ def test_the_api_answers_an_entry() -> None:
     line = b.select_entry("BIOMD0000000012")
     assert line["status"] == b.USABLE
     assert line["simulation"]["end"] == 10.0
+
+
+def test_a_shard_runs_every_nth_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sbmlsim_compare.cli import main
+
+    monkeypatch.setenv(b.PATH_VARIABLE, str(FIXTURES))
+    out = tmp_path / "results"
+    assert (
+        main(
+            [
+                "run",
+                "biomodels",
+                "--smoke",
+                "--shard",
+                "2/3",
+                "--engines",
+                "core",
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
+    assert [d["model"]["id"] for d in m.read(out)] == ["BIOMD0000000010"]
+    with pytest.raises(SystemExit) as raised:
+        main(["run", "biomodels", "--shard", "4/3"])
+    assert raised.value.code == 2

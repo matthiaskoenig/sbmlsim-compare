@@ -193,6 +193,7 @@ def run(
     ids: Sequence[str] | None = None,
     smoke: bool = False,
     workers: int = 1,
+    shard: tuple[int, int] | None = None,
     progress: Callable[[str, list[dict[str, Any]]], None] | None = None,
     timeout: float | None = None,
 ) -> list[Path]:
@@ -205,6 +206,9 @@ def run(
             engine which is not installed is skipped with a warning.
         ids: the models, all of them without.
         smoke: run the smoke set of the corpus (with `ids` both).
+        shard: `(k, n)`, the `k`-th of `n` shards of the models (1-based):
+            every `n`-th model from the `k`-th on, in the order of the
+            corpus, so a long run is split over jobs.
         workers: the processes the models are run in, `1` in this process.
         progress: called with the id and the measurements of every model.
         timeout: the seconds a model may take on its engines, `None` without
@@ -227,6 +231,11 @@ def run(
     if smoke:
         wanted.extend(selected.smoke)
     items = list(selected.items(root, wanted or None))
+    if shard is not None:
+        k, n = shard
+        if not 1 <= k <= n:
+            raise ValueError(f"The shard {k}/{n} is none of the {n} shards.")
+        items = items[k - 1 :: n]
     written: list[Path] = []
 
     def keep(item: Any, documents: list[dict[str, Any]]) -> None:
