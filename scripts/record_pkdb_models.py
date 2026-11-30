@@ -50,7 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from recording.battery import battery_runs
 from recording.common import encode
-from recording.store import RECORDS, Part, Store
+from recording.store import RECORDS, TEST_RULE, Part, Store
 from recording.suite import check_suite, merge_suite, run_suite, split_suite
 from recording.trace import traced
 
@@ -94,6 +94,20 @@ CREDIBILITY_MODELS = (
     "inulin",
     "lenvatinib",
     "torasemide",
+)
+
+#: the rule of the traces of the tissue models, which have no reference of the core
+TPM_RULE = (
+    "No reference of the core yet: these scripts drive roadrunner by its state "
+    "(setValue after resetToOrigin, one simulate after the other from the state "
+    "the last one left, copies of a state, the rates of change and the "
+    "elasticities), which the core runs only with the stepper of sbmlsim-core "
+    "0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the "
+    "reference is taken when these records are taken again on sbmlsim 0.59. "
+    "Until then a value of the stepper lies within 2.7e-7 x the largest "
+    "magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or "
+    "within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. "
+    "A value beyond is a finding, never a new record."
 )
 
 #: the most rows of the grid of the battery kept of a simulation of a model
@@ -177,32 +191,73 @@ def tpm_part(script: str) -> Part:
         ),
         compute=lambda: traced(f"pkdb_models.tpm.{script}"),
         compressed=True,
+        rule=TPM_RULE,
     )
 
 
 def parameters(repository: Path) -> dict[str, Any]:
     """Get the tables of `parameters_from_sbml` of the model of every package."""
+    import libsbml
+    from sbmlsim.engine import Engine
+    from sbmlsim.model.model_sbml import load_model
     from sbmlsim.sensitivity.parameters import parameters_from_sbml
 
     packages = _tests_module(repository, "model_packages")
-    record: dict[str, Any] = {}
+    record: dict[str, Any] = {
+        "settings": (
+            "roadrunner compiled at O0 (LLJIT), the values after the "
+            "initialization, no integration; the core the model as loaded "
+            "(load_model(path, Engine.CORE).loaded_value)"
+        )
+    }
     for model in packages.PACKAGES:
         obj = packages.model_object(model)
         if obj is None or obj.model_path is None:
             continue
         path = Path(obj.model_path)
+        sbml = libsbml.readSBMLFromFile(str(path)).getModel()
+        only_substance = {
+            s.getId() for s in sbml.getListOfSpecies() if s.getHasOnlySubstanceUnits()
+        }
+        try:
+            core: Any = load_model(path, Engine.CORE)
+        except Exception as err:
+            core = f"{type(err).__name__}: {err}"[:300]
         record[model] = {
             "model": str(path.relative_to(repository)),
             "parameters": [
-                {"uid": p.uid, "name": p.name, "value": p.value, "unit": p.unit}
+                {
+                    "uid": p.uid,
+                    "name": p.name,
+                    "value": p.value,
+                    "core": _core_value(core, p.uid, only_substance),
+                    "unit": p.unit,
+                }
                 for p in parameters_from_sbml(path)
             ],
         }
+        if isinstance(core, str):
+            record[model]["core_error"] = core
     return record
 
 
+def _core_value(core: Any, uid: str, only_substance: set[str]) -> float | None:
+    """Get the value of a parameter of `parameters_from_sbml` in the core as loaded."""
+    if isinstance(core, str):
+        return None
+    selection = f"[{uid}]" if uid in only_substance else uid
+    try:
+        return float(core.loaded_value(selection))
+    except Exception:
+        return None
+
+
 def equilibration(repository: Path) -> dict[str, Any]:
-    """Get the equilibrated groups of the sensitivity analysis of HCTZ on roadrunner."""
+    """Get the equilibrated groups of the sensitivity analysis of HCTZ.
+
+    On roadrunner and, as the reference of the core (`core`), on the engine
+    core, both with the settings of the project.
+    """
     from sbmlsim.model import AbstractModel
     from sbmlsim.simulator import Simulator
 
@@ -218,37 +273,53 @@ def equilibration(repository: Path) -> dict[str, Any]:
     ).HCTZSimulationExperiment
     model_path = Path(hctz.MODEL.model_path)
     settings = hctz.MODEL.simulator
-    simulator = Simulator(
-        n_workers=1, engine="roadrunner", **settings.integrator_settings()
-    )
-    model = simulator.load(AbstractModel(source=model_path))
     record: dict[str, Any] = {
         "model": str(model_path.relative_to(repository)),
         "settings": encode(settings.integrator_settings()),
         "groups": {},
     }
+    simulators = {
+        engine: Simulator(n_workers=1, engine=engine, **settings.integrator_settings())
+        for engine in ("roadrunner", "core")
+    }
+    models = {
+        engine: simulator.load(AbstractModel(source=model_path))
+        for engine, simulator in simulators.items()
+    }
+    timecourses = ["Carm_hctz", *(sid for _, sid, _ in analysis.EXTREMES.values())]
     for group in analysis.SENSITIVITY_GROUPS:
         simulation = equilibrated_simulation(
             group.simulation, model_path, resets=experiment.urine_reset
         )
-        ds = simulator.run(model, simulation).ds
-        time = ds["time"].values
-        rows = _thinned_rows(len(time), EQUILIBRATION_ROWS)
-        timecourses = ["Carm_hctz", *(sid for _, sid, _ in analysis.EXTREMES.values())]
-        observed = simulator.run(model, simulation, observables=analysis.OBSERVABLES).ds
-        record["groups"][group.uid] = {
-            "preinit_changes": encode(dict(group.simulation.preinit_changes)),
-            "start": {str(k): encode(ds[k].values[0]) for k in _timecourses(ds)},
-            "end": {str(k): encode(ds[k].values[-1]) for k in _timecourses(ds)},
-            "rows": rows,
-            "time": encode(time[rows]),
-            "timecourses": {sid: encode(ds[sid].values[rows]) for sid in timecourses},
-            "observables": {
-                str(k): encode(observed[k].values)
-                for k in observed.data_vars
-                if "time" not in observed[k].dims
-            },
+        entry: dict[str, Any] = {
+            "preinit_changes": encode(dict(group.simulation.preinit_changes))
         }
+        for engine, simulator in simulators.items():
+            ds = simulator.run(models[engine], simulation).ds
+            time = ds["time"].values
+            rows = _thinned_rows(len(time), EQUILIBRATION_ROWS)
+            observed = simulator.run(
+                models[engine], simulation, observables=analysis.OBSERVABLES
+            ).ds
+            result = {
+                "start": {str(k): encode(ds[k].values[0]) for k in _timecourses(ds)},
+                "end": {str(k): encode(ds[k].values[-1]) for k in _timecourses(ds)},
+                "rows": rows,
+                "time": encode(time[rows]),
+                "timecourses": {
+                    sid: encode(ds[sid].values[rows]) for sid in timecourses
+                },
+                "observables": {
+                    str(k): encode(observed[k].values)
+                    for k in observed.data_vars
+                    if "time" not in observed[k].dims
+                },
+            }
+            if engine == "roadrunner":
+                entry.update(result)
+            else:
+                entry["core"] = result
+        record["groups"][group.uid] = entry
     return record
 
 
@@ -316,6 +387,7 @@ def main(argv: list[str] | None = None) -> int:
             ),
             compressed=True,
             compare=check_suite,
+            rule=TEST_RULE,
             split=split_suite,
             merge=merge_suite,
         ),
@@ -334,6 +406,7 @@ def main(argv: list[str] | None = None) -> int:
             ),
             compressed=True,
             compare=check_suite,
+            rule=TEST_RULE,
             split=split_suite,
             merge=merge_suite,
         ),

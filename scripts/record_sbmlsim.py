@@ -48,7 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from recording.battery import battery_record
 from recording.common import encode
-from recording.store import RECORDS, Part, Store
+from recording.store import RECORDS, TEST_RULE, Part, Store
 from recording.suite import check_suite, merge_suite, run_suite, split_suite
 
 #: the distributions whose versions a record names
@@ -133,7 +133,12 @@ def scales(repository: Path) -> dict[str, Any]:
         "roadrunner": lambda: Simulator(n_workers=1, engine="roadrunner"),
         "default": lambda: Simulator(n_workers=1),
     }
-    record: dict[str, Any] = {}
+    record: dict[str, Any] = {
+        "settings": {
+            label: encode(make().integrator_settings)
+            for label, make in simulators.items()
+        }
+    }
     for name, (attr, end, preinit) in PACKAGED.items():
         model = AbstractModel(source=Path(getattr(resources, attr)))
         simulation = Simulation(end=end, preinit_changes=dict(preinit))
@@ -166,11 +171,29 @@ def scales(repository: Path) -> dict[str, Any]:
 
 
 def parameters(repository: Path) -> dict[str, Any]:
-    """Get the tables of `parameters_from_sbml` of the packaged and the toy models."""
+    """Get the tables of `parameters_from_sbml` of the packaged and the toy models.
+
+    Every value has the value of the same selection of the model as loaded in
+    the engine core next to it (`core`), the reference of the core.
+    """
+    import libsbml
+    from sbmlsim.engine import Engine
+    from sbmlsim.model.model_sbml import load_model
     from sbmlsim.sensitivity.parameters import parameters_from_sbml
 
-    record: dict[str, Any] = {}
+    record: dict[str, Any] = {
+        "settings": (
+            "roadrunner compiled at O0 (LLJIT), the values after the "
+            "initialization, no integration; the core the model as loaded "
+            "(load_model(path, Engine.CORE).loaded_value)"
+        )
+    }
     for name, path in _models(repository).items():
+        core = load_model(path, Engine.CORE)
+        model = libsbml.readSBMLFromFile(str(path)).getModel()
+        only_substance = {
+            s.getId() for s in model.getListOfSpecies() if s.getHasOnlySubstanceUnits()
+        }
         tables = {
             "default": parameters_from_sbml(path),
             "every": parameters_from_sbml(path, exclude_na=False, exclude_zero=False),
@@ -178,7 +201,13 @@ def parameters(repository: Path) -> dict[str, Any]:
         }
         record[name] = {
             options: [
-                {"uid": p.uid, "name": p.name, "value": p.value, "unit": p.unit}
+                {
+                    "uid": p.uid,
+                    "name": p.name,
+                    "value": p.value,
+                    "core": _core_value(core, p.uid, only_substance),
+                    "unit": p.unit,
+                }
                 for p in table
             ]
             for options, table in tables.items()
@@ -186,47 +215,85 @@ def parameters(repository: Path) -> dict[str, Any]:
     return record
 
 
+def _core_value(core: Any, uid: str, only_substance: set[str]) -> float | None:
+    """Get the value of a parameter of `parameters_from_sbml` in the core as loaded."""
+    selection = f"[{uid}]" if uid in only_substance else uid
+    try:
+        return float(core.loaded_value(selection))
+    except Exception:
+        return None
+
+
 def models(repository: Path) -> dict[str, Any]:
-    """Get the values as loaded, the states, the selections and the tolerances on roadrunner."""
+    """Get the values as loaded, the states, the selections and the tolerances.
+
+    Of roadrunner (`load_model(path, Engine.ROADRUNNER)`, the tolerances of a
+    `Simulator` of roadrunner with its default settings) and, as the
+    reference of the core (`core`), of the engine core (`Engine.CORE`, the
+    tolerance of every state of its request with the same settings).
+    """
     from sbmlsim.engine import Engine
     from sbmlsim.model.model_sbml import load_model
     from sbmlsim.simulator import Simulator
 
-    record: dict[str, Any] = {}
+    record: dict[str, Any] = {
+        "settings": encode(Simulator(n_workers=1).integrator_settings)
+    }
     for name, path in _models(repository).items():
-        model = load_model(path, Engine.ROADRUNNER)
-        symbols = model.symbols
-        values: dict[str, float] = {}
-        for sid in sorted(symbols.parameters | symbols.compartments):
-            values[sid] = model.loaded_value(sid)
-        for sid in sorted(symbols.species):
-            values[sid] = model.loaded_value(sid)
-            values[f"[{sid}]"] = model.loaded_value(f"[{sid}]")
-        loaded: Any = Simulator(n_workers=1, engine="roadrunner").load(path)
-        tolerances = loaded.tolerances()
-        record[name] = {
-            "values": encode(values),
-            "state_ids": list(model.state_ids()),
-            "default_selections": sorted(model.default_selections()),
-            "tolerances": {
-                str(row["sid"]): encode(row["absolute_tolerance"])
-                for _, row in tolerances.iterrows()
-            },
-        }
+        record[name] = {}
+        for engine in (Engine.ROADRUNNER, Engine.CORE):
+            model = load_model(path, engine)
+            symbols = model.symbols
+            values: dict[str, float] = {}
+            for sid in sorted(symbols.parameters | symbols.compartments):
+                values[sid] = model.loaded_value(sid)
+            for sid in sorted(symbols.species):
+                values[sid] = model.loaded_value(sid)
+                values[f"[{sid}]"] = model.loaded_value(f"[{sid}]")
+            loaded: Any = Simulator(n_workers=1, engine=str(engine)).load(path)
+            if engine == Engine.ROADRUNNER:
+                frame = loaded.tolerances()
+                tolerances = {
+                    str(row["sid"]): encode(row["absolute_tolerance"])
+                    for _, row in frame.iterrows()
+                }
+            else:
+                per_state = loaded.request_settings()["absolute_tolerance"]["per_state"]
+                tolerances = dict(
+                    zip(loaded.state_ids(), encode(list(per_state)), strict=True)
+                )
+            entry = {
+                "values": encode(values),
+                "state_ids": list(model.state_ids()),
+                "default_selections": sorted(model.default_selections()),
+                "tolerances": tolerances,
+            }
+            if engine == Engine.ROADRUNNER:
+                record[name].update(entry)
+            else:
+                record[name]["core"] = entry
     toy = _module("tests.project_toy").PROJECT
-    loaded: dict[str, Any] = {}
+    loaded_values: dict[str, Any] = {}
     for variant in toy.variants:
         r = toy.load_roadrunner(variant)
         ids = [*r.model.getGlobalParameterIds(), *r.model.getFloatingSpeciesIds()]
-        loaded[str(variant)] = {sid: float(r.getValue(sid)) for sid in ids}
-    record["Project.load_roadrunner toy"] = loaded
+        core = load_model(toy.variant_path(variant), Engine.CORE)
+        loaded_values[str(variant)] = {
+            sid: {"value": float(r.getValue(sid)), "core": core.loaded_value(sid)}
+            for sid in ids
+        }
+    record["Project.load_roadrunner toy"] = loaded_values
     return record
 
 
 def panels(repository: Path) -> dict[str, Any]:
     """Get the settings and tolerances of the models of the panel bundles."""
-    from sbmlsim.serve.export import build_bundle
+    from sbmlsim.model import AbstractModel
+    from sbmlsim.model.tolerances import AbsoluteTolerance
+    from sbmlsim.project import load_project
+    from sbmlsim.serve.export import DEFAULT_SETTINGS, build_bundle
     from sbmlsim.serve.runner import ModelRegistry
+    from sbmlsim.simulator import Simulator
 
     projects = {
         "hctz": "examples.panels.hctz:PROJECT",
@@ -236,53 +303,78 @@ def panels(repository: Path) -> dict[str, Any]:
     for name, reference in projects.items():
         registry = ModelRegistry.of({"hctz": reference})
         bundle = build_bundle(registry, "hctz", stamped=False)
-        record[name] = {
-            key: {
+        settings = load_project(reference).simulator
+        core = Simulator(
+            n_workers=1,
+            engine="core",
+            **{
+                "absolute_tolerance": AbsoluteTolerance(),
+                "relative_tolerance": DEFAULT_SETTINGS["relative_tolerance"],
+                **settings.integrator_settings(),
+            },
+        )
+        record[name] = {}
+        for key, model in bundle.content["models"].items():
+            loaded: Any = core.load(AbstractModel(source=bundle.sbml[key]))
+            per_state = loaded.request_settings()["absolute_tolerance"]["per_state"]
+            record[name][key] = {
                 "variant": model["variant"],
                 "settings": encode(model["settings"]),
+                "roadrunner_settings": encode(settings.integrator_settings()),
                 "absolute_tolerances": encode(model["absolute_tolerances"]),
+                "core": dict(
+                    zip(loaded.state_ids(), encode(list(per_state)), strict=True)
+                ),
             }
-            for key, model in bundle.content["models"].items()
-        }
     return record
 
 
 def verify(repository: Path) -> dict[str, Any]:
-    """Get the dumps of `verify dump` of the toy packages on roadrunner."""
-    from sbmlsim.verify.dump import load
+    """Get the dumps of `verify dump` of the toy packages, on roadrunner and the core.
 
+    The dump of the core (`core`) is the reference of the core; the settings
+    of the integrator of each are its `simulator`.
+    """
     record: dict[str, Any] = {}
     for name in ("project_toy", "credibility_toy"):
-        with tempfile.TemporaryDirectory(prefix="verify-") as tmp:
-            out = Path(tmp) / "dump.pkl"
-            command = [
-                sys.executable,
-                "-m",
-                "sbmlsim.run",
-                "verify",
-                "dump",
-                "--project",
-                f"tests.{name}:PROJECT",
-                "--root",
-                str(repository),
-                "--engine",
-                "roadrunner",
-                "--out",
-                str(out),
-            ]
-            subprocess.run(command, cwd=repository, check=True)
-            dump = load(str(out))
-        record[name] = {
-            "order": dump["order"],
-            "errors": sorted(dump["errors"]),
-            "simulator": dump.get("simulator"),
-            "results": {
-                "|".join(key): {"dims": list(dims), "values": encode(values)}
-                for key, (dims, values) in sorted(dump["results"].items())
-            },
-            "ranges": encode(dump["ranges"]),
-        }
+        record[name] = _dump(repository, name, "roadrunner")
+        record[name]["core"] = _dump(repository, name, "core")
     return record
+
+
+def _dump(repository: Path, name: str, engine: str) -> dict[str, Any]:
+    """Get the dump of `verify dump` of a toy package with an engine."""
+    from sbmlsim.verify.dump import load
+
+    with tempfile.TemporaryDirectory(prefix="verify-") as tmp:
+        out = Path(tmp) / "dump.pkl"
+        command = [
+            sys.executable,
+            "-m",
+            "sbmlsim.run",
+            "verify",
+            "dump",
+            "--project",
+            f"tests.{name}:PROJECT",
+            "--root",
+            str(repository),
+            "--engine",
+            engine,
+            "--out",
+            str(out),
+        ]
+        subprocess.run(command, cwd=repository, check=True)
+        dump = load(str(out))
+    return {
+        "order": dump["order"],
+        "errors": sorted(dump["errors"]),
+        "simulator": dump.get("simulator"),
+        "results": {
+            "|".join(key): {"dims": list(dims), "values": encode(values)}
+            for key, (dims, values) in sorted(dump["results"].items())
+        },
+        "ranges": encode(dump["ranges"]),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -330,6 +422,7 @@ def main(argv: list[str] | None = None) -> int:
             ),
             compressed=True,
             compare=check_suite,
+            rule=TEST_RULE,
             split=split_suite,
             merge=merge_suite,
         ),

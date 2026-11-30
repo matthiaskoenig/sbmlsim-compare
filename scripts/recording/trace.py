@@ -7,8 +7,10 @@ result, every `stride`-th row and the last one of at most `MAX_ROWS` rows, or
 the first, the middle and the last row once a script made `FULL_CALLS` calls),
 `oneStep` (its arguments, the time it returns and the state vector after it),
 `steadyState`, `getReducedJacobian`, `getValue` and `__getitem__` (the
-selection and the value), and the inputs `setValue`, `__setitem__` and the
-resets. A call of a wrapped method inside another one (e.g.
+selection and the value), and the inputs `setValue`, `__setitem__`, the resets
+and `Integrator.setValue`. A `simulate` and a `oneStep` carry the name and
+every setting of the integrator they ran with (`integrator`) when these
+differ from the ones of the call before which carries them. A call of a wrapped method inside another one (e.g.
 the reads of roadrunner inside `simulate`) is not recorded.
 """
 
@@ -88,13 +90,42 @@ def tracing() -> Generator[list[dict[str, Any]]]:
 
         return wrapper
 
+    integrator_set: Callable[..., Any] = roadrunner.Integrator.setValue
+
+    def set_value(self: Any, *args: Any, **kwargs: Any) -> Any:
+        result = integrator_set(self, *args, **kwargs)
+        if not depth.value:
+            calls.append(
+                {"call": "Integrator.setValue", "arguments": encode(list(args))}
+            )
+        return result
+
     for name, method in originals.items():
         setattr(cls, name, wrap(name, method))
+    roadrunner.Integrator.setValue = set_value
     try:
         yield calls
     finally:
         for name, method in originals.items():
             setattr(cls, name, method)
+        roadrunner.Integrator.setValue = integrator_set
+
+
+def _integrator(r: Any, calls: list[dict[str, Any]]) -> dict[str, Any]:
+    """Get the integrator of a model and its settings, when they changed.
+
+    Returns:
+        `{"integrator": ...}` with the name and every setting of the
+        integrator, empty when they are the ones of the last call which
+        recorded them.
+    """
+    integrator = r.integrator
+    settings = {
+        "name": integrator.getName(),
+        **{key: encode(integrator.getValue(key)) for key in integrator.getSettings()},
+    }
+    last = next((c["integrator"] for c in reversed(calls) if "integrator" in c), None)
+    return {} if settings == last else {"integrator": settings}
 
 
 def _simulate(
@@ -108,6 +139,7 @@ def _simulate(
     return {
         "arguments": encode(list(args)),
         "options": encode(kwargs),
+        **_integrator(r, calls),
         "columns": None if names == last else names,
         **_rows(array, MAX_ROWS if len(before) < FULL_CALLS else 1),
     }
@@ -120,6 +152,7 @@ def _one_step(
     return {
         "arguments": encode(list(args)),
         "options": encode(kwargs),
+        **_integrator(r, calls),
         "time": float(result),
         "state": encode(np.asarray(r.model.getStateVector())),
     }

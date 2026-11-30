@@ -24,6 +24,30 @@ from typing import Any
 
 from recording.common import differences, git_revision, read_json, versions, write_json
 
+#: the rule a result of the engine core after the switch is held to against a
+#: record which is no test (written into the manifest of every such record)
+RULE = (
+    "After the switch the result of the engine core equals the reference of the "
+    "core of this record (`core`, taken with the same sbmlsim-core in the same "
+    "environment) within the native rule of sbmlsim (the same double where the C "
+    "library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is "
+    "unchanged; otherwise every value lies within max(2 x the recorded difference "
+    "of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of "
+    "its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at "
+    "atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a "
+    "finding, never a new record."
+)
+
+#: the rule of a record of the tests
+TEST_RULE = (
+    "After the switch the actual value of a test on the engine core lies within "
+    "the tolerance the test compares it with, as captured (rel and abs of "
+    "pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and "
+    "abs_tol of math.isclose), and equals the recorded value exactly for an exact "
+    "comparison; a re-baselined expectation keeps the recorded value of "
+    "roadrunner as its reference. A value beyond is a finding, never a new record."
+)
+
 #: the root of the records of the switch, `records/before-switch` of sbmlsim-compare
 RECORDS = Path(__file__).resolve().parents[2] / "records" / "before-switch"
 
@@ -39,6 +63,8 @@ class Part:
         after: how a result after the switch is compared with it.
         compute: the function which computes its data.
         compressed: whether the file is gzip compressed JSON.
+        rule: the rule a result after the switch is held to, `RULE` or
+            `TEST_RULE`.
         rtol: the relative tolerance of `--check`, `0` the same double.
         compare: the comparison of `--check` (the stored data, the data of
             the run again, a line per difference), `differences` with `rtol`
@@ -55,6 +81,7 @@ class Part:
     after: str
     compute: Callable[[], Any]
     compressed: bool = False
+    rule: str = RULE
     rtol: float = 0.0
     compare: Callable[[Any, Any], list[str]] | None = None
     split: Callable[[Any], dict[str, Any]] | None = None
@@ -125,6 +152,11 @@ class Store:
         records = manifest.setdefault("records", {})
         if part.split is None:
             pieces = {part.file: data}
+            # a record of the part written before in the other format
+            for name in (f"{part.name}.json", f"{part.name}.json.gz"):
+                if name != part.file:
+                    records.pop(name, None)
+                    (self.out / name).unlink(missing_ok=True)
         else:
             for name in [n for n in records if n.startswith(f"{part.name}/")]:
                 del records[name]
@@ -142,6 +174,7 @@ class Store:
                 "what": part.what,
                 "guards": part.guards,
                 "after": part.after,
+                "rule": part.rule,
                 "check_rtol": part.rtol,
                 "seconds": seconds,
                 "bytes": path.stat().st_size,
