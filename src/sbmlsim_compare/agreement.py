@@ -282,11 +282,27 @@ def figure(data: Mapping[str, Any]) -> Any:
 
     Returns:
         The chart of sbmlsim-core's renderer, a dot per simulation on a
-        logarithmic axis, a row per engine which is compared with the core.
+        logarithmic axis over every difference and the criterion (a dashed
+        line), a row per engine which is compared with the core; an exact
+        agreement is drawn at `FLOOR`.
     """
     from sbmlsim.plot.chart import Chart, ChartAxis
 
     engines = [e for e in data["engines"] if e != "core"]
+    values = {
+        engine: [
+            max(float(entry["max_rel"]), FLOOR)
+            for run in data["simulations"]
+            if (entry := run["engines"].get(engine))
+            and entry.get("max_rel") is not None
+        ]
+        for engine in engines
+    }
+    every = [v for found in values.values() for v in found] or [AGREEMENT_RTOL]
+    # the renderer shows a few decades below the largest value by default:
+    # every difference and the criterion are on the axis
+    low = min(min(every), AGREEMENT_RTOL) / 3.0
+    high = max(max(every), AGREEMENT_RTOL) * 3.0
     chart = Chart(
         width=720,
         height=140 + 40 * max(1, len(engines)),
@@ -299,6 +315,9 @@ def figure(data: Mapping[str, Any]) -> Any:
             label="max. relative difference to the core, logarithmic",
             scale="log",
             grid=True,
+            min=low,
+            max=high,
+            max_decades=40.0,
         ),
         y=ChartAxis(
             scale="category", categories=engines, reverse=True, label_visible=False
@@ -306,25 +325,20 @@ def figure(data: Mapping[str, Any]) -> Any:
         legend=False,
     )
     for engine in engines:
-        values = [
-            max(float(entry["max_rel"]), FLOOR)
-            for run in data["simulations"]
-            if (entry := run["engines"].get(engine))
-            and entry.get("max_rel") is not None
-        ]
-        if values:
+        if values[engine]:
             plot.curve(
-                values,
-                [engine] * len(values),
+                values[engine],
+                [engine] * len(values[engine]),
                 line="none",
                 marker="circle",
                 size=5,
                 color=COLOURS.get(engine, "#333333"),
+                opacity=0.6,
             )
-    if any(run["engines"] for run in data["simulations"]):
+    if engines:
         plot.curve(
             [AGREEMENT_RTOL, AGREEMENT_RTOL],
-            [engines[0], engines[-1]] if engines else [],
+            [engines[0], engines[-1]],
             line="dashed",
             color="#777777",
         )
