@@ -57,7 +57,9 @@ dependencies = [
 	"pandas>=3.0.6",
 	"xarray>=2026.9.0",
 	"pint>=0.26.1",
-	"rich>=15.0.0",
+	# the non-compartmental analysis of a PK observable of a scan
+	# (`sbmlsim_compare.simulator.pk`), imported when one is compiled
+	"pkpdutils>=2.0.1",
 ]
 
 [project.optional-dependencies]
