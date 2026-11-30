@@ -21,10 +21,12 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 
 | Module | Names |
 |---|---|
-| `sbmlsim` | `Q`, `cgroup`, `console`, `domains`, `engine`, `events`, `fit`, `log`, `model`, `parallel`, `plot`, `resources`, `result`, `sbml_math`, `simulation`, `simulator`, `uncertainty`, `units` |
+| `sbmlsim` | `Q`, `cgroup`, `console`, `credibility`, `domains`, `engine`, `events`, `fit`, `log`, `model`, `parallel`, `plot`, `resources`, `result`, `run`, `sbml_math`, `sensitivity`, `simulation`, `simulator`, `uncertainty`, `units`, `webapp` |
 | `sbmlsim.cgroup` | `available_cpus` |
 | `sbmlsim.console` | `console` |
 | `sbmlsim.console.console` | `log`, `print`, `rule` |
+| `sbmlsim.credibility` | `battery` |
+| `sbmlsim.credibility.battery` | `BatteryRun`, `battery_settings_of`, `read_build`, `run_battery` |
 | `sbmlsim.domains` | `DOMAIN`, `VALUE_SET_URL` |
 | `sbmlsim.domains.VALUE_SET_URL` | `get` |
 | `sbmlsim.engine` | `UnsupportedModelError`, `import_core` |
@@ -63,7 +65,10 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.result.ScanResult` | `combine`, `from_netcdf` |
 | `sbmlsim.result.scan` | `BLOCK`, `CHANGES`, `FLAGS`, `INDEX`, `LostErrors`, `MAX_ERRORS`, `POINT`, `STATUS`, `TIME` |
 | `sbmlsim.result.timecourse` | `apply_weights`, `grid_weights`, `interpolate`, `without_states_before` |
+| `sbmlsim.run` | `execute` |
 | `sbmlsim.sbml_math` | `compile_math`, `math_formula` |
+| `sbmlsim.sensitivity` | `parameters` |
+| `sbmlsim.sensitivity.parameters` | `parameters_from_sbml` |
 | `sbmlsim.simulation` | `Change`, `Custom`, `Dimension`, `Formula`, `Observable`, `ObservableKind`, `PK`, `Scan`, `Simulation`, `SteadyState`, `sampling`, `scan` |
 | `sbmlsim.simulation.ObservableKind` | `SCALAR`, `TIMECOURSE` |
 | `sbmlsim.simulation.Scan` | `of` |
@@ -80,3 +85,5 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.units` | `Quantity`, `UnitRegistry`, `UnitsInformation`, `ureg` |
 | `sbmlsim.units.UnitsInformation` | `from_sbml`, `from_sbml_doc` |
 | `sbmlsim.units.ureg` | `Quantity`, `Unit` |
+| `sbmlsim.webapp` | `assets` |
+| `sbmlsim.webapp.assets` | `default_panel` |

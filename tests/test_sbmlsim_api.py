@@ -25,9 +25,9 @@ of sbmlsim), whose list is copied into `sbmlsim_stable_api.txt`
 (`python -m tests.test_sbmlsim_api --stable <sbmlsim checkout>`): every name
 in use is a stable name, a module on the path of one, or an attribute of a
 stable object which is no part of sbmlsim (e.g. `dict.get`), except the
-names below `UNSTABLE`, the runners of sbmlsim's PEtab corpora which the
-runners of the PEtab corpora of this package reuse; and every name resolves
-in the installed sbmlsim.
+names below `UNSTABLE`, each with its reason (e.g. the runners of sbmlsim's
+PEtab corpora which the runners of the PEtab corpora of this package reuse);
+and every name resolves in the installed sbmlsim.
 """
 
 import ast
@@ -62,6 +62,17 @@ UNSTABLE: dict[str, str] = {
     "sbmlsim.fit.petab_v2": "the PEtab corpora are read, converted and evaluated "
     "by the core as sbmlsim's own runners of the PEtab test suite and the "
     "benchmark collection do (`sbmlsim_compare.corpora.petab`)",
+    "sbmlsim.credibility": "the current results of the records of the battery "
+    "of sbmlsim are the battery of sbmlsim itself on the core "
+    "(`sbmlsim_compare.records.produce`)",
+    "sbmlsim.run": "the fit the battery of the toy credibility package adopts "
+    "is the one of sbmlsim's tests (`sbmlsim_compare.records.produce`)",
+    "sbmlsim.sensitivity": "the current results of the records of "
+    "`parameters_from_sbml` are that function itself on the core "
+    "(`sbmlsim_compare.records.produce`)",
+    "sbmlsim.webapp": "a variant of the complex models which no panel shows is "
+    "simulated by the default panel of sbmlsim's web app "
+    "(`sbmlsim_compare.corpora.complex_models`)",
 }
 
 #: the page of the documentation whose last section is the table of the list
