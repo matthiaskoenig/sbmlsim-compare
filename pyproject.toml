@@ -99,6 +99,11 @@ path = "./src/sbmlsim_compare/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/sbmlsim_compare"]
 
+[tool.hatch.build.targets.sdist]
+# the records of libroadrunner before the switch to the engine core are data of
+# the repository, read by its tests and later comparisons, not of the package
+exclude = ["records"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # the tests run in parallel (pytest-xdist), `pytest -n 0` runs them in one
