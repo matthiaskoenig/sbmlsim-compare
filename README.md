@@ -4,6 +4,8 @@ Comparison and benchmarking of SBML simulators: the engine of [sbmlsim-core](htt
 
 roadrunner, COPASI and AMICI run the plans which sbmlsim compiles, so every engine simulates exactly what sbmlsim specifies and a difference between two engines points at their integrators. The package builds on public names of sbmlsim only, listed in [`sbmlsim_api.txt`](sbmlsim_api.txt).
 
+The results which sbmlsim, pkpdsim and pkdb_models computed on libroadrunner before their switch to the engine core, and which have no frozen record of their own, are recorded in [`records/before-switch`](records/before-switch/README.md), with the scripts which recorded them (`scripts/record_sbmlsim.py`, `scripts/record_pkpdsim.py`, `scripts/record_pkdb_models.py`).
+
 The documentation is at [matthiaskoenig.github.io/sbmlsim-compare](https://matthiaskoenig.github.io/sbmlsim-compare): the [installation](https://matthiaskoenig.github.io/sbmlsim-compare/installation/), with the builds of libroadrunner it runs on, [the engines](https://matthiaskoenig.github.io/sbmlsim-compare/engines/) and the [benchmarks](https://matthiaskoenig.github.io/sbmlsim-compare/benchmarks/).
 
 ## Development

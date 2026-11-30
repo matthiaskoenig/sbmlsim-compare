@@ -1,0 +1,104 @@
+{
+ "package": "pkpdsim",
+ "records": {
+  "battery.json": {
+   "what": "the credibility battery with the PK battery hook of pkpdsim on the sound drug model of tests/test_credibility_battery.py, the toy model and the toy credibility package: every check with its numbers, the sections of the hook (the fates of the doses) and per build the simulations of roadrunner on the grid of the battery",
+   "guards": "pkpdsim.credibility.battery (PK_BATTERY) on sbmlsim.credibility.battery, whose simulations run on roadrunner",
+   "after": "the battery on the engine core, cross_simulator retired: the status of every other check the same, its largest deviation and every simulation within the agreement of the integrators",
+   "check_rtol": 0.0,
+   "seconds": 3.5,
+   "bytes": 621347,
+   "sha256": "c206dfec16865d50173d792af163b4fa78d756978be345a47dbb1d88ea77ceba"
+  },
+  "sensitivity.json": {
+   "what": "the TSV tables of the sensitivity runner of tests/pkpdsim_sexes (the parameter table, the local analysis and the Latin hypercube of 8 points per sex)",
+   "guards": "sbmlsim.sensitivity.parameters.parameters_from_sbml (the values of roadrunner at O0) and the runner of the PK observables of pkpdsim",
+   "after": "the same runner after the switch: the parameter values the same doubles where no rule computes them, else within the agreement of the integrators, every index and sample within it",
+   "check_rtol": 0.0,
+   "seconds": 1.2,
+   "bytes": 8250,
+   "sha256": "e36c617db61a7268d532c96e8a770881a523347302057162a37e168bc3df92ef"
+  },
+  "tests/docs-1.json.gz": {
+   "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
+   "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
+   "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "check_rtol": 0.0,
+   "seconds": 1300.3,
+   "bytes": 80292,
+   "sha256": "b56bb0d32a3d519d3606391679feabb8877ac541b0e84303b3fae86bcfc61066"
+  },
+  "tests/docs-2.json.gz": {
+   "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
+   "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
+   "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "check_rtol": 0.0,
+   "seconds": 1300.3,
+   "bytes": 379926,
+   "sha256": "75510ad84f3e0c1ecf0741a978059c589d7afea37df10c3d6289d0ec9e306935"
+  },
+  "tests/docs-3.json.gz": {
+   "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
+   "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
+   "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "check_rtol": 0.0,
+   "seconds": 1300.3,
+   "bytes": 1550,
+   "sha256": "4bfb4fae2df4219dbad0bf43b376d62c7ba3c247548b90b2f9689338e19dda37"
+  },
+  "tests/pbpk-1.json.gz": {
+   "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
+   "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
+   "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "check_rtol": 0.0,
+   "seconds": 1300.3,
+   "bytes": 587562,
+   "sha256": "2c27c6b7f90e121309b5f52c3038056d7939dfe93469aa22562e79630fe64f70"
+  },
+  "tests/pbpk-2.json.gz": {
+   "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
+   "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
+   "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "check_rtol": 0.0,
+   "seconds": 1300.3,
+   "bytes": 1439820,
+   "sha256": "8729a8e86034d84996028629fbf330c1cbe9ce158cd2e954a784d7ed998c72e7"
+  },
+  "tests/pbpk-3.json.gz": {
+   "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
+   "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
+   "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "check_rtol": 0.0,
+   "seconds": 1300.3,
+   "bytes": 5830,
+   "sha256": "e42340816cded7f366a91c74a1f508a1946e69e8c2bf47737b80c7b3842e9c3c"
+  },
+  "tests/perfusion.json.gz": {
+   "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
+   "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
+   "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "check_rtol": 0.0,
+   "seconds": 1300.3,
+   "bytes": 8940,
+   "sha256": "f7417de96bff3e7ab1216671fe54803f9a7f3c6a34a2a37c9b1a64a64da1235b"
+  },
+  "tests/root.json.gz": {
+   "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
+   "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
+   "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "check_rtol": 0.0,
+   "seconds": 1300.3,
+   "bytes": 30585,
+   "sha256": "2ba7683f07003a5b202b39bfc0bcc497bec95a427ca87bc967e7ca932b4e7331"
+  },
+  "tests/zonation.json.gz": {
+   "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
+   "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
+   "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "check_rtol": 0.0,
+   "seconds": 1300.3,
+   "bytes": 106638,
+   "sha256": "697d410eff005bdfe201dc4ca1364aa2269609dab35ece30f9b7f1dc6355e91e"
+  }
+ }
+}
