@@ -59,7 +59,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, Final, override
 
 import libsbml
 import numpy as np
@@ -393,6 +393,7 @@ class CopasiSBMLModel(EngineModel):
         self.start_events: tuple[bool, ...]
         started, self.start_events = _with_triggers_true_at_the_start(shifted, self)
         targeted, self._not_a_number = _with_targets_event(started, self)
+        targeted = _importable(targeted, self.label)
         try:
             with kept_encoding():
                 imported = dm.importSBMLFromString(targeted)
@@ -1578,6 +1579,49 @@ def _check_supported(model: libsbml.Model, label: str) -> None:
             raise unsupported(element + reasons[feature])
     for feature, element in features:
         raise unsupported(element + reasons.get(feature, ""))
+
+
+#: the csymbols of the distributions of distrib in a math
+DISTRIB_SYMBOLS: Final = "http://www.sbml.org/sbml/symbols/distrib/"
+
+
+def _importable(sbml: str, label: str) -> str:
+    """Get the SBML COPASI imports: without annotations and without the package distrib.
+
+    The import of python-copasi 4.48 ends the process with a segmentation fault
+    or a corrupted heap, now and then for the same document (5 of 12 imports of
+    the model `hba1c` of pkdb_models), when the elements carry annotations,
+    e.g. the RDF of sbmlutils, and every time for a document which enables
+    distrib, e.g. the uncertainties and domains of the parameters of the
+    models of pkdb_models. An annotation and an uncertainty describe a model
+    and change no simulation, so they are left out, the package is disabled;
+    a model which still draws from a distribution in its math after that is
+    refused.
+
+    Raises:
+        UnsupportedModelError: for a model which draws from a distribution.
+    """
+    if "<annotation" not in sbml and "distrib" not in sbml:
+        return sbml
+    doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(sbml)
+    namespaces: libsbml.XMLNamespaces = doc.getNamespaces()
+    for uri in [
+        namespaces.getURI(i)
+        for i in range(namespaces.getNumNamespaces())
+        if "/distrib/" in namespaces.getURI(i)
+    ]:
+        doc.disablePackage(uri, namespaces.getPrefix(uri) or "distrib")
+    elements: libsbml.SBaseList = doc.getListOfAllElements()
+    for element in [doc, *(elements.get(i) for i in range(elements.getSize()))]:
+        if element.isSetAnnotation():
+            element.unsetAnnotation()
+    stripped = libsbml.writeSBMLToString(doc)
+    if DISTRIB_SYMBOLS in stripped:
+        raise UnsupportedModelError(
+            f"The model '{label}' draws from a distribution of distrib in its math, "
+            "which COPASI does not import; the model cannot be simulated with COPASI."
+        )
+    return stripped
 
 
 def _compile_conversion_factors(cmodel: COPASI.CModel) -> None:
