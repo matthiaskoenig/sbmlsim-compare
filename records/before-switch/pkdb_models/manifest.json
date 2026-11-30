@@ -2,265 +2,294 @@
  "package": "pkdb_models",
  "records": {
   "credibility/apixaban.json.gz": {
-   "what": "the credibility assessment of apixaban (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 21 rows",
+   "what": "the credibility assessment of apixaban (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 11 rows",
    "guards": "sbmlsim.credibility.battery with the PK battery hook of pkpdsim, the verification and the verdicts of the model",
    "after": "the assessment on the engine core with cross_simulator retired: the same verdicts, every other check the same status, its numbers and the simulations within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 306.2,
-   "bytes": 1184612,
-   "sha256": "2d88ce4d6e389995c0a15d212838ad342341f470a14de2c5fc5f475c98ed5780"
+   "seconds": 72.2,
+   "bytes": 1197368,
+   "sha256": "753120e63920b50ed204223680fcf0fc44d849e7c3a60ef84ffdf0b63bd66a4c"
   },
   "credibility/creatinine.json.gz": {
-   "what": "the credibility assessment of creatinine (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 21 rows",
+   "what": "the credibility assessment of creatinine (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 11 rows",
    "guards": "sbmlsim.credibility.battery with the PK battery hook of pkpdsim, the verification and the verdicts of the model",
    "after": "the assessment on the engine core with cross_simulator retired: the same verdicts, every other check the same status, its numbers and the simulations within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 97.5,
-   "bytes": 861269,
-   "sha256": "7fcecf839fdb5a0d2ceda97a5a33f667934dbd47e46acd31080dd62cf4fefaa8"
+   "seconds": 43.8,
+   "bytes": 909913,
+   "sha256": "da0da932a07fe13516236c01c212a9443fe9bb738a976c62272994125d40076c"
   },
   "credibility/gdeobdtpa.json.gz": {
-   "what": "the credibility assessment of gdeobdtpa (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 21 rows",
+   "what": "the credibility assessment of gdeobdtpa (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 11 rows",
    "guards": "sbmlsim.credibility.battery with the PK battery hook of pkpdsim, the verification and the verdicts of the model",
    "after": "the assessment on the engine core with cross_simulator retired: the same verdicts, every other check the same status, its numbers and the simulations within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 30.7,
-   "bytes": 262775,
-   "sha256": "0307c0995f56bd42f0485beb7de1e1c652cf485f4ade4ff8eb1d837ea682c563"
+   "seconds": 20.5,
+   "bytes": 205159,
+   "sha256": "62db1c2dd16037ba2f0d7f8f90496cb2c5b622cd74f3bd5a341b6578c0be376d"
   },
   "credibility/glimepiride.json.gz": {
-   "what": "the credibility assessment of glimepiride (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 21 rows",
+   "what": "the credibility assessment of glimepiride (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 11 rows",
    "guards": "sbmlsim.credibility.battery with the PK battery hook of pkpdsim, the verification and the verdicts of the model",
    "after": "the assessment on the engine core with cross_simulator retired: the same verdicts, every other check the same status, its numbers and the simulations within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 71.1,
-   "bytes": 1297193,
-   "sha256": "5597b61f2dbdba846ec09fbf6e5c24d6e6d2036284c59e68968733d5d9781e47"
+   "seconds": 42.4,
+   "bytes": 1307094,
+   "sha256": "169a524e3105855c8dc21d680653b4e8ea46e2763e22671a2ba6a4b14ca6ae07"
   },
   "credibility/hctz.json.gz": {
-   "what": "the credibility assessment of hctz (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 21 rows",
+   "what": "the credibility assessment of hctz (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 11 rows",
    "guards": "sbmlsim.credibility.battery with the PK battery hook of pkpdsim, the verification and the verdicts of the model",
    "after": "the assessment on the engine core with cross_simulator retired: the same verdicts, every other check the same status, its numbers and the simulations within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 55.7,
-   "bytes": 240649,
-   "sha256": "f1e54bf793a851c585701506092601fdbd0574da91c67be1bf7a977d515515bc"
+   "seconds": 30.0,
+   "bytes": 194867,
+   "sha256": "5242c35e7d7ea5035c75b8136aee1ba8121d687cfaea20acbfdfc27ca9f08b94"
   },
   "credibility/inulin.json.gz": {
-   "what": "the credibility assessment of inulin (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 21 rows",
+   "what": "the credibility assessment of inulin (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 11 rows",
    "guards": "sbmlsim.credibility.battery with the PK battery hook of pkpdsim, the verification and the verdicts of the model",
    "after": "the assessment on the engine core with cross_simulator retired: the same verdicts, every other check the same status, its numbers and the simulations within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 24.8,
-   "bytes": 164526,
-   "sha256": "e56003a2d6c2d3d61128991b1a1422f291cb374cbad269c5b24bca479a0b47ae"
+   "seconds": 15.6,
+   "bytes": 145414,
+   "sha256": "aeb8bc7fbb6ac23200c7addf16da14dbf8ac1fb01a2e6d145dfb6224511ed1fa"
   },
   "credibility/lenvatinib.json.gz": {
-   "what": "the credibility assessment of lenvatinib (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 21 rows",
+   "what": "the credibility assessment of lenvatinib (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 11 rows",
    "guards": "sbmlsim.credibility.battery with the PK battery hook of pkpdsim, the verification and the verdicts of the model",
    "after": "the assessment on the engine core with cross_simulator retired: the same verdicts, every other check the same status, its numbers and the simulations within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 88.4,
-   "bytes": 964485,
-   "sha256": "debd4027da61024191d6b647d4816c17292cf1dc5c871ca311dc515e39b26421"
+   "seconds": 73.6,
+   "bytes": 975424,
+   "sha256": "6e20820016d3cf6fb994c0deb175822fd74f345f506a7dfda82e79f113bd8a03"
   },
   "credibility/torasemide.json.gz": {
-   "what": "the credibility assessment of torasemide (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 21 rows",
+   "what": "the credibility assessment of torasemide (credibility.json of pkpdsim.cli.credibility_command without its provenance, as tests/models/test_credibility.py writes it, with the PK battery), the verdicts the test expects and the simulations of roadrunner of the battery of every build on the grid, thinned to at most 11 rows",
    "guards": "sbmlsim.credibility.battery with the PK battery hook of pkpdsim, the verification and the verdicts of the model",
    "after": "the assessment on the engine core with cross_simulator retired: the same verdicts, every other check the same status, its numbers and the simulations within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 61.1,
-   "bytes": 1043930,
-   "sha256": "7e23407266c298f11309b06f17a9ad249b3f65405afa087ec40b0ab428ebe3bd"
+   "seconds": 47.6,
+   "bytes": 1061097,
+   "sha256": "59d14be13904fda40d8385d32f685b8c2400e8e836838164e5dbc0a8f145020e"
   },
   "equilibration.json.gz": {
    "what": "the groups of the sensitivity analysis of HCTZ (control and the stages of renal impairment) equilibrated by pkpdsim.pbpk.equilibration.equilibrated_simulation with the urine reset of the experiments and simulated with roadrunner: every variable at the start (the equilibrated state) and at the end, the plasma concentration and the selections of the extremes on a thinned grid, and the observables of the analysis (the PK parameters and the extremes) at the nominal values",
    "guards": "the drug-free equilibration of pkpdsim (the steady state of the presimulation, the growing states on roadrunner)",
    "after": "the same groups on the engine core: every value within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 14.5,
-   "bytes": 69300,
-   "sha256": "adfc6c045bdcddc4be95f8e000933ec7709923596271c7e42590f38d059b7bd7"
+   "seconds": 13.0,
+   "bytes": 137838,
+   "sha256": "fca3ebf6fdac96477bf76737498eefc13c7ea8804822df013c0d4054cb62492c"
   },
   "parameters.json.gz": {
    "what": "the table of parameters_from_sbml of the model of every model package (its default build), the input of its sensitivity analysis",
    "guards": "sbmlsim.sensitivity.parameters.parameters_from_sbml (roadrunner at O0)",
    "after": "parameters_from_sbml from the SBML and the references of the core: the same parameters in the same order, a value of the SBML the same double, a value an initial assignment computes within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 51.4,
-   "bytes": 58466,
-   "sha256": "5873bc8dc05b6ffa7f0b30823c566239915de53ee6e7b1a476b6000fc08c5fdd"
+   "seconds": 54.3,
+   "bytes": 66558,
+   "sha256": "820764f06b2795e5682ed9d713f215d779e97e7c1199637e09807d95a4e41595"
   },
   "tests/models-1.json.gz": {
    "what": "every test of pkdb_models (the default selection, without slow) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares; the ids of the other tests",
    "guards": "the results of the models on roadrunner which the tests assert: the tissue models of tpm, the machine perfusion, the panels, the models and the factories which read values of roadrunner (pkpdsim)",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 837.6,
-   "bytes": 425994,
-   "sha256": "cda1742cc0ab4fcf1abc5893acd4d81810489d5be34f396a5f0f28144e969d02"
+   "seconds": 489.1,
+   "bytes": 430780,
+   "sha256": "6b66450b8c5c211bd4fe227d01a507ed9add18f327c02b95589bdd676abd00bb"
   },
   "tests/models-2.json.gz": {
    "what": "every test of pkdb_models (the default selection, without slow) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares; the ids of the other tests",
    "guards": "the results of the models on roadrunner which the tests assert: the tissue models of tpm, the machine perfusion, the panels, the models and the factories which read values of roadrunner (pkpdsim)",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 837.6,
-   "bytes": 849260,
-   "sha256": "35bb8334f456b91bb1c4f389019ad11b51ae35c17318438384332db1bfa51030"
+   "seconds": 489.1,
+   "bytes": 842749,
+   "sha256": "9154bd6ef47e8d6af96fea070513128a12c44706d4c3e58da1393da1e8677078"
   },
   "tests/models-3.json.gz": {
    "what": "every test of pkdb_models (the default selection, without slow) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares; the ids of the other tests",
    "guards": "the results of the models on roadrunner which the tests assert: the tissue models of tpm, the machine perfusion, the panels, the models and the factories which read values of roadrunner (pkpdsim)",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 837.6,
-   "bytes": 126313,
-   "sha256": "8a3dcc73572d08bd536295b53ebb4150031e5553d086a17244ecebbf1428df51"
+   "seconds": 489.1,
+   "bytes": 143286,
+   "sha256": "dae565b3498e7581cd31074aefcfdc00f3e0a6ba6d29eefa04adb1249b3a3bfc"
   },
   "tests/root-1.json.gz": {
    "what": "every test of pkdb_models (the default selection, without slow) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares; the ids of the other tests",
    "guards": "the results of the models on roadrunner which the tests assert: the tissue models of tpm, the machine perfusion, the panels, the models and the factories which read values of roadrunner (pkpdsim)",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 837.6,
-   "bytes": 679,
-   "sha256": "a331fd278b31bdb30494b8ed765a9b436f47105752892c1164688b5d9e958f63"
+   "seconds": 489.1,
+   "bytes": 678,
+   "sha256": "e21b12df83218691af337fc481c85dbd217005bd54e84ee9b7bb37924fa6deb8"
   },
   "tests/root-2.json.gz": {
    "what": "every test of pkdb_models (the default selection, without slow) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares; the ids of the other tests",
    "guards": "the results of the models on roadrunner which the tests assert: the tissue models of tpm, the machine perfusion, the panels, the models and the factories which read values of roadrunner (pkpdsim)",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 837.6,
-   "bytes": 138770,
-   "sha256": "0aca6d686e092541193e18db44e8cf816e3ff2bb228cdec6db6a9dab7694afa9"
+   "seconds": 489.1,
+   "bytes": 217029,
+   "sha256": "cc60beb794fd9ec713a446309a687ed0cd3f4f8b8c0a4e4c085919a946cfe2ce"
   },
   "tests/root-3.json.gz": {
    "what": "every test of pkdb_models (the default selection, without slow) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares; the ids of the other tests",
    "guards": "the results of the models on roadrunner which the tests assert: the tissue models of tpm, the machine perfusion, the panels, the models and the factories which read values of roadrunner (pkpdsim)",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 837.6,
-   "bytes": 18677,
-   "sha256": "9c1a38e65f86636b640ab647db29e2e50fff43bbae923d004c01d777722b387f"
+   "seconds": 489.1,
+   "bytes": 20999,
+   "sha256": "887763e2d29590b5bb0c3345ff248eee317f112aa2ef4eac8e573912dce7b8dd"
   },
   "tests_slow/models.json.gz": {
    "what": "the slow tests of pkdb_models which compare values (-m slow without test_experiments_run, test_fits_start, test_the_assessment), as the part tests",
    "guards": "the machine perfusion and the HCTZ model on roadrunner",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 133.0,
-   "bytes": 633,
-   "sha256": "25aa67e3fb33108087c5bcf566bb0af67e9d3841c9c2263e93dcd71762cd0729"
+   "seconds": 228.0,
+   "bytes": 630,
+   "sha256": "218b08e9f878390dd382b8fc2be7cae76c173aa448f6265cd9bd9b7f9019c10a"
   },
   "tests_slow/root.json.gz": {
    "what": "the slow tests of pkdb_models which compare values (-m slow without test_experiments_run, test_fits_start, test_the_assessment), as the part tests",
    "guards": "the machine perfusion and the HCTZ model on roadrunner",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 133.0,
-   "bytes": 12671,
-   "sha256": "8c445ed37eae327105b826b6ec2638a1fd60a3f5bc0914753903b12f2a20f5da"
+   "seconds": 228.0,
+   "bytes": 13426,
+   "sha256": "fcd6d51ab662af2bbaba8c2fd3377146e883764f9b61cce37cc058b23969a7d5"
   },
   "tpm/acetaminophen.simulations.apap_liver_minimal.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.acetaminophen.simulations.apap_liver_minimal`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1.3,
-   "bytes": 15582,
-   "sha256": "f7aa78becd4ee3c830e0d22ea7f2d29baaf89ba006145b1204f03b971b76ed55"
+   "seconds": 0.2,
+   "bytes": 15872,
+   "sha256": "cf7624c8e665e107025a94e0d2bd61b30589eb895159541e2b5a7aee27e00af5"
   },
   "tpm/fat.simulations.droplets_liver.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.fat.simulations.droplets_liver`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 0.3,
-   "bytes": 371019,
-   "sha256": "0cb27933248b589def8af0fd7bb83ade7b4c35d6db0ab8505f962b2b180b18aa"
+   "seconds": 0.2,
+   "bytes": 371415,
+   "sha256": "6b8a95733bd42fa3b9c6ce6895b6f73bbf014755e15649b79f37247f7fcd2f66"
   },
   "tpm/fat.simulations.fat_liver.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.fat.simulations.fat_liver`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 0.5,
-   "bytes": 198830,
-   "sha256": "bc9d4dd9fbb9527f75baab5d546c64c5eff2a3887f92b86e844058e85f0e2a49"
+   "seconds": 0.4,
+   "bytes": 199106,
+   "sha256": "6e07a6fb7933e3bbb63a0006116794927218f536820770c59055fc29c8fd35ae"
   },
   "tpm/iri.simulations.iri_liver_core.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.iri.simulations.iri_liver_core`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
    "seconds": 0.1,
-   "bytes": 14910,
-   "sha256": "2579b2a9a489380fe5f78be3a095a965074e576e2761cb8e23282329c4e2f98f"
+   "bytes": 15195,
+   "sha256": "d2dee9fb3f96b931a5a75b35b12e905aaca4afd39963fe1c4b98e4e72f5dff6e"
   },
   "tpm/iri.simulations.simulate_model.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.iri.simulations.simulate_model`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 15.7,
-   "bytes": 980713,
-   "sha256": "2119afa40e4b6d564aa2cc62887dfe8721a2ea5da93a25183ec424c074a85c31"
+   "seconds": 15.0,
+   "bytes": 980976,
+   "sha256": "186cc8c452fd090dd0d00ed72661cce270354b288923cd301ca61c3206baec32"
   },
   "tpm/spt.simulations.spt_liver_core.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.spt.simulations.spt_liver_core`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
    "seconds": 0.1,
-   "bytes": 19948,
-   "sha256": "1fe1f01039c17722e91ead133205d8d3d8c5978596396b9f069978075ef441ef"
+   "bytes": 20223,
+   "sha256": "a6e76dabfbf119ed9acdb7dfba60c9e278e8e0c7599b550d0defa8c511c13d1e"
   },
   "tpm/spt.simulations.spt_liver_perfusion.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.spt.simulations.spt_liver_perfusion`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 0.4,
-   "bytes": 78218,
-   "sha256": "9d1259442941d7f48cbb86f82a0e9303389534070c3651c60233d21e4e368ee1"
+   "seconds": 0.5,
+   "bytes": 78497,
+   "sha256": "a7559ae079ef511c8e2b3ff073e9a5b5841204bc336bd6ac5d49b68a1ecb670f"
   },
   "tpm/spt.simulations.spt_liver_substrate_scan.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.spt.simulations.spt_liver_substrate_scan`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
    "seconds": 0.1,
-   "bytes": 92585,
-   "sha256": "59ea587710fca7d5f6a36b90e059aeef62abdaa1a595a8bbfcc02358d796b10d"
+   "bytes": 92861,
+   "sha256": "7bc092b93f0230e212fa5a450cded7afa3aca2bc16a30dae4daa4b16e35e46ee"
   },
   "tpm/spt.simulations.spt_liver_zonation_patterns.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.spt.simulations.spt_liver_zonation_patterns`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 0.1,
-   "bytes": 6190,
-   "sha256": "2f3ef61f63a9a98573dbc3136face9a701c6eff5b352e77e1d3a6718deb8a63f"
+   "seconds": 0.2,
+   "bytes": 6465,
+   "sha256": "61e0faa112998237855d1a93f8c97f167450259dfebfee68d30897e0cb6b96de"
   },
   "tpm/spt.simulations.tumor.spt_liver_tumor.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.spt.simulations.tumor.spt_liver_tumor`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
    "seconds": 0.0,
-   "bytes": 1107,
-   "sha256": "f2b83f7c2fbd75a1971dea6248ffbec15f200a42c2d3ccd9ed536e5c852c23ac"
+   "bytes": 1331,
+   "sha256": "69b2dd44603ede70447b936658b7fa4086fd95702f157fd85f29ac73c3dbecd0"
   },
   "tpm/tumor_growth.simulations.simulate_model.json.gz": {
    "what": "the calls of roadrunner of `python -m pkdb_models.tpm.tumor_growth.simulations.simulate_model`: every simulate (its rows thinned), getValue, steadyState, getReducedJacobian and the inputs setValue and the resets, in their order",
    "guards": "pkdb_models/tpm/common/simulation.py and the scripts of the tissue models on roadrunner (load_model, set_values, load_instances)",
    "after": "the script on the stepper of sbmlsim-core: every value of the same call within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "No reference of the core yet: these scripts drive roadrunner by its state (setValue after resetToOrigin, one simulate after the other from the state the last one left, copies of a state, the rates of change and the elasticities), which the core runs only with the stepper of sbmlsim-core 0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the reference is taken when these records are taken again on sbmlsim 0.59. Until then a value of the stepper lies within 2.7e-7 x the largest magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
    "seconds": 0.0,
-   "bytes": 2121,
-   "sha256": "18f9741faba4f1de101eae42250e454fe1022d9feb2f7e4604fa5c048ff6f56e"
+   "bytes": 2376,
+   "sha256": "da11c2dd41bd985ca2dd7624302aa5d22e0d0bc9d692d0459d9dd668345ab8a0"
   }
  }
 }

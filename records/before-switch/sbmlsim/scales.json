@@ -15,9 +15,23 @@
    "python": "3.14.10",
    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39"
   },
-  "seconds": 1.5
+  "seconds": 1.6
  },
  "data": {
+  "settings": {
+   "roadrunner": {
+    "absolute_tolerance": {
+     "__repr__": "AbsoluteTolerance(amount=1e-10, concentration=1e-10, other=1e-10, ids=(), relative=None, scales=())"
+    },
+    "relative_tolerance": 1e-10
+   },
+   "default": {
+    "absolute_tolerance": {
+     "__repr__": "AbsoluteTolerance(amount=1e-10, concentration=1e-10, other=1e-10, ids=(), relative=None, scales=())"
+    },
+    "relative_tolerance": 1e-10
+   }
+  },
   "repressilator": {
    "simulation": {
     "end": 100.0,

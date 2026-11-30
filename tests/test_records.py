@@ -56,7 +56,7 @@ EXPECTED: dict[str, set[str]] = {
         "panels.json",
         "verify.json",
     },
-    "pkpdsim": {"battery.json", "sensitivity.json"},
+    "pkpdsim": {"battery.json.gz", "sensitivity.json", "equilibration.json.gz"},
     "pkdb_models": {
         *(f"credibility/{model}.json.gz" for model in CREDIBILITY_MODELS),
         "parameters.json.gz",
@@ -71,6 +71,19 @@ SUITES: dict[str, tuple[str, ...]] = {
     "pkpdsim": ("tests",),
     "pkdb_models": ("tests", "tests_slow"),
 }
+
+#: the number of the tests of every record of the tests (the ids of a module
+#: which skips itself at its import are not counted)
+COUNTS = {
+    ("sbmlsim", "tests"): 8713,
+    ("pkpdsim", "tests"): 4193,
+    ("pkdb_models", "tests"): 2978,
+    ("pkdb_models", "tests_slow"): 32,
+}
+
+#: the start of the rule of a record of the tests and of the tissue models
+TEST_RULE = "After the switch the actual value of a test"
+TPM_RULE = "No reference of the core yet"
 
 #: the fields of the provenance of a record
 PROVENANCE = {"package", "part", "script", "command", "commit", "versions", "seconds"}
@@ -115,8 +128,14 @@ def test_the_manifest_lists_every_record_of_a_package(package: str) -> None:
         if p.is_file() and p.name != "manifest.json"
     }
     assert on_disk == _files(package)
-    for entry in manifest["records"].values():
+    for name, entry in manifest["records"].items():
         assert entry["what"] and entry["guards"] and entry["after"]
+        suite = name.split("/")[0] in SUITES[package]
+        tpm = name.startswith("tpm/")
+        assert entry["rule"].startswith(TEST_RULE) == suite, name
+        assert entry["rule"].startswith(TPM_RULE) == tpm, name
+        if not suite and not tpm:
+            assert "reference of the core" in entry["rule"], name
 
 
 @pytest.mark.parametrize(
@@ -144,67 +163,146 @@ def test_a_record_is_the_file_of_its_manifest_with_its_provenance(
     assert record["data"]
 
 
-@pytest.mark.parametrize(
-    ("package", "suite"),
-    [(package, suite) for package, suites in SUITES.items() for suite in suites],
-)
+@pytest.mark.parametrize(("package", "suite"), sorted(COUNTS))
 def test_the_tests_of_a_package_are_recorded(package: str, suite: str) -> None:
     pieces = [_data(package, name) for name in _pieces(package, suite)]
-    assert any(t["roadrunner"] for piece in pieces for t in piece["tests"].values())
+    assert sum(piece["count"] for piece in pieces) == COUNTS[package, suite]
+    tests = [t for piece in pieces for t in piece["tests"].values()]
+    assert any(t["roadrunner"] for t in tests)
+    assert sum(len(t["records"]) for t in tests) > 0
     for piece in pieces:
         assert piece["count"] == len(piece["tests"]) + len(piece["without"])
-        for test in piece["tests"].values():
-            assert test["outcome"] in {"passed", "failed", "skipped"}
-            assert test["roadrunner"] or test["records"]
-            for value in test["records"]:
-                assert {"kind", "line"} <= set(value)
+    for test in tests:
+        assert test["outcome"] in {"passed", "failed", "skipped"}
+        assert test["roadrunner"] or test["records"]
+        for value in test["records"]:
+            assert {"kind", "file", "line", "source", "actual", "passed"} <= set(value)
+            assert value["file"].startswith("tests/")
+            assert "positional" in value or value["kind"] == "approx"
 
 
-def test_the_batteries_have_every_check_and_every_simulation() -> None:
-    for package, projects in (
-        ("sbmlsim", {"credibility_toy", "project_toy"}),
-        ("pkpdsim", {"drug", "toy", "credibility"}),
+def _simulations(runs: dict[str, Any]) -> list[dict[str, Any]]:
+    return [s for run in runs.values() for s in run["simulations"].values()]
+
+
+def _battery_runs(battery: dict[str, Any]) -> None:
+    """Check the simulations of a battery and their reference of the core."""
+    assert battery["settings"]["relative_tolerance"] > 0
+    simulations = _simulations(battery["runs"])
+    assert simulations
+    for run in battery["runs"].values():
+        assert "without a change" in run["simulations"]
+        for simulation in run["simulations"].values():
+            values = simulation["values"]["__ndarray__"]
+            assert len(simulation["rows"]) == len(values)
+            assert all(len(row) == len(run["columns"]) for row in values)
+            if simulation["core"] is None:
+                assert simulation["core_error"]
+            else:
+                assert len(simulation["core"]["__ndarray__"]) == len(values)
+    assert any(s["core"] is not None for s in simulations)
+
+
+def test_the_batteries_have_every_check_every_simulation_and_the_core() -> None:
+    for package, name, projects in (
+        ("sbmlsim", "battery.json", {"credibility_toy", "project_toy"}),
+        ("pkpdsim", "battery.json.gz", {"drug", "toy", "credibility"}),
     ):
-        batteries = _data(package, "battery.json")
+        batteries = _data(package, name)
         assert set(batteries) == projects
         for battery in batteries.values():
             assert battery["battery"]["results"]
-            for run in battery["runs"].values():
-                assert "without a change" in run["simulations"]
-                for simulation in run["simulations"].values():
-                    values = simulation["values"]["__ndarray__"]
-                    assert len(simulation["rows"]) == len(values)
-                    assert all(len(row) == len(run["columns"]) for row in values)
+            _battery_runs(battery)
 
 
-def test_the_helpers_of_sbmlsim_are_recorded_for_every_model() -> None:
-    models = {"repressilator", "demo", "midazolam", "hctz", "toy/default", "toy/slow"}
-    assert set(_data("sbmlsim", "parameters.json")) == models
+MODELS = {"repressilator", "demo", "midazolam", "hctz", "toy/default", "toy/slow"}
+
+
+def test_the_helpers_of_sbmlsim_are_recorded_with_settings_and_the_core() -> None:
+    parameters = _data("sbmlsim", "parameters.json")
+    assert set(parameters) == MODELS | {"settings"}
+    for name in MODELS:
+        table = parameters[name]["default"]
+        assert table
+        assert all("core" in p for p in table)
+        assert any(p["core"] is not None for p in table)
     loaded = _data("sbmlsim", "models.json")
-    assert set(loaded) == models | {"Project.load_roadrunner toy"}
-    for name in models:
-        assert loaded[name]["state_ids"]
-        assert set(loaded[name]["tolerances"]) == set(loaded[name]["state_ids"])
+    assert set(loaded) == MODELS | {"settings", "Project.load_roadrunner toy"}
+    for name in MODELS:
+        for entry in (loaded[name], loaded[name]["core"]):
+            assert entry["state_ids"]
+            assert set(entry["tolerances"]) == set(entry["state_ids"])
+            assert entry["values"]
     scales = _data("sbmlsim", "scales.json")
     assert set(scales) == {
+        "settings",
         "repressilator",
         "demo",
         "midazolam",
         "hctz",
         "test_scales.DRUG",
     }
-    assert set(_data("sbmlsim", "panels.json")) == {"hctz", "hctz_variants"}
-    assert set(_data("sbmlsim", "verify.json")) == {"project_toy", "credibility_toy"}
+    for name in ("repressilator", "demo", "midazolam", "hctz"):
+        assert set(scales[name]["scales"]) == {"roadrunner", "default"}
+    panels = _data("sbmlsim", "panels.json")
+    assert set(panels) == {"hctz", "hctz_variants"}
+    for bundle in panels.values():
+        assert bundle
+        for model in bundle.values():
+            assert model["settings"] and model["absolute_tolerances"]
+            assert set(model["core"]) == set(model["absolute_tolerances"])
+    verify = _data("sbmlsim", "verify.json")
+    assert set(verify) == {"project_toy", "credibility_toy"}
+    for dump in verify.values():
+        assert dump["results"] and dump["simulator"]["engine"] == "roadrunner"
+        assert set(dump["core"]["results"]) == set(dump["results"])
+        assert dump["core"]["simulator"]["engine"] == "core"
 
 
-def test_the_records_of_pkdb_models_have_every_case() -> None:
+def test_the_records_of_pkpdsim_have_settings_and_the_core() -> None:
+    sensitivity = _data("pkpdsim", "sensitivity.json")
+    assert {
+        "parameters.tsv",
+        "sampling/men/samples.tsv",
+        "sampling/women/samples.tsv",
+        "settings",
+        "core",
+    } <= set(sensitivity)
+    assert set(sensitivity["core"]) == {"male", "female"}
+    equilibration = _data("pkpdsim", "equilibration.json.gz")
+    assert equilibration["settings"]["steady_state"]
+    builds = equilibration["builds"]
+    assert set(builds) == {
+        "homeostasis",
+        "sink",
+        "sink_female",
+        "oscillator",
+        "endogenous",
+    }
+    assert builds["sink"]["growing"] == ["HOMEO__V"]
+    assert "growing_error" in builds["oscillator"]
+    for name in ("homeostasis", "sink", "sink_female", "endogenous"):
+        for engine in ("roadrunner", "core"):
+            assert builds[name][engine]["start"], (name, engine)
+
+
+def test_the_records_of_pkdb_models_have_every_case_settings_and_the_core() -> None:
     for name in CREDIBILITY_MODELS:
         model = _data("pkdb_models", f"credibility/{name}.json.gz")
         verdicts = {c["id"]: c["verdict"] for c in model["assessment"]["contexts"]}
         assert verdicts == model["verdicts"]
-        assert model["battery"]
+        _battery_runs(model["battery"])
     equilibration = _data("pkdb_models", "equilibration.json.gz")
-    assert "control" in equilibration["groups"]
+    assert equilibration["settings"]
+    assert set(equilibration["groups"]) == {"control", "mildRI", "modRI", "sevRI"}
+    for group in equilibration["groups"].values():
+        assert group["start"] and group["observables"]
+        assert set(group["core"]["start"]) == set(group["start"])
+    parameters = _data("pkdb_models", "parameters.json.gz")
+    assert len(parameters) > 40
+    assert parameters["hctz"]["parameters"]
+    assert any(p["core"] is not None for p in parameters["hctz"]["parameters"])
     for script in TPM_SCRIPTS:
         calls = _data("pkdb_models", f"tpm/{script}.json.gz")
         assert any(call["call"] == "simulate" for call in calls), script
+        assert any("integrator" in call for call in calls), script

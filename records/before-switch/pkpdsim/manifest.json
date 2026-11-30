@@ -1,104 +1,125 @@
 {
  "package": "pkpdsim",
  "records": {
-  "battery.json": {
+  "battery.json.gz": {
    "what": "the credibility battery with the PK battery hook of pkpdsim on the sound drug model of tests/test_credibility_battery.py, the toy model and the toy credibility package: every check with its numbers, the sections of the hook (the fates of the doses) and per build the simulations of roadrunner on the grid of the battery",
    "guards": "pkpdsim.credibility.battery (PK_BATTERY) on sbmlsim.credibility.battery, whose simulations run on roadrunner",
    "after": "the battery on the engine core, cross_simulator retired: the status of every other check the same, its largest deviation and every simulation within the agreement of the integrators",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 3.5,
-   "bytes": 621347,
-   "sha256": "c206dfec16865d50173d792af163b4fa78d756978be345a47dbb1d88ea77ceba"
+   "seconds": 3.0,
+   "bytes": 242804,
+   "sha256": "2d79e697e00d76763d8e0831080d83927110c4a2bc63da88c79887296408925e"
+  },
+  "equilibration.json.gz": {
+   "what": "the builds of tests/pbpk/test_equilibration.py (homeostasis, with a sink male and female, an oscillator, the endogenous reference): the accumulating and the growing states, the drug-free zeros and the equilibrated simulation of a dose in the condition, every variable at the start and at the end, with roadrunner and the core",
+   "guards": "pkpdsim.pbpk.equilibration (the growing states on roadrunner, flat_model.loaded_model, the steady state of the presimulation)",
+   "after": "the equilibration on the engine core: the same accumulating, growing and zero states, the same errors, every value by the rule",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
+   "check_rtol": 0.0,
+   "seconds": 27.4,
+   "bytes": 125171,
+   "sha256": "d822f995bdba430b679953c80362b471bc9ef812bc0578388ee99963a9f868f4"
   },
   "sensitivity.json": {
    "what": "the TSV tables of the sensitivity runner of tests/pkpdsim_sexes (the parameter table, the local analysis and the Latin hypercube of 8 points per sex)",
    "guards": "sbmlsim.sensitivity.parameters.parameters_from_sbml (the values of roadrunner at O0) and the runner of the PK observables of pkpdsim",
    "after": "the same runner after the switch: the parameter values the same doubles where no rule computes them, else within the agreement of the integrators, every index and sample within it",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1.2,
-   "bytes": 8250,
-   "sha256": "e36c617db61a7268d532c96e8a770881a523347302057162a37e168bc3df92ef"
+   "seconds": 1.0,
+   "bytes": 8632,
+   "sha256": "19ffa3d22348bc1c8e3d96bbfbfd929df740a0c3cd70ecf06e7a26ab760caa13"
   },
   "tests/docs-1.json.gz": {
    "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
    "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1300.3,
-   "bytes": 80292,
-   "sha256": "b56bb0d32a3d519d3606391679feabb8877ac541b0e84303b3fae86bcfc61066"
+   "seconds": 1206.3,
+   "bytes": 81807,
+   "sha256": "67f880a0647df5d2a4cc481e741b5ce2b7536db4ef9816c533962e4292ebfe48"
   },
   "tests/docs-2.json.gz": {
    "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
    "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1300.3,
-   "bytes": 379926,
-   "sha256": "75510ad84f3e0c1ecf0741a978059c589d7afea37df10c3d6289d0ec9e306935"
+   "seconds": 1206.3,
+   "bytes": 384136,
+   "sha256": "c434fd4bcb4442143c67847470a777fb448355353b67cc916c19a5102f6faf60"
   },
   "tests/docs-3.json.gz": {
    "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
    "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1300.3,
-   "bytes": 1550,
-   "sha256": "4bfb4fae2df4219dbad0bf43b376d62c7ba3c247548b90b2f9689338e19dda37"
+   "seconds": 1206.3,
+   "bytes": 1764,
+   "sha256": "8ff1bd48d80bfa58d2875c6b150f46dacedeea721cfa76379ddbbf421fc58de9"
   },
   "tests/pbpk-1.json.gz": {
    "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
    "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1300.3,
-   "bytes": 587562,
-   "sha256": "2c27c6b7f90e121309b5f52c3038056d7939dfe93469aa22562e79630fe64f70"
+   "seconds": 1206.3,
+   "bytes": 606542,
+   "sha256": "20fedd6101944f861b5d750755df0282c0eb37c18bcccbaaebf07a7713c044bc"
   },
   "tests/pbpk-2.json.gz": {
    "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
    "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1300.3,
-   "bytes": 1439820,
-   "sha256": "8729a8e86034d84996028629fbf330c1cbe9ce158cd2e954a784d7ed998c72e7"
+   "seconds": 1206.3,
+   "bytes": 1426991,
+   "sha256": "bbe66ebc2ade563d04044cdd1f4f52ce7ab4ec76427fd54499da1bd0c16c15f4"
   },
   "tests/pbpk-3.json.gz": {
    "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
    "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1300.3,
-   "bytes": 5830,
-   "sha256": "e42340816cded7f366a91c74a1f508a1946e69e8c2bf47737b80c7b3842e9c3c"
+   "seconds": 1206.3,
+   "bytes": 30111,
+   "sha256": "dbb135e715c5052f7cc1e6b760086fb2f90bfdcb5b522ed385557dbdc30f9458"
   },
   "tests/perfusion.json.gz": {
    "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
    "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1300.3,
-   "bytes": 8940,
-   "sha256": "f7417de96bff3e7ab1216671fe54803f9a7f3c6a34a2a37c9b1a64a64da1235b"
+   "seconds": 1206.3,
+   "bytes": 11076,
+   "sha256": "e071ff813f50b79bd7877aabb59ca92d155f6f5e1b401fa5b25e33534a4ff175"
   },
   "tests/root.json.gz": {
    "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
    "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1300.3,
-   "bytes": 30585,
-   "sha256": "2ba7683f07003a5b202b39bfc0bcc497bec95a427ca87bc967e7ca932b4e7331"
+   "seconds": 1206.3,
+   "bytes": 32823,
+   "sha256": "a128b7f404def64ef3ab394457eaa7331b7b71d178a5880242b6782497b91629"
   },
   "tests/zonation.json.gz": {
    "what": "every test of pkpdsim which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose), the actual and the expected value and the tolerances; the ids of the other tests",
    "guards": "the results of pkpdsim on roadrunner: load_roadrunner, the flat models of the library (flat_model.loaded_model), the kidney validity, the individual values, the stationary initial values, the regional absorption, the timecourses of pkpdsim.timecourse, the zonation and the machine perfusion, the battery hook",
    "after": "the same test on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1300.3,
-   "bytes": 106638,
-   "sha256": "697d410eff005bdfe201dc4ca1364aa2269609dab35ece30f9b7f1dc6355e91e"
+   "seconds": 1206.3,
+   "bytes": 115267,
+   "sha256": "587d4c3264f5c32fcf066130d2912265b49b0301ba5d0966b3ae2763c1347ef7"
   }
  }
 }

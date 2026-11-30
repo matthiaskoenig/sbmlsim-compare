@@ -5,307 +5,341 @@
    "what": "the credibility battery of tests/credibility_toy (with its adopted fit) and of tests/project_toy: every check with its numbers, cross_simulator as it ran, the sections of the hook, and per variant the simulations of roadrunner at O0 on the grid of the battery",
    "guards": "sbmlsim.credibility.battery (run_battery, BatteryRun on roadrunner)",
    "after": "the battery on the engine core with cross_simulator retired: the status of every other check the same, its largest deviation and every simulation within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 10.7,
-   "bytes": 30464,
-   "sha256": "c485967b3aad043009864e7123c624bedd39fb32da14e9606082deda9f8badcc"
+   "seconds": 5.5,
+   "bytes": 51231,
+   "sha256": "c1caff8f6644e4a826426333c1f596e7c0ab4a01936d2f5e88a4e33c985cdd77"
   },
   "models.json": {
    "what": "load_model(path, Engine.ROADRUNNER) of the packaged models and the toy variants: the values as loaded of every parameter, compartment and species (amount and concentration), the states, the default selections and the absolute tolerances of the states with the default settings; the global parameters and species of Project.load_roadrunner of the toy variants",
    "guards": "sbmlsim.model.model_sbml.load_model of roadrunner, RoadrunnerSBMLModel.tolerances and Project.load_roadrunner",
    "after": "load_model and Project.load_model on the engine core: the values as loaded the same doubles where the SBML states them, an initial assignment within the agreement of the integrators (docs/benchmarks.md of sbmlsim); the tolerances of the core per state the same doubles",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 0.9,
-   "bytes": 25799,
-   "sha256": "cfbc5f9a05fbb1c03b57c0dad9942a0f662dcbe1f9925aceeb1edcf9d8c9aa6b"
+   "seconds": 0.6,
+   "bytes": 52432,
+   "sha256": "7827bbbc97ab7d0a9783372e4f4cc997cb61014a35c5ad75cc1de036c651f5b3"
   },
   "panels.json": {
    "what": "the settings of the integrator and the absolute tolerance of every state of every model of the panel bundles of examples/panels/hctz.py and examples/panels/hctz_variants.py (build_bundle)",
    "guards": "sbmlsim.serve.export (the tolerances of RoadrunnerSBMLModel.tolerances)",
    "after": "the bundle with the tolerances of the core: the same states and the same doubles",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 0.7,
-   "bytes": 5847,
-   "sha256": "da0eaf4c18a3418e7ddf049a431ac70344d13caf704629f37587aa40d91ed84b"
+   "seconds": 0.8,
+   "bytes": 9747,
+   "sha256": "3073340d7b0a7cab65fef9a61782b2524056d8777335d6417d8323594697994a"
   },
   "parameters.json": {
    "what": "the tables of parameters_from_sbml (default, every parameter, without the derived ones) of the packaged models and the variants of the toy project",
    "guards": "sbmlsim.sensitivity.parameters.parameters_from_sbml (roadrunner at O0)",
    "after": "parameters_from_sbml from the SBML and the references of the core: the same parameters in the same order, a value of the SBML the same double, a value an initial assignment computes within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 2.2,
-   "bytes": 46559,
-   "sha256": "5d2beb15adbc796e462fa8439788ad699dbbf9fd5a63cecd7c15f44f339e8331"
+   "seconds": 1.3,
+   "bytes": 54718,
+   "sha256": "5f63de440a7631d3d53012ddeefffab19c2fc5db2d188555574f8368d22d3e5e"
   },
   "scales.json": {
    "what": "typical_scales of the packaged models (the simulations of scripts/engine_benchmark.py in the steps of the integrator) and of the test model of tests/simulator/test_scales.py, with a simulator of roadrunner and one of the default engine (the states of roadrunner)",
    "guards": "sbmlsim.simulator.scales.typical_scales (the states of roadrunner)",
    "after": "typical_scales on the engine core: the same states, every scale within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 1.5,
-   "bytes": 7187,
-   "sha256": "0ddd063ef70a6c603ea69956b2e5aec2cd27d83550326cf48cf6ec7c3995b3c8"
+   "seconds": 1.6,
+   "bytes": 7626,
+   "sha256": "1c9d1936e4b6398b42be897ae446295407118b55fefd99aba7599c76973ec4a0"
   },
   "tests/comparison.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 1185,
-   "sha256": "d76994f7095168a8063ea9b34e4b50fee01789137a605f52002a64a31dd088a0"
+   "seconds": 369.3,
+   "bytes": 1336,
+   "sha256": "24b859f462dab6eaff90148b77075a5575871e40a2ba34dcb4efda873eaa47e7"
   },
   "tests/credibility.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 47027,
-   "sha256": "0ea8e1055f47368778c6f3d39b17b5d51601841463240a6c4cff5c4bac0a91da"
+   "seconds": 369.3,
+   "bytes": 47634,
+   "sha256": "9cd468164902a70f7daebc511d7451037f5846d910d2bd2a2fef4aef2a499fc2"
   },
   "tests/docs.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 808,
-   "sha256": "0f58a5482bee35e364f943068585e93804a70554296c3bb293a724336ca897e1"
+   "seconds": 369.3,
+   "bytes": 810,
+   "sha256": "bbef0515d007c58446dc4e5542aafdc769a7404868a2269f1bc9dc48bf83fd40"
   },
   "tests/examples.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 937,
-   "sha256": "e58b161b46c30dc6a7ab9361a4f41dc093fad5e8c5a3db4b9ceb3dd261f83974"
+   "seconds": 369.3,
+   "bytes": 1053,
+   "sha256": "a01077a30f474dc6327911a3834392dfe21f810bc24b5c878af93fc8b53e6099"
   },
   "tests/experiment.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 234655,
-   "sha256": "0d424c953847bd3d94e8925e0eff39b6f05dfe0274f22839d96e63701f33db05"
+   "seconds": 369.3,
+   "bytes": 236425,
+   "sha256": "4806aef448be782731dc1e4d020802ba75108c6b777dffa575dd365b24a1acf4"
   },
   "tests/fit.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 158311,
-   "sha256": "b40693da0cdb3646436010a7a8c1c71a10e333d6f084b35fca2ae22a7ef242ee"
+   "seconds": 369.3,
+   "bytes": 170120,
+   "sha256": "aef334b75a271a7e7378e7d9e94cd4d8277693750ca46e32ee76b05b5bb075ea"
   },
   "tests/interpolation.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 4078,
-   "sha256": "af9b73d9986d4e2a146ad52013d590f12ea1805569d3bcaf6cf467468aef6264"
+   "seconds": 369.3,
+   "bytes": 4499,
+   "sha256": "9d30eab81dcd7731668f6be7f64476cbde06d93ea45984281758f1709523c915"
   },
   "tests/model.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 13061,
-   "sha256": "ae8dc030771ef3498fe6b2f2063a6445a47d336e0b580be1a5dccf01e8ac3439"
+   "seconds": 369.3,
+   "bytes": 15292,
+   "sha256": "9f7ef8ea65e5202d6366dd2a8c4a0c04ed1d6c3a207276fc73014a47caecc044"
   },
   "tests/models.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
+   "seconds": 369.3,
    "bytes": 536,
-   "sha256": "60ef314134c7a79bb395fecb0e78873ae67a6dea1b77d565b3e4881d098c8a6b"
+   "sha256": "ba194825644e5cfe0f6deb49a651e9b0b10bdc9759fc11536c035e6ae14c79ab"
   },
   "tests/plot.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 196464,
-   "sha256": "5599a257b9356e62ea774b99a1214d258cd9fd35161b99a3afa5d7c5dacc5566"
+   "seconds": 369.3,
+   "bytes": 197692,
+   "sha256": "db04fee8492b53de776acae49dbe8f6bedd582b497c78ec158e00e6126870df1"
   },
   "tests/progress.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 1604,
-   "sha256": "49715fdc622da0d1f7633be0f6c3684c5017c89a57697395425d4516165b38b9"
+   "seconds": 369.3,
+   "bytes": 1694,
+   "sha256": "ba9784578e9b79c63f98d77feaf0ab8a079b5488960b256e3e4a12d37a01c335"
   },
   "tests/release.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 3886,
-   "sha256": "3dd1dcc3d086080d5141c40403527494d9d9b6cf1c7bb81a6971c3c1c4e44002"
+   "seconds": 369.3,
+   "bytes": 3888,
+   "sha256": "665d42ac5c5a04a67e2fefc2b139f6fb26b50542873b952df9164907bb0cc940"
   },
   "tests/report.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 1301,
-   "sha256": "dee631a902d69edc57d221fcb6f98d9234673e04530282aabae2331ef303fb96"
+   "seconds": 369.3,
+   "bytes": 1302,
+   "sha256": "41f2f9669a3b2593afa76ad850f2176bc82d68d99a47df53a14026a723126469"
   },
   "tests/result.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 27265,
-   "sha256": "86e9667d54ca3386836300cb2eccc3911e2db176ff065f90c086a5d3173e4bc8"
+   "seconds": 369.3,
+   "bytes": 28847,
+   "sha256": "5fd509d3b90db7b5d8fc7449f3a9f05319443103f9814b9cf77944bb8b47b677"
   },
   "tests/root.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 48795,
-   "sha256": "364689f1366a0a5d59c3d0b454f7b2be429cea6f2b1a2c13ce59463e71018b45"
+   "seconds": 369.3,
+   "bytes": 50482,
+   "sha256": "73c3f016977b6e0bba1bc021979a4b9278c9c3947928e26f21a1538a898ed8f4"
   },
   "tests/run.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 4933,
-   "sha256": "1210034f2c64740e9c68f338594418b02609d8b208fad4e21422ab0d03c2b1be"
+   "seconds": 369.3,
+   "bytes": 5206,
+   "sha256": "cbbf49e005783780d4cc3086bb9ae8eb50b9a6bf06b1eedbd96036336a6a49b5"
   },
   "tests/sciml.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 455466,
-   "sha256": "18529031c3fc751e25f2662928cf27abc8d50f6dafe4ff80c06ae76bbbdc92c1"
+   "seconds": 369.3,
+   "bytes": 460355,
+   "sha256": "a6557d3e50141a445e1ae8e6477f90bc24268b30caf829479440e499ed99bd19"
   },
   "tests/sensitivity.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 40057,
-   "sha256": "4849d18037029c6f672c210d70a88f2659c1018bc90ac233229b21fea5b01461"
+   "seconds": 369.3,
+   "bytes": 42796,
+   "sha256": "834adbeb811028dc1bd7580339dcace01c14b52a8903a9905c4db14245c9acab"
   },
   "tests/serve.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 52399,
-   "sha256": "7aff6076dbae095d94432f80c92ff99e042274b1ea44ce49c7a828f758e091f0"
+   "seconds": 369.3,
+   "bytes": 53668,
+   "sha256": "b94b72d17bd07ac93450d69661b8d6f1327a52c97e7f2297b78ad1d567c61a32"
   },
   "tests/simulation.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 33978,
-   "sha256": "e5b4951f8c476b23148bd2c790ee1b27f3ac193dc5344c66b57d6c43fc368e4d"
+   "seconds": 369.3,
+   "bytes": 35804,
+   "sha256": "36b38c9d2d86be8ff5c2cd1bca455eddee1e71c09e89a5206ec143fbbcbb2616"
   },
   "tests/simulator-1.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 872633,
-   "sha256": "126b1eec0ea5e1eeb2b09fac784f98e11aae54e0b78973a167ca9c9520426d8a"
+   "seconds": 369.3,
+   "bytes": 878982,
+   "sha256": "0c738b0a670dbe5bf9e38db16b4a6586697bf532b55c18307a3552a6194e8a55"
   },
   "tests/simulator-2.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 432882,
-   "sha256": "b7d06f8f5663e63f72de3884d9b6128b1d8e45b5feb6c0dc40cb2384775383aa"
+   "seconds": 369.3,
+   "bytes": 439106,
+   "sha256": "d1054ceaf9ea01bd77a3de054a6c6f43e6179da3604972d24cd23d4ecaeb8f48"
   },
   "tests/simulator-3.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 1100533,
-   "sha256": "addd6db8da1064dfa0a1b2cc345b3ace9709f334d43a1d6e0f5a9519f2d3fb91"
+   "seconds": 369.3,
+   "bytes": 1053025,
+   "sha256": "3bb20a78f0ab2e42172d40d2eda2300362cae04b094d6e8cf9ed64ef92404b0f"
   },
   "tests/simulator-4.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 56122,
-   "sha256": "bed1d9c516332a65e80d161731ec304843f8f8275b920a7d5d46bf8148408b05"
+   "seconds": 369.3,
+   "bytes": 112807,
+   "sha256": "0463fe4000c967f9c4eb6fc05e0945cd5f3fd0a1ec1119d58c3fb185e7636860"
   },
   "tests/testsuite.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 2229,
-   "sha256": "c69c022b1bb415260169fb0b62d835d0723825431eb297bab91a5b3b13d6fc2b"
+   "seconds": 369.3,
+   "bytes": 2331,
+   "sha256": "8ca68a99b395c88575f780c2391a8a918c83046fde92d8858468c498f3199baa"
   },
   "tests/uncertainty.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 129401,
-   "sha256": "0a4e938bc44bc5704c6488590393f3944e2d2af2b28592971513dfc270336fe1"
+   "seconds": 369.3,
+   "bytes": 130824,
+   "sha256": "71904320ea23a39481b5e20863a87eff02fd81fd933a62c99be90dac839a12c7"
   },
   "tests/verify.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 2303,
-   "sha256": "cf70d33d4d7162c975f56e23549ac579fc6e6a674cc920924f586b8a25654190"
+   "seconds": 369.3,
+   "bytes": 2370,
+   "sha256": "0e1b6863fccae7ddec54e1d63a5e0003c7849b5d849f42b538b2a0b1ef335e42"
   },
   "tests/webapp.json.gz": {
    "what": "every test of sbmlsim (the default selection) which compares a value or calls libroadrunner: its outcome, its calls of roadrunner and the values it compares (pytest.approx, the comparisons of numpy, math.isclose); the ids of the other tests",
    "guards": "every result of sbmlsim on roadrunner which a test asserts: the helpers which load roadrunner (load_roadrunner, parameters_from_sbml, the battery, typical_scales, the panel export) and the tests of the engine roadrunner itself, which move to sbmlsim-compare",
    "after": "a test which stays in sbmlsim on the engine core: every recorded actual value within the agreement of the integrators (docs/benchmarks.md of sbmlsim); a re-baselined expectation keeps the recorded value as its reference",
+   "rule": "After the switch the actual value of a test on the engine core lies within the tolerance the test compares it with, as captured (rel and abs of pytest.approx, rtol and atol of numpy, by keyword or by position, rel_tol and abs_tol of math.isclose), and equals the recorded value exactly for an exact comparison; a re-baselined expectation keeps the recorded value of roadrunner as its reference. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 619.3,
-   "bytes": 1291,
-   "sha256": "92f50aa1e86765614d2f939595b7978cfca666f2836da88094c1c41fc5c0182e"
+   "seconds": 369.3,
+   "bytes": 1292,
+   "sha256": "057126dd39950fc309a506ccf8d3edfc3221c4bbf71c3e933f7bdf7e96138d3c"
   },
   "verify.json": {
    "what": "the dumps of `python -m sbmlsim.run verify dump --engine roadrunner` of tests/project_toy and tests/credibility_toy: the results of every task in the steps of the integrator and the ranges of the mappings",
    "guards": "sbmlsim.verify (dump) with the engine roadrunner",
    "after": "a dump on the engine core compared with this one as `verify compare` compares two dumps, every result within the agreement of the integrators (docs/benchmarks.md of sbmlsim)",
+   "rule": "After the switch the result of the engine core equals the reference of the core of this record (`core`, taken with the same sbmlsim-core in the same environment) within the native rule of sbmlsim (the same double where the C library is glibc, 1e-7 relative elsewhere) as long as sbmlsim-core is unchanged; otherwise every value lies within max(2 x the recorded difference of roadrunner and the core of that value, 2.7e-7 x the largest magnitude of its quantity in roadrunner, the criterion of docs/benchmarks.md of sbmlsim at atol 1e-12 and rtol 1e-10) of the value of roadrunner. A value beyond is a finding, never a new record.",
    "check_rtol": 0.0,
-   "seconds": 7.4,
-   "bytes": 37971,
-   "sha256": "69f493872ea1f42fe5a1c997b8ae4cfd5ce587243d9b649fbcccfc1972354d86"
+   "seconds": 9.6,
+   "bytes": 77315,
+   "sha256": "e4e0c671e5aecdf889a13e16d0c12f6070bf5ed69864689dd727cbdb0235daaf"
   }
  }
 }
