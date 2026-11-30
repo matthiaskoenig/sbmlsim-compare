@@ -99,8 +99,10 @@ packages = ["src/sbmlsim_compare"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# the tests run in parallel (pytest-xdist), `pytest -n 0` runs them in one process
-addopts = "-n auto --dist worksteal"
+# the tests run in parallel (pytest-xdist), `pytest -n 0` runs them in one
+# process; the speed of the scan path is measured on demand,
+# `pytest -m benchmark -n 0 -s tests/simulator/test_benchmark.py`
+addopts = "-n auto --dist worksteal -m 'not benchmark'"
 # a passed subtest is not listed, a failed one is
 verbosity_subtests = 0
 # a warning fails the test which raises it, so a deprecation is fixed when it
@@ -109,6 +111,7 @@ filterwarnings = [
     "error",
 ]
 markers = [
+    "benchmark: the speed of the scan path, run on demand with `-n 0 -s`",
     "slow: a long end-to-end run, deselected on pull requests with `--skip-slow`",
 ]
 
