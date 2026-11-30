@@ -12,32 +12,34 @@ agreement are measured in one run on the four packaged models
 
 ```bash
 # the table of every model and every engine which is installed
-uv run python scripts/engine_benchmark.py
+uv run python -m sbmlsim_compare.benchmark
 
-# a quick look at one model, with the measurement as JSON next to the table
-uv run python scripts/engine_benchmark.py --models hctz --points 200 \
-    --out table.md --json benchmark.json
+# a quick look at one model, with the measurement JSON next to the table
+uv run python -m sbmlsim_compare.benchmark --models hctz --points 200 \
+    --out table.md --measurements results
 
 # the cold scans of one engine next to its warm ones, in a process of its own
-uv run python scripts/engine_benchmark.py --models hctz --engines core --cold
+uv run python -m sbmlsim_compare.benchmark --models hctz --engines core --cold
 
 # the warm scans on another output grid, 26 output times instead of 101
-uv run python scripts/engine_benchmark.py --models hctz --steps 25
+uv run python -m sbmlsim_compare.benchmark --models hctz --steps 25
 
-# the tables and the figure of the documentation
-uv run python scripts/engine_benchmark.py --workers 8 \
-    --out docs/benchmarks-tables.md --figure docs/images/benchmarks/engines.svg
+# the measurement of the documentation, then its tables and figures
+uv run python -m sbmlsim_compare.benchmark --workers 8 --measurements results
+uv run python -m sbmlsim_compare report results \
+    --benchmark-page docs/benchmarks.md --figure docs/images/benchmarks/engines.svg
 ```
 
-The tables are printed and `--out` writes them, which is the copy to paste,
-and `--figure` draws the comparison of the engines, see `figure`: a warning
-of an engine goes to the console as well. Nothing regenerates
-`docs/benchmarks.md`, so a new measurement is a run of this script and a
-commit of its tables and its figure.
+The tables are printed and `--out` writes them, `--measurements` writes the
+measurement JSON of the run (`measurements`, one document per model and
+engine, see `sbmlsim_compare.measurement`), from which the tables of
+`docs/benchmarks.md` and the figure are written again without measuring
+(`result_from_measurements`, `write_page`, `figure`): a warning of an engine
+goes to the console as well. The agreement is the one with the engine core.
 
 The numbers of a run belong to the machine it ran on: pin the process to a
 fixed set of cores, one per worker of the scans
-(`taskset -c 0,2,4,6,8,10,12,14 uv run python scripts/engine_benchmark.py
+(`taskset -c 0,2,4,6,8,10,12,14 uv run python -m sbmlsim_compare.benchmark
 --workers 8`, the cores of `docs/benchmarks.md`), and leave the machine alone
 while it runs, as `bench/RESULTS.md` of sbmlsim-core does, else the cells
 move by tens of percent between runs. Pinning the process to one core while
@@ -103,7 +105,7 @@ tens of seconds in some engines.
   process: a cold figure of one engine is a run of its own
   (`--engines core --cold`), which is how `docs/benchmarks.md` measures the
   cold and the warm scan side by side on the machine it names.
-- `max rel. diff.` and `max abs. diff.`: the agreement with roadrunner, see
+- `max rel. diff.` and `max abs. diff.`: the agreement with sbmlsim-core, see
   `agreement`.
 
 The tables are narrow and the rows of every one of them are the same in the
@@ -138,16 +140,18 @@ measured.
 
 **The rule of the agreement.** Every engine simulates the simulation of the
 model at atol 1e-12 and rtol 1e-10, where the engines agree, and its output
-is compared with the one of roadrunner over the columns both have, column by
-column: the difference of a column is its largest difference divided by the
-largest magnitude of that column in roadrunner, which is the metric the tests
-of the engines use (`_scaled_error` of `tests/simulator/test_simulator_engines.py`),
-and the largest of them is `max rel. diff.`. A column which is identically
-zero in roadrunner has no relative difference - a naive `|c-u|/|c|` is
+is compared with the one of sbmlsim-core, the engine of sbmlsim, over the
+columns both have, column by column: the difference of a column is its
+largest difference divided by the largest magnitude of that column in the
+core, which is the metric the tests of the engines use (`_scaled_error` of
+`tests/simulator/test_simulator_engines.py`) and the one of the measurement
+JSON (`sbmlsim_compare.measurement.scaled_agreement`), and the largest of them
+is `max rel. diff.`. A column which is identically zero in the core has no
+relative difference - a naive `|c-u|/|c|` is
 infinite or not a number there, and a value which passes through zero makes
 it meaningless - so such a column is compared absolutely and enters
 `max abs. diff.` instead. Both cells are therefore always numbers, and an
-empty one means that roadrunner has no column of that kind. roadrunner is the
+empty one means that the core has no column of that kind. The core is the
 reference, its own differences are 0. A result of COPASI is not bitwise
 reproducible across loads of a model, so its cells move a little between
 runs, while roadrunner, AMICI and the core are bitwise.
@@ -156,7 +160,7 @@ An engine which is not installed is skipped and named below the table, and a
 model an engine refuses (`UnsupportedModelError`) keeps its row with the
 refusal as its note, so neither is read as a measurement which was slow. The
 refusal can come at the load of the model or when the plan of its comparison
-is checked, and an output of other rows than roadrunner's is noted the same
+is checked, and an output of other rows than the core's is noted the same
 way (`agreement`): a cell which is noted after its load keeps what the load
 measured and is not timed, so one awkward engine costs its own cells and not
 the run.
@@ -165,7 +169,6 @@ the run.
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import statistics
 import sys
@@ -175,24 +178,20 @@ from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from importlib import metadata
 from pathlib import Path
-from typing import Final, Unpack, cast
+from typing import Any, Final, Unpack
 
 import numpy as np
 from sbmlsim import log
 from sbmlsim.cgroup import available_cpus
-from sbmlsim.model import SBMLModel
-from sbmlsim.model import load_model as load_sbmlsim_model
 from sbmlsim.plot.chart import Chart, ChartAxis
 from sbmlsim.resources import DEMO_SBML, HCTZ_SBML, MIDAZOLAM_SBML, REPRESSILATOR_SBML
 from sbmlsim.result import TimecourseResult
 from sbmlsim.simulation import Dimension, Scan, Simulation
-from sbmlsim.simulator import Simulator as SbmlsimSimulator
 
+from sbmlsim_compare import backends
+from sbmlsim_compare import measurement as m
 from sbmlsim_compare.engine import UnsupportedModelError
-from sbmlsim_compare.model import EngineModel
-from sbmlsim_compare.model import load_model as load_engine_model
 from sbmlsim_compare.simulator import IntegratorSettings
-from sbmlsim_compare.simulator import Simulator as EngineSimulator
 
 
 class Engine(StrEnum):
@@ -204,12 +203,12 @@ class Engine(StrEnum):
     CORE = "core"
 
 
-#: a model of an engine of the benchmark, of sbmlsim (the engine core) or of
-#: the package
-Model = SBMLModel | EngineModel
+#: a model of an engine of the benchmark, of sbmlsim (the engine core,
+#: `sbmlsim.model.SBMLModel`) or of the package (`EngineModel`)
+Model = Any
 
-#: a simulator of an engine of the benchmark
-Simulator = SbmlsimSimulator | EngineSimulator
+#: a simulator of an engine of the benchmark, of sbmlsim or of the package
+Simulator = Any
 
 
 def resolve_engine(engine: Engine | str) -> Engine:
@@ -251,9 +250,7 @@ def simulator(
     Raises:
         ImportError: for an engine whose extra is not installed.
     """
-    if engine is Engine.CORE:
-        return SbmlsimSimulator(n_workers=n_workers, engine="core", **settings)
-    return EngineSimulator(n_workers=n_workers, engine=engine.value, **settings)
+    return backends.simulator(engine.value, n_workers=n_workers, **settings)
 
 
 def load_model(source: Path, engine: Engine) -> Model:
@@ -269,9 +266,7 @@ def load_model(source: Path, engine: Engine) -> Model:
     Raises:
         UnsupportedModelError: for a model the engine refuses.
     """
-    if engine is Engine.CORE:
-        return load_sbmlsim_model(source, "core")
-    return load_engine_model(source, engine.value)
+    return backends.load(engine.value, source)
 
 
 #: the engines in the order the table shows them, sbmlsim-core first, as
@@ -306,7 +301,7 @@ ENGINES: Final[tuple[Engine, ...]] = (
 #: the engine every other one is compared with, see `agreement`: it is
 #: simulated whether or not it is one of the measured engines, so its version
 #: is part of every measurement, see `_versions`
-REFERENCE: Final[Engine] = Engine.ROADRUNNER
+REFERENCE: Final[Engine] = Engine.CORE
 
 #: the engine the ratios of the speeds are taken against, see `_ratio_table`:
 #: sbmlsim-core, the first engine of `ENGINES` and the one the
@@ -393,7 +388,7 @@ MEASURES: Final[tuple[_Measure, ...]] = (
 
 #: the models which are no part of the package, see `benchmarks/models/README.md`
 BENCHMARK_MODELS: Final[Path] = (
-    Path(__file__).resolve().parent.parent / "benchmarks" / "models"
+    Path(__file__).resolve().parents[2] / "benchmarks" / "models"
 )
 
 #: the liver of a machine perfusion, the large model of the benchmark
@@ -568,10 +563,12 @@ class Measurement:
     Attributes:
         median: the median of the rounds.
         rounds: the rounds it was taken over.
+        values: the time of every round, which the measurement JSON keeps.
     """
 
     median: float
     rounds: int
+    values: tuple[float, ...] = ()
 
     @classmethod
     def of(cls, values: Sequence[float]) -> Measurement:
@@ -588,7 +585,11 @@ class Measurement:
         """
         if not values:
             raise ValueError("A measurement needs the time of at least one round.")
-        return cls(median=statistics.median(values), rounds=len(values))
+        return cls(
+            median=statistics.median(values),
+            rounds=len(values),
+            values=tuple(float(v) for v in values),
+        )
 
     def scaled(self, factor: float) -> Measurement:
         """Get the measurement in another unit, e.g. milliseconds.
@@ -599,7 +600,11 @@ class Measurement:
         Returns:
             The scaled measurement.
         """
-        return replace(self, median=self.median * factor)
+        return replace(
+            self,
+            median=self.median * factor,
+            values=tuple(v * factor for v in self.values),
+        )
 
 
 @dataclass(frozen=True)
@@ -645,8 +650,8 @@ class BenchmarkRow:
         scan_parallel_s: the scan on the workers of the run, seconds.
         scan_parallel_cold_s: the first run of that scan in this process,
             `--cold`, seconds.
-        max_relative_difference: the agreement with roadrunner over the
-            columns which are not zero in roadrunner, see `agreement`.
+        max_relative_difference: the agreement with sbmlsim-core over the
+            columns which are not zero in the core, see `agreement`.
         max_absolute_difference: the agreement over the columns which are.
         note: why the cell was not measured, e.g. a model the engine
             refuses; a cell noted after its load keeps its load and has no
@@ -736,17 +741,17 @@ class _Cell:
 def agreement(
     result: TimecourseResult, reference: TimecourseResult
 ) -> tuple[float | None, float | None]:
-    """Compare the output of an engine with the one of roadrunner, see the module.
+    """Compare the output of an engine with the one of sbmlsim-core, see the module.
 
     The columns both results have are compared one by one: a column which is
-    not identically zero in roadrunner by its largest difference divided by
-    its largest magnitude in roadrunner, and a column which is by its largest
+    not identically zero in the core by its largest difference divided by
+    its largest magnitude in the core, and a column which is by its largest
     absolute difference, since a relative difference of it is undefined. A
     value which is not finite in both results is left out of its column.
 
     Args:
         result: the output of the engine.
-        reference: the output of roadrunner.
+        reference: the output of sbmlsim-core.
 
     Returns:
         The largest relative difference and the largest absolute difference,
@@ -766,7 +771,7 @@ def agreement(
         if values.shape != expected.shape:
             raise ValueError(
                 f"The column '{column}' has {values.shape[0]} rows and "
-                f"{expected.shape[0]} rows in roadrunner."
+                f"{expected.shape[0]} rows in sbmlsim-core."
             )
         finite = np.isfinite(values) & np.isfinite(expected)
         if not finite.any():
@@ -862,7 +867,7 @@ def measure(
                 relative, absolute = agreement(_tight(cell), reference)
             except ValueError as err:
                 # a plan the engine refuses (`UnsupportedModelError`, which is
-                # a `ValueError`) and an output of other rows than roadrunner's
+                # a `ValueError`) and an output of other rows than the core's
                 # (`agreement`) are this cell and not the run: the cell keeps
                 # its note and is not timed, as a model an engine refuses at
                 # its load is, since the measurement would raise again
@@ -1145,7 +1150,7 @@ def _ratio_table(result: BenchmarkResult) -> list[str]:
 
 
 def _agreement_table(result: BenchmarkResult) -> list[str]:
-    """Render the agreement of every cell with roadrunner.
+    """Render the agreement of every cell with sbmlsim-core.
 
     Args:
         result: the measurement.
@@ -1163,7 +1168,7 @@ def _agreement_table(result: BenchmarkResult) -> list[str]:
         for (name, engine), row in result.rows.items()
     ]
     return [
-        "### The agreement with roadrunner",
+        "### The agreement with sbmlsim-core",
         "",
         *_table(
             ["model", "engine", "max rel. diff.", "max abs. diff."],
@@ -1327,110 +1332,294 @@ def _model_figure(
     return chart
 
 
-def json_payload(result: BenchmarkResult) -> dict[str, object]:
-    """Get the measurement as the JSON of `--json`.
+#: the name of the benchmark as a corpus of the measurement JSON
+CORPUS: Final[str] = "benchmark"
+
+#: the version of the corpus: the models and simulations of `MODELS`, raised
+#: when one of them changes
+CORPUS_VERSION: Final[str] = "1"
+
+#: the timed fields of a row by the phase of the measurement JSON
+PHASES: Final[dict[str, str]] = {
+    "load": "load_s",
+    "compile": "compile_s",
+    "instantiate": "instantiate_s",
+    "simulate": "simulate_s",
+    "scan_serial": "scan_serial_s",
+    "scan_parallel": "scan_parallel_s",
+}
+
+#: the fields of a row which are a single time, by their phase
+SINGLE_PHASES: Final[dict[str, str]] = {
+    "first_compile": "first_compile_s",
+    "scan_serial_cold": "scan_serial_cold_s",
+    "scan_parallel_cold": "scan_parallel_cold_s",
+}
+
+#: the outcome of an engine which is not installed
+NOT_INSTALLED: Final[str] = "not_installed"
+
+
+def _source(benchmark: ModelBenchmark) -> str:
+    """Get the file of a model of the benchmark as the measurement names it."""
+    path = Path(benchmark.source).resolve()
+    if path.is_relative_to(BENCHMARK_MODELS.parent.parent):
+        return str(path.relative_to(BENCHMARK_MODELS.parent.parent))
+    return f"sbmlsim/resources/models/{path.name}"
+
+
+def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
+    """Get the measurement JSON of a benchmark, one per model and engine.
+
+    The timed phases are the medians of their rounds with the round values,
+    the agreement is the one with the engine core, see `agreement`, and the
+    settings of the run and the configuration of the model are the `values`
+    of a measurement; an engine which is not installed is a measurement of
+    the status `unsupported`.
 
     Args:
-        result: the measurement.
+        result: the benchmark.
 
     Returns:
-        The settings of the run, the versions, the skipped engines and a row
-        per model and engine.
+        The measurements, in the order of the rows.
     """
-    return {
-        "repetitions": result.repetitions,
-        "rounds": result.rounds,
-        "warmups": result.warmups,
-        "points": result.points,
-        "workers": result.workers,
-        "cold": result.cold,
-        "steps": result.steps,
-        "configurations": {
-            name: asdict(configuration)
-            for name, configuration in result.configurations.items()
-        },
-        "versions": result.versions,
-        "skipped": {engine.value: reason for engine, reason in result.skipped.items()},
-        "rows": [
-            {"model": name, "engine": engine.value, **asdict(row)}
-            for (name, engine), row in result.rows.items()
-        ],
-    }
+    documents: list[dict[str, Any]] = []
+    names = list(result.configurations) or sorted({name for name, _ in result.rows})
+    for name in names:
+        benchmark = MODELS[name]
+        configuration = result.configurations.get(name)
+        values: dict[str, float | None] = {
+            "workers": result.workers,
+            "cold": float(result.cold),
+            "steps": result.steps,
+        }
+        if configuration is not None:
+            values.update(asdict(configuration))
+        simulation = {
+            "kind": "timecourse",
+            "start": float(benchmark.simulation.start),
+            "end": float(benchmark.simulation.end),
+            "steps": benchmark.simulation.steps,
+            "points": configuration.points if configuration else None,
+            "tolerances": {
+                "absolute": TIGHT["absolute_tolerance"],
+                "relative": TIGHT["relative_tolerance"],
+            },
+            "changes": [change.to_dict() for change in benchmark.simulation.changes],
+        }
+        common: dict[str, Any] = {
+            "corpus": CORPUS,
+            "corpus_version": CORPUS_VERSION,
+            "model_id": name,
+            "source": _source(benchmark),
+            "sha256": m.file_sha256(Path(benchmark.source)),
+            "simulation": simulation,
+            "values": values,
+        }
+        for engine in ENGINES:
+            row = result.rows.get((name, engine))
+            if row is None:
+                if engine in result.skipped:
+                    documents.append(
+                        m.measurement(
+                            **common,
+                            engine=engine.value,
+                            status=m.status(
+                                m.UNSUPPORTED, result.skipped[engine], NOT_INSTALLED
+                            ),
+                        )
+                    )
+                continue
+            timings: dict[str, dict[str, Any]] = {}
+            for phase, attribute in PHASES.items():
+                value = getattr(row, attribute)
+                if value is not None:
+                    timings[phase] = m.timing(
+                        list(value.values) or [value.median],
+                        calls=(
+                            configuration.repetitions
+                            if configuration
+                            and phase in ("load", "compile", "instantiate", "simulate")
+                            else 1
+                        ),
+                        warmups=configuration.warmups
+                        if configuration and phase == "simulate"
+                        else None,
+                    )
+            for phase, attribute in SINGLE_PHASES.items():
+                value = getattr(row, attribute)
+                if value is not None:
+                    timings[phase] = m.timing([value], calls=1)
+            against_core = None
+            if engine is not REFERENCE and not row.note:
+                relative = row.max_relative_difference
+                absolute = row.max_absolute_difference
+                against_core = {
+                    "max_abs": absolute,
+                    "max_rel": relative,
+                    "worst": None,
+                    "compared": None,
+                    "criterion": {
+                        "kind": "scaled",
+                        "absolute": None,
+                        "relative": m.AGREEMENT_RTOL,
+                    },
+                    "passed": relative is None or relative <= m.AGREEMENT_RTOL,
+                }
+            status = (
+                m.status(m.UNSUPPORTED, row.note, "unsupported")
+                if row.note
+                else m.status(m.OK, outcome="ok")
+            )
+            documents.append(
+                m.measurement(
+                    **common,
+                    engine=engine.value,
+                    engine_version=result.versions.get(DISTRIBUTIONS[engine]),
+                    status=status,
+                    timings=timings,
+                    agreement_core=against_core,
+                )
+            )
+    return documents
 
 
-def result_from_json(payload: dict[str, object]) -> BenchmarkResult:
-    """Read a measurement back from the JSON of `--json`.
+def result_from_measurements(documents: Sequence[Mapping[str, Any]]) -> BenchmarkResult:
+    """Read a benchmark back from its measurement JSON, see `measurements`.
 
-    The tables and the figure of a run are written from its result, so a
-    measurement which was stored is rendered again without measuring again.
+    The tables, the page and the figure of a run are written from its result,
+    so a run which was stored is rendered again without measuring again.
 
     Args:
-        payload: what `json_payload` wrote.
+        documents: measurements; the ones of another corpus are left out.
 
     Returns:
-        The measurement.
+        The benchmark.
 
     Raises:
-        ValueError: if a row names an engine which is not known.
+        ValueError: without a measurement of the benchmark.
     """
+    documents = [d for d in documents if d["corpus"]["name"] == CORPUS]
+    if not documents:
+        raise ValueError("There is no measurement of the benchmark.")
 
-    def measurement(value: object) -> Measurement | None:
-        if value is None:
+    def timed(document: Mapping[str, Any], phase: str) -> Measurement | None:
+        timing = document["timings"].get(phase)
+        if timing is None:
             return None
-        fields = cast(dict[str, object], value)
         return Measurement(
-            median=float(cast(float, fields["median"])),
-            rounds=int(cast(int, fields["rounds"])),
+            median=float(timing["median"]),
+            rounds=len(timing["rounds"]),
+            values=tuple(float(v) for v in timing["rounds"]),
         )
 
-    def number(value: object) -> float | None:
-        return None if value is None else float(cast(float, value))
+    def single(document: Mapping[str, Any], phase: str) -> float | None:
+        timing = document["timings"].get(phase)
+        return None if timing is None else float(timing["median"])
 
+    order = {engine: k for k, engine in enumerate(ENGINES)}
+    names = list(
+        dict.fromkeys(d["model"]["id"] for d in documents if d["model"]["id"] in MODELS)
+    )
+    names.sort(key=list(MODELS).index)
     rows: dict[tuple[str, Engine], BenchmarkRow] = {}
-    for item in cast(list[dict[str, object]], payload["rows"]):
-        model = str(item["model"])
-        name = str(item["engine"])
-        try:
-            engine = Engine(name)
-        except ValueError as error:
-            raise ValueError(f"{name} is no engine of the benchmark") from error
-        note = item.get("note")
-        rows[(model, engine)] = BenchmarkRow(
-            load_s=measurement(item.get("load_s")),
-            compile_s=measurement(item.get("compile_s")),
-            instantiate_s=measurement(item.get("instantiate_s")),
-            first_compile_s=number(item.get("first_compile_s")),
-            simulate_s=measurement(item.get("simulate_s")),
-            scan_serial_s=measurement(item.get("scan_serial_s")),
-            scan_serial_cold_s=number(item.get("scan_serial_cold_s")),
-            scan_parallel_s=measurement(item.get("scan_parallel_s")),
-            scan_parallel_cold_s=number(item.get("scan_parallel_cold_s")),
-            max_relative_difference=number(item.get("max_relative_difference")),
-            max_absolute_difference=number(item.get("max_absolute_difference")),
-            note=None if note is None else str(note),
-        )
-    configurations = {
-        name: ModelConfiguration(**cast(dict[str, int], fields))
-        for name, fields in cast(dict[str, object], payload["configurations"]).items()
-    }
-    skipped = {
-        Engine(name): str(reason)
-        for name, reason in cast(dict[str, object], payload["skipped"]).items()
-    }
-    steps = payload["steps"]
+    configurations: dict[str, ModelConfiguration] = {}
+    skipped: dict[Engine, str] = {}
+    versions: dict[str, str] = {}
+    first = documents[0]
+    versions["python"] = first["environment"]["python"]
+    for name in names:
+        for document in sorted(
+            (d for d in documents if d["model"]["id"] == name),
+            key=lambda d: order[Engine(d["engine"]["name"])],
+        ):
+            engine = Engine(document["engine"]["name"])
+            status = document["status"]
+            values = document.get("values", {})
+            if name not in configurations and values.get("points") is not None:
+                configurations[name] = ModelConfiguration(
+                    **{
+                        f.name: int(values[f.name])
+                        for f in ModelConfiguration.__dataclass_fields__.values()
+                    }
+                )
+            if status.get("outcome") == NOT_INSTALLED:
+                skipped[engine] = str(status["message"])
+                continue
+            packages = document["environment"]["packages"]
+            for distribution in (
+                "sbmlsim",
+                DISTRIBUTIONS[REFERENCE],
+                DISTRIBUTIONS[engine],
+            ):
+                if packages.get(distribution):
+                    versions[distribution] = packages[distribution]
+            if document["engine"]["version"]:
+                versions[DISTRIBUTIONS[engine]] = document["engine"]["version"]
+            agreement_core = document["agreement"].get("core") or {}
+            rows[name, engine] = BenchmarkRow(
+                load_s=timed(document, "load"),
+                compile_s=timed(document, "compile"),
+                instantiate_s=timed(document, "instantiate"),
+                first_compile_s=single(document, "first_compile"),
+                simulate_s=timed(document, "simulate"),
+                scan_serial_s=timed(document, "scan_serial"),
+                scan_serial_cold_s=single(document, "scan_serial_cold"),
+                scan_parallel_s=timed(document, "scan_parallel"),
+                scan_parallel_cold_s=single(document, "scan_parallel_cold"),
+                max_relative_difference=(
+                    0.0 if engine is REFERENCE else agreement_core.get("max_rel")
+                ),
+                max_absolute_difference=(
+                    0.0 if engine is REFERENCE else agreement_core.get("max_abs")
+                ),
+                note=status["message"] if status["code"] != m.OK else None,
+            )
+    run = first.get("values", {})
+    configuration = next(iter(configurations.values()), None)
+    steps = run.get("steps")
     return BenchmarkResult(
         rows=rows,
-        repetitions=int(cast(int, payload["repetitions"])),
-        rounds=int(cast(int, payload["rounds"])),
-        warmups=int(cast(int, payload["warmups"])),
-        points=int(cast(int, payload["points"])),
-        workers=int(cast(int, payload["workers"])),
-        cold=bool(payload["cold"]),
-        steps=None if steps is None else int(cast(int, steps)),
+        repetitions=configuration.repetitions if configuration else REPETITIONS,
+        rounds=configuration.rounds if configuration else ROUNDS,
+        warmups=configuration.warmups if configuration else WARMUPS,
+        points=configuration.points if configuration else POINTS,
+        workers=int(run.get("workers") or 1),
+        cold=bool(run.get("cold")),
+        steps=None if steps is None else int(steps),
         configurations=configurations,
-        versions=cast(dict[str, str], payload["versions"]),
         skipped=skipped,
+        versions=versions,
     )
+
+
+def write_page(result: BenchmarkResult, page: Path) -> None:
+    """Write the tables of a benchmark into its page, between the markers.
+
+    The page keeps its prose; the lines between `TABLES_START` and
+    `TABLES_END` are the tables of `markdown`.
+
+    Raises:
+        ValueError: if the page has not both markers.
+    """
+    text = page.read_text(encoding="utf-8")
+    if TABLES_START not in text or TABLES_END not in text:
+        raise ValueError(
+            f"The page '{page}' has no markers {TABLES_START} and {TABLES_END}."
+        )
+    before, rest = text.split(TABLES_START, 1)
+    _, after = rest.split(TABLES_END, 1)
+    page.write_text(
+        f"{before}{TABLES_START}\n\n{markdown(result)}\n{TABLES_END}{after}",
+        encoding="utf-8",
+    )
+
+
+#: the markers of the generated tables of the page of the benchmark
+TABLES_START: Final[str] = (
+    "<!-- the tables of the benchmark, written by `report --benchmark-page` -->"
+)
+TABLES_END: Final[str] = "<!-- the end of the tables -->"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1494,13 +1683,15 @@ def main(argv: list[str] | None = None) -> int:
         "(default: the output of the model)",
     )
     parser.add_argument(
-        "--json", type=Path, help="write the measurement as JSON into this file"
+        "--measurements",
+        type=Path,
+        help="write the measurement JSON into this directory",
     )
     parser.add_argument(
-        "--from-json",
+        "--from-measurements",
         type=Path,
-        help="write the table and the figure of a measurement which "
-        "`--json` stored, without measuring again",
+        help="write the table and the figure of the measurement JSON of "
+        "this directory, without measuring again",
     )
     parser.add_argument("--out", type=Path, help="write the table into this file")
     parser.add_argument(
@@ -1510,10 +1701,8 @@ def main(argv: list[str] | None = None) -> int:
         "docs/images/benchmarks/engines.svg",
     )
     args = parser.parse_args(argv)
-    if args.from_json:
-        result = result_from_json(
-            json.loads(args.from_json.read_text(encoding="utf-8"))
-        )
+    if args.from_measurements:
+        result = result_from_measurements(list(m.read(args.from_measurements)))
     else:
         result = measure(
             args.models,
@@ -1530,10 +1719,9 @@ def main(argv: list[str] | None = None) -> int:
     print(table)
     if args.out:
         args.out.write_text(table, encoding="utf-8")
-    if args.json:
-        args.json.write_text(
-            json.dumps(json_payload(result), indent=2) + "\n", encoding="utf-8"
-        )
+    if args.measurements:
+        for document in measurements(result):
+            m.write(document, args.measurements)
     if args.figure:
         figure(result, args.figure)
     return 0
@@ -1744,13 +1932,13 @@ def _core_compilation(
 
 
 def _reference(benchmark: ModelBenchmark) -> TimecourseResult:
-    """Simulate a model with roadrunner at the tolerances of the agreement.
+    """Simulate a model with sbmlsim-core at the tolerances of the agreement.
 
     Args:
         benchmark: the model of the benchmark.
 
     Returns:
-        The output of roadrunner, the reference of every engine.
+        The output of sbmlsim-core, the reference of every engine.
     """
     return simulator(REFERENCE, **TIGHT).simulate(
         benchmark.source, benchmark.simulation
@@ -1907,7 +2095,7 @@ def _versions(engines: Sequence[Engine]) -> dict[str, str]:
     The reference engine is always one of them, also when it was not
     measured: it simulates the reference of the agreement of every table,
     see `REFERENCE`, so a measurement of sbmlsim-core alone still names
-    the libroadrunner its agreement column was computed against.
+    the sbmlsim-core its agreement column was computed against.
 
     Args:
         engines: the engines which were measured.
@@ -2136,12 +2324,12 @@ def _legend(result: BenchmarkResult) -> list[str]:
         "result of every point itself, so the more output a point has, the "
         "less the threads gain.",
         "- `max rel. diff.` and `max abs. diff.` are the agreement with "
-        "roadrunner at atol 1e-12 and rtol 1e-10: the largest difference of a "
-        "column divided by the largest magnitude of that column in "
-        "roadrunner, and, for a column which is identically zero in "
-        "roadrunner, where a relative difference is undefined, the largest "
-        "absolute difference. roadrunner is the reference, COPASI is not "
-        "bitwise reproducible across loads of a model.",
+        "sbmlsim-core at atol 1e-12 and rtol 1e-10: the largest difference of "
+        "a column divided by the largest magnitude of that column in the "
+        "core, and, for a column which is identically zero in the core, where "
+        "a relative difference is undefined, the largest absolute difference. "
+        "sbmlsim-core is the reference, COPASI is not bitwise reproducible "
+        "across loads of a model.",
         "- An empty cell is a measurement which was not made.",
     ]
     if any(row.note for row in result.rows.values()):
