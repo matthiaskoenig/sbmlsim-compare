@@ -22,6 +22,13 @@ def _number(value: float | None) -> str:
     return "-" if value is None else f"{value:.3g}"
 
 
+def _count(agreements: list[Mapping[str, Any]]) -> str:
+    """Get how many agreements passed, `-` without one."""
+    if not agreements:
+        return "-"
+    return f"{sum(a['passed'] for a in agreements)} of {len(agreements)}"
+
+
 def summary(documents: Iterable[Mapping[str, Any]]) -> str:
     """Get the summary of measurements in markdown.
 
@@ -78,8 +85,8 @@ def summary(documents: Iterable[Mapping[str, Any]]) -> str:
                 lines.append(
                     f"| {engine} | {version} | {path} | {len(rows)} | "
                     + ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items()))
-                    + f" | {sum(r['passed'] for r in reference)} of {len(reference)}"
-                    + f" | {sum(c['passed'] for c in core)} of {len(core)}"
+                    + f" | {_count(reference)}"
+                    + f" | {_count(core)}"
                     + f" | {_number(max(rel) if rel else None)}"
                     + f" | {_number(statistics.median(timings['load']) if timings['load'] else None)}"
                     + f" | {_number(statistics.median(timings['simulate']) if timings['simulate'] else None)} |"

@@ -1414,7 +1414,6 @@ def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
             "source": _source(benchmark),
             "sha256": m.file_sha256(Path(benchmark.source)),
             "simulation": simulation,
-            "values": values,
         }
         for engine in ENGINES:
             row = result.rows.get((name, engine))
@@ -1427,6 +1426,7 @@ def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
                             status=m.status(
                                 m.UNSUPPORTED, result.skipped[engine], NOT_INSTALLED
                             ),
+                            values=values,
                         )
                     )
                 continue
@@ -1466,6 +1466,14 @@ def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
                     },
                     "passed": relative is None or relative <= m.AGREEMENT_RTOL,
                 }
+            values_of_row = dict(values)
+            if engine is REFERENCE:
+                # the reference agrees with itself; whether the model has a
+                # column which is zero in it decides whether its absolute
+                # cell is 0 or empty
+                values_of_row["zero_columns"] = float(
+                    row.max_absolute_difference is not None
+                )
             status = (
                 m.status(m.UNSUPPORTED, row.note, "unsupported")
                 if row.note
@@ -1479,6 +1487,7 @@ def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
                     status=status,
                     timings=timings,
                     agreement_core=against_core,
+                    values=values_of_row,
                 )
             )
     return documents
@@ -1568,10 +1577,14 @@ def result_from_measurements(documents: Sequence[Mapping[str, Any]]) -> Benchmar
                 scan_parallel_s=timed(document, "scan_parallel"),
                 scan_parallel_cold_s=single(document, "scan_parallel_cold"),
                 max_relative_difference=(
-                    0.0 if engine is REFERENCE else agreement_core.get("max_rel")
+                    (0.0 if status["code"] == m.OK else None)
+                    if engine is REFERENCE
+                    else agreement_core.get("max_rel")
                 ),
                 max_absolute_difference=(
-                    0.0 if engine is REFERENCE else agreement_core.get("max_abs")
+                    (0.0 if values.get("zero_columns") else None)
+                    if engine is REFERENCE
+                    else agreement_core.get("max_abs")
                 ),
                 note=status["message"] if status["code"] != m.OK else None,
             )

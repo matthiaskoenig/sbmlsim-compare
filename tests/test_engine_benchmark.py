@@ -8,6 +8,7 @@ tables. The numbers of the documentation are measured by hand with the
 command line, see the module docstring.
 """
 
+import dataclasses
 import math
 import statistics
 import subprocess
@@ -868,3 +869,33 @@ def test_the_script_measures_a_quick_model(tmp_path: Path) -> None:
         if d["model"]["id"] == "repressilator"
     }
     assert engines == {"roadrunner", "core"}
+
+
+def test_the_page_gets_the_tables_of_the_measurements_between_its_markers(
+    measured: BenchmarkResult, tmp_path: Path
+) -> None:
+    """The prose of the page stays, the tables are the ones of the measurement JSON."""
+    documents = engine_benchmark.measurements(measured)
+    for document in documents:
+        engine_benchmark.m.validate(document)
+    result = result_from_measurements(documents)
+    page = tmp_path / "benchmarks.md"
+    page.write_text(
+        f"# Benchmarks\n\nprose\n\n{engine_benchmark.TABLES_START}\nstale tables\n"
+        f"{engine_benchmark.TABLES_END}\n\nmore prose\n",
+        encoding="utf-8",
+    )
+    engine_benchmark.write_page(result, page)
+    text = page.read_text(encoding="utf-8")
+    assert text.startswith("# Benchmarks\n\nprose\n\n")
+    assert text.endswith(f"{engine_benchmark.TABLES_END}\n\nmore prose\n")
+    assert "stale tables" not in text and markdown(result) in text
+    # the measurement JSON keeps the engines in the order of the tables
+    order = list(engine_benchmark.ENGINES)
+    ordered = dict(
+        sorted(measured.rows.items(), key=lambda item: order.index(item[0][1]))
+    )
+    assert markdown(result) == markdown(dataclasses.replace(measured, rows=ordered))
+    page.write_text("no markers", encoding="utf-8")
+    with pytest.raises(ValueError, match="no markers"):
+        engine_benchmark.write_page(result, page)
