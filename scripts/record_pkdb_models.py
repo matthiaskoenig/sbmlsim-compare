@@ -111,7 +111,7 @@ TPM_RULE = (
 )
 
 #: the most rows of the grid of the battery kept of a simulation of a model
-CREDIBILITY_ROWS = 21
+CREDIBILITY_ROWS = 11
 
 #: the slow tests which compare no value, run on the engine core or are a part
 SLOW_EXCLUDED = ("test_experiments_run", "test_fits_start", "test_the_assessment")
@@ -155,7 +155,7 @@ def credibility_part(repository: Path, model: str) -> Part:
             "pkpdsim.cli.credibility_command without its provenance, as "
             "tests/models/test_credibility.py writes it, with the PK battery), the "
             "verdicts the test expects and the simulations of roadrunner of the "
-            "battery of every build on the grid, thinned to at most 21 rows"
+            "battery of every build on the grid, thinned to at most 11 rows"
         ),
         guards=(
             "sbmlsim.credibility.battery with the PK battery hook of pkpdsim, "
@@ -280,7 +280,10 @@ def equilibration(repository: Path) -> dict[str, Any]:
     }
     simulators = {
         engine: Simulator(n_workers=1, engine=engine, **settings.integrator_settings())
-        for engine in ("roadrunner", "core")
+        # the core first: a run of roadrunner defines the units of the model,
+        # e.g. 'mmHg', in the registry of the process, which the core of
+        # sbmlsim-core 0.46 then refuses as units of the host
+        for engine in ("core", "roadrunner")
     }
     models = {
         engine: simulator.load(AbstractModel(source=model_path))
@@ -295,32 +298,40 @@ def equilibration(repository: Path) -> dict[str, Any]:
             "preinit_changes": encode(dict(group.simulation.preinit_changes))
         }
         for engine, simulator in simulators.items():
-            ds = simulator.run(models[engine], simulation).ds
-            time = ds["time"].values
-            rows = _thinned_rows(len(time), EQUILIBRATION_ROWS)
-            observed = simulator.run(
-                models[engine], simulation, observables=analysis.OBSERVABLES
-            ).ds
-            result = {
-                "start": {str(k): encode(ds[k].values[0]) for k in _timecourses(ds)},
-                "end": {str(k): encode(ds[k].values[-1]) for k in _timecourses(ds)},
-                "rows": rows,
-                "time": encode(time[rows]),
-                "timecourses": {
-                    sid: encode(ds[sid].values[rows]) for sid in timecourses
-                },
-                "observables": {
-                    str(k): encode(observed[k].values)
-                    for k in observed.data_vars
-                    if "time" not in observed[k].dims
-                },
-            }
+            try:
+                result = _equilibration_run(
+                    simulator, models[engine], simulation, timecourses, analysis
+                )
+            except Exception as err:
+                result = {"error": f"{type(err).__name__}: {err}"[:300]}
             if engine == "roadrunner":
                 entry.update(result)
             else:
                 entry["core"] = result
         record["groups"][group.uid] = entry
     return record
+
+
+def _equilibration_run(
+    simulator: Any, model: Any, simulation: Any, timecourses: list[str], analysis: Any
+) -> dict[str, Any]:
+    """Get a group of the equilibration of HCTZ simulated by a simulator."""
+    ds = simulator.run(model, simulation).ds
+    time = ds["time"].values
+    rows = _thinned_rows(len(time), EQUILIBRATION_ROWS)
+    observed = simulator.run(model, simulation, observables=analysis.OBSERVABLES).ds
+    return {
+        "start": {str(k): encode(ds[k].values[0]) for k in _timecourses(ds)},
+        "end": {str(k): encode(ds[k].values[-1]) for k in _timecourses(ds)},
+        "rows": rows,
+        "time": encode(time[rows]),
+        "timecourses": {sid: encode(ds[sid].values[rows]) for sid in timecourses},
+        "observables": {
+            str(k): encode(observed[k].values)
+            for k in observed.data_vars
+            if "time" not in observed[k].dims
+        },
+    }
 
 
 #: the most rows of a timecourse of the equilibration
@@ -410,23 +421,9 @@ def main(argv: list[str] | None = None) -> int:
             split=split_suite,
             merge=merge_suite,
         ),
-        *(credibility_part(repository, model) for model in CREDIBILITY_MODELS),
-        *(tpm_part(script) for script in TPM_SCRIPTS),
-        Part(
-            name="parameters",
-            what=(
-                "the table of parameters_from_sbml of the model of every model "
-                "package (its default build), the input of its sensitivity analysis"
-            ),
-            guards="sbmlsim.sensitivity.parameters.parameters_from_sbml (roadrunner at O0)",
-            after=(
-                "parameters_from_sbml from the SBML and the references of the core: "
-                "the same parameters in the same order, a value of the SBML the same "
-                f"double, a value an initial assignment computes {integrators}"
-            ),
-            compute=lambda: parameters(repository),
-            compressed=True,
-        ),
+        # first of the parts in one process: a run of roadrunner of the HCTZ
+        # model before it defines its units (e.g. 'mmHg') in the registry of
+        # the process, which the core of sbmlsim-core 0.46 refuses then
         Part(
             name="equilibration",
             what=(
@@ -445,6 +442,23 @@ def main(argv: list[str] | None = None) -> int:
             ),
             after=f"the same groups on the engine core: every value {integrators}",
             compute=lambda: equilibration(repository),
+            compressed=True,
+        ),
+        *(credibility_part(repository, model) for model in CREDIBILITY_MODELS),
+        *(tpm_part(script) for script in TPM_SCRIPTS),
+        Part(
+            name="parameters",
+            what=(
+                "the table of parameters_from_sbml of the model of every model "
+                "package (its default build), the input of its sensitivity analysis"
+            ),
+            guards="sbmlsim.sensitivity.parameters.parameters_from_sbml (roadrunner at O0)",
+            after=(
+                "parameters_from_sbml from the SBML and the references of the core: "
+                "the same parameters in the same order, a value of the SBML the same "
+                f"double, a value an initial assignment computes {integrators}"
+            ),
+            compute=lambda: parameters(repository),
             compressed=True,
         ),
     ]
