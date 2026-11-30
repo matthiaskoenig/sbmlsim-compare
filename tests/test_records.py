@@ -324,6 +324,39 @@ def test_the_records_of_pkpdsim_have_settings_and_the_core() -> None:
             assert builds[name][engine]["start"], (name, engine)
 
 
+@pytest.mark.parametrize("script", TPM_SCRIPTS)
+def test_every_value_of_a_trace_has_a_floor_under_the_rule(script: str) -> None:
+    """The settings a floor reads hold from the call which records them on.
+
+    Across the pieces of a trace: every output call of every piece has, from
+    itself or a call before it in the trace, the per-state tolerances with
+    their states and the compartments of the species of each mirror which
+    gives it a value, and a call without a mirror the scalar absolute
+    tolerance of roadrunner's integrator.
+    """
+    held: dict[str, Any] = {}
+    for name in _pieces("pkdb_models", f"tpm/{script}"):
+        for call in _data("pkdb_models", name):
+            for field in ("core", "tight"):
+                settings = call.get(f"{field}_settings")
+                if settings:
+                    held[field] = settings
+                    if "species_compartments" in settings:
+                        held[f"{field}_compartments"] = settings["species_compartments"]
+            if "integrator" in call:
+                held["integrator"] = call["integrator"]
+            if call["call"] not in ("simulate", "oneStep", "getValue", "__getitem__"):
+                continue
+            mirrored = [f for f in ("core", "tight") if call.get(f) is not None]
+            for field in mirrored:
+                settings = held[field]
+                per_state = settings["absolute_tolerance"]["per_state"]
+                assert len(per_state) == len(settings["state_ids"]) > 0, (name, field)
+                assert f"{field}_compartments" in held, (name, field)
+            if not mirrored:
+                assert isinstance(held["integrator"]["absolute_tolerance"], float), name
+
+
 def test_the_records_of_pkdb_models_have_every_case_settings_and_the_core() -> None:
     for name in CREDIBILITY_MODELS:
         model = _data("pkdb_models", f"credibility/{name}.json.gz")
