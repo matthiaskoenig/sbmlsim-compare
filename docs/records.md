@@ -41,6 +41,9 @@ sbmlsim-compare computes these itself (`sbmlsim_compare.records.produce`):
 | package | record | computation |
 |---|---|---|
 | sbmlsim | `battery.json` | the credibility battery of its toy packages, the fit of the toy credibility package adopted as its tests adopt it, and the simulations of every case of the battery at the recorded rows; the toy packages are the `tests` of the source of the installed sbmlsim at its commit (`SBMLSIM_COMPARE_SBMLSIM` a checkout instead) |
+| sbmlsim | `models.json` | `load_model` of the packaged models and of the variants of the toy project (the values as loaded, the states, the default selections) and the absolute tolerance of every state of a `Simulator` with its default settings |
+| sbmlsim | `panels.json` | the absolute tolerance of every state of every model of the panel bundles of `examples/panels` of the source of the installed sbmlsim (`build_bundle`) |
+| sbmlsim | `verify.json` | `python -m sbmlsim.run verify dump` of the toy packages on the core |
 | sbmlsim | `parameters.json` | `parameters_from_sbml` of the packaged models and of the variants of the toy project |
 | sbmlsim | `scales.json` | `typical_scales` of the packaged models in the simulations of the record and of the test model of the tests of sbmlsim, with a simulator of the core |
 | pkdb_models | `parameters.json.gz` | `parameters_from_sbml` of the model of every model package, the files of the record at the commit of pkdb_models it names |
