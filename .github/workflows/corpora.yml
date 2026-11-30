@@ -64,7 +64,7 @@ jobs:
         uv lock --upgrade
         uv sync ${{ matrix.extras }}
     - name: Restore the corpora
-      uses: actions/cache@v5
+      uses: actions/cache@v4
       with:
         path: ~/.cache/sbmlsim-compare
         key: corpora-${{ matrix.corpus }}-${{ hashFiles('src/sbmlsim_compare/corpora/*.py') }}
@@ -81,7 +81,7 @@ jobs:
         uv run --no-sync python -m sbmlsim_compare baseline results --check | tee results/differences.txt
     - name: Upload the measurements
       if: ${{ always() }}
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v7
       with:
         name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'core-roadrunner-copasi' }}
         path: |

@@ -66,7 +66,7 @@ jobs:
         cache-suffix: smoke
         save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
     - name: Restore the corpora
-      uses: actions/cache@v5
+      uses: actions/cache@v4
       with:
         path: ~/.cache/sbmlsim-compare
         key: corpora-smoke-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'uv.lock') }}
@@ -81,7 +81,7 @@ jobs:
         uv run --no-sync python -m sbmlsim_compare baseline results --check
     - name: Upload the measurements
       if: ${{ always() }}
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v7
       with:
         name: measurements-smoke
         path: results
@@ -119,7 +119,7 @@ jobs:
         uv run --no-sync pytest --skip-slow tests/test_engine.py tests/test_sbmlsim_equivalence.py
         tests/corpora $(find tests -name 'test_*amici*.py' -o -name 'test_*_engines.py')
     - name: Restore the corpora
-      uses: actions/cache@v5
+      uses: actions/cache@v4
       with:
         path: ~/.cache/sbmlsim-compare
         key: corpora-smoke-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'uv.lock') }}
