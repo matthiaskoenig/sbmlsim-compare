@@ -94,10 +94,14 @@ def _versions(documents: Iterable[Mapping[str, Any]]) -> dict[str, list[str]]:
     versions: dict[str, set[str]] = defaultdict(set)
     for document in documents:
         versions[document["engine"]["name"]].add(str(document["engine"]["version"]))
-        packages = document.get("environment", {}).get("packages", {})
+        environment = document.get("environment", {})
+        packages = environment.get("packages", {})
+        sources = environment.get("sources", {}) or {}
         for name in ("sbmlsim", "sbmlsim-core", "sbmlsim-compare"):
             if packages.get(name):
-                versions[name].add(str(packages[name]))
+                commit = (sources.get(name) or {}).get("commit")
+                suffix = f" (git {str(commit)[:8]})" if commit else ""
+                versions[name].add(f"{packages[name]}{suffix}")
     return {name: sorted(values) for name, values in sorted(versions.items())}
 
 
