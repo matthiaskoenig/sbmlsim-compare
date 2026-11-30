@@ -7,6 +7,7 @@ sbmlsim, in the format of the record (`{"provenance": ..., "data": ...}`):
 | --- | --- | --- | --- |
 | sbmlsim | `battery.json` | the credibility battery of `tests/credibility_toy` (its fit adopted as `tests/credibility/conftest.py` fits it) and of `tests/project_toy`, the simulations of every case on the grid at the recorded rows | the toy packages of the source of the installed sbmlsim |
 | sbmlsim | `parameters.json` | `parameters_from_sbml` of the packaged models and the toy variants, by default, of every parameter and without the derived ones | the same |
+| sbmlsim | `scales.json` | `typical_scales` of the packaged models in the simulations of the record and of the test model of `tests/simulator/test_scales.py` with a simulator of the core | the same |
 | pkdb_models | `parameters.json.gz` | `parameters_from_sbml` of the model of every model package | the model files of the record at the commit of pkdb_models it names |
 
 The value of the core now stands where the record has its reference of the
@@ -51,7 +52,19 @@ SBMLSIM_SOURCE: Final = (
     "tests/__init__.py",
     "tests/credibility_toy",
     "tests/project_toy",
+    "tests/simulator/__init__.py",
+    "tests/simulator/models.py",
+    "tests/simulator/test_scales.py",
 )
+
+#: the simulations of the packaged models of the record of the scales: the end
+#: and the changes before the initialization
+SCALES: Final = {
+    "repressilator": (100.0, {}),
+    "demo": (100.0, {}),
+    "midazolam": (24 * 60.0, {"PODOSE_mid": 10.0}),
+    "hctz": (24 * 60.0, {"PODOSE_hctz": 25.0}),
+}
 
 #: the fit of the toy credibility package, as `tests/credibility/conftest.py` fits it
 CREDIBILITY_FIT: Final[dict[str, Any]] = {
@@ -275,10 +288,54 @@ def _parameters(repository: Path, recorded: Mapping[str, Any]) -> dict[str, Any]
     return {name: parameter_tables(path) for name, path in _models(repository).items()}
 
 
+def _scales(repository: Path, recorded: Mapping[str, Any]) -> dict[str, Any]:
+    """Get the current typical scales of the packaged models and of the test model of sbmlsim."""
+    import importlib
+
+    from sbmlsim import resources
+    from sbmlsim.model import AbstractModel
+    from sbmlsim.simulation import Change, Dimension, Scan, Simulation
+    from sbmlsim.simulator import Simulator
+    from sbmlsim.simulator.scales import typical_scales
+
+    sys.path.insert(0, str(repository))
+    data: dict[str, Any] = {}
+    for name, (end, preinit) in SCALES.items():
+        model = AbstractModel(source=Path(getattr(resources, PACKAGED[name])))
+        simulation = Simulation(end=end, preinit_changes=dict(preinit))
+        data[name] = {
+            "simulation": {"end": end, "preinit_changes": preinit},
+            "scales": {
+                "default": typical_scales(Simulator(n_workers=1), model, simulation)
+            },
+        }
+    tests = importlib.import_module("tests.simulator.test_scales")
+    models = importlib.import_module("tests.simulator.models")
+    drug = AbstractModel(source=models.sbml(tests.DRUG))
+    dose = Simulation(end=5, changes=[Change(0, {"[drug]": 1e-6})])
+    scan = Scan(dose, [Dimension("d", values={"[drug]": np.array([1e-6, 3e-6])}, at=0)])
+    cases = {
+        "dose": [dose],
+        "dose_and_scan": [dose, scan],
+        "no_dose": [Simulation(end=5)],
+    }
+    data["test_scales.DRUG"] = {
+        "simulation": recorded["test_scales.DRUG"]["simulation"],
+        "scales": {
+            "default": {
+                case: typical_scales(Simulator(n_workers=1), drug, simulations)
+                for case, simulations in cases.items()
+            }
+        },
+    }
+    return data
+
+
 #: the computations in a source of sbmlsim by package and record
 IN_SOURCE: Final[dict[tuple[str, str], Callable[[Path, Mapping[str, Any]], Any]]] = {
     ("sbmlsim", "battery.json"): _battery,
     ("sbmlsim", "parameters.json"): _parameters,
+    ("sbmlsim", "scales.json"): _scales,
 }
 
 
@@ -330,7 +387,7 @@ def pkdb_models_parameters(recorded: Mapping[str, Any], commit: str) -> dict[str
 
 #: the records the producer computes, by package
 PRODUCED: Final[dict[str, tuple[str, ...]]] = {
-    "sbmlsim": ("battery.json", "parameters.json"),
+    "sbmlsim": ("battery.json", "parameters.json", "scales.json"),
     "pkdb_models": ("parameters.json.gz",),
 }
 
