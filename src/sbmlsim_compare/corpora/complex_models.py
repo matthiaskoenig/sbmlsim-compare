@@ -110,23 +110,60 @@ def version(of: str | None = None) -> str:
     return f"pkdb_models@{(of or commit())[:12]}"
 
 
+class GitError(RuntimeError):
+    """A command of git which failed, its message without the token of the clone."""
+
+
+def redact(text: str, secrets: Sequence[str]) -> str:
+    """Get a text with every secret replaced by `***`."""
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "***")
+    return text
+
+
 def _git(*arguments: str, cwd: Path | None = None) -> str:
-    """Run git and get its output."""
-    token = os.environ.get(TOKEN_VARIABLE)
-    options: list[str] = []
+    """Run git and get its output.
+
+    A token (`TOKEN_VARIABLE`) reaches git as the header of its requests to
+    GitHub through the environment of the process (`GIT_CONFIG_COUNT`,
+    `GIT_CONFIG_KEY_0`, `GIT_CONFIG_VALUE_0`), never on its command line,
+    which the process list of a runner shows; a failure is a `GitError`
+    whose message has the token and its base64 form redacted, so neither
+    reaches a log of continuous integration.
+
+    Raises:
+        GitError: for a command which fails.
+    """
+    token = os.environ.get(TOKEN_VARIABLE) or ""
+    environment = dict(os.environ)
+    secrets: list[str] = []
     if token:
         basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-        options = [
-            "-c",
-            f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}",
-        ]
+        secrets = [basic, token]
+        environment.pop(TOKEN_VARIABLE, None)
+        environment.update(
+            {
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+                "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
+                "GIT_TERMINAL_PROMPT": "0",
+            }
+        )
     completed = subprocess.run(
-        ["git", *options, *arguments],
+        ["git", *arguments],
         cwd=cwd,
-        check=True,
+        env=environment,
+        check=False,
         capture_output=True,
         text=True,
     )
+    if completed.returncode != 0:
+        message = (
+            f"git {' '.join(arguments)} failed with exit code "
+            f"{completed.returncode}: {completed.stderr.strip()}"
+        )
+        raise GitError(redact(message, secrets))
     return completed.stdout
 
 

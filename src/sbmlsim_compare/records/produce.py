@@ -7,6 +7,9 @@ sbmlsim, in the format of the record (`{"provenance": ..., "data": ...}`):
 | --- | --- | --- | --- |
 | sbmlsim | `battery.json` | the credibility battery of `tests/credibility_toy` (its fit adopted as `tests/credibility/conftest.py` fits it) and of `tests/project_toy`, the simulations of every case on the grid at the recorded rows | the toy packages of the source of the installed sbmlsim |
 | sbmlsim | `parameters.json` | `parameters_from_sbml` of the packaged models and the toy variants, by default, of every parameter and without the derived ones | the same |
+| sbmlsim | `models.json` | `load_model` of the packaged models and the toy variants (values as loaded, states, default selections) and the absolute tolerance of every state of a `Simulator` | the same |
+| sbmlsim | `panels.json` | the absolute tolerance of every state of every model of the panel bundles of `examples/panels` (`build_bundle`) | the examples of the source of the installed sbmlsim |
+| sbmlsim | `verify.json` | `python -m sbmlsim.run verify dump` of the toy packages | the toy packages |
 | sbmlsim | `scales.json` | `typical_scales` of the packaged models in the simulations of the record and of the test model of `tests/simulator/test_scales.py` with a simulator of the core | the same |
 | pkdb_models | `parameters.json.gz` | `parameters_from_sbml` of the model of every model package | the model files of the record at the commit of pkdb_models it names |
 
@@ -55,7 +58,16 @@ SBMLSIM_SOURCE: Final = (
     "tests/simulator/__init__.py",
     "tests/simulator/models.py",
     "tests/simulator/test_scales.py",
+    "examples/__init__.py",
+    "examples/hctz_fitting",
+    "examples/panels",
 )
+
+#: the panel bundles of the record of the panels, the projects of the examples
+PANEL_PROJECTS: Final = {
+    "hctz": "examples.panels.hctz:PROJECT",
+    "hctz_variants": "examples.panels.hctz_variants:PROJECT_VARIANTS",
+}
 
 #: the simulations of the packaged models of the record of the scales: the end
 #: and the changes before the initialization
@@ -331,11 +343,134 @@ def _scales(repository: Path, recorded: Mapping[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _models_loaded(repository: Path, recorded: Mapping[str, Any]) -> dict[str, Any]:
+    """Get the current values as loaded, states, selections and tolerances of sbmlsim's models.
+
+    The core now in the place of the reference of the core of the record:
+    `load_model` (the values as loaded of every parameter, compartment and
+    species, its states and default selections) and the absolute tolerance of
+    every state of the request of a `Simulator` with its default settings;
+    the values of the variants of the toy project as loaded, for the ids the
+    record has.
+    """
+    from sbmlsim.model import load_model
+    from sbmlsim.simulator import Simulator
+
+    data: dict[str, Any] = {}
+    for name, path in _models(repository).items():
+        model = load_model(path)
+        symbols = model.symbols
+        values: dict[str, float] = {}
+        for sid in sorted(symbols.parameters | symbols.compartments):
+            values[sid] = model.loaded_value(sid)
+        for sid in sorted(symbols.species):
+            values[sid] = model.loaded_value(sid)
+            values[f"[{sid}]"] = model.loaded_value(f"[{sid}]")
+        loaded: Any = Simulator(n_workers=1).load(path)
+        per_state = loaded.request_settings()["absolute_tolerance"]["per_state"]
+        data[name] = {
+            "core": {
+                "values": encode(values),
+                "state_ids": list(model.state_ids()),
+                "default_selections": sorted(model.default_selections()),
+                "tolerances": dict(
+                    zip(loaded.state_ids(), encode(list(per_state)), strict=True)
+                ),
+            }
+        }
+    import importlib
+
+    toy = importlib.import_module("tests.project_toy").PROJECT
+    toy_values: dict[str, Any] = {}
+    for variant, ids in recorded["Project.load_roadrunner toy"].items():
+        model = load_model(toy.variant_path(variant))
+        toy_values[variant] = {sid: {"core": _loaded(model, sid)} for sid in ids}
+    data["Project.load_roadrunner toy"] = toy_values
+    return data
+
+
+def _loaded(model: Any, sid: str) -> float | None:
+    """Get the value of a selection of a model as loaded, `None` for one it has not."""
+    try:
+        return float(model.loaded_value(sid))
+    except Exception:  # a selection of roadrunner the core has not
+        return None
+
+
+def _panels(repository: Path, recorded: Mapping[str, Any]) -> dict[str, Any]:
+    """Get the current tolerances of every model of the panel bundles of the examples.
+
+    The bundle of `sbmlsim.serve.export.build_bundle` names the absolute
+    tolerance of every state of a model of the core now
+    (`absolute_tolerances`), the reference of the core of the record.
+    """
+    from sbmlsim.serve.export import build_bundle
+    from sbmlsim.serve.runner import ModelRegistry
+
+    sys.path.insert(0, str(repository))
+    data: dict[str, Any] = {}
+    for name, reference in PANEL_PROJECTS.items():
+        registry = ModelRegistry.of({"hctz": reference})
+        bundle = build_bundle(registry, "hctz", stamped=False)
+        data[name] = {
+            key: {
+                "variant": model["variant"],
+                "core": encode(model["absolute_tolerances"]),
+            }
+            for key, model in bundle.content["models"].items()
+        }
+    return data
+
+
+def _verify(repository: Path, recorded: Mapping[str, Any]) -> dict[str, Any]:
+    """Get the current dumps of `verify dump` of the toy packages on the core."""
+    from sbmlsim.verify.dump import load
+
+    data: dict[str, Any] = {}
+    for name in ("project_toy", "credibility_toy"):
+        with tempfile.TemporaryDirectory(prefix="verify-") as tmp:
+            out = Path(tmp) / "dump.pkl"
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "sbmlsim.run",
+                    "verify",
+                    "dump",
+                    "--project",
+                    f"tests.{name}:PROJECT",
+                    "--root",
+                    str(repository),
+                    "--out",
+                    str(out),
+                ],
+                cwd=repository,
+                check=True,
+            )
+            dump = load(str(out))
+        data[name] = {
+            "core": {
+                "order": dump["order"],
+                "errors": sorted(dump["errors"]),
+                "simulator": dump.get("simulator"),
+                "results": {
+                    "|".join(key): {"dims": list(dims), "values": encode(values)}
+                    for key, (dims, values) in sorted(dump["results"].items())
+                },
+                "ranges": encode(dump["ranges"]),
+            }
+        }
+    return data
+
+
 #: the computations in a source of sbmlsim by package and record
 IN_SOURCE: Final[dict[tuple[str, str], Callable[[Path, Mapping[str, Any]], Any]]] = {
     ("sbmlsim", "battery.json"): _battery,
     ("sbmlsim", "parameters.json"): _parameters,
     ("sbmlsim", "scales.json"): _scales,
+    ("sbmlsim", "models.json"): _models_loaded,
+    ("sbmlsim", "panels.json"): _panels,
+    ("sbmlsim", "verify.json"): _verify,
 }
 
 
@@ -387,7 +522,14 @@ def pkdb_models_parameters(recorded: Mapping[str, Any], commit: str) -> dict[str
 
 #: the records the producer computes, by package
 PRODUCED: Final[dict[str, tuple[str, ...]]] = {
-    "sbmlsim": ("battery.json", "parameters.json", "scales.json"),
+    "sbmlsim": (
+        "battery.json",
+        "models.json",
+        "panels.json",
+        "parameters.json",
+        "scales.json",
+        "verify.json",
+    ),
     "pkdb_models": ("parameters.json.gz",),
 }
 

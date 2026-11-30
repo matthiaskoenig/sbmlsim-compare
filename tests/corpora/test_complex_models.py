@@ -222,3 +222,32 @@ def test_the_variants_are_models_of_the_benchmark(pkdb_models: Path) -> None:
     benchmark = found["pkdb_models/toy/toy_body_flat"]
     assert (benchmark.target, benchmark.low, benchmark.high) == ("A", 1.0, 4.0)
     assert benchmark.output_times == 21
+
+
+def test_the_token_reaches_git_through_its_environment_and_no_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import base64
+    import subprocess
+
+    token = "ghp_secret0123456789"
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    monkeypatch.setenv(c.TOKEN_VARIABLE, token)
+    # git reads the header from its environment
+    header = c._git("config", "--get", "http.https://github.com/.extraheader")
+    assert header.strip() == f"AUTHORIZATION: basic {basic}"
+    calls: list[list[str]] = []
+    run = subprocess.run
+
+    def recorded(arguments: list[str], **options: object) -> object:
+        calls.append(list(arguments))
+        return run(arguments, **options)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(c.subprocess, "run", recorded)
+    with pytest.raises(c.GitError) as raised:
+        c._git("clone", str(tmp_path / "no-repository"), str(tmp_path / "clone"))
+    text = f"{raised.value} {raised.value!r}"
+    assert token not in text and basic not in text
+    assert "failed with exit code" in text
+    assert all(token not in a and basic not in a for call in calls for a in call)
+    assert c.redact(f"x {basic} {token} y", [basic, token]) == "x *** *** y"

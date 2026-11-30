@@ -95,7 +95,13 @@ jobs:
         SBMLSIM_COMPARE_PKDB_MODELS_COMMIT: ${{ matrix.corpus == 'complex-models' && 'develop' || '' }}
       # word splitting of the engines is intended; a model gets at most half
       # an hour, a hung one is a failed measurement and not a hung job
-      run: uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers 4 --timeout 1800 --out results
+      run: |
+        # the header of git carries the token in base64, which GitHub does not
+        # mask by itself; the package redacts both from its errors
+        if [ -n "$SBMLSIM_COMPARE_GITHUB_TOKEN" ]; then
+          echo "::add-mask::$(printf 'x-access-token:%s' "$SBMLSIM_COMPARE_GITHUB_TOKEN" | base64 -w0)"
+        fi
+        uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers 4 --timeout 1800 $SHARD --out results
     - name: Report and compare with the baselines
       # bash with pipefail: a difference of the baselines fails the run
       shell: bash
