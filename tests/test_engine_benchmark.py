@@ -899,3 +899,40 @@ def test_the_page_gets_the_tables_of_the_measurements_between_its_markers(
     page.write_text("no markers", encoding="utf-8")
     with pytest.raises(ValueError, match="no markers"):
         engine_benchmark.write_page(result, page)
+
+
+def test_any_model_of_a_corpus_is_measured_by_the_method_of_the_benchmark() -> None:
+    """A model which is no model of `MODELS` is measured and written as a model of its corpus."""
+    from sbmlsim.resources import DEMO_SBML
+    from sbmlsim.simulation import Simulation
+
+    catalogue = {
+        "demo-km": engine_benchmark.ModelBenchmark(
+            source=DEMO_SBML,
+            simulation=Simulation(end=10, steps=10),
+            target="Km_A",
+            low=0.5,
+            high=2.0,
+        )
+    }
+    result = measure(
+        ["demo-km"],
+        [Engine.CORE, Engine.ROADRUNNER],
+        repetitions=1,
+        rounds=1,
+        warmups=0,
+        points=2,
+        workers=1,
+        catalogue=catalogue,
+    )
+    documents = engine_benchmark.measurements(
+        result, catalogue, corpus="mine", corpus_version="7", root=DEMO_SBML.parent
+    )
+    for document in documents:
+        engine_benchmark.m.validate(document)
+    assert {
+        (d["corpus"]["name"], d["model"]["id"], d["model"]["source"]) for d in documents
+    } == {("mine", "demo-km", DEMO_SBML.name)}
+    assert markdown(result_from_measurements(documents, corpus="mine")) == markdown(
+        result
+    )

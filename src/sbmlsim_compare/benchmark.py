@@ -800,11 +800,12 @@ def measure(
     workers: int,
     cold: bool = False,
     steps: int | None = None,
+    catalogue: Mapping[str, ModelBenchmark] | None = None,
 ) -> BenchmarkResult:
     """Measure every model with every engine which is installed, see the module.
 
     Args:
-        models: the names of the models, see `MODELS`.
+        models: the names of the models, see `MODELS`, or of `catalogue`.
         engines: the engines; one which is not installed is skipped.
         repetitions: the timed simulations of a round.
         rounds: the rounds of the simulations and of the scans.
@@ -816,6 +817,10 @@ def measure(
             warm median, see `_scans`.
         steps: the equidistant output grid of every model, `steps + 1` output
             times; `None` keeps the grid of the model, see `MODELS`.
+        catalogue: the models by their names, `MODELS` without: any model of
+            a corpus is measured by the same method as a `ModelBenchmark`,
+            its SBML, a simulation with an equidistant output and the entity
+            its scan sets.
 
     Returns:
         The measurement, see `markdown` for its table.
@@ -829,7 +834,7 @@ def measure(
         raise ValueError(f"The warm ups must not be negative, not {warmups}.")
     if steps is not None:
         _check(steps=steps)
-    benchmarks = {name: _benchmark(name, steps) for name in models}
+    benchmarks = {name: _benchmark(name, steps, catalogue) for name in models}
     available, skipped = _installed(engines)
     rows: dict[tuple[str, Engine], BenchmarkRow] = {}
     configurations: dict[str, ModelConfiguration] = {}
@@ -1360,15 +1365,26 @@ SINGLE_PHASES: Final[dict[str, str]] = {
 NOT_INSTALLED: Final[str] = "not_installed"
 
 
-def _source(benchmark: ModelBenchmark) -> str:
-    """Get the file of a model of the benchmark as the measurement names it."""
+def _source(benchmark: ModelBenchmark, root: Path | None = None) -> str:
+    """Get the file of a model of the benchmark as the measurement names it.
+
+    Relative to the root of its corpus, of the repository for the models of
+    `benchmarks/models`, else the packaged models of sbmlsim.
+    """
     path = Path(benchmark.source).resolve()
-    if path.is_relative_to(BENCHMARK_MODELS.parent.parent):
-        return str(path.relative_to(BENCHMARK_MODELS.parent.parent))
+    for base in (root, BENCHMARK_MODELS.parent.parent):
+        if base is not None and path.is_relative_to(Path(base).resolve()):
+            return str(path.relative_to(Path(base).resolve()))
     return f"sbmlsim/resources/models/{path.name}"
 
 
-def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
+def measurements(
+    result: BenchmarkResult,
+    catalogue: Mapping[str, ModelBenchmark] | None = None,
+    corpus: str = CORPUS,
+    corpus_version: str = CORPUS_VERSION,
+    root: Path | None = None,
+) -> list[dict[str, Any]]:
     """Get the measurement JSON of a benchmark, one per model and engine.
 
     The timed phases are the medians of their rounds with the round values,
@@ -1379,6 +1395,11 @@ def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
 
     Args:
         result: the benchmark.
+        catalogue: the models it measured by their names, `MODELS` without.
+        corpus: the corpus of the models.
+        corpus_version: its version.
+        root: the root of the corpus, which the files of the models are
+            relative to.
 
     Returns:
         The measurements, in the order of the rows.
@@ -1386,7 +1407,7 @@ def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
     documents: list[dict[str, Any]] = []
     names = list(result.configurations) or sorted({name for name, _ in result.rows})
     for name in names:
-        benchmark = MODELS[name]
+        benchmark = (MODELS if catalogue is None else catalogue)[name]
         configuration = result.configurations.get(name)
         values: dict[str, float | None] = {
             "workers": result.workers,
@@ -1408,10 +1429,10 @@ def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
             "changes": [change.to_dict() for change in benchmark.simulation.changes],
         }
         common: dict[str, Any] = {
-            "corpus": CORPUS,
-            "corpus_version": CORPUS_VERSION,
+            "corpus": corpus,
+            "corpus_version": corpus_version,
             "model_id": name,
-            "source": _source(benchmark),
+            "source": _source(benchmark, root),
             "sha256": m.file_sha256(Path(benchmark.source)),
             "simulation": simulation,
         }
@@ -1493,7 +1514,9 @@ def measurements(result: BenchmarkResult) -> list[dict[str, Any]]:
     return documents
 
 
-def result_from_measurements(documents: Sequence[Mapping[str, Any]]) -> BenchmarkResult:
+def result_from_measurements(
+    documents: Sequence[Mapping[str, Any]], corpus: str = CORPUS
+) -> BenchmarkResult:
     """Read a benchmark back from its measurement JSON, see `measurements`.
 
     The tables, the page and the figure of a run are written from its result,
@@ -1501,6 +1524,8 @@ def result_from_measurements(documents: Sequence[Mapping[str, Any]]) -> Benchmar
 
     Args:
         documents: measurements; the ones of another corpus are left out.
+        corpus: the corpus of the benchmark, whose models are taken in the
+            order of `MODELS` and then in the order of the documents.
 
     Returns:
         The benchmark.
@@ -1508,7 +1533,7 @@ def result_from_measurements(documents: Sequence[Mapping[str, Any]]) -> Benchmar
     Raises:
         ValueError: without a measurement of the benchmark.
     """
-    documents = [d for d in documents if d["corpus"]["name"] == CORPUS]
+    documents = [d for d in documents if d["corpus"]["name"] == corpus]
     if not documents:
         raise ValueError("There is no measurement of the benchmark.")
 
@@ -1527,10 +1552,9 @@ def result_from_measurements(documents: Sequence[Mapping[str, Any]]) -> Benchmar
         return None if timing is None else float(timing["median"])
 
     order = {engine: k for k, engine in enumerate(ENGINES)}
-    names = list(
-        dict.fromkeys(d["model"]["id"] for d in documents if d["model"]["id"] in MODELS)
-    )
-    names.sort(key=list(MODELS).index)
+    known = list(MODELS)
+    names = list(dict.fromkeys(d["model"]["id"] for d in documents))
+    names.sort(key=lambda name: known.index(name) if name in known else len(known))
     rows: dict[tuple[str, Engine], BenchmarkRow] = {}
     configurations: dict[str, ModelConfiguration] = {}
     skipped: dict[Engine, str] = {}
@@ -1756,12 +1780,17 @@ def _check(**arguments: int) -> None:
             )
 
 
-def _benchmark(name: str, steps: int | None = None) -> ModelBenchmark:
+def _benchmark(
+    name: str,
+    steps: int | None = None,
+    catalogue: Mapping[str, ModelBenchmark] | None = None,
+) -> ModelBenchmark:
     """Get the model of the benchmark of a name.
 
     Args:
         name: the name of the model.
         steps: the output grid of `--steps`, the one of the model if `None`.
+        catalogue: the models by their names, `MODELS` without.
 
     Returns:
         The model.
@@ -1769,11 +1798,12 @@ def _benchmark(name: str, steps: int | None = None) -> ModelBenchmark:
     Raises:
         ValueError: for a name which is no model of the benchmark.
     """
-    benchmark = MODELS.get(name)
+    models = MODELS if catalogue is None else catalogue
+    benchmark = models.get(name)
     if benchmark is None:
         raise ValueError(
             f"'{name}' is no model of the benchmark, the models are: "
-            f"{', '.join(MODELS)}."
+            f"{', '.join(models)}."
         )
     return benchmark if steps is None else benchmark.with_steps(steps)
 
