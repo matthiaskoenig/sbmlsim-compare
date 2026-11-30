@@ -1,13 +1,14 @@
-"""The cross-engine benchmark, `scripts/engine_benchmark.py`.
+"""The cross-engine benchmark, `sbmlsim_compare.benchmark`.
 
 These tests prove the shape of the measurement and of its tables, not the
 speed of the engines: they measure the smallest benchmark there is (two
 repetitions, one round, a scan of four points) and assert what the tables
-say of it. The numbers of the documentation are measured by hand with the
-command line of the script, see its module docstring.
+say of it, and that the measurement JSON it writes reads back into the same
+tables. The numbers of the documentation are measured by hand with the
+command line, see the module docstring.
 """
 
-import json
+import dataclasses
 import math
 import statistics
 import subprocess
@@ -18,9 +19,8 @@ import numpy as np
 import pytest
 from sbmlsim.result import TimecourseResult
 
-import scripts.engine_benchmark as engine_benchmark
-from sbmlsim_compare.engine import UnsupportedModelError
-from scripts.engine_benchmark import (
+import sbmlsim_compare.benchmark as engine_benchmark
+from sbmlsim_compare.benchmark import (
     MIN_ROUNDS,
     MODELS,
     BenchmarkResult,
@@ -34,7 +34,10 @@ from scripts.engine_benchmark import (
     main,
     markdown,
     measure,
+    result_from_measurements,
 )
+from sbmlsim_compare.engine import UnsupportedModelError
+from sbmlsim_compare.measurement import read as read_measurements
 
 
 @pytest.fixture(scope="module")
@@ -226,24 +229,24 @@ def test_an_engine_which_is_not_installed_is_skipped() -> None:
     assert ("repressilator", Engine.AMICI) in result.rows
 
 
-def test_the_agreement_with_roadrunner_is_reported() -> None:
-    """sbmlsim-core agrees with roadrunner on the model it is measured on."""
+def test_the_agreement_with_the_core_is_reported() -> None:
+    """roadrunner agrees with sbmlsim-core on the model it is measured on."""
     result = measure(
         ["repressilator"],
-        [Engine.CORE],
+        [Engine.ROADRUNNER],
         repetitions=1,
         rounds=1,
         warmups=0,
         points=2,
         workers=1,
     )
-    row = result.rows[("repressilator", Engine.CORE)]
+    row = result.rows[("repressilator", Engine.ROADRUNNER)]
     assert row.max_relative_difference is not None
     assert row.max_relative_difference < 1e-6
     # the reference of the agreement was simulated, so its version is named
-    # although roadrunner was not one of the measured engines
-    assert "libroadrunner" in result.versions
-    assert "libroadrunner" in markdown(result)
+    # although the core was not one of the measured engines
+    assert "sbmlsim-core" in result.versions
+    assert "sbmlsim-core" in markdown(result)
 
 
 def test_a_column_which_is_zero_in_roadrunner_is_compared_absolutely() -> None:
@@ -433,8 +436,8 @@ def test_an_engine_which_is_not_installed_is_named_below_the_table() -> None:
 
 
 def test_the_command_line_writes_the_table_and_the_json(tmp_path: Path) -> None:
-    """`--out` writes the table and `--json` the measurement it was rendered from."""
-    table, payload = tmp_path / "table.md", tmp_path / "benchmark.json"
+    """`--out` writes the table and `--measurements` the measurement JSON it was rendered from."""
+    table, payload = tmp_path / "table.md", tmp_path / "measurements"
     code = main(
         [
             "--models",
@@ -451,7 +454,7 @@ def test_the_command_line_writes_the_table_and_the_json(tmp_path: Path) -> None:
             "1",
             "--out",
             str(table),
-            "--json",
+            "--measurements",
             str(payload),
         ]
     )
@@ -459,13 +462,16 @@ def test_the_command_line_writes_the_table_and_the_json(tmp_path: Path) -> None:
     text = table.read_text(encoding="utf-8")
     assert text.startswith("### What every model was measured with")
     assert "| model | engine | load s |" in text
-    written = json.loads(payload.read_text(encoding="utf-8"))
-    assert written["points"] == 2
-    assert [(row["model"], row["engine"]) for row in written["rows"]] == [
-        ("repressilator", "roadrunner")
-    ]
-    assert written["rows"][0]["load_s"]["median"] > 0
-    assert written["configurations"]["repressilator"]["points"] == 2
+    [written] = list(read_measurements(payload))
+    assert written["simulation"]["points"] == 2
+    assert (written["model"]["id"], written["engine"]["name"]) == (
+        "repressilator",
+        "roadrunner",
+    )
+    assert written["timings"]["load"]["median"] > 0
+    assert written["values"]["points"] == 2
+    # the tables of the measurement JSON are the tables of the run
+    assert markdown(result_from_measurements([written])) == text
 
 
 def test_every_model_of_the_benchmark_is_a_file_which_is_scanned() -> None:
@@ -617,7 +623,7 @@ def test_the_command_line_takes_the_cold_runs_and_the_output_grid(
     tmp_path: Path,
 ) -> None:
     """`--cold` and `--steps` reach the measurement and its JSON."""
-    payload = tmp_path / "benchmark.json"
+    payload = tmp_path / "measurements"
     code = main(
         [
             "--models",
@@ -635,15 +641,15 @@ def test_the_command_line_takes_the_cold_runs_and_the_output_grid(
             "--cold",
             "--steps",
             "5",
-            "--json",
+            "--measurements",
             str(payload),
         ]
     )
     assert code == 0
-    written = json.loads(payload.read_text(encoding="utf-8"))
-    assert written["cold"] is True
-    assert written["steps"] == 5
-    assert written["rows"][0]["scan_serial_cold_s"] > 0
+    [written] = list(read_measurements(payload))
+    assert written["values"]["cold"] == 1
+    assert written["values"]["steps"] == 5
+    assert written["timings"]["scan_serial_cold"]["median"] > 0
 
 
 def test_a_measurement_is_the_median_of_its_rounds() -> None:
@@ -801,7 +807,7 @@ def test_the_command_line_draws_the_figure(tmp_path: Path) -> None:
 
 def test_a_figure_of_nothing_which_was_measured_is_refused(tmp_path: Path) -> None:
     """A measurement without a measured cell has nothing to draw and says so."""
-    from scripts.engine_benchmark import figure
+    from sbmlsim_compare.benchmark import figure
 
     empty = BenchmarkResult(
         rows={("hctz", Engine.CORE): BenchmarkRow(note="refused")},
@@ -815,13 +821,9 @@ def test_a_figure_of_nothing_which_was_measured_is_refused(tmp_path: Path) -> No
         figure(empty, tmp_path / "engines.svg")
 
 
-#: the script of the benchmark, which runs as a file of its own
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "engine_benchmark.py"
-
-
 def test_the_script_names_its_options() -> None:
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--help"],
+        [sys.executable, "-m", "sbmlsim_compare.benchmark", "--help"],
         capture_output=True,
         text=True,
         check=True,
@@ -834,11 +836,12 @@ def test_the_script_names_its_options() -> None:
 @pytest.mark.slow
 def test_the_script_measures_a_quick_model(tmp_path: Path) -> None:
     """The script measures one small model on two engines, as a user runs it."""
-    out = tmp_path / "benchmark.json"
+    out = tmp_path / "measurements"
     subprocess.run(
         [
             sys.executable,
-            str(SCRIPT),
+            "-m",
+            "sbmlsim_compare.benchmark",
             "--models",
             "repressilator",
             "--engines",
@@ -852,7 +855,7 @@ def test_the_script_measures_a_quick_model(tmp_path: Path) -> None:
             "1",
             "--workers",
             "1",
-            "--json",
+            "--measurements",
             str(out),
         ],
         capture_output=True,
@@ -860,6 +863,76 @@ def test_the_script_measures_a_quick_model(tmp_path: Path) -> None:
         check=True,
         timeout=600,
     )
-    rows = json.loads(out.read_text(encoding="utf-8"))["rows"]
-    engines = {row["engine"] for row in rows if row["model"] == "repressilator"}
+    engines = {
+        d["engine"]["name"]
+        for d in read_measurements(out)
+        if d["model"]["id"] == "repressilator"
+    }
     assert engines == {"roadrunner", "core"}
+
+
+def test_the_page_gets_the_tables_of_the_measurements_between_its_markers(
+    measured: BenchmarkResult, tmp_path: Path
+) -> None:
+    """The prose of the page stays, the tables are the ones of the measurement JSON."""
+    documents = engine_benchmark.measurements(measured)
+    for document in documents:
+        engine_benchmark.m.validate(document)
+    result = result_from_measurements(documents)
+    page = tmp_path / "benchmarks.md"
+    page.write_text(
+        f"# Benchmarks\n\nprose\n\n{engine_benchmark.TABLES_START}\nstale tables\n"
+        f"{engine_benchmark.TABLES_END}\n\nmore prose\n",
+        encoding="utf-8",
+    )
+    engine_benchmark.write_page(result, page)
+    text = page.read_text(encoding="utf-8")
+    assert text.startswith("# Benchmarks\n\nprose\n\n")
+    assert text.endswith(f"{engine_benchmark.TABLES_END}\n\nmore prose\n")
+    assert "stale tables" not in text and markdown(result) in text
+    # the measurement JSON keeps the engines in the order of the tables
+    order = list(engine_benchmark.ENGINES)
+    ordered = dict(
+        sorted(measured.rows.items(), key=lambda item: order.index(item[0][1]))
+    )
+    assert markdown(result) == markdown(dataclasses.replace(measured, rows=ordered))
+    page.write_text("no markers", encoding="utf-8")
+    with pytest.raises(ValueError, match="no markers"):
+        engine_benchmark.write_page(result, page)
+
+
+def test_any_model_of_a_corpus_is_measured_by_the_method_of_the_benchmark() -> None:
+    """A model which is no model of `MODELS` is measured and written as a model of its corpus."""
+    from sbmlsim.resources import DEMO_SBML
+    from sbmlsim.simulation import Simulation
+
+    catalogue = {
+        "demo-km": engine_benchmark.ModelBenchmark(
+            source=DEMO_SBML,
+            simulation=Simulation(end=10, steps=10),
+            target="Km_A",
+            low=0.5,
+            high=2.0,
+        )
+    }
+    result = measure(
+        ["demo-km"],
+        [Engine.CORE, Engine.ROADRUNNER],
+        repetitions=1,
+        rounds=1,
+        warmups=0,
+        points=2,
+        workers=1,
+        catalogue=catalogue,
+    )
+    documents = engine_benchmark.measurements(
+        result, catalogue, corpus="mine", corpus_version="7", root=DEMO_SBML.parent
+    )
+    for document in documents:
+        engine_benchmark.m.validate(document)
+    assert {
+        (d["corpus"]["name"], d["model"]["id"], d["model"]["source"]) for d in documents
+    } == {("mine", "demo-km", DEMO_SBML.name)}
+    assert markdown(result_from_measurements(documents, corpus="mine")) == markdown(
+        result
+    )

@@ -87,10 +87,6 @@ from sbmlsim import parallel
 from sbmlsim.events import emit
 from sbmlsim.model import AbstractModel
 from sbmlsim.model.tolerances import AbsoluteTolerance
-from sbmlsim.progress import activity as progress_activity
-from sbmlsim.progress import current_reporter as current_progress_reporter
-from sbmlsim.progress import reporter as progress_reporter
-from sbmlsim.progress import resolve as resolve_progress
 from sbmlsim.result import ScanResult, TimecourseResult
 from sbmlsim.result.scan import (
     BLOCK,
@@ -100,8 +96,6 @@ from sbmlsim.result.scan import (
     POINT,
     STATUS,
     TIME,
-    time_magnitudes,
-    warn_failed,
 )
 from sbmlsim.simulation import Observable, Scan, Simulation
 from sbmlsim.simulation.scan import RESERVED, DimensionKind
@@ -136,6 +130,9 @@ from sbmlsim_compare.simulator.worker import (
     run_chunk,
     run_chunk_in_worker,
 )
+from sbmlsim_compare.util.payloads import shared_payloads
+from sbmlsim_compare.util.progress import scan_progress
+from sbmlsim_compare.util.scan import time_magnitudes, warn_failed
 
 #: the most points of a chunk
 MAX_CHUNK: int = 1000
@@ -398,17 +395,10 @@ class Simulator:
         assembly = _Assembly(compiled, block)
         done = 0
         with contextlib.ExitStack() as stack:
-            # `False` reports nothing, also to a reporter of the context, e.g.
-            # of a run of experiments without progress; a scan which is asked
-            # for its progress and has no reporter renders its own
-            if progress is False:
-                stack.enter_context(progress_reporter(None))
-            elif show and current_progress_reporter() is None:
-                stack.enter_context(progress_reporter(resolve_progress("auto")))
-            # a simulation is a scan of one point, which reports nothing
+            # a simulation is a scan of one point, which shows nothing
             scanned = (
                 stack.enter_context(
-                    progress_activity("scan", total=len(block), workers=workers)
+                    scan_progress(total=len(block), workers=workers, show=show)
                 )
                 if len(block) > 1
                 else None
@@ -646,7 +636,7 @@ class Simulator:
             RuntimeError: if a worker of the pool dies.
         """
         specs = [ModelSpec.of(model) for model in compiled.models]
-        with parallel.shared_payloads([spec.source for spec in specs]) as paths:
+        with shared_payloads([spec.source for spec in specs]) as paths:
             shared = [
                 replace(spec, source=path)
                 for spec, path in zip(specs, paths, strict=True)

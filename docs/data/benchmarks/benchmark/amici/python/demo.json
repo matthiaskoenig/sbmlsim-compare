@@ -1,0 +1,154 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-11-30T17:50:47+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "demo",
+  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/Koenig_demo_14.xml",
+  "sha256": "09099750302a4d0e580bc2640dd88da0d9eeccfe2139a40fc4f984b9722f00d6"
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 100.0,
+  "steps": 100,
+  "points": 1000,
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": []
+ },
+ "engine": {
+  "name": "amici",
+  "version": "1.2.0"
+ },
+ "path": "python",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "load": {
+   "median": 0.029546049510827288,
+   "rounds": [
+    0.02964053300092928,
+    0.029057152481982484,
+    0.030354121990967542,
+    0.028013169969199225,
+    0.029546049510827288
+   ],
+   "calls": 20
+  },
+  "simulate": {
+   "median": 0.003155860467813909,
+   "rounds": [
+    0.003326742007629946,
+    0.003000898490427062,
+    0.003155860467813909,
+    0.0032070700253825635,
+    0.0031275475048460066
+   ],
+   "calls": 20,
+   "warmups": 3
+  },
+  "scan_serial": {
+   "median": 2.767456242989283,
+   "rounds": [
+    2.767456242989283,
+    2.6315797570277937,
+    2.833211900026072,
+    2.614737194031477,
+    3.3525429829605855
+   ],
+   "calls": 1
+  },
+  "scan_parallel": {
+   "median": 0.5578192379907705,
+   "rounds": [
+    0.8902364999521524,
+    0.5716535539831966,
+    0.5486189590301365,
+    0.5565669579664245,
+    0.5578192379907705
+   ],
+   "calls": 1
+  },
+  "first_compile": {
+   "median": 0.030278543999884278,
+   "rounds": [
+    0.030278543999884278
+   ],
+   "calls": 1
+  }
+ },
+ "agreement": {
+  "core": {
+   "max_abs": 0.0,
+   "max_rel": 0.0,
+   "worst": null,
+   "compared": null,
+   "criterion": {
+    "kind": "scaled",
+    "absolute": 1e-12,
+    "relative": 2.7e-07
+   },
+   "passed": true
+  },
+  "reference": null
+ },
+ "environment": {
+  "python": "3.14.10",
+  "machine": {
+   "system": "Linux",
+   "release": "7.0.0-44-generic",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 20
+  },
+  "packages": {
+   "sbmlsim-compare": "0.1.0.dev0",
+   "sbmlsim": "0.59.1",
+   "sbmlsim-core": "0.51.0",
+   "libroadrunner": "2.12.0.dev742",
+   "python-copasi": "4.48.311",
+   "amici": "1.2.0",
+   "python-libsbml": "5.21.2",
+   "sbmlutils": "0.19.1",
+   "petab": "0.10.0",
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.1",
+   "xarray": "2026.9.0"
+  },
+  "sources": {
+   "sbmlsim-compare": {
+    "kind": "directory",
+    "editable": true,
+    "commit": "0bf048de5ff4dfcc07b1ef99d88e8280b6d8aefd",
+    "dirty": true
+   },
+   "sbmlsim": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "b31b9a00452522ad320a88c2a72479fb7d86f113",
+    "requested_revision": "b31b9a00452522ad320a88c2a72479fb7d86f113"
+   }
+  }
+ },
+ "values": {
+  "workers": 8.0,
+  "cold": 0.0,
+  "steps": null,
+  "output_times": 101.0,
+  "points": 1000.0,
+  "repetitions": 20.0,
+  "warmups": 3.0,
+  "rounds": 5.0
+ }
+}

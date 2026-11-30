@@ -135,9 +135,10 @@ def test_the_runs_of_the_other_engines_do_not_import_amici() -> None:
 def test_the_runs_of_the_other_engines_do_not_import_the_engine_core() -> None:
     """A run of roadrunner, and of COPASI where it is installed, runs no engine core.
 
-    sbmlsim-core compiles the plans of every engine (`sbmlsim.simulator.plans`),
-    so its bindings are imported, but the model, the executor and the scans
-    of the engine core of sbmlsim are not.
+    sbmlsim-core compiles the plans of every engine (`sbmlsim.simulator.plans`)
+    from the model of sbmlsim, which is the model of the engine core
+    (`sbmlsim.model.model_core`), so its bindings and that model are imported,
+    but the executor and the scans of the engine core are not.
     """
     engines = ["roadrunner"]
     if importlib.util.find_spec("COPASI") is not None:
@@ -150,7 +151,6 @@ def test_the_runs_of_the_other_engines_do_not_import_the_engine_core() -> None:
         "scan = Scan(Simulation(end=10), [Dimension('d', values={'Km_A': [1, 2]})])\n"
         f"for engine in {engines!r}:\n"
         "    Simulator(n_workers=1, engine=engine).run(DEMO_SBML, scan)\n"
-        "assert 'sbmlsim.model.model_core' not in sys.modules\n"
         "assert 'sbmlsim.simulator.executor_core' not in sys.modules\n"
         "assert 'sbmlsim.simulator.scan_core' not in sys.modules\n"
     )

@@ -1,0 +1,153 @@
+"""The runners of the PEtab corpora on the problems of `tests/data/corpora`."""
+
+import math
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from sbmlsim_compare import backends
+from sbmlsim_compare import measurement as m
+from sbmlsim_compare.corpora import petab as p
+
+
+def test_the_cases_of_the_suite_are_listed_by_their_group(corpora: Path) -> None:
+    root = p.fetch_testsuite()
+    ids = [problem.pid for problem in p.testsuite_problems(root)]
+    assert ids == ["sbml/0001", "v1/sbml/0016", "v1/sbml/0099"]
+    problem = p.testsuite_problem(root, "sbml/0001")
+    assert problem.yaml_file is not None and problem.llh is not None
+    assert problem.expected is not None and np.isfinite(problem.expected).all()
+
+
+@pytest.mark.parametrize("pid", ["sbml/0001", "v1/sbml/0016"])
+def test_a_case_of_the_suite_passes_on_the_core_and_roadrunner(
+    corpora: Path, pid: str
+) -> None:
+    root = p.fetch_testsuite()
+    problem = p.testsuite_problem(root, pid)
+    core, roadrunner = p.run_engines(problem, ["core", "roadrunner"])
+    for document in (core, roadrunner):
+        m.validate(document)
+        assert document["status"]["outcome"] == p.PASS, document["status"]
+        assert document["agreement"]["reference"]["criterion"]["kind"] == "petab"
+        assert math.isclose(
+            document["values"]["llh"],
+            problem.llh or 0.0,
+            abs_tol=problem.llh_tolerance[0],
+        )
+    assert core["agreement"]["core"] is None
+    assert roadrunner["agreement"]["core"]["passed"]
+    # roadrunner gives the log-likelihood of the core through its own simulations
+    assert math.isclose(
+        core["values"]["llh"], roadrunner["values"]["llh"], rel_tol=1e-8
+    )
+
+
+def test_a_case_which_was_not_converted_is_its_outcome(corpora: Path) -> None:
+    root = p.fetch_testsuite()
+    problem = p.testsuite_problem(root, "v1/sbml/0099")
+    [document] = p.run_engines(problem, ["core"])
+    m.validate(document)
+    assert document["status"]["outcome"] == p.CONVERSION
+    assert "petab1to2" in document["status"]["message"]
+
+
+def test_a_problem_of_the_collection_passes_with_the_log_likelihood_of_amici(
+    corpora: Path,
+) -> None:
+    root = p.fetch_benchmark()
+    [problem] = p.benchmark_problems(root)
+    assert problem.pid == "Boehm_JProteomeRes2014"
+    assert problem.llh == pytest.approx(-138.22199693517703)
+    core, roadrunner = p.run_engines(problem, ["core", "roadrunner"])
+    for document in (core, roadrunner):
+        m.validate(document)
+        assert document["status"]["outcome"] == p.PASS, document["status"]
+    assert roadrunner["agreement"]["core"]["passed"]
+
+
+@pytest.mark.parametrize("engine", ["copasi", "amici"])
+def test_a_case_passes_on_the_other_engines(corpora: Path, engine: str) -> None:
+    if backends.missing(engine):
+        pytest.skip(f"{engine} is not installed")
+    problem = p.testsuite_problem(p.fetch_testsuite(), "sbml/0001")
+    _, document = p.run_engines(problem, ["core", engine])
+    assert document["status"]["outcome"] == p.PASS, document["status"]
+
+
+@pytest.mark.parametrize(
+    ("distribution", "expected"),
+    [
+        ("normal", -0.5 * math.log(2 * math.pi * 4) - 0.5 * 0.25),
+        ("laplace", -math.log(4) - 0.5),
+        (
+            "log-normal",
+            -0.5 * math.log(2 * math.pi * 4)
+            - 0.5 * (math.log(3 / 2) / 2) ** 2
+            - math.log(3),
+        ),
+        ("log-laplace", -math.log(4) - abs(math.log(3 / 2)) / 2 - math.log(3)),
+    ],
+)
+def test_the_log_likelihood_of_a_measurement(
+    distribution: str, expected: float
+) -> None:
+    llh, _ = p._log_likelihood(distribution, 3.0, 2.0, 2.0)
+    assert llh == pytest.approx(expected, rel=1e-14)
+
+
+def test_the_simulations_of_a_corpus_are_matched_to_the_measurements() -> None:
+    measurements = pd.DataFrame(
+        {
+            "observableId": ["a", "b", "a"],
+            "experimentId": ["e", "e", "f"],
+            "time": [0.0, 1.0, 2.0],
+        }
+    )
+    # in order, with the experiments renamed
+    renamed = measurements.assign(
+        experimentId=["x", "x", "y"], simulation=[1.0, 2.0, 3.0]
+    )
+    np.testing.assert_array_equal(p._matched(measurements, renamed), [1.0, 2.0, 3.0])
+    # in another order, with a measurement the corpus has no simulation of
+    shuffled = pd.DataFrame(
+        {
+            "observableId": ["a", "a"],
+            "experimentId": ["f", "e"],
+            "time": [2.0, 0.0],
+            "simulation": [3.0, 1.0],
+        }
+    )
+    np.testing.assert_array_equal(
+        p._matched(measurements, shuffled), [1.0, np.nan, 3.0]
+    )
+
+
+def test_the_other_engines_refuse_what_only_the_core_evaluates(
+    corpora: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An extension `sbmlsim` or a measurement at a change on the state before it."""
+    import dataclasses
+
+    import yaml
+
+    problem = p.testsuite_problem(p.fetch_testsuite(), "sbml/0001")
+    assert p.refusal(problem) is None
+    assert problem.yaml_file is not None
+    config = yaml.safe_load(problem.yaml_file.read_text(encoding="utf-8"))
+    config.setdefault("extensions", {})["sbmlsim"] = {"version": "0.5.0"}
+    problem.yaml_file.write_text(yaml.safe_dump(config), encoding="utf-8")
+    assert "extension 'sbmlsim'" in (p.refusal(problem) or "")
+    [document] = p.run_engines(problem, ["roadrunner"])
+    assert document["status"]["code"] == "unsupported"
+
+    data_at_change = type(p.CASE_SETTINGS.data_at_change)
+    before = dataclasses.replace(
+        p.testsuite_problem(p.fetch_testsuite(), "v1/sbml/0016"),
+        settings=dataclasses.replace(
+            p.CASE_SETTINGS, data_at_change=data_at_change("before")
+        ),
+    )
+    assert "state 'before'" in (p.refusal(before) or "")

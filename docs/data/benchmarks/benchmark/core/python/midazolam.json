@@ -1,0 +1,166 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-11-30T17:56:20+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "midazolam",
+  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/midazolam_body_flat.xml",
+  "sha256": "0f441a94147c0cb06f8c2819ff25554666ee4dd7419e9e19fc79934773e91531"
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 1440.0,
+  "steps": 100,
+  "points": 1000,
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": []
+ },
+ "engine": {
+  "name": "core",
+  "version": "0.51.0"
+ },
+ "path": "python",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "load": {
+   "median": 0.009436345513677225,
+   "rounds": [
+    0.009436345513677225,
+    0.020089354482479393,
+    0.009394122986122966,
+    0.009121721988776699,
+    0.011134299507830292
+   ],
+   "calls": 20
+  },
+  "compile": {
+   "median": 0.012393668002914637,
+   "rounds": [
+    0.008576692489441484,
+    0.012393668002914637,
+    0.012078615982318297,
+    0.013732722494751215,
+    0.014094670012127608
+   ],
+   "calls": 20
+  },
+  "instantiate": {
+   "median": 0.0016207620210479945,
+   "rounds": [
+    0.001112499478040263,
+    0.0016207620210479945,
+    0.0014548460021615028,
+    0.0018956559943035245,
+    0.0019015365396626294
+   ],
+   "calls": 20
+  },
+  "simulate": {
+   "median": 0.0019816414860542864,
+   "rounds": [
+    0.0020468904986046255,
+    0.001978317479370162,
+    0.0019816414860542864,
+    0.0020118684915360063,
+    0.0019470969855319709
+   ],
+   "calls": 20,
+   "warmups": 3
+  },
+  "scan_serial": {
+   "median": 1.350748396012932,
+   "rounds": [
+    1.4118196290219203,
+    1.1746999769820832,
+    1.2941616449970752,
+    1.4760360140353441,
+    1.350748396012932
+   ],
+   "calls": 1
+  },
+  "scan_parallel": {
+   "median": 0.3295376370078884,
+   "rounds": [
+    0.29566767800133675,
+    1.0788188650039956,
+    0.5293750920100138,
+    0.31097394099924713,
+    0.3295376370078884
+   ],
+   "calls": 1
+  },
+  "first_compile": {
+   "median": 0.04491402697749436,
+   "rounds": [
+    0.04491402697749436
+   ],
+   "calls": 1
+  }
+ },
+ "agreement": {
+  "core": null,
+  "reference": null
+ },
+ "environment": {
+  "python": "3.14.10",
+  "machine": {
+   "system": "Linux",
+   "release": "7.0.0-44-generic",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 20
+  },
+  "packages": {
+   "sbmlsim-compare": "0.1.0.dev0",
+   "sbmlsim": "0.59.1",
+   "sbmlsim-core": "0.51.0",
+   "libroadrunner": "2.12.0.dev742",
+   "python-copasi": "4.48.311",
+   "amici": "1.2.0",
+   "python-libsbml": "5.21.2",
+   "sbmlutils": "0.19.1",
+   "petab": "0.10.0",
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.1",
+   "xarray": "2026.9.0"
+  },
+  "sources": {
+   "sbmlsim-compare": {
+    "kind": "directory",
+    "editable": true,
+    "commit": "0bf048de5ff4dfcc07b1ef99d88e8280b6d8aefd",
+    "dirty": true
+   },
+   "sbmlsim": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "b31b9a00452522ad320a88c2a72479fb7d86f113",
+    "requested_revision": "b31b9a00452522ad320a88c2a72479fb7d86f113"
+   }
+  }
+ },
+ "values": {
+  "workers": 8.0,
+  "cold": 0.0,
+  "steps": null,
+  "output_times": 101.0,
+  "points": 1000.0,
+  "repetitions": 20.0,
+  "warmups": 3.0,
+  "rounds": 5.0,
+  "zero_columns": 1.0
+ }
+}

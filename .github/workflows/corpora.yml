@@ -1,0 +1,114 @@
+name: corpora
+
+# The full corpora on every engine, weekly and on demand, on the newest
+# versions of every package: the lock is resolved fresh (`uv lock --upgrade`)
+# and sbmlsim follows the head of its branch, so a change of any engine or of
+# sbmlsim shows up as a change between two runs; every measurement records
+# the exact versions it ran with. The measurement JSON of a run is uploaded as
+# an artifact, and its outcomes are compared with the committed baselines.
+
+on:
+  schedule:
+    - cron: "41 2 * * 0"
+  workflow_dispatch:
+    inputs:
+      sbmlsim-branch:
+        description: the branch of sbmlsim the run follows
+        required: false
+        default: feat/engine-removal
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # the branch of sbmlsim without engines until it is released as 0.60.0,
+  # then `develop`
+  SBMLSIM_BRANCH: ${{ inputs.sbmlsim-branch || 'feat/engine-removal' }}
+
+jobs:
+  corpus:
+    name: ${{ matrix.corpus }} (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    # a full run of AMICI on the SBML Test Suite compiles about 1100 models
+    # from cold, about an hour on four cores of a workstation; the AMICI rows
+    # get six hours, the others three
+    timeout-minutes: ${{ matrix.name == 'amici' && 360 || 180 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        corpus: [sbml-testsuite, petab-testsuite, petab-benchmark]
+        name: [core roadrunner copasi, amici]
+        include:
+          # the core runs in both rows, every other engine is compared with
+          # its result in the same process; its baseline is checked in the
+          # first row only (`checked`)
+          - name: core roadrunner copasi
+            engines: core roadrunner copasi
+            checked: core roadrunner copasi
+            extras: --extra dev
+          - name: amici
+            engines: core amici
+            checked: amici
+            extras: --extra dev --extra amici
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Install the build requirements of AMICI
+      if: ${{ matrix.name == 'amici' }}
+      run: sudo apt-get update && sudo apt-get install -y build-essential libopenblas-dev libhdf5-dev
+    - name: Set up uv and python
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        cache-suffix: corpora-${{ matrix.name == 'amici' && 'amici' || 'base' }}
+    - name: Resolve the newest versions
+      # `uv add` replaces the pinned commit of the source of sbmlsim with the
+      # head of the branch (`rev = "<branch>"`), which the lock then resolves
+      run: |
+        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_BRANCH}"
+        uv lock --upgrade
+        uv sync ${{ matrix.extras }}
+    - name: Restore the corpora
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/sbmlsim-compare
+        key: corpora-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'base' }}-${{ hashFiles('src/sbmlsim_compare/corpora/*.py') }}
+    - name: Restore the compiled models of AMICI
+      if: ${{ matrix.name == 'amici' }}
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/sbmlsim/amici
+        key: amici-models-${{ matrix.corpus }}-${{ github.run_id }}
+        restore-keys: amici-models-${{ matrix.corpus }}-
+    - name: Run the corpus
+      env:
+        CORPUS: ${{ matrix.corpus }}
+        ENGINES: ${{ matrix.engines }}
+      # word splitting of the engines is intended; a model gets at most half
+      # an hour, a hung one is a failed measurement and not a hung job
+      run: uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers 4 --timeout 1800 --out results
+    - name: Report and compare with the baselines
+      # bash with pipefail: a difference of the baselines fails the run
+      shell: bash
+      env:
+        CHECKED: ${{ matrix.checked }}
+      run: |
+        set -o pipefail
+        uv run --no-sync python -m sbmlsim_compare report results --out results/summary.md
+        cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+        # every model of the corpus, also one the run lost (`--full`)
+        uv run --no-sync python -m sbmlsim_compare baseline results --check --full --engines $CHECKED | tee results/differences.txt
+    - name: Upload the measurements
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'core-roadrunner-copasi' }}
+        path: |
+          results
+          uv.lock
+        if-no-files-found: ignore

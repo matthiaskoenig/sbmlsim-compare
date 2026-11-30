@@ -45,6 +45,48 @@ jobs:
       # word splitting of the option is intended
       run: uv run --no-sync pytest $SKIP_SLOW --durations=15
 
+  smoke:
+    # the smoke set of the corpora: a handful of cases of the SBML Test Suite
+    # and two cases of the PEtab test suite on the engine core, roadrunner and
+    # COPASI, checked against the committed baselines; AMICI runs it in its
+    # job. The corpora are downloaded once per pinned version (the key names
+    # the files which pin them) and kept in the cache of the repository
+    name: smoke (corpora)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up the environment
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        sync: --extra dev
+        cache-suffix: smoke
+        save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+    - name: Restore the corpora
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/sbmlsim-compare
+        key: corpora-smoke-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'uv.lock') }}
+    - name: Run the smoke set
+      run: |
+        uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core roadrunner copasi --out results
+        uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core roadrunner copasi --out results
+    - name: Report and compare with the baselines
+      run: |
+        uv run --no-sync python -m sbmlsim_compare report results --out results/summary.md
+        cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+        uv run --no-sync python -m sbmlsim_compare baseline results --check
+    - name: Upload the measurements
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: measurements-smoke
+        path: results
+        if-no-files-found: ignore
+
   amici:
     # AMICI is built from source and the tests of its engine compile models, so
     # the job runs on a push to develop, on a schedule and on demand, and not
@@ -75,25 +117,37 @@ jobs:
       # comparisons of the engines and the equivalence with sbmlsim
       run: >-
         uv run --no-sync pytest --skip-slow tests/test_engine.py tests/test_sbmlsim_equivalence.py
-        $(find tests -name 'test_*amici*.py' -o -name 'test_*_engines.py')
+        tests/corpora $(find tests -name 'test_*amici*.py' -o -name 'test_*_engines.py')
+    - name: Restore the corpora
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/sbmlsim-compare
+        key: corpora-smoke-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'uv.lock') }}
+    - name: Run the smoke set on AMICI
+      run: |
+        uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core amici --out results
+        uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core amici --out results
+        uv run --no-sync python -m sbmlsim_compare baseline results --check --engines amici
 
   tests:
     # the name the branch protection requires, see .github/rulesets/develop.json;
     # it aggregates the jobs, so its name stays when they change
     name: tests
-    needs: [test, amici]
+    needs: [test, smoke, amici]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-    - name: Check the results of the tests and of the amici engine
+    - name: Check the results of the tests, the smoke set and the amici engine
       env:
         RESULT: ${{ needs.test.result }}
+        SMOKE: ${{ needs.smoke.result }}
         AMICI: ${{ needs.amici.result }}
         EVENT: ${{ github.event_name }}
       run: |
-        echo "tests: $RESULT, amici engine: $AMICI"
+        echo "tests: $RESULT, smoke: $SMOKE, amici engine: $AMICI"
         test "$RESULT" = "success"
+        test "$SMOKE" = "success"
         if [ "$EVENT" = "pull_request" ]; then
           test "$AMICI" = "skipped"
         else

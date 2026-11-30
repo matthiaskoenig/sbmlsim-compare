@@ -37,12 +37,18 @@ keywords = [
 ]
 dependencies = [
 	# the plans of the simulations (compiled by sbmlsim-core), the models, the
-	# results and the units which the engines of this package run on; 0.59.0 is
-	# the last minor which carries the engines itself, the package builds on its
-	# public names only (`sbmlsim_api.txt`)
-	"sbmlsim>=0.59.0,<0.60",
+	# results, the units and the engine core which the engines of this package
+	# are compared with; sbmlsim without engines, from its git source (see
+	# `tool.uv.sources`) until it is released as 0.60.0; the package builds on
+	# its stable names only (`sbmlsim_api.txt`, `docs/public-api.md`)
+	"sbmlsim>=0.59.1",
 	# the planner and the engine core the other engines are compared with
-	"sbmlsim-core>=0.49.0",
+	"sbmlsim-core>=0.49.1",
+	# the validation of the measurement JSON against its JSON Schema
+	# (`sbmlsim_compare.measurement`)
+	"jsonschema>=4.25.1",
+	# the files of the corpora (the solutions of the PEtab suites)
+	"pyyaml>=6.0.3",
 	# the develop builds of matthiaskoenig/roadrunner-wheels: the executor of
 	# roadrunner relies on fixes of libroadrunner which are not released yet
 	# (roadrunner #1381, #1382, #1383, #1384, #1420, #1430, #1445, #1446, #1460),
@@ -109,7 +115,8 @@ testpaths = ["tests"]
 # the tests run in parallel (pytest-xdist), `pytest -n 0` runs them in one
 # process; the speed of the scan path is measured on demand,
 # `pytest -m benchmark -n 0 -s tests/simulator/test_benchmark.py`
-addopts = "-n auto --dist worksteal -m 'not benchmark'"
+# the downloads of the corpora run on demand, `pytest -m network`
+addopts = "-n auto --dist worksteal -m 'not benchmark and not network'"
 # a passed subtest is not listed, a failed one is
 verbosity_subtests = 0
 # a warning fails the test which raises it, so a deprecation is fixed when it
@@ -120,6 +127,7 @@ filterwarnings = [
 markers = [
     "benchmark: the speed of the scan path, run on demand with `-n 0 -s`",
     "slow: a long end-to-end run, deselected on pull requests with `--skip-slow`",
+    "network: a download of a corpus, run on demand with `-m network`",
 ]
 
 [tool.ty.environment]
@@ -147,6 +155,12 @@ error-on-warning = true
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/sbmlsim_compare/__init__.py" }]
 
 [tool.uv.sources]
+# sbmlsim without engines (the branch `feat/engine-removal`), pinned to a commit
+# until it is released as 0.60.0; then this source goes and the floor of the
+# dependency becomes `sbmlsim>=0.60.0`. The scheduled runs of the corpora move
+# it to the head of the branch (`uv add` of the source with the branch as its
+# `rev`, then `uv lock --upgrade`, `.github/workflows/corpora.yml`)
+sbmlsim = { git = "https://github.com/matthiaskoenig/sbmlsim", rev = "b31b9a00452522ad320a88c2a72479fb7d86f113" }
 # the builds of the branch `develop` of libroadrunner, a package index of their
 # wheels (matthiaskoenig/roadrunner-wheels, versions `<version>.dev<run>`);
 # `uv lock --upgrade-package libroadrunner` moves the lock to the latest build

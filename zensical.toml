@@ -14,6 +14,8 @@ nav = [
   { "Home" = "index.md" },
   { "Installation" = "installation.md" },
   { "The engines" = "engines.md" },
+  { "Corpora" = "corpora.md" },
+  { "Measurements" = "measurement.md" },
   { "Benchmarks" = "benchmarks.md" },
   { "The public API of sbmlsim" = "public-api.md" },
   { "API reference" = [
@@ -21,6 +23,11 @@ nav = [
     { "engine" = "api/engine.md" },
     { "simulator" = "api/simulator.md" },
     { "comparison.diff" = "api/comparison.diff.md" },
+    { "backends" = "api/backends.md" },
+    { "measurement" = "api/measurement.md" },
+    { "corpora" = "api/corpora.md" },
+    { "baselines" = "api/baselines.md" },
+    { "benchmark" = "api/benchmark.md" },
   ] },
 ]
 

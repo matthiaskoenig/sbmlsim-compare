@@ -1,0 +1,241 @@
+"""The measurement JSON and its schema."""
+
+import json
+from pathlib import Path
+
+import jsonschema
+import numpy as np
+import pytest
+
+from sbmlsim_compare import measurement as m
+
+
+def _document(**changes: object) -> dict:
+    document = m.measurement(
+        corpus="sbml-testsuite",
+        corpus_version="abc",
+        model_id="00001",
+        source="00001/00001-sbml-l3v2.xml",
+        sha256="0" * 64,
+        simulation={"kind": "timecourse", "start": 0.0, "end": 5.0, "steps": 50},
+        engine="core",
+        status=m.status(m.OK, outcome="pass"),
+        timings={"load": m.timing([0.2, 0.1, 0.3], calls=10, warmups=3)},
+        agreement_reference=m.pointwise_agreement(
+            {"x": np.ones(3)}, {"x": np.ones(3)}, 1e-9, 1e-6
+        ),
+    )
+    document.update(changes)
+    return document
+
+
+def test_the_schema_is_a_valid_json_schema() -> None:
+    jsonschema.Draft202012Validator.check_schema(m.schema())
+    assert m.schema()["properties"]["schema"]["const"] == m.SCHEMA_VERSION
+
+
+def test_a_measurement_is_valid_and_records_its_environment() -> None:
+    document = _document()
+    m.validate(document)
+    assert document["schema"] == "measurement/1"
+    assert document["engine"]["version"] == m.version_of("sbmlsim-core")
+    assert document["environment"]["packages"]["sbmlsim"] == m.version_of("sbmlsim")
+    assert document["environment"]["machine"]["cpus"] >= 1
+    assert document["timings"]["load"] == {
+        "median": 0.2,
+        "rounds": [0.2, 0.1, 0.3],
+        "calls": 10,
+        "warmups": 3,
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"schema": "measurement/2"},
+        {"path": "java"},
+        {"engine": {"name": "other", "version": None}},
+        {"status": {"code": "failed", "message": None}},
+        {"timings": {"load": {"median": 1.0, "rounds": []}}},
+        {"extra": 1},
+    ],
+)
+def test_a_document_which_is_no_measurement_is_refused(changes: dict) -> None:
+    with pytest.raises(jsonschema.ValidationError):
+        m.validate(_document(**changes))
+
+
+def test_a_status_which_is_not_ok_needs_a_message() -> None:
+    with pytest.raises(ValueError, match="needs a message"):
+        m.status(m.FAILED)
+    with pytest.raises(ValueError, match="Unknown status"):
+        m.status("broken", "x")
+
+
+def test_the_scaled_agreement_is_the_one_of_the_benchmark() -> None:
+    reference = {"x": np.array([1.0, 2.0]), "zero": np.zeros(2)}
+    observed = {"x": np.array([1.0, 2.0000002]), "zero": np.array([1e-18, 0.0])}
+    agreement = m.scaled_agreement(reference, observed, absolute=1e-12)
+    assert agreement["max_rel"] == pytest.approx(1e-7, rel=1e-9)
+    assert agreement["max_abs"] == 1e-18
+    assert agreement["worst"] == "x"
+    assert agreement["compared"] == 4
+    assert agreement["missing"] == []
+    assert agreement["criterion"] == {
+        "kind": "scaled",
+        "absolute": 1e-12,
+        "relative": 2.7e-7,
+    }
+    assert agreement["passed"]
+    assert not m.scaled_agreement(
+        reference, {**observed, "x": np.array([1.0, 2.1])}, 1e-12
+    )["passed"]
+
+
+def test_a_column_which_is_zero_in_the_reference_is_judged_absolutely() -> None:
+    """The core never fires an event, roadrunner does: a zero column which differs fails."""
+    agreement = m.scaled_agreement(
+        {"S": np.zeros(3)}, {"S": np.array([0.0, 1.0, 5.0])}, 1e-12
+    )
+    assert agreement["max_abs"] == 5.0 and agreement["max_rel"] is None
+    assert agreement["worst"] == "S"
+    assert not agreement["passed"]
+    # within the absolute tolerance of the integration it agrees
+    assert m.scaled_agreement({"S": np.zeros(2)}, {"S": np.array([0.0, 1e-13])}, 1e-12)[
+        "passed"
+    ]
+
+
+def test_a_missing_column_or_nothing_compared_fails_the_agreement() -> None:
+    missing = m.scaled_agreement(
+        {"x": np.ones(3), "y": np.ones(3)}, {"x": np.ones(3)}, 1e-12
+    )
+    assert missing["missing"] == ["y"] and not missing["passed"]
+    assert missing["worst"] is None or missing["worst"] in ("x", "y")
+    other_length = m.scaled_agreement({"x": np.ones(3)}, {"x": np.ones(2)}, 1e-12)
+    assert other_length["missing"] == ["x"] and not other_length["passed"]
+    empty = m.scaled_agreement({"x": np.ones(3)}, {}, 1e-12)
+    assert empty["compared"] == 0 and not empty["passed"]
+    nothing = m.scaled_agreement(
+        {"x": np.array([np.nan])}, {"x": np.array([np.nan])}, 1e-12
+    )
+    assert nothing["compared"] == 0 and not nothing["passed"]
+
+
+def test_a_value_not_finite_in_either_result_is_left_out() -> None:
+    """The rule of sbmlsim's benchmark, which the benchmark of the package shares."""
+    agreement = m.scaled_agreement(
+        {"x": np.array([1.0, np.nan, 2.0])}, {"x": np.array([1.0, 2.0, np.inf])}, 1e-12
+    )
+    assert agreement["compared"] == 1 and agreement["max_rel"] == 0.0
+    assert agreement["passed"]
+
+
+def test_the_scaled_criterion() -> None:
+    assert m.scaled_passed(2.7e-7, 1e-12, 1e-12)
+    assert not m.scaled_passed(2.8e-7, None, 1e-12)
+    assert not m.scaled_passed(None, 2e-12, 1e-12)
+    assert not m.scaled_passed(float("nan"), None, 1e-12)
+    assert m.scaled_passed(None, None, 1e-12)
+
+
+def test_the_pointwise_agreement_is_the_criterion_of_the_test_suite() -> None:
+    expected = {"x": np.array([1.0, 100.0, np.nan])}
+    agreement = m.pointwise_agreement(
+        expected, {"x": np.array([1.0, 100.0001, np.nan])}, 1e-9, 1e-6
+    )
+    assert agreement["passed"]
+    assert agreement["max_abs"] == pytest.approx(1e-4)
+    failed = m.pointwise_agreement(
+        expected, {"x": np.array([1.0, 100.01, np.nan])}, 1e-9, 1e-6
+    )
+    assert not failed["passed"] and failed["worst"] == "x"
+    assert not m.pointwise_agreement(expected, {}, 1e-9, 1e-6)["passed"]
+
+
+def test_a_measurement_is_written_and_read_back(tmp_path: Path) -> None:
+    document = _document(
+        model={"id": "v1/sbml/0001", "source": "a.yaml", "sha256": None}
+    )
+    path = m.write(document, tmp_path)
+    assert (
+        path
+        == tmp_path / "sbml-testsuite" / "core" / "python" / "v1" / "sbml" / "0001.json"
+    )
+    assert list(m.read(tmp_path)) == [json.loads(path.read_text(encoding="utf-8"))]
+    (tmp_path / "other.json").write_text("[]", encoding="utf-8")
+    assert len(list(m.read(tmp_path))) == 1
+
+
+def test_a_number_which_is_not_finite_is_null() -> None:
+    document = _document(values={"llh": float("inf"), "chi2": 1.0})
+    m.validate(document)
+    assert m.measurement(
+        corpus="c",
+        corpus_version="v",
+        model_id="m",
+        source="s",
+        sha256=None,
+        simulation={"kind": "petab"},
+        engine="roadrunner",
+        status=m.status(m.OK),
+        values={"llh": float("nan")},
+    )["values"] == {"llh": None}
+
+
+class _Distribution:
+    def __init__(self, text: str | None) -> None:
+        self.text = text
+
+    def read_text(self, name: str) -> str | None:
+        assert name == "direct_url.json"
+        return self.text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (None, None),
+        (
+            '{"url": "https://github.com/x/y", "vcs_info": {"vcs": "git", '
+            '"commit_id": "abcdef0123456789", "requested_revision": "main"}}',
+            {
+                "kind": "vcs",
+                "url": "https://github.com/x/y",
+                "vcs": "git",
+                "commit": "abcdef0123456789",
+                "requested_revision": "main",
+            },
+        ),
+        (
+            '{"url": "https://example.org/y-1.0.tar.gz", "archive_info": {}}',
+            {"kind": "archive", "url": "https://example.org/y-1.0.tar.gz"},
+        ),
+    ],
+)
+def test_the_source_of_a_distribution_is_its_record_of_pep_610(
+    monkeypatch: pytest.MonkeyPatch, text: str | None, expected: dict | None
+) -> None:
+    monkeypatch.setattr(m.metadata, "distribution", lambda name: _Distribution(text))
+    assert m.source_of("y") == expected
+
+
+def test_a_directory_records_no_path_but_its_commit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    text = json.dumps({"url": tmp_path.as_uri(), "dir_info": {"editable": True}})
+    monkeypatch.setattr(m.metadata, "distribution", lambda name: _Distribution(text))
+    # no checkout of git: no commit
+    assert m.source_of("y") == {"kind": "directory", "editable": True}
+
+
+def test_the_exact_version_names_the_commit() -> None:
+    env = {
+        "packages": {"sbmlsim": "0.59.1", "numpy": "2.5.5"},
+        "sources": {"sbmlsim": {"kind": "vcs", "commit": "b31b9a00452522ad"}},
+    }
+    assert m.exact_version("sbmlsim", env) == "0.59.1 (git b31b9a00)"
+    assert m.exact_version("numpy", env) == "2.5.5"
+    assert m.exact_version("missing", env) is None
+    # this environment records where sbmlsim came from
+    assert "sources" in m.environment()
