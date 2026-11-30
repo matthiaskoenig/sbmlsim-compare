@@ -77,13 +77,21 @@ SUITES: dict[str, tuple[str, ...]] = {
 COUNTS = {
     ("sbmlsim", "tests"): 8713,
     ("pkpdsim", "tests"): 4193,
-    ("pkdb_models", "tests"): 2978,
+    ("pkdb_models", "tests"): 3055,
     ("pkdb_models", "tests_slow"): 32,
 }
 
 #: the start of the rule of a record of the tests and of the tissue models
 TEST_RULE = "After the switch the actual value of a test"
-TPM_RULE = "No reference of the core yet"
+RULE = "After the switch the result of the engine core equals the reference"
+
+#: what every rule which is no rule of the tests names: the version of
+#: sbmlsim-core, the magnitude of a scalar and the floor of the absolute tolerance
+RULE_TERMS = (
+    "the version of sbmlsim-core in the provenance",
+    "for a scalar record the magnitude of the value itself",
+    "the absolute tolerance the record ran with",
+)
 
 #: the fields of the provenance of a record
 PROVENANCE = {"package", "part", "script", "command", "commit", "versions", "seconds"}
@@ -133,9 +141,12 @@ def test_the_manifest_lists_every_record_of_a_package(package: str) -> None:
         suite = name.split("/")[0] in SUITES[package]
         tpm = name.startswith("tpm/")
         assert entry["rule"].startswith(TEST_RULE) == suite, name
-        assert entry["rule"].startswith(TPM_RULE) == tpm, name
-        if not suite and not tpm:
-            assert "reference of the core" in entry["rule"], name
+        if suite:
+            assert "absolute tolerance of the simulator" in entry["rule"], name
+        else:
+            assert entry["rule"].startswith(RULE), name
+            assert all(term in entry["rule"] for term in RULE_TERMS), name
+        assert ("stepper of sbmlsim-core" in entry["rule"]) == tpm, name
 
 
 @pytest.mark.parametrize(
@@ -306,3 +317,20 @@ def test_the_records_of_pkdb_models_have_every_case_settings_and_the_core() -> N
         calls = _data("pkdb_models", f"tpm/{script}.json.gz")
         assert any(call["call"] == "simulate" for call in calls), script
         assert any("integrator" in call for call in calls), script
+        # every call has its reference of the core or the reason it has none
+        outputs = {"simulate", "oneStep", "getValue", "__getitem__"}
+        for call in calls:
+            if call["call"] in outputs:
+                assert "core" in call or "core_error" in call, (script, call["call"])
+        assert any(call.get("core_settings") for call in calls) or all(
+            "core_error" in call for call in calls
+        ), script
+    # the scripts whose model the stepper compiles have the rows of the core
+    for script in (
+        "acetaminophen.simulations.apap_liver_minimal",
+        "fat.simulations.fat_liver",
+        "iri.simulations.simulate_model",
+    ):
+        calls = _data("pkdb_models", f"tpm/{script}.json.gz")
+        simulations = [c for c in calls if c["call"] == "simulate"]
+        assert all(len(c["core"]["__ndarray__"]) == len(c["rows"]) for c in simulations)
