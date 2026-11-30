@@ -176,7 +176,6 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
-from importlib import metadata
 from pathlib import Path
 from typing import Any, Final, Unpack
 
@@ -311,9 +310,13 @@ REFERENCE_RATIO: Final[Engine] = Engine.CORE
 #: the settings of the integrator at which the engines agree, see `agreement`
 #: and the section Engines of the documentation of sbmlsim
 TIGHT: Final[IntegratorSettings] = {
-    "absolute_tolerance": 1e-12,
+    "absolute_tolerance": 1e-12,  # TIGHT_ABSOLUTE_TOLERANCE
     "relative_tolerance": 1e-10,
 }
+
+#: the absolute tolerance of `TIGHT`, which the difference of a column which
+#: is zero in the core must not exceed, see `measurement.scaled_passed`
+TIGHT_ABSOLUTE_TOLERANCE: Final[float] = 1e-12
 
 #: the distribution of an engine, whose version the measurement records
 DISTRIBUTIONS: Final[dict[Engine, str]] = {
@@ -1464,7 +1467,7 @@ def measurements(
             if engine is not REFERENCE and not row.note:
                 relative = row.max_relative_difference
                 absolute = row.max_absolute_difference
-                atol = float(TIGHT["absolute_tolerance"])
+                atol = TIGHT_ABSOLUTE_TOLERANCE
                 against_core = {
                     "max_abs": absolute,
                     "max_rel": relative,
@@ -1569,16 +1572,15 @@ def result_from_measurements(
             if status.get("outcome") == NOT_INSTALLED:
                 skipped[engine] = str(status["message"])
                 continue
-            packages = document["environment"]["packages"]
             for distribution in (
+                "sbmlsim-compare",
                 "sbmlsim",
                 DISTRIBUTIONS[REFERENCE],
                 DISTRIBUTIONS[engine],
             ):
-                if packages.get(distribution):
-                    versions[distribution] = packages[distribution]
-            if document["engine"]["version"]:
-                versions[DISTRIBUTIONS[engine]] = document["engine"]["version"]
+                version = m.exact_version(distribution, document["environment"])
+                if version:
+                    versions[distribution] = version
             agreement_core = document["agreement"].get("core") or {}
             rows[name, engine] = BenchmarkRow(
                 load_s=timed(document, "load"),
@@ -2181,11 +2183,18 @@ def _versions(engines: Sequence[Engine]) -> dict[str, str]:
         *(DISTRIBUTIONS[engine] for engine in engines),
     ]
     versions = {"python": sys.version.split()[0]}
-    for name in dict.fromkeys(names):
-        try:
-            versions[name] = metadata.version(name)
-        except metadata.PackageNotFoundError:
-            continue
+    for name in dict.fromkeys(["sbmlsim-compare", *names]):
+        # with the commit of a distribution installed from a repository,
+        # which its version alone does not tell
+        version = m.exact_version(
+            name,
+            {
+                "packages": {name: m.version_of(name)},
+                "sources": {name: m.source_of(name)} if m.source_of(name) else {},
+            },
+        )
+        if version is not None:
+            versions[name] = version
     return versions
 
 

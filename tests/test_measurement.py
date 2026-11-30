@@ -181,3 +181,61 @@ def test_a_number_which_is_not_finite_is_null() -> None:
         status=m.status(m.OK),
         values={"llh": float("nan")},
     )["values"] == {"llh": None}
+
+
+class _Distribution:
+    def __init__(self, text: str | None) -> None:
+        self.text = text
+
+    def read_text(self, name: str) -> str | None:
+        assert name == "direct_url.json"
+        return self.text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (None, None),
+        (
+            '{"url": "https://github.com/x/y", "vcs_info": {"vcs": "git", '
+            '"commit_id": "abcdef0123456789", "requested_revision": "main"}}',
+            {
+                "kind": "vcs",
+                "url": "https://github.com/x/y",
+                "vcs": "git",
+                "commit": "abcdef0123456789",
+                "requested_revision": "main",
+            },
+        ),
+        (
+            '{"url": "https://example.org/y-1.0.tar.gz", "archive_info": {}}',
+            {"kind": "archive", "url": "https://example.org/y-1.0.tar.gz"},
+        ),
+    ],
+)
+def test_the_source_of_a_distribution_is_its_record_of_pep_610(
+    monkeypatch: pytest.MonkeyPatch, text: str | None, expected: dict | None
+) -> None:
+    monkeypatch.setattr(m.metadata, "distribution", lambda name: _Distribution(text))
+    assert m.source_of("y") == expected
+
+
+def test_a_directory_records_no_path_but_its_commit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    text = json.dumps({"url": tmp_path.as_uri(), "dir_info": {"editable": True}})
+    monkeypatch.setattr(m.metadata, "distribution", lambda name: _Distribution(text))
+    # no checkout of git: no commit
+    assert m.source_of("y") == {"kind": "directory", "editable": True}
+
+
+def test_the_exact_version_names_the_commit() -> None:
+    env = {
+        "packages": {"sbmlsim": "0.59.1", "numpy": "2.5.5"},
+        "sources": {"sbmlsim": {"kind": "vcs", "commit": "b31b9a00452522ad"}},
+    }
+    assert m.exact_version("sbmlsim", env) == "0.59.1 (git b31b9a00)"
+    assert m.exact_version("numpy", env) == "2.5.5"
+    assert m.exact_version("missing", env) is None
+    # this environment records where sbmlsim came from
+    assert "sources" in m.environment()

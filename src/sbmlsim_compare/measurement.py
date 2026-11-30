@@ -120,6 +120,106 @@ def version_of(distribution: str) -> str | None:
         return None
 
 
+def source_of(distribution: str) -> dict[str, Any] | None:
+    """Get where a distribution was installed from, `None` for an index.
+
+    The record of PEP 610 (`direct_url.json`) of a distribution installed
+    from a version control system, a directory or an archive: for a
+    repository its url and the commit (`vcs_info.commit_id`), which the
+    version alone does not tell (every commit of a branch of sbmlsim has the
+    version of its last release); for a directory whether it is editable and,
+    when it is a checkout of git, its commit and whether it has changes. The
+    path of a directory is not recorded.
+
+    Args:
+        distribution: the name of the distribution.
+
+    Returns:
+        The source, `None` for a distribution of a package index or one which
+        is not installed.
+    """
+    try:
+        text = metadata.distribution(distribution).read_text("direct_url.json")
+    except metadata.PackageNotFoundError:
+        return None
+    if not text:
+        return None
+    info = json.loads(text)
+    if "vcs_info" in info:
+        vcs = info["vcs_info"]
+        return {
+            "kind": "vcs",
+            "url": info.get("url"),
+            "vcs": vcs.get("vcs"),
+            "commit": vcs.get("commit_id"),
+            "requested_revision": vcs.get("requested_revision"),
+        }
+    if "dir_info" in info:
+        source: dict[str, Any] = {
+            "kind": "directory",
+            "editable": bool(info["dir_info"].get("editable", False)),
+        }
+        url = str(info.get("url", ""))
+        if url.startswith("file://"):
+            source.update(_git_state(Path(url.removeprefix("file://"))))
+        return source
+    return {"kind": "archive", "url": info.get("url")}
+
+
+def _git_state(directory: Path) -> dict[str, Any]:
+    """Get the commit of a checkout of git and whether it has changes, nothing else."""
+    import subprocess
+
+    try:
+        commit = subprocess.run(
+            ["git", "-C", str(directory), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        ).stdout.strip()
+        changes = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(directory),
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        ).stdout.strip()
+    except OSError, subprocess.SubprocessError:
+        return {}
+    return {"commit": commit, "dirty": bool(changes)}
+
+
+def exact_version(
+    distribution: str, env: Mapping[str, Any] | None = None
+) -> str | None:
+    """Get the version of a distribution with the commit it was installed from.
+
+    Args:
+        distribution: the name of the distribution.
+        env: the environment of a measurement, the one of this process without.
+
+    Returns:
+        The version, e.g. `0.59.1 (git b31b9a00)` for a distribution of a
+        commit of a repository, `None` for one which is not installed.
+    """
+    if env is None:
+        env = environment()
+    version = env["packages"].get(distribution)
+    source = env.get("sources", {}).get(distribution)
+    if version is None or not source or not source.get("commit"):
+        return version
+    dirty = " with changes" if source.get("dirty") else ""
+    return f"{version} (git {source['commit'][:8]}{dirty})"
+
+
 @functools.cache
 def _environment() -> str:
     """Get the environment of this process as JSON (cached, it does not change)."""
@@ -134,6 +234,11 @@ def _environment() -> str:
                 "cpus": os.cpu_count() or 1,
             },
             "packages": {name: version_of(name) for name in PACKAGES},
+            "sources": {
+                name: source
+                for name in PACKAGES
+                if (source := source_of(name)) is not None
+            },
         }
     )
 

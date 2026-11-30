@@ -109,7 +109,25 @@
             "cpus": {"type": "integer", "minimum": 1}
           }
         },
-        "packages": {"type": "object", "additionalProperties": {"type": ["string", "null"]}, "description": "the version of every package by its distribution, null when it is not installed"}
+        "packages": {"type": "object", "additionalProperties": {"type": ["string", "null"]}, "description": "the version of every package by its distribution, null when it is not installed"},
+        "sources": {
+          "type": "object",
+          "description": "where a package not installed from a package index was installed from (PEP 610), by its distribution: the commit of a repository, which its version alone does not tell",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": {"enum": ["vcs", "directory", "archive"]},
+              "url": {"type": ["string", "null"]},
+              "vcs": {"type": ["string", "null"]},
+              "commit": {"type": ["string", "null"]},
+              "requested_revision": {"type": ["string", "null"]},
+              "editable": {"type": "boolean"},
+              "dirty": {"type": "boolean"}
+            }
+          }
+        }
       }
     }
   },
