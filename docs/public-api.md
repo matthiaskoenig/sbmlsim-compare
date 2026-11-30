@@ -35,7 +35,7 @@ What sbmlsim kept private and the engines need is part of this package instead: 
 | `sbmlsim.progress` | `activity`, `current_reporter`, `reporter`, `resolve` |
 | `sbmlsim.resources` | `DEMO_SBML`, `HCTZ_SBML`, `MIDAZOLAM_SBML`, `REPRESSILATOR_SBML` |
 | `sbmlsim.result` | `ScanResult`, `TimecourseResult` |
-| `sbmlsim.result.scan` | `BLOCK`, `CHANGES`, `FLAGS`, `INDEX`, `MAX_ERRORS`, `POINT`, `STATUS`, `TIME`, `time_magnitudes`, `warn_failed` |
+| `sbmlsim.result.scan` | `BLOCK`, `CHANGES`, `FLAGS`, `INDEX`, `LostErrors`, `MAX_ERRORS`, `POINT`, `STATUS`, `TIME`, `time_magnitudes`, `warn_failed` |
 | `sbmlsim.result.timecourse` | `apply_weights`, `grid_weights`, `interpolate`, `without_states_before` |
 | `sbmlsim.sbml_math` | `compile_math`, `math_formula` |
 | `sbmlsim.simulation` | `Change`, `Custom`, `Dimension`, `Formula`, `Observable`, `ObservableKind`, `PK`, `Scan`, `Simulation`, `SteadyState` |

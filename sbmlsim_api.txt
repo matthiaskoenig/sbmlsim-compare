@@ -47,6 +47,7 @@ sbmlsim.result.scan:BLOCK
 sbmlsim.result.scan:CHANGES
 sbmlsim.result.scan:FLAGS
 sbmlsim.result.scan:INDEX
+sbmlsim.result.scan:LostErrors
 sbmlsim.result.scan:MAX_ERRORS
 sbmlsim.result.scan:POINT
 sbmlsim.result.scan:STATUS
