@@ -73,27 +73,70 @@ def test_a_status_which_is_not_ok_needs_a_message() -> None:
 
 
 def test_the_scaled_agreement_is_the_one_of_the_benchmark() -> None:
-    reference = {"x": np.array([1.0, 2.0]), "zero": np.zeros(2), "only": np.ones(2)}
+    reference = {"x": np.array([1.0, 2.0]), "zero": np.zeros(2)}
     observed = {"x": np.array([1.0, 2.0000002]), "zero": np.array([1e-18, 0.0])}
-    agreement = m.scaled_agreement(reference, observed)
+    agreement = m.scaled_agreement(reference, observed, absolute=1e-12)
     assert agreement["max_rel"] == pytest.approx(1e-7, rel=1e-9)
     assert agreement["max_abs"] == 1e-18
     assert agreement["worst"] == "x"
     assert agreement["compared"] == 4
+    assert agreement["missing"] == []
+    assert agreement["criterion"] == {
+        "kind": "scaled",
+        "absolute": 1e-12,
+        "relative": 2.7e-7,
+    }
     assert agreement["passed"]
-    assert not m.scaled_agreement(reference, {"x": np.array([1.0, 2.1])})["passed"]
-
-
-def test_a_value_missing_in_one_result_fails_the_agreement() -> None:
-    agreement = m.scaled_agreement(
-        {"x": np.array([1.0, np.nan])}, {"x": np.array([1.0, 2.0])}
-    )
-    assert not agreement["passed"]
-    assert agreement["worst"] == "x"
-    # a value missing in both is equal
-    assert m.scaled_agreement(
-        {"x": np.array([1.0, np.nan])}, {"x": np.array([1.0, np.nan])}
+    assert not m.scaled_agreement(
+        reference, {**observed, "x": np.array([1.0, 2.1])}, 1e-12
     )["passed"]
+
+
+def test_a_column_which_is_zero_in_the_reference_is_judged_absolutely() -> None:
+    """The core never fires an event, roadrunner does: a zero column which differs fails."""
+    agreement = m.scaled_agreement(
+        {"S": np.zeros(3)}, {"S": np.array([0.0, 1.0, 5.0])}, 1e-12
+    )
+    assert agreement["max_abs"] == 5.0 and agreement["max_rel"] is None
+    assert agreement["worst"] == "S"
+    assert not agreement["passed"]
+    # within the absolute tolerance of the integration it agrees
+    assert m.scaled_agreement({"S": np.zeros(2)}, {"S": np.array([0.0, 1e-13])}, 1e-12)[
+        "passed"
+    ]
+
+
+def test_a_missing_column_or_nothing_compared_fails_the_agreement() -> None:
+    missing = m.scaled_agreement(
+        {"x": np.ones(3), "y": np.ones(3)}, {"x": np.ones(3)}, 1e-12
+    )
+    assert missing["missing"] == ["y"] and not missing["passed"]
+    assert missing["worst"] is None or missing["worst"] in ("x", "y")
+    other_length = m.scaled_agreement({"x": np.ones(3)}, {"x": np.ones(2)}, 1e-12)
+    assert other_length["missing"] == ["x"] and not other_length["passed"]
+    empty = m.scaled_agreement({"x": np.ones(3)}, {}, 1e-12)
+    assert empty["compared"] == 0 and not empty["passed"]
+    nothing = m.scaled_agreement(
+        {"x": np.array([np.nan])}, {"x": np.array([np.nan])}, 1e-12
+    )
+    assert nothing["compared"] == 0 and not nothing["passed"]
+
+
+def test_a_value_not_finite_in_either_result_is_left_out() -> None:
+    """The rule of sbmlsim's benchmark, which the benchmark of the package shares."""
+    agreement = m.scaled_agreement(
+        {"x": np.array([1.0, np.nan, 2.0])}, {"x": np.array([1.0, 2.0, np.inf])}, 1e-12
+    )
+    assert agreement["compared"] == 1 and agreement["max_rel"] == 0.0
+    assert agreement["passed"]
+
+
+def test_the_scaled_criterion() -> None:
+    assert m.scaled_passed(2.7e-7, 1e-12, 1e-12)
+    assert not m.scaled_passed(2.8e-7, None, 1e-12)
+    assert not m.scaled_passed(None, 2e-12, 1e-12)
+    assert not m.scaled_passed(float("nan"), None, 1e-12)
+    assert m.scaled_passed(None, None, 1e-12)
 
 
 def test_the_pointwise_agreement_is_the_criterion_of_the_test_suite() -> None:

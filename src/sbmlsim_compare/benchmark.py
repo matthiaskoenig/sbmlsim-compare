@@ -747,7 +747,9 @@ def agreement(
     not identically zero in the core by its largest difference divided by
     its largest magnitude in the core, and a column which is by its largest
     absolute difference, since a relative difference of it is undefined. A
-    value which is not finite in both results is left out of its column.
+    value which is not finite in either result is left out of its column.
+    The measure is `sbmlsim_compare.measurement.scaled_differences`, which
+    the measurement JSON of every corpus shares.
 
     Args:
         result: the output of the engine.
@@ -761,32 +763,19 @@ def agreement(
         ValueError: if a common column has a different number of rows, i.e.
             the two engines did not simulate the same output.
     """
-    relative: list[float] = []
-    absolute: list[float] = []
     columns = set(result.columns)
-    for column in reference.columns:
-        if column not in columns:
-            continue
-        values, expected = result[column], reference[column]
-        if values.shape != expected.shape:
+    common = [column for column in reference.columns if column in columns]
+    for column in common:
+        if result[column].shape != reference[column].shape:
             raise ValueError(
-                f"The column '{column}' has {values.shape[0]} rows and "
-                f"{expected.shape[0]} rows in sbmlsim-core."
+                f"The column '{column}' has {result[column].shape[0]} rows and "
+                f"{reference[column].shape[0]} rows in sbmlsim-core."
             )
-        finite = np.isfinite(values) & np.isfinite(expected)
-        if not finite.any():
-            continue
-        values, expected = values[finite], expected[finite]
-        difference = float(np.max(np.abs(values - expected)))
-        scale = float(np.max(np.abs(expected)))
-        if scale > 0.0:
-            relative.append(difference / scale)
-        else:
-            absolute.append(difference)
-    return (
-        max(relative) if relative else None,
-        max(absolute) if absolute else None,
+    differences = m.scaled_differences(
+        {column: reference[column] for column in common},
+        {column: result[column] for column in common},
     )
+    return differences.max_rel, differences.max_abs
 
 
 def measure(
@@ -1475,6 +1464,7 @@ def measurements(
             if engine is not REFERENCE and not row.note:
                 relative = row.max_relative_difference
                 absolute = row.max_absolute_difference
+                atol = float(TIGHT["absolute_tolerance"])
                 against_core = {
                     "max_abs": absolute,
                     "max_rel": relative,
@@ -1482,10 +1472,10 @@ def measurements(
                     "compared": None,
                     "criterion": {
                         "kind": "scaled",
-                        "absolute": None,
+                        "absolute": atol,
                         "relative": m.AGREEMENT_RTOL,
                     },
-                    "passed": relative is None or relative <= m.AGREEMENT_RTOL,
+                    "passed": m.scaled_passed(relative, absolute, atol),
                 }
             values_of_row = dict(values)
             if engine is REFERENCE:

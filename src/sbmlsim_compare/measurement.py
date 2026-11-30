@@ -30,6 +30,7 @@ import os
 import platform
 import statistics
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from importlib import metadata, resources
 from pathlib import Path
 from typing import Any
@@ -182,73 +183,143 @@ def timing(
     return result
 
 
-def scaled_agreement(
-    reference: Mapping[str, np.ndarray],
-    observed: Mapping[str, np.ndarray],
-    relative: float = AGREEMENT_RTOL,
-) -> dict[str, Any]:
-    """Get the agreement of two results by the measure of sbmlsim's benchmark.
+@dataclass(frozen=True)
+class ScaledDifferences:
+    """The differences of two results by the measure of sbmlsim's benchmark.
 
-    The difference of a column is its largest difference divided by the
-    largest magnitude of the column in the reference; a column which is zero
-    everywhere in the reference has no relative difference and enters the
-    largest absolute difference instead. The columns both have are compared,
-    the values of a column at the same positions. A value which is `NaN` in
-    both is equal, a value which is `NaN` in one only is a difference without
-    magnitude, which fails the agreement.
+    Attributes:
+        max_rel: the largest difference of a column over the largest
+            magnitude of the column in the reference, `None` without a column
+            which is not zero in the reference.
+        max_abs: the largest difference of a column which is zero everywhere
+            in the reference, `None` without one.
+        worst_rel: the column of `max_rel`.
+        worst_abs: the column of `max_abs`.
+        compared: the values compared, finite in both results.
+        missing: the columns of the reference the other result lacks, and the
+            ones whose number of values differs.
+    """
+
+    max_rel: float | None
+    max_abs: float | None
+    worst_rel: str | None
+    worst_abs: str | None
+    compared: int
+    missing: tuple[str, ...]
+
+
+def scaled_differences(
+    reference: Mapping[str, np.ndarray], observed: Mapping[str, np.ndarray]
+) -> ScaledDifferences:
+    """Get the differences of two results by the measure of sbmlsim's benchmark.
+
+    The rule of `agreement` of sbmlsim's `scripts/engine_benchmark.py`: the
+    columns of the reference are compared one by one with the ones of the
+    other result, the values which are finite in both (a value which is not
+    finite in either result is left out of its column); a column which is not
+    identically zero in the reference by its largest difference divided by its
+    largest magnitude in the reference, a column which is by its largest
+    absolute difference, since a relative difference of it is undefined.
 
     Args:
         reference: the columns of the reference, e.g. of the engine core.
         observed: the columns of the other result.
-        relative: the largest relative difference which agrees.
 
     Returns:
-        The agreement, `passed` when the largest relative difference is at
-        most `relative` and no value is missing in one of them.
+        The differences.
     """
     max_rel: float | None = None
     max_abs: float | None = None
-    rel_name: str | None = None
-    abs_name: str | None = None
-    mismatch: str | None = None
+    worst_rel: str | None = None
+    worst_abs: str | None = None
     compared = 0
+    missing: list[str] = []
     for name, ref in reference.items():
         if name not in observed:
+            missing.append(name)
             continue
         a = np.asarray(ref, dtype=float).ravel()
         b = np.asarray(observed[name], dtype=float).ravel()
         if a.size != b.size:
-            mismatch = mismatch or name
-            n = min(a.size, b.size)
-            a, b = a[:n], b[:n]
-        if np.any(np.isnan(a) ^ np.isnan(b)):
-            mismatch = mismatch or name
-        valid = ~(np.isnan(a) | np.isnan(b))
-        compared += int(a.size)
-        if not valid.any():
+            missing.append(name)
             continue
-        difference = np.abs(a[valid] - b[valid])
-        difference = np.where(np.isnan(difference), np.inf, difference)
-        largest = float(np.max(difference))
-        scale = float(np.max(np.abs(a[valid])))
-        if scale > 0 and math.isfinite(scale):
+        finite = np.isfinite(a) & np.isfinite(b)
+        if not finite.any():
+            continue
+        a, b = a[finite], b[finite]
+        compared += int(a.size)
+        largest = float(np.max(np.abs(a - b)))
+        scale = float(np.max(np.abs(a)))
+        if scale > 0.0:
             rel = largest / scale
             if max_rel is None or rel > max_rel:
-                max_rel, rel_name = rel, name
+                max_rel, worst_rel = rel, name
         elif max_abs is None or largest > max_abs:
-            max_abs, abs_name = largest, name
-    worst = mismatch or rel_name or abs_name
+            max_abs, worst_abs = largest, name
+    return ScaledDifferences(
+        max_rel, max_abs, worst_rel, worst_abs, compared, tuple(missing)
+    )
+
+
+def scaled_passed(
+    max_rel: float | None,
+    max_abs: float | None,
+    absolute: float,
+    relative: float = AGREEMENT_RTOL,
+) -> bool:
+    """Whether the differences of the scaled measure agree.
+
+    The largest relative difference is at most `relative` (2.7e-7, the
+    agreement of the engines on the packaged models of sbmlsim at atol 1e-12
+    and rtol 1e-10, docs/benchmarks.md) and the largest difference of a
+    column which is zero in the reference at most `absolute`, the absolute
+    tolerance the simulations were integrated with (the absolute term of the
+    rule of the records before the switch to the engine core,
+    `records/before-switch`). A difference which is not a number agrees with
+    nothing.
+    """
+    return (max_rel is None or max_rel <= relative) and (
+        max_abs is None or max_abs <= absolute
+    )
+
+
+def scaled_agreement(
+    reference: Mapping[str, np.ndarray],
+    observed: Mapping[str, np.ndarray],
+    absolute: float,
+    relative: float = AGREEMENT_RTOL,
+) -> dict[str, Any]:
+    """Get the agreement of two results by the measure of sbmlsim's benchmark.
+
+    See `scaled_differences` for the measure and `scaled_passed` for the
+    criterion. A column of the reference the other result lacks (or has
+    another number of values of) and a comparison of no value fail the
+    agreement, which names the columns in `missing`.
+
+    Args:
+        reference: the columns of the reference, e.g. of the engine core.
+        observed: the columns of the other result.
+        absolute: the absolute tolerance the simulations were integrated with,
+            which the difference of a column which is zero in the reference
+            must not exceed.
+        relative: the largest relative difference which agrees.
+
+    Returns:
+        The agreement.
+    """
+    d = scaled_differences(reference, observed)
     passed = (
-        mismatch is None
-        and (max_rel is None or max_rel <= relative)
-        and (max_abs is None or max_abs == 0.0 or math.isfinite(max_abs))
+        not d.missing
+        and d.compared > 0
+        and scaled_passed(d.max_rel, d.max_abs, absolute, relative)
     )
     return {
-        "max_abs": _number(max_abs),
-        "max_rel": _number(max_rel),
-        "worst": worst,
-        "compared": compared,
-        "criterion": {"kind": "scaled", "absolute": None, "relative": relative},
+        "max_abs": _number(d.max_abs),
+        "max_rel": _number(d.max_rel),
+        "worst": d.worst_rel or d.worst_abs or (d.missing[0] if d.missing else None),
+        "compared": d.compared,
+        "missing": list(d.missing),
+        "criterion": {"kind": "scaled", "absolute": absolute, "relative": relative},
         "passed": bool(passed),
     }
 

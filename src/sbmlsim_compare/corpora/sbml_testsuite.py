@@ -390,7 +390,7 @@ def run_case(
     expected = case.expected()
     reference = m.pointwise_agreement(expected, columns, case.absolute, case.relative)
     against_core = (
-        m.scaled_agreement(core, columns)
+        m.scaled_agreement(core, columns, INTEGRATOR_TOLERANCE)
         if core is not None and engine != backends.CORE
         else None
     )

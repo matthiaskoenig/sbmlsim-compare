@@ -134,12 +134,13 @@
         "max_rel": {"type": ["number", "null"], "description": "the largest relative difference"},
         "worst": {"type": ["string", "null"], "description": "the column of the largest difference"},
         "compared": {"type": ["integer", "null"], "description": "the values compared"},
+        "missing": {"type": "array", "items": {"type": "string"}, "description": "the columns of the reference the result lacks or has another number of values of, which fail the agreement"},
         "criterion": {
           "type": "object",
           "additionalProperties": false,
           "required": ["kind"],
           "properties": {
-            "kind": {"enum": ["scaled", "pointwise", "petab"], "description": "scaled: max_rel is the largest difference of a column over the largest magnitude of that column in the reference, max_abs the largest difference of a column which is zero in the reference, passed when max_rel <= relative (sbmlsim's benchmark, docs/benchmarks.md); pointwise: |c - u| <= absolute + relative |c| at every point (the SBML Test Suite); petab: |c - u| <= absolute at every simulation and the log-likelihood within its tolerance (the PEtab suites)"},
+            "kind": {"enum": ["scaled", "pointwise", "petab"], "description": "scaled: max_rel is the largest difference of a column over the largest magnitude of that column in the reference, max_abs the largest difference of a column which is zero in the reference, over the values finite in both (sbmlsim's benchmark, docs/benchmarks.md), passed when max_rel <= relative and max_abs <= absolute, the absolute tolerance of the integration, every column of the reference was compared and at least one value; pointwise: |c - u| <= absolute + relative |c| at every point (the SBML Test Suite); petab: |c - u| <= absolute at every simulation and the log-likelihood within its tolerance (the PEtab suites)"},
             "absolute": {"type": ["number", "null"]},
             "relative": {"type": ["number", "null"]}
           }

@@ -812,7 +812,7 @@ def run_problem(
         reference["passed"] = not failures
     passed = not failures
     against_core = (
-        m.scaled_agreement(_columns(core), _columns(evaluation))
+        m.scaled_agreement(_columns(core), _columns(evaluation), absolute)
         if core is not None and engine != backends.CORE
         else None
     )

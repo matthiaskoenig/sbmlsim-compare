@@ -19,7 +19,7 @@ Every path of the package which simulates a model writes the same document, the 
 
 The criteria of an agreement:
 
-- `scaled`, the agreement of two engines of sbmlsim's benchmark: the difference of a column is its largest difference divided by the largest magnitude of the column in the reference (`max_rel`), a column which is zero everywhere in the reference enters the largest absolute difference instead (`max_abs`); it passes when `max_rel` is at most `relative`, 2.7e-7 by default, the agreement of the engines at atol 1e-12 and rtol 1e-10 on the packaged models of sbmlsim. A value which is `NaN` in one result only fails it.
+- `scaled`, the agreement of two engines of sbmlsim's benchmark: over the values finite in both results, the difference of a column is its largest difference divided by the largest magnitude of the column in the reference (`max_rel`), a column which is zero everywhere in the reference enters the largest absolute difference instead (`max_abs`); it passes when `max_rel` is at most `relative`, 2.7e-7 by default, the agreement of the engines at atol 1e-12 and rtol 1e-10 on the packaged models of sbmlsim, and `max_abs` at most `absolute`, the absolute tolerance the simulations were integrated with (the absolute term of the rule of the records before the switch). A column of the reference the result lacks (`missing`) and a comparison of no value fail it.
 - `pointwise`, the criterion of the SBML Test Suite: `|c - u| <= absolute + relative |c|` at every point.
 - `petab`: the simulation of every measurement within `absolute + relative |c|` of the corpus, and the log-likelihood (and the `chi2` of a case of the test suite) within its tolerance.
 
@@ -41,7 +41,9 @@ document = measurement.measurement(
         "simulate": measurement.timing([1.2e-3, 1.1e-3, 1.3e-3], calls=20, warmups=3)
     },
     agreement_core=measurement.scaled_agreement(
-        {"x": np.array([1.0, 0.5, 0.25])}, {"x": np.array([1.0, 0.5, 0.2500001])}
+        {"x": np.array([1.0, 0.5, 0.25])},
+        {"x": np.array([1.0, 0.5, 0.2500001])},
+        absolute=1e-12,
     ),
 )
 measurement.validate(document)
