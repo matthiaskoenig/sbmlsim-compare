@@ -61,7 +61,6 @@ EXPECTED: dict[str, set[str]] = {
         *(f"credibility/{model}.json.gz" for model in CREDIBILITY_MODELS),
         "parameters.json.gz",
         "equilibration.json.gz",
-        *(f"tpm/{script}.json.gz" for script in TPM_SCRIPTS),
     },
 }
 
@@ -70,6 +69,15 @@ SUITES: dict[str, tuple[str, ...]] = {
     "sbmlsim": ("tests",),
     "pkpdsim": ("tests",),
     "pkdb_models": ("tests", "tests_slow"),
+}
+
+#: the records cut into pieces: the tests and the traces of the tissue models
+PIECED: dict[str, tuple[str, ...]] = {
+    **SUITES,
+    "pkdb_models": (
+        *SUITES["pkdb_models"],
+        *(f"tpm/{script}" for script in TPM_SCRIPTS),
+    ),
 }
 
 #: the number of the tests of every record of the tests (the ids of a module
@@ -116,10 +124,16 @@ def _pieces(package: str, suite: str) -> list[str]:
     return sorted(n for n in _manifest(package)["records"] if n.startswith(f"{suite}/"))
 
 
+def _trace(script: str) -> list[dict[str, Any]]:
+    """Get the calls of a trace of a tissue model, its pieces joined."""
+    names = _pieces("pkdb_models", f"tpm/{script}")
+    return [call for name in names for call in _data("pkdb_models", name)]
+
+
 def _files(package: str) -> set[str]:
     """Get the names of the records of a package the manifest must list."""
     return EXPECTED[package] | {
-        name for suite in SUITES[package] for name in _pieces(package, suite)
+        name for part in PIECED[package] for name in _pieces(package, part)
     }
 
 
@@ -128,8 +142,8 @@ def test_the_manifest_lists_every_record_of_a_package(package: str) -> None:
     manifest = _manifest(package)
     assert manifest["package"] == package
     assert set(manifest["records"]) == _files(package)
-    for suite in SUITES[package]:
-        assert _pieces(package, suite), f"no record of {suite}"
+    for part in PIECED[package]:
+        assert _pieces(package, part), f"no record of {part}"
     on_disk = {
         str(p.relative_to(RECORDS / package))
         for p in (RECORDS / package).rglob("*")
@@ -314,23 +328,32 @@ def test_the_records_of_pkdb_models_have_every_case_settings_and_the_core() -> N
     assert parameters["hctz"]["parameters"]
     assert any(p["core"] is not None for p in parameters["hctz"]["parameters"])
     for script in TPM_SCRIPTS:
-        calls = _data("pkdb_models", f"tpm/{script}.json.gz")
+        calls = _trace(script)
         assert any(call["call"] == "simulate" for call in calls), script
         assert any("integrator" in call for call in calls), script
         # every call has its reference of the core or the reason it has none
         outputs = {"simulate", "oneStep", "getValue", "__getitem__"}
         for call in calls:
             if call["call"] in outputs:
-                assert "core" in call or "core_error" in call, (script, call["call"])
-        assert any(call.get("core_settings") for call in calls) or all(
-            "core_error" in call for call in calls
+                for field in ("core", "tight"):
+                    assert field in call or f"{field}_error" in call, (script, call)
+            if call["call"] == "simulate":
+                assert call["core_mode"] == "continuous"
+        made = [call for call in calls if call.get("tight_settings")]
+        assert made or all(
+            "core_error" in call for call in calls if call["call"] == "simulate"
         ), script
+        for call in made:
+            assert call["tight_settings"]["relative_tolerance"] <= 1e-12
     # the scripts whose model the stepper compiles have the rows of the core
     for script in (
         "acetaminophen.simulations.apap_liver_minimal",
         "fat.simulations.fat_liver",
         "iri.simulations.simulate_model",
     ):
-        calls = _data("pkdb_models", f"tpm/{script}.json.gz")
+        calls = _trace(script)
         simulations = [c for c in calls if c["call"] == "simulate"]
-        assert all(len(c["core"]["__ndarray__"]) == len(c["rows"]) for c in simulations)
+        for field in ("core", "tight"):
+            assert all(
+                len(c[field]["__ndarray__"]) == len(c["rows"]) for c in simulations
+            )
