@@ -218,3 +218,21 @@ def repressilator_path() -> Path:
 def demo_path() -> Path:
     """Get demo SBML path."""
     return DEMO_SBML
+
+
+#: the corpora of the tests, a few models of every corpus, see its README
+CORPORA = Path(__file__).resolve().parent / "data" / "corpora"
+
+
+@pytest.fixture
+def corpora(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Copy the corpora of the tests and point the runners at them, the cache at an empty directory."""
+    import shutil
+
+    root = tmp_path / "corpora"
+    shutil.copytree(CORPORA, root)
+    monkeypatch.setenv("SBMLSIM_COMPARE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("SBMLSIM_COMPARE_SBML_TESTSUITE", str(root / "sbml-testsuite"))
+    monkeypatch.setenv("SBMLSIM_COMPARE_PETAB_TESTSUITE", str(root / "petab-testsuite"))
+    monkeypatch.setenv("SBMLSIM_COMPARE_PETAB_BENCHMARK", str(root / "petab-benchmark"))
+    return root
