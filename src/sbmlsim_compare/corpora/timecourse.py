@@ -135,9 +135,11 @@ class TimecourseModel:
     runs: tuple[TimecourseRun, ...]
 
 
-def _first_line(error: BaseException) -> str:
-    """Get the message of an error in one line."""
+def _first_line(error: BaseException, root: Path | None = None) -> str:
+    """Get the message of an error in one line, a path of the corpus relative to its root."""
     text = " ".join(str(error).split()) or type(error).__name__
+    if root is not None:
+        text = text.replace(f"{Path(root).resolve()}/", "").replace(f"{root}/", "")
     return f"{type(error).__name__}: {text}"[:300]
 
 
@@ -203,7 +205,9 @@ def run_engines(
             for run in model.runs:
                 core.setdefault(run.id, None)
                 documents.append(
-                    document(run, m.status(code, _first_line(err), NOT_READ), {})
+                    document(
+                        run, m.status(code, _first_line(err, model.root), NOT_READ), {}
+                    )
                 )
             continue
         for run in model.runs:
@@ -225,7 +229,9 @@ def run_engines(
                     core[run.id] = None
                 documents.append(
                     document(
-                        run, m.status(code, _first_line(err), SIMULATION_ERROR), timings
+                        run,
+                        m.status(code, _first_line(err, model.root), SIMULATION_ERROR),
+                        timings,
                     )
                 )
                 continue
