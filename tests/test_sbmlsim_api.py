@@ -70,6 +70,9 @@ UNSTABLE: dict[str, str] = {
     "sbmlsim.sensitivity": "the current results of the records of "
     "`parameters_from_sbml` are that function itself on the core "
     "(`sbmlsim_compare.records.produce`)",
+    "sbmlsim.simulator.scales": "the current results of the records of "
+    "`typical_scales` are that function itself on the core "
+    "(`sbmlsim_compare.records.produce`)",
     "sbmlsim.webapp": "a variant of the complex models which no panel shows is "
     "simulated by the default panel of sbmlsim's web app "
     "(`sbmlsim_compare.corpora.complex_models`)",

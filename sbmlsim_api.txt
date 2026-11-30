@@ -160,10 +160,12 @@ sbmlsim.simulator.plans:SBMLPlanned
 sbmlsim.simulator.plans:compile_scan
 sbmlsim.simulator.plans:planning_model
 sbmlsim.simulator.plans:simulation_plan
+sbmlsim.simulator.scales:typical_scales
 sbmlsim.simulator:Simulator
 sbmlsim.simulator:formula
 sbmlsim.simulator:plan
 sbmlsim.simulator:plans
+sbmlsim.simulator:scales
 sbmlsim.uncertainty:Uncertain
 sbmlsim.units.UnitsInformation:from_sbml
 sbmlsim.units.UnitsInformation:from_sbml_doc

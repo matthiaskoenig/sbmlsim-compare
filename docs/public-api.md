@@ -76,11 +76,12 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.simulation.sampling` | `references` |
 | `sbmlsim.simulation.scan` | `DimensionKind`, `RESERVED` |
 | `sbmlsim.simulation.scan.DimensionKind` | `MODELS`, `SIMULATIONS`, `VALUES` |
-| `sbmlsim.simulator` | `Simulator`, `formula`, `plan`, `plans` |
+| `sbmlsim.simulator` | `Simulator`, `formula`, `plan`, `plans`, `scales` |
 | `sbmlsim.simulator.formula` | `CompiledFormula`, `compile_formula`, `evaluate_reduced`, `reduce_formula` |
 | `sbmlsim.simulator.plan` | `Assignment`, `OutputMode`, `Plan`, `PlanEvent`, `SteadyStatePlan`, `TIME_RTOL`, `model_units`, `preinit_targets`, `time_tolerance` |
 | `sbmlsim.simulator.plan.OutputMode` | `INTEGRATOR`, `TIMES` |
 | `sbmlsim.simulator.plans` | `SBMLPlanned`, `compile_scan`, `planning_model`, `simulation_plan` |
+| `sbmlsim.simulator.scales` | `typical_scales` |
 | `sbmlsim.uncertainty` | `Uncertain` |
 | `sbmlsim.units` | `Quantity`, `UnitRegistry`, `UnitsInformation`, `ureg` |
 | `sbmlsim.units.UnitsInformation` | `from_sbml`, `from_sbml_doc` |
