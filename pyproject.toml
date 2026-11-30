@@ -121,7 +121,7 @@ markers = [
 # the package lives in the src layout, the examples, scripts and tests are
 # importable from the root of the repository; the checked python version is
 # inferred from `project.requires-python`
-root = ["./src", "."]
+root = ["./src", ".", "./scripts"]
 
 [tool.ty.src]
 include = ["src", "tests", "examples", "scripts"]
