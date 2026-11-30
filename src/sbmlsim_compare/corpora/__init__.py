@@ -265,11 +265,15 @@ def _run_pooled(
     """Run the models in a pool, each within its time limit.
 
     A model is submitted when a worker is free, so its time runs from its
-    submission. A model which does not answer within its time limit, or whose
-    worker ended, is a failed measurement of every engine (`TIME_LIMIT`); the
-    pool is stopped and the models it was running besides are run again in a
-    new one, once, so one hung or crashing model costs its own measurement and
-    not the run.
+    submission. A model which does not answer within its time limit is a
+    failed measurement of every engine (`TIME_LIMIT`); the pool is stopped and
+    the models it was running besides are run again in a new one, once. When
+    a worker ends (a crash of an engine, the memory of the process), every
+    model of the pool fails at once and which one ended it is unknown, so
+    every model the pool was running is run again alone, one after the other
+    in a pool of its own: the model which ends its worker alone is the failed
+    measurement, the others are measured. One hung or crashing model costs
+    its own measurement and not the run.
 
     Args:
         selected: the corpus.
@@ -286,57 +290,71 @@ def _run_pooled(
     from sbmlsim import parallel
 
     queue: deque[tuple[Any, int]] = deque((item, 0) for item in items)
-    running: dict[Any, tuple[Any, int, float]] = {}
+    #: the models of a pool whose worker ended, each run again alone
+    alone: deque[Any] = deque()
+    #: by its future: the model, its tries, the time of its submission and
+    #: whether it runs alone
+    running: dict[Any, tuple[Any, int, float, bool]] = {}
     executor = parallel.pool(workers)
+
+    def failed(item: Any, message: str) -> None:
+        keep(item, selected.failed(item, engines, root, message[:300]))
+
     try:
-        while queue or running:
-            while queue and len(running) < workers:
-                item, tries = queue.popleft()
-                future = executor.submit(function, item, engines, root)
-                running[future] = (item, tries, time.monotonic())
+        while queue or running or alone:
+            if alone:
+                if not running:
+                    item = alone.popleft()
+                    future = executor.submit(function, item, engines, root)
+                    running[future] = (item, 1, time.monotonic(), True)
+            else:
+                while queue and len(running) < workers:
+                    item, tries = queue.popleft()
+                    future = executor.submit(function, item, engines, root)
+                    running[future] = (item, tries, time.monotonic(), False)
             done, _ = wait(list(running), timeout=1.0, return_when=FIRST_COMPLETED)
-            broken = False
+            broken: list[tuple[Any, bool, BaseException]] = []
             for future in done:
-                item, tries, _started = running.pop(future)
+                item, _tries, _started, solo = running.pop(future)
                 try:
                     keep(item, future.result())
                 except Exception as err:  # the worker of the model ended
-                    broken = True
-                    message = (
-                        f"the worker of the model ended: {type(err).__name__}: {err}"
-                    )
-                    keep(item, selected.failed(item, engines, root, message[:300]))
+                    broken.append((item, solo, err))
             now = time.monotonic()
             expired = [
                 future
-                for future, (_item, _tries, started) in running.items()
+                for future, (_item, _tries, started, _solo) in running.items()
                 if timeout is not None and now - started > timeout
             ]
             for future in expired:
-                item, _tries, _started = running.pop(future)
+                item, _tries, _started, _solo = running.pop(future)
                 message = (
                     f"the model did not answer within its time limit of {timeout:g} s"
                 )
                 logger.warning("'%s': %s", selected.key(item), message)
-                keep(item, selected.failed(item, engines, root, message))
-            if expired or broken:
-                # the others of the pool run again in a new one, once
-                parallel.stop(executor)
-                for item, tries, _started in running.values():
-                    if tries == 0:
-                        queue.appendleft((item, tries + 1))
-                    else:
-                        keep(
-                            item,
-                            selected.failed(
-                                item,
-                                engines,
-                                root,
-                                "the worker of the model ended twice",
-                            ),
-                        )
-                running.clear()
-                executor = parallel.pool(workers)
+                failed(item, message)
+            if not (expired or broken):
+                continue
+            parallel.stop(executor)
+            for item, solo, err in broken:
+                if solo or (len(broken) == 1 and not running):
+                    # alone in its pool, the model ended its worker
+                    failed(
+                        item,
+                        f"the worker of the model ended: {type(err).__name__}: {err}",
+                    )
+                else:
+                    alone.append(item)
+            for item, tries, _started, _solo in running.values():
+                if broken:
+                    alone.append(item)
+                elif tries == 0:
+                    # the others of a pool stopped for a time limit run again
+                    queue.appendleft((item, tries + 1))
+                else:
+                    failed(item, "the pool of the model was stopped twice")
+            running.clear()
+            executor = parallel.pool(workers)
     except BaseException:
         parallel.stop(executor)
         raise

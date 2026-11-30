@@ -55,3 +55,23 @@ def test_a_model_which_ends_its_worker_is_failed_and_the_others_run() -> None:
     assert kept["crash"][0]["failed"].startswith("the worker of the model ended")
     assert [d["engine"] for d in kept["b"]] == ["core", "roadrunner"]
     assert "failed" not in kept["b"][0]
+
+
+def test_a_model_which_ends_the_worker_of_a_pool_is_found_alone() -> None:
+    kept: dict[str, list[dict[str, Any]]] = {}
+    _run_pooled(
+        _corpus(),
+        run,
+        ["wait1", "wait2", "crash", "wait3", "d"],
+        ["core"],
+        Path("."),
+        4,
+        None,
+        lambda item, documents: kept.__setitem__(item, documents),
+    )
+    assert set(kept) == {"wait1", "wait2", "crash", "wait3", "d"}
+    assert kept["crash"][0]["failed"].startswith("the worker of the model ended")
+    # the models of the pool the crash ended are measured alone
+    assert all(
+        "failed" not in kept[item][0] for item in ("wait1", "wait2", "wait3", "d")
+    )
