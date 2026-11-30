@@ -452,3 +452,48 @@ def models(
     for model in every:
         if any(model.key == i or model.key.startswith(f"{i}/") for i in ids):
             yield model
+
+
+def catalogue(
+    models: Sequence[timecourse.TimecourseModel],
+) -> dict[str, Any]:
+    """Get the variants of pkdb_models as models of the benchmark, `benchmark.measure(catalogue=)`.
+
+    The first simulation of every variant on an equidistant output of its
+    points, scanned over the first value it sets before the initialization
+    from half to twice that value (0 to 1 for a value of 0), so the Python
+    benchmark measures the complex models by the method of its own models.
+
+    Args:
+        models: the variants, see `pkdb_models`.
+
+    Returns:
+        The models of the benchmark by the keys of the variants; a variant
+        whose simulation sets no value is left out.
+    """
+    from sbmlsim.simulation import Change, Simulation
+
+    from sbmlsim_compare.benchmark import ModelBenchmark
+
+    found: dict[str, Any] = {}
+    for model in models:
+        run = model.runs[0]
+        if not run.preinit:
+            continue
+        target, value = next(iter(run.preinit.items()))
+        low, high = (0.5 * value, 2.0 * value) if value else (0.0, 1.0)
+        simulation = Simulation(
+            start=run.start,
+            end=run.end,
+            preinit_changes=dict(run.preinit),
+            changes=[Change(list(t), dict(v)) for t, v in run.changes],
+            steps=len(run.times) - 1,
+        )
+        found[model.key] = ModelBenchmark(
+            source=model.source,
+            simulation=simulation,
+            target=target,
+            low=low,
+            high=high,
+        )
+    return found

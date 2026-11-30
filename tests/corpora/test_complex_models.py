@@ -214,3 +214,11 @@ def test_an_engine_beyond_the_core_differs() -> None:
         reference, observed, t.TOLERANCES["absolute_tolerance"]
     )
     assert not agreement["passed"]
+
+
+def test_the_variants_are_models_of_the_benchmark(pkdb_models: Path) -> None:
+    found = c.catalogue(c.pkdb_models(pkdb_models))
+    assert list(found) == ["pkdb_models/toy/toy_body_flat"]
+    benchmark = found["pkdb_models/toy/toy_body_flat"]
+    assert (benchmark.target, benchmark.low, benchmark.high) == ("A", 1.0, 4.0)
+    assert benchmark.output_times == 21
