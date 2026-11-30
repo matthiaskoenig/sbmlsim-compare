@@ -1,0 +1,103 @@
+{
+ "what": "the results of the engines of sbmlsim 0.59.0 (Simulator(engine=...)) of the cases of tests/equivalence_cases.py",
+ "recorded_with": "scripts/record_equivalence.py",
+ "versions": {
+  "sbmlsim": "0.59.0",
+  "sbmlsim-core": "0.49.0",
+  "libroadrunner": "2.12.0.dev742",
+  "python-copasi": "4.48.311",
+  "amici": "1.2.0",
+  "numpy": "2.5.5",
+  "xarray": "2026.9.0",
+  "h5netcdf": "1.8.3",
+  "pkpdutils": "2.0.1"
+ },
+ "python": "3.14.10",
+ "machine": "Linux x86_64",
+ "files": {
+  "grid-demo-copasi.nc": {
+   "bytes": 13872,
+   "sha256": "c03251af7127d2ebca03468381115884e7cb0b4106e0a4315a37573fcbe7f49a"
+  },
+  "grid-demo-roadrunner.nc": {
+   "bytes": 13872,
+   "sha256": "e50393c967e7febd117ca157cd95a0b267df4fe33529bed4f6d0c5663b99281e"
+  },
+  "grid-events-copasi.nc": {
+   "bytes": 35445,
+   "sha256": "e9cfe72b52c991a5c6d1d1e8e2727cceedd244f9ce1a4cd77bda19ec0fa3fee6"
+  },
+  "grid-events-roadrunner.nc": {
+   "bytes": 35445,
+   "sha256": "21e725b30333bb09fb9c56817d5ad6f53bc8a63c4ad88ef5c3cdcab94fda2faf"
+  },
+  "grid-hctz-copasi.nc": {
+   "bytes": 66357,
+   "sha256": "ad2b279b167e30640d9ede4147300982477931237e912ee3b4a56594dbba7cc9"
+  },
+  "observables-steps1-roadrunner.nc": {
+   "bytes": 78183,
+   "sha256": "e80b6c1419cfeaadc435294f993593b7b1ddde6e1ff738179decdfd7860e1e33"
+  },
+  "observables-steps2-roadrunner.nc": {
+   "bytes": 78183,
+   "sha256": "e80b6c1419cfeaadc435294f993593b7b1ddde6e1ff738179decdfd7860e1e33"
+  },
+  "observables-times1-roadrunner.nc": {
+   "bytes": 30832,
+   "sha256": "aa017db9d002d48b045741485c085f96a6bf4c03e1e5de77cc7312176a0bc671"
+  },
+  "observables-times2-roadrunner.nc": {
+   "bytes": 30832,
+   "sha256": "aa017db9d002d48b045741485c085f96a6bf4c03e1e5de77cc7312176a0bc671"
+  },
+  "scan-demo-amici.nc": {
+   "bytes": 13872,
+   "sha256": "a01ea429b7a1a87eadd91a3c734d2650efdb4576050931bc857c5e4d75dc02f1"
+  },
+  "scan-demo-roadrunner.nc": {
+   "bytes": 13872,
+   "sha256": "cc1eda8c22297e0f41267d7e775a43337f279ed864ddb3c82b64f6f3c6af834c"
+  },
+  "scan-events-amici.nc": {
+   "bytes": 23465,
+   "sha256": "dc41d2029df4a436656a90d447e09226e2681086439eaa58a49427ec02c9d790"
+  },
+  "scan-events-roadrunner.nc": {
+   "bytes": 20890,
+   "sha256": "da7053f87ec31038c468ceed2f5a83ba646e6bc5ed0a09933a28ededbc4d9ee8"
+  },
+  "scan-hctz-roadrunner.nc": {
+   "bytes": 1430688,
+   "sha256": "ae8d390c4c01d8c0402147a912e2d8fe3cd38e887cbd15330504c80cae027961"
+  },
+  "scan-midazolam-roadrunner.nc": {
+   "bytes": 1190852,
+   "sha256": "733a09e5473c55cd120e39c9082e8f516b207b276babbd45bb62f858cecb33cf"
+  },
+  "scan-repressilator-roadrunner.nc": {
+   "bytes": 671352,
+   "sha256": "e79b238a25b346ccb40a9d1e259d404898c5876ff436c9834a1f303907080fc4"
+  },
+  "simulate-demo-roadrunner.npz": {
+   "bytes": 753,
+   "sha256": "00cca950aa1a1f00f4b506ff729b669e7b115466edcf0b5525fb033630c16a63"
+  },
+  "simulate-events-roadrunner.npz": {
+   "bytes": 6029,
+   "sha256": "a2d0b685b50a8019275ab2d0bfcdd9db02a10b07afba7bf322d04a80cdf2583d"
+  },
+  "simulate-hctz-roadrunner.npz": {
+   "bytes": 884442,
+   "sha256": "854ab3b87f67396d2418358b895fa129a3b8cb07e30cabe9d359ff3ea6570405"
+  },
+  "simulate-midazolam-roadrunner.npz": {
+   "bytes": 642303,
+   "sha256": "822ab099157d7445ab81f00f816a66a5dfa34ac045f5fe0d0bce8ff77a2ca1c3"
+  },
+  "simulate-repressilator-roadrunner.npz": {
+   "bytes": 202957,
+   "sha256": "3e88b18fd41590df2bcfa0e153de9d58301fcd4dd0e7667067083d34f2751fe5"
+  }
+ }
+}
