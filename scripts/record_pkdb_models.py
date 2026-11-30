@@ -39,10 +39,13 @@ the same double (roadrunner is deterministic on one machine).
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import importlib
 import json
+import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from recording.battery import battery_runs
 from recording.common import encode
-from recording.store import RECORDS, TEST_RULE, Part, Store
+from recording.store import RECORDS, RULE, TEST_RULE, Part, Store
 from recording.suite import check_suite, merge_suite, run_suite, split_suite
 from recording.trace import traced
 
@@ -96,18 +99,17 @@ CREDIBILITY_MODELS = (
     "torasemide",
 )
 
-#: the rule of the traces of the tissue models, which have no reference of the core
-TPM_RULE = (
-    "No reference of the core yet: these scripts drive roadrunner by its state "
-    "(setValue after resetToOrigin, one simulate after the other from the state "
-    "the last one left, copies of a state, the rates of change and the "
-    "elasticities), which the core runs only with the stepper of sbmlsim-core "
-    "0.49.0, not in the environment of this record (sbmlsim-core 0.46.0); the "
-    "reference is taken when these records are taken again on sbmlsim 0.59. "
-    "Until then a value of the stepper lies within 2.7e-7 x the largest "
-    "magnitude of its quantity in roadrunner (docs/benchmarks.md of sbmlsim) or "
-    "within the rule of the oneStep oracle of sbmlsim-core, whichever is wider. "
-    "A value beyond is a finding, never a new record."
+#: the rule of the traces of the tissue models: the one of every record, with how
+#: the reference of the core steps
+TPM_RULE = RULE + (
+    " The reference of the core of a trace is the same calls on a stepper of "
+    "sbmlsim-core (recording.trace.CoreMirror): a simulate is one advance per "
+    "interval of its grid, the integrator started again for every interval "
+    "(operator splitting), where roadrunner integrates the whole simulate in one "
+    "run of CVODE; the recorded difference measures both, the integrators and "
+    "the stepping. A call the stepper does not repeat (core_error: a model with "
+    "a draw of distrib, getReducedJacobian, steadyState) has no reference of the "
+    "core and is held by the other bounds."
 )
 
 #: the most rows of the grid of the battery kept of a simulation of a model
@@ -177,17 +179,19 @@ def tpm_part(script: str) -> Part:
         name=f"tpm/{script}",
         what=(
             f"the calls of roadrunner of `python -m pkdb_models.tpm.{script}`: every "
-            "simulate (its rows thinned), getValue, steadyState, getReducedJacobian "
-            "and the inputs setValue and the resets, in their order"
+            "simulate (its rows thinned) and oneStep with the settings of the "
+            "integrator, getValue, steadyState, getReducedJacobian and the inputs "
+            "setValue, Integrator.setValue and the resets, in their order, each "
+            "repeated on a stepper of sbmlsim-core (`core`, `core_settings`, "
+            "`core_error`)"
         ),
         guards=(
             "pkdb_models/tpm/common/simulation.py and the scripts of the tissue "
             "models on roadrunner (load_model, set_values, load_instances)"
         ),
         after=(
-            "the script on the stepper of sbmlsim-core: every value of the same "
-            "call within the agreement of the integrators (docs/benchmarks.md of "
-            "sbmlsim)"
+            "the script on the stepper of sbmlsim-core: every value of a call by "
+            "the rule, against the reference of the core of the same call"
         ),
         compute=lambda: traced(f"pkdb_models.tpm.{script}"),
         compressed=True,
@@ -280,10 +284,7 @@ def equilibration(repository: Path) -> dict[str, Any]:
     }
     simulators = {
         engine: Simulator(n_workers=1, engine=engine, **settings.integrator_settings())
-        # the core first: a run of roadrunner defines the units of the model,
-        # e.g. 'mmHg', in the registry of the process, which the core of
-        # sbmlsim-core 0.46 then refuses as units of the host
-        for engine in ("core", "roadrunner")
+        for engine in ("roadrunner", "core")
     }
     models = {
         engine: simulator.load(AbstractModel(source=model_path))
@@ -362,6 +363,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--slow-workers", type=int, default=3)
     parser.add_argument("--check", action="store_true")
     parser.add_argument(
+        "--describe",
+        action="store_true",
+        help="write the descriptions and rules of the parts into the manifest only",
+    )
+    parser.add_argument(
         "--select",
         nargs="*",
         default=None,
@@ -421,9 +427,23 @@ def main(argv: list[str] | None = None) -> int:
             split=split_suite,
             merge=merge_suite,
         ),
-        # first of the parts in one process: a run of roadrunner of the HCTZ
-        # model before it defines its units (e.g. 'mmHg') in the registry of
-        # the process, which the core of sbmlsim-core 0.46 refuses then
+        *(credibility_part(repository, model) for model in CREDIBILITY_MODELS),
+        *(tpm_part(script) for script in TPM_SCRIPTS),
+        Part(
+            name="parameters",
+            what=(
+                "the table of parameters_from_sbml of the model of every model "
+                "package (its default build), the input of its sensitivity analysis"
+            ),
+            guards="sbmlsim.sensitivity.parameters.parameters_from_sbml (roadrunner at O0)",
+            after=(
+                "parameters_from_sbml from the SBML and the references of the core: "
+                "the same parameters in the same order, a value of the SBML the same "
+                f"double, a value an initial assignment computes {integrators}"
+            ),
+            compute=lambda: parameters(repository),
+            compressed=True,
+        ),
         Part(
             name="equilibration",
             what=(
@@ -444,23 +464,6 @@ def main(argv: list[str] | None = None) -> int:
             compute=lambda: equilibration(repository),
             compressed=True,
         ),
-        *(credibility_part(repository, model) for model in CREDIBILITY_MODELS),
-        *(tpm_part(script) for script in TPM_SCRIPTS),
-        Part(
-            name="parameters",
-            what=(
-                "the table of parameters_from_sbml of the model of every model "
-                "package (its default build), the input of its sensitivity analysis"
-            ),
-            guards="sbmlsim.sensitivity.parameters.parameters_from_sbml (roadrunner at O0)",
-            after=(
-                "parameters_from_sbml from the SBML and the references of the core: "
-                "the same parameters in the same order, a value of the SBML the same "
-                f"double, a value an initial assignment computes {integrators}"
-            ),
-            compute=lambda: parameters(repository),
-            compressed=True,
-        ),
     ]
     if args.parts:
         parts = [
@@ -468,8 +471,41 @@ def main(argv: list[str] | None = None) -> int:
             for p in parts
             if p.name in args.parts or p.name.split("/")[0] in args.parts
         ]
+    parts = [
+        dataclasses.replace(part, compute=_restoring(repository, part.compute))
+        for part in parts
+    ]
     store = Store("pkdb_models", repository, PACKAGES, out=args.out)
+    if args.describe:
+        return store.describe(parts)
     return store.run(parts, check=args.check)
+
+
+def _restoring(repository: Path, compute: Callable[[], Any]) -> Callable[[], Any]:
+    """Run a part and restore the files of the checkout it rewrote.
+
+    The scripts of the tissue models write their figures and tables into the
+    checkout (e.g. `tpm/iri/models/output/iri_liver.tsv`); the tracked files a
+    part changed are checked out again before its record is written, so the
+    commit of the provenance is the clean commit of the checkout.
+    """
+
+    def run() -> Any:
+        data = compute()
+        changed = subprocess.run(
+            ["git", "-C", str(repository), "diff", "--name-only"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.split()
+        if changed:
+            print(f"[pkdb_models] restore {len(changed)} files the part rewrote")
+            subprocess.run(
+                ["git", "-C", str(repository), "checkout", "--", *changed], check=True
+            )
+        return data
+
+    return run
 
 
 if __name__ == "__main__":
