@@ -167,7 +167,7 @@ def load_roadrunner(
     `JitOptimization`, which compiles faster than MCJIT. roadrunner keeps the
     compiled models of a process in its cache, keyed by the SBML, the JIT and
     its optimization level (roadrunner #1420), and a model taken from the
-    cache integrates as a compiled one (roadrunner #1383, sbmlsim sbmlsim#313), so a
+    cache integrates as a compiled one (roadrunner #1383, sbmlsim#313), so a
     model loaded again is not compiled again. The memory the compilation
     freed is returned to the system (`sbmlsim.memory.release_freed_memory`).
 
