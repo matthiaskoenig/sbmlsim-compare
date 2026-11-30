@@ -12,18 +12,23 @@ and `Integrator.setValue`. A `simulate` and a `oneStep` carry the name and
 every setting of the integrator they ran with (`integrator`) when these
 differ from the ones of the call before which carries them.
 
-Every call is repeated on a stepper of sbmlsim-core per roadrunner instance
-(`CoreMirror`, the reference of the core): a `simulate` has the same rows of
-the stepper next to it (`core`), `oneStep` the state of the stepper, a read
-its value, the call which makes a stepper its settings (`core_settings`), and
-a call the stepper cannot repeat `core_error`. A call of a wrapped method inside another one (e.g.
-the reads of roadrunner inside `simulate`) is not recorded.
+Every call is repeated like for like on the engine core, per roadrunner
+instance and twice (`CoreMirror`, `MIRRORS`): with the settings of roadrunner
+(`core`, the reference of the core) and at the relative tolerance
+`TIGHT_RELATIVE_TOLERANCE` with the absolute tolerances scaled alike
+(`tight`, the tight reference). A `simulate` has the same rows of the core
+next to it, integrated continuously as roadrunner does (`core_mode`), a
+`oneStep` the state of an advance, a read its value; the call which makes a
+mirror or changes its settings carries them (`core_settings`,
+`tight_settings`), a call a mirror cannot repeat its error (`core_error`,
+`tight_error`).
 """
 
 from __future__ import annotations
 
 import contextlib
 import functools
+import json
 import runpy
 import sys
 import threading
@@ -79,7 +84,7 @@ def tracing(*, core: bool = True) -> Generator[list[dict[str, Any]]]:
 
     calls: list[dict[str, Any]] = []
     depth = _Depth()
-    mirrors: dict[int, tuple[Any, CoreMirror | None]] = {}
+    mirrors: dict[tuple[int, str], tuple[Any, CoreMirror | None]] = {}
     cls = roadrunner.RoadRunner
     originals = {
         name: cls.__dict__[name] for name in _RECORDERS if name in cls.__dict__
@@ -135,44 +140,89 @@ CORE_SETTINGS = (
     "maximum_bdf_order",
 )
 
+#: the relative tolerance of the tight reference of a trace, at most
+TIGHT_RELATIVE_TOLERANCE = 1e-12
 
-def core_settings(r: Any) -> dict[str, Any]:
+#: the most steps of an advance of a mirror: roadrunner's `maximum_num_steps`
+#: bounds the steps towards one output time, while one advance of a mirror
+#: integrates continuously over every output time of a `simulate` up to its row
+MIRROR_MAXIMUM_NUM_STEPS = 10_000_000
+
+
+def state_tolerances(r: Any, state_ids: list[str]) -> list[float] | None:
+    """Get the absolute tolerance of every state of a stepper as roadrunner has it.
+
+    Roadrunner's vector of CVODE (`getAbsoluteToleranceVector`, in the order
+    of `getStateVectorId`), by the ids of the states of the stepper; `None`
+    when a state of the stepper is no state of roadrunner (e.g. `[S]` of a
+    species which stores its concentration).
+    """
+    vector = [float(v) for v in r.integrator.getAbsoluteToleranceVector()]
+    ids = [r.model.getStateVectorId(k) for k in range(len(vector))]
+    by_id = dict(zip(ids, vector, strict=True))
+    if not all(sid in by_id for sid in state_ids):
+        return None
+    return [by_id[sid] for sid in state_ids]
+
+
+def core_settings(
+    r: Any, state_ids: list[str] | None = None, *, tight: bool = False
+) -> dict[str, Any]:
     """Get the settings of a stepper from the integrator of a roadrunner instance.
 
-    The settings `CORE_SETTINGS` by their names and the scalar absolute
-    tolerance of roadrunner as `{"scalar": ...}`.
+    The settings `CORE_SETTINGS` by their names (`maximum_num_steps`
+    `MIRROR_MAXIMUM_NUM_STEPS`) and the absolute tolerance of
+    every state as roadrunner integrates with it (`{"per_state": ...}`), the
+    scalar absolute tolerance of roadrunner (`{"scalar": ...}`) where a state
+    of the stepper is none of roadrunner. `tight` gives the settings of the
+    tight reference: the relative tolerance `TIGHT_RELATIVE_TOLERANCE` (or the
+    one of roadrunner where it is smaller) and the absolute tolerances scaled
+    by the same factor.
     """
     integrator = r.integrator
     names = set(integrator.getSettings())
     settings: dict[str, Any] = {
         key: integrator.getValue(key) for key in CORE_SETTINGS if key in names
     }
-    settings["absolute_tolerance"] = {
-        "scalar": float(integrator.getValue("absolute_tolerance"))
-    }
+    settings["maximum_num_steps"] = MIRROR_MAXIMUM_NUM_STEPS
+    rtol = float(settings["relative_tolerance"])
+    factor = 1.0
+    if tight and rtol > TIGHT_RELATIVE_TOLERANCE:
+        factor = TIGHT_RELATIVE_TOLERANCE / rtol
+        settings["relative_tolerance"] = TIGHT_RELATIVE_TOLERANCE
+    per_state = None if state_ids is None else state_tolerances(r, state_ids)
+    if per_state is not None:
+        settings["absolute_tolerance"] = {"per_state": [v * factor for v in per_state]}
+    else:
+        scalar = float(integrator.getValue("absolute_tolerance"))
+        settings["absolute_tolerance"] = {"scalar": scalar * factor}
     return settings
 
 
 class CoreMirror:
-    """A stepper of sbmlsim-core which repeats the calls of one roadrunner instance.
+    """The engine core which repeats the calls of one roadrunner instance like for like.
 
     The model is the SBML of the instance as loaded (`getSBML`), compiled by
-    sbmlsim-core. A reset of roadrunner (`resetToOrigin`, `resetAll`, `reset`)
-    is a new stepper of the model as loaded; `setValue` is `set_values` (one
-    selection after the other, a compartment keeps the amounts, as
-    roadrunner); a `simulate` from `start` to `end` over `points` is the
-    state at `start` (`set_state`) and one `advance` per interval of its grid,
-    the integrator started again for every interval, where roadrunner
-    integrates the whole `simulate` in one run of CVODE; a `oneStep(t, dt)` is
-    one `advance` from `t` to `t + dt`; `getValue` is `values`. A change of
-    the settings of the integrator is a new stepper with the changes since
-    the last reset and the state and time of the old one.
+    sbmlsim-core, held by a stepper with the settings of the integrator of
+    roadrunner (`core_settings`, the tight reference with `tight`). A reset of
+    roadrunner (`resetToOrigin`, `resetAll`, `reset`) is a new stepper of the
+    model as loaded; `setValue` is `set_values` (one selection after the
+    other, a compartment keeps the amounts, as roadrunner); a `simulate` from
+    `start` to `end`, one continuous run of CVODE in roadrunner, is one
+    continuous integration of the core from the state at `start` to every
+    output time (one `advance` of a copy of the stepper per output row kept,
+    `continuous`), after which the stepper holds the state at `end`; a
+    `oneStep(t, dt)` is one `advance` from `t` to `t + dt` (`step`, a chain of
+    roadrunner without its reset integrates on in one run, the stepper starts
+    again for every step); `getValue` is `values`. A change of the settings
+    of roadrunner is a new stepper with the changes since the last reset and
+    the state and time of the old one.
     """
 
     #: the models compiled, by the SHA-256 of their SBML
     _models: ClassVar[dict[str, Any]] = {}
 
-    def __init__(self, r: Any) -> None:
+    def __init__(self, r: Any, *, tight: bool = False) -> None:
         """Make the stepper of the model of a roadrunner instance as loaded."""
         import hashlib
         import importlib
@@ -186,13 +236,16 @@ class CoreMirror:
             model = core.Runtime().load(compiled.wasm, compiled.description)
             self._models[key] = model
         self.model = model
-        self.settings = core_settings(r)
+        self.tight = tight
+        probe = model.stepper({})
+        self.state_ids: list[str] = list(probe.state_ids)
+        self.settings = core_settings(r, self.state_ids, tight=tight)
         self.applied: list[tuple[str, float]] = []
         self.stepper = model.stepper(self.settings)
 
     def sync(self, r: Any) -> dict[str, Any]:
         """Take a change of the settings of the integrator of roadrunner."""
-        settings = core_settings(r)
+        settings = core_settings(r, self.state_ids, tight=self.tight)
         if settings == self.settings:
             return {}
         old = self.stepper
@@ -201,7 +254,7 @@ class CoreMirror:
         for key, value in self.applied:
             self.stepper.set_values({key: value})
         self.stepper.set_state(old.state, old.time)
-        return {"core_settings": encode(settings)}
+        return {"settings": encode(settings)}
 
     def reset(self) -> None:
         """Start again from the model as loaded."""
@@ -213,16 +266,29 @@ class CoreMirror:
         self.stepper.set_values({key: float(value)})
         self.applied.append((key, float(value)))
 
-    def simulate(self, start: float, end: float, points: int, columns: list[str]):
-        """Get the rows of a `simulate` of roadrunner on the stepper."""
+    def simulate(
+        self, start: float, end: float, points: int, columns: list[str], rows: list[int]
+    ) -> np.ndarray:
+        """Get the rows kept of a `simulate` of roadrunner, integrated continuously."""
         stepper = self.stepper
         stepper.set_state(stepper.state, float(start))
         times = np.linspace(float(start), float(end), int(points))
-        rows = [stepper.values(columns)]
-        for t in times[1:]:
-            stepper.advance(float(t))
-            rows.append(stepper.values(columns))
-        return np.asarray(rows)
+        values = []
+        last = stepper
+        for k in rows:
+            if k == 0:
+                values.append(stepper.values(columns))
+                continue
+            copy = stepper.copy()
+            copy.advance(float(times[k]))
+            values.append(copy.values(columns))
+            last = copy
+        at_end = bool(rows) and rows[-1] == len(times) - 1 and rows[-1] != 0
+        if not at_end and len(times) > 1:
+            last = stepper.copy()
+            last.advance(float(times[-1]))
+        self.stepper = last
+        return np.asarray(values)
 
     def one_step(self, t: float, dt: float) -> dict[str, Any]:
         """Advance as a `oneStep` of roadrunner and get the state."""
@@ -250,34 +316,66 @@ def _simulate_grid(r: Any, args: tuple, kwargs: dict) -> tuple[float, float, int
     return float(start), float(end), points
 
 
+#: the mirrors of a trace, by their field in a call: the core with the settings
+#: of roadrunner and the tight reference
+MIRRORS = {"core": False, "tight": True}
+
+
 def _mirror(
-    mirrors: dict[int, tuple[Any, CoreMirror | None]],
+    mirrors: dict[tuple[int, str], tuple[Any, CoreMirror | None]],
     r: Any,
     name: str,
     args: tuple,
     kwargs: dict,
     entry: dict[str, Any],
 ) -> None:
-    """Repeat a call of roadrunner on the stepper of its instance, see `CoreMirror`."""
-    held = mirrors.get(id(r))
+    """Repeat a call of roadrunner on the mirrors of its instance, see `CoreMirror`.
+
+    Every mirror writes its value into the field of its name (`core`,
+    `tight`), its settings when it is made or they change into
+    `<name>_settings` and an error into `<name>_error`; a `simulate` and a
+    `oneStep` note the mirroring (`core_mode`, `continuous` or `step`).
+    """
+    if name == "simulate":
+        entry["core_mode"] = "continuous"
+    elif name == "oneStep":
+        entry["core_mode"] = "step"
+    for field, tight in MIRRORS.items():
+        _mirror_one(mirrors, field, tight, r, name, args, kwargs, entry)
+
+
+def _mirror_one(
+    mirrors: dict[tuple[int, str], tuple[Any, CoreMirror | None]],
+    field: str,
+    tight: bool,
+    r: Any,
+    name: str,
+    args: tuple,
+    kwargs: dict,
+    entry: dict[str, Any],
+) -> None:
+    """Repeat a call of roadrunner on one mirror of its instance."""
+    held = mirrors.get((id(r), field))
     if held is None or held[0] is not r:
         try:
-            made: CoreMirror | None = CoreMirror(r)
+            made: CoreMirror | None = CoreMirror(r, tight=tight)
         except Exception as err:
             made = None
-            entry["core_error"] = f"{type(err).__name__}: {err}"[:300]
-        mirrors[id(r)] = (r, made)
+            entry[f"{field}_error"] = f"{type(err).__name__}: {err}"[:300]
+        mirrors[(id(r), field)] = (r, made)
         if made is None:
             return
-        entry["core_settings"] = encode(made.settings)
+        entry[f"{field}_settings"] = encode(made.settings)
         mirror = made
     elif held[1] is None:
-        entry["core_error"] = "no stepper of the model, see the first call of it"
+        entry[f"{field}_error"] = "no stepper of the model, see the first call of it"
         return
     else:
         mirror = held[1]
     try:
-        entry.update(mirror.sync(r))
+        changed = mirror.sync(r)
+        if changed:
+            entry[f"{field}_settings"] = changed["settings"]
         if name in ("resetToOrigin", "resetAll", "reset"):
             mirror.reset()
         elif name in ("setValue", "__setitem__"):
@@ -285,17 +383,17 @@ def _mirror(
         elif name == "simulate":
             start, end, points = _simulate_grid(r, args, kwargs)
             columns = list(r.timeCourseSelections)
-            core = mirror.simulate(start, end, points, columns)
-            rows = entry["rows"]
-            entry["core"] = encode(core[rows]) if len(core) else []
+            entry[field] = encode(
+                mirror.simulate(start, end, points, columns, list(entry["rows"]))
+            )
         elif name == "oneStep":
-            entry["core"] = mirror.one_step(float(args[0]), float(args[1]))
+            entry[field] = mirror.one_step(float(args[0]), float(args[1]))
         elif name in ("getValue", "__getitem__"):
-            entry["core"] = float(mirror.stepper.values([str(args[0])])[0])
+            entry[field] = float(mirror.stepper.values([str(args[0])])[0])
         else:
-            entry["core"] = None
+            entry[field] = None
     except Exception as err:
-        entry["core_error"] = f"{type(err).__name__}: {err}"[:300]
+        entry[f"{field}_error"] = f"{type(err).__name__}: {err}"[:300]
 
 
 def _integrator(r: Any, calls: list[dict[str, Any]]) -> dict[str, Any]:
@@ -341,8 +439,14 @@ def _one_step(
         "options": encode(kwargs),
         **_integrator(r, calls),
         "time": float(result),
-        "state": encode(np.asarray(r.model.getStateVector())),
+        "state": encode(_state(r)),
     }
+
+
+def _state(r: Any) -> np.ndarray:
+    """Get the state of a roadrunner instance, in the order of its state vector."""
+    n = r.model.getNumFloatingSpecies() + r.model.getNumRateRules()
+    return np.asarray([r.getValue(r.model.getStateVectorId(k)) for k in range(n)])
 
 
 def _value(
@@ -372,7 +476,7 @@ def _steady_state(
     """Record a `steadyState` with the state it reached."""
     return {
         "value": encode(result),
-        "state": encode(np.asarray(r.model.getStateVector())),
+        "state": encode(_state(r)),
     }
 
 
@@ -422,3 +526,27 @@ def traced(module: str) -> list[dict[str, Any]]:
     finally:
         sys.argv = argv
     return calls
+
+
+#: the most bytes of the JSON of a piece of a trace (a quarter to a sixth of
+#: it once compressed)
+PIECE_BYTES = 6_000_000
+
+
+def split_trace(calls: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Cut a trace into pieces of consecutive calls, `01`, `02`, ... in their order."""
+    pieces: list[list[dict[str, Any]]] = [[]]
+    size = 0
+    for call in calls:
+        n = len(json.dumps(call))
+        if pieces[-1] and size + n > PIECE_BYTES:
+            pieces.append([])
+            size = 0
+        pieces[-1].append(call)
+        size += n
+    return {f"{k + 1:02d}": piece for k, piece in enumerate(pieces)}
+
+
+def merge_trace(pieces: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Join the pieces of `split_trace` in their order."""
+    return [call for piece in pieces for call in piece]
