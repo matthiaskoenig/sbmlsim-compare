@@ -6,8 +6,10 @@ sbmlsim's own `Simulator(engine="roadrunner")` in the same process: the same
 plans of sbmlsim-core on the same libroadrunner give the same numbers to the
 last bit, for one simulation and for a scan, on the packaged models of
 sbmlsim and on a model with events, with changes, events at the changes and
-a steady state. COPASI, whose results are not bitwise reproducible across
-loads of a model, is compared within its integration, on a grid.
+a steady state, and with the observables of the run (a `Formula`, its
+reduction and a `PK` observable). COPASI, whose results are not bitwise
+reproducible across loads of a model, is compared within its integration, on
+a grid.
 """
 
 from pathlib import Path
@@ -17,7 +19,15 @@ import pytest
 import xarray as xr
 from sbmlsim.resources import DEMO_SBML, HCTZ_SBML, MIDAZOLAM_SBML, REPRESSILATOR_SBML
 from sbmlsim.result import ScanResult, TimecourseResult
-from sbmlsim.simulation import Change, Dimension, Scan, Simulation, SteadyState
+from sbmlsim.simulation import (
+    PK,
+    Change,
+    Dimension,
+    Formula,
+    Scan,
+    Simulation,
+    SteadyState,
+)
 from sbmlsim.simulator import Simulator as SbmlsimSimulator
 
 from sbmlsim_compare.runner import run, simulate
@@ -121,6 +131,40 @@ def test_a_scan_on_a_grid_in_a_pool_is_the_one_of_sbmlsim(case: str) -> None:
         model, scan, time=grid, progress=False
     )
     _equal_scans(run("roadrunner", model, scan, time=grid, n_workers=2), expected)
+
+
+@pytest.mark.parametrize("n_workers", [1, 2])
+@pytest.mark.parametrize("steps", [True, False], ids=["steps", "times"])
+def test_the_observables_of_a_scan_of_roadrunner_are_the_ones_of_sbmlsim(
+    n_workers: int, steps: bool
+) -> None:
+    """A `Formula`, a reduction of it and a `PK` observable, kept with a timecourse.
+
+    The observable graph and the non-compartmental analysis of the python scan
+    path moved with the engines; on the steps of the integrator every point
+    has its own times and the analysis pads them, on a grid of output times
+    they share them.
+    """
+    observables = [
+        Formula("cp", "[Cve_hctz] * Mr_hctz", unit="ng/ml"),
+        Formula("cpmax", "max(cp)"),
+        PK("pk", "cp", dose="PODOSE_hctz", route="oral"),
+    ]
+    simulation = (
+        Simulation(end=24 * 60)
+        if steps
+        else Simulation(end=24 * 60, times=np.linspace(0, 24 * 60, 97).tolist())
+    )
+    scan = Scan(simulation, [Dimension("dose", values={"PODOSE_hctz": [10, 25, 50]})])
+    keep = ["cp", "cpmax", "pk", "[Cve_hctz]"]
+    expected = SbmlsimSimulator(n_workers=n_workers, engine="roadrunner").run(
+        HCTZ_SBML, scan, observables, keep=keep, progress=False
+    )
+    result = run(
+        "roadrunner", HCTZ_SBML, scan, observables, keep=keep, n_workers=n_workers
+    )
+    assert "pk.cmax" in result.ds and "cpmax" in result.ds
+    _equal_scans(result, expected)
 
 
 @pytest.mark.parametrize("case", ["demo", "hctz", "events"])

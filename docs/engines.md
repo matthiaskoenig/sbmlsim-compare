@@ -35,7 +35,7 @@ Both build a `sbmlsim_compare.simulator.Simulator` of the engine and the setting
 
 ## The proof of the move
 
-`tests/test_sbmlsim_equivalence.py` runs the same simulations and scans with sbmlsim 0.59.0's own `Simulator(engine="roadrunner")` and with this package, in the same process: on the four packaged models of sbmlsim and on a model with events, with changes, events at the changes and a steady state, serially and in a pool, the two give the same numbers to the last bit. COPASI is compared within its integration on a grid, and AMICI, which is deterministic, to the last bit as well. The engine tests of sbmlsim moved with the code and run against it.
+`tests/test_sbmlsim_equivalence.py` runs the same simulations and scans with sbmlsim 0.59.0's own `Simulator(engine="roadrunner")` and with this package, in the same process: on the four packaged models of sbmlsim and on a model with events, with changes, events at the changes and a steady state, serially and in a pool, and with a `Formula`, its reduction and a `PK` observable on the HCTZ model, the two give the same numbers to the last bit. COPASI is compared within its integration on a grid, and AMICI, which is deterministic, to the last bit as well. The engine tests of sbmlsim moved with the code and run against it.
 
 ## Settings of roadrunner
 
