@@ -1630,6 +1630,38 @@ def result_from_measurements(
     )
 
 
+def merge(parts: Sequence[BenchmarkResult]) -> BenchmarkResult:
+    """Merge the measurements of models measured one after the other.
+
+    Args:
+        parts: the measurements, of the same settings and of other models.
+
+    Returns:
+        One measurement of every model, in the order of the parts.
+
+    Raises:
+        ValueError: without a part.
+    """
+    if not parts:
+        raise ValueError("There is no measurement to merge.")
+    rows: dict[tuple[str, Engine], BenchmarkRow] = {}
+    configurations: dict[str, ModelConfiguration] = {}
+    skipped: dict[Engine, str] = {}
+    versions: dict[str, str] = {}
+    for part in parts:
+        rows.update(part.rows)
+        configurations.update(part.configurations)
+        skipped.update(part.skipped)
+        versions.update(part.versions)
+    return replace(
+        parts[0],
+        rows=rows,
+        configurations=configurations,
+        skipped=skipped,
+        versions=versions,
+    )
+
+
 def write_page(result: BenchmarkResult, page: Path) -> None:
     """Write the tables of a benchmark into its page, between the markers.
 
@@ -1741,24 +1773,31 @@ def main(argv: list[str] | None = None) -> int:
     if args.from_measurements:
         result = result_from_measurements(list(m.read(args.from_measurements)))
     else:
-        result = measure(
-            args.models,
-            [resolve_engine(engine) for engine in args.engines],
-            repetitions=args.repetitions,
-            rounds=args.rounds,
-            warmups=WARMUPS,
-            points=args.points,
-            workers=args.workers,
-            cold=args.cold,
-            steps=args.steps,
-        )
+        # a model after the other, as `measure` takes them, and the
+        # measurement JSON of every model written once it is measured, so a
+        # run which ends early keeps the models it measured
+        parts = []
+        for model in args.models:
+            part = measure(
+                [model],
+                [resolve_engine(engine) for engine in args.engines],
+                repetitions=args.repetitions,
+                rounds=args.rounds,
+                warmups=WARMUPS,
+                points=args.points,
+                workers=args.workers,
+                cold=args.cold,
+                steps=args.steps,
+            )
+            if args.measurements:
+                for document in measurements(part):
+                    m.write(document, args.measurements)
+            parts.append(part)
+        result = merge(parts)
     table = markdown(result)
     print(table)
     if args.out:
         args.out.write_text(table, encoding="utf-8")
-    if args.measurements:
-        for document in measurements(result):
-            m.write(document, args.measurements)
     if args.figure:
         figure(result, args.figure)
     return 0
