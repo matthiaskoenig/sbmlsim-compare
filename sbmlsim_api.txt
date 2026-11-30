@@ -119,6 +119,11 @@ sbmlsim.sbml_math:compile_math
 sbmlsim.sbml_math:math_formula
 sbmlsim.sensitivity.parameters:parameters_from_sbml
 sbmlsim.sensitivity:parameters
+sbmlsim.serve.export:build_bundle
+sbmlsim.serve.runner.ModelRegistry:of
+sbmlsim.serve.runner:ModelRegistry
+sbmlsim.serve:export
+sbmlsim.serve:runner
 sbmlsim.simulation.ObservableKind:SCALAR
 sbmlsim.simulation.ObservableKind:TIMECOURSE
 sbmlsim.simulation.Scan:of
@@ -175,6 +180,8 @@ sbmlsim.units:Quantity
 sbmlsim.units:UnitRegistry
 sbmlsim.units:UnitsInformation
 sbmlsim.units:ureg
+sbmlsim.verify.dump:load
+sbmlsim.verify:dump
 sbmlsim.webapp.assets:default_panel
 sbmlsim.webapp:assets
 sbmlsim:Q
@@ -194,8 +201,10 @@ sbmlsim:result
 sbmlsim:run
 sbmlsim:sbml_math
 sbmlsim:sensitivity
+sbmlsim:serve
 sbmlsim:simulation
 sbmlsim:simulator
 sbmlsim:uncertainty
 sbmlsim:units
+sbmlsim:verify
 sbmlsim:webapp

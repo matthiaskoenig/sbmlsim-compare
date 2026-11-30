@@ -73,6 +73,11 @@ UNSTABLE: dict[str, str] = {
     "sbmlsim.simulator.scales": "the current results of the records of "
     "`typical_scales` are that function itself on the core "
     "(`sbmlsim_compare.records.produce`)",
+    "sbmlsim.serve": "the current tolerances of the record of the panels are "
+    "the ones of sbmlsim's export of the panel bundles "
+    "(`sbmlsim_compare.records.produce`)",
+    "sbmlsim.verify": "the current dumps of the record of `verify` are read "
+    "with sbmlsim's own reader (`sbmlsim_compare.records.produce`)",
     "sbmlsim.webapp": "a variant of the complex models which no panel shows is "
     "simulated by the default panel of sbmlsim's web app "
     "(`sbmlsim_compare.corpora.complex_models`)",

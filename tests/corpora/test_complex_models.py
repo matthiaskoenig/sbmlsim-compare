@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -239,9 +240,9 @@ def test_the_token_reaches_git_through_its_environment_and_no_error(
     calls: list[list[str]] = []
     run = subprocess.run
 
-    def recorded(arguments: list[str], **options: object) -> object:
+    def recorded(arguments: list[str], **options: Any) -> Any:
         calls.append(list(arguments))
-        return run(arguments, **options)  # type: ignore[call-overload]
+        return run(arguments, **options)
 
     monkeypatch.setattr(c.subprocess, "run", recorded)
     with pytest.raises(c.GitError) as raised:

@@ -21,7 +21,7 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 
 | Module | Names |
 |---|---|
-| `sbmlsim` | `Q`, `cgroup`, `console`, `credibility`, `domains`, `engine`, `events`, `fit`, `log`, `model`, `parallel`, `plot`, `resources`, `result`, `run`, `sbml_math`, `sensitivity`, `simulation`, `simulator`, `uncertainty`, `units`, `webapp` |
+| `sbmlsim` | `Q`, `cgroup`, `console`, `credibility`, `domains`, `engine`, `events`, `fit`, `log`, `model`, `parallel`, `plot`, `resources`, `result`, `run`, `sbml_math`, `sensitivity`, `serve`, `simulation`, `simulator`, `uncertainty`, `units`, `verify`, `webapp` |
 | `sbmlsim.cgroup` | `available_cpus` |
 | `sbmlsim.console` | `console` |
 | `sbmlsim.console.console` | `log`, `print`, `rule` |
@@ -69,6 +69,10 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.sbml_math` | `compile_math`, `math_formula` |
 | `sbmlsim.sensitivity` | `parameters` |
 | `sbmlsim.sensitivity.parameters` | `parameters_from_sbml` |
+| `sbmlsim.serve` | `export`, `runner` |
+| `sbmlsim.serve.export` | `build_bundle` |
+| `sbmlsim.serve.runner` | `ModelRegistry` |
+| `sbmlsim.serve.runner.ModelRegistry` | `of` |
 | `sbmlsim.simulation` | `Change`, `Custom`, `Dimension`, `Formula`, `Observable`, `ObservableKind`, `PK`, `Scan`, `Simulation`, `SteadyState`, `sampling`, `scan` |
 | `sbmlsim.simulation.ObservableKind` | `SCALAR`, `TIMECOURSE` |
 | `sbmlsim.simulation.Scan` | `of` |
@@ -86,5 +90,7 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.units` | `Quantity`, `UnitRegistry`, `UnitsInformation`, `ureg` |
 | `sbmlsim.units.UnitsInformation` | `from_sbml`, `from_sbml_doc` |
 | `sbmlsim.units.ureg` | `Quantity`, `Unit` |
+| `sbmlsim.verify` | `dump` |
+| `sbmlsim.verify.dump` | `load` |
 | `sbmlsim.webapp` | `assets` |
 | `sbmlsim.webapp.assets` | `default_panel` |
