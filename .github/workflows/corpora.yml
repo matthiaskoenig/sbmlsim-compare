@@ -31,7 +31,7 @@ env:
 
 jobs:
   corpus:
-    name: ${{ matrix.corpus }} (${{ matrix.name }})
+    name: ${{ matrix.corpus }} (${{ matrix.name }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     runs-on: ubuntu-latest
     # a full run of AMICI on the SBML Test Suite compiles about 1100 models
     # from cold, about an hour on four cores of a workstation; the AMICI rows
@@ -42,7 +42,36 @@ jobs:
       matrix:
         corpus: [sbml-testsuite, petab-testsuite, petab-benchmark, biomodels, complex-models]
         name: [core roadrunner copasi, amici]
+        exclude:
+          # AMICI compiles every entry of BioModels from cold, about 3 hours on
+          # eight workers of a workstation: four shards of a quarter each
+          - corpus: biomodels
+            name: amici
         include:
+          - corpus: biomodels
+            name: amici
+            shard: 1/4
+            engines: core amici
+            checked: amici
+            extras: --extra dev --extra amici
+          - corpus: biomodels
+            name: amici
+            shard: 2/4
+            engines: core amici
+            checked: amici
+            extras: --extra dev --extra amici
+          - corpus: biomodels
+            name: amici
+            shard: 3/4
+            engines: core amici
+            checked: amici
+            extras: --extra dev --extra amici
+          - corpus: biomodels
+            name: amici
+            shard: 4/4
+            engines: core amici
+            checked: amici
+            extras: --extra dev --extra amici
           # the core runs in both rows, every other engine is compared with
           # its result in the same process; its baseline is checked in the
           # first row only (`checked`)
@@ -83,8 +112,9 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ~/.cache/sbmlsim/amici
-        key: amici-models-${{ matrix.corpus }}-${{ github.run_id }}
-        restore-keys: amici-models-${{ matrix.corpus }}-
+        # a shard keeps the models it compiles in an entry of its own
+        key: amici-models-${{ matrix.corpus }}${{ matrix.shard && format('-{0}', strategy.job-index) || '' }}-${{ github.run_id }}
+        restore-keys: amici-models-${{ matrix.corpus }}${{ matrix.shard && format('-{0}', strategy.job-index) || '' }}-
     - name: Run the corpus
       env:
         CORPUS: ${{ matrix.corpus }}
@@ -93,6 +123,7 @@ jobs:
         # token which reads it, and follow the head of its develop branch
         SBMLSIM_COMPARE_GITHUB_TOKEN: ${{ matrix.corpus == 'complex-models' && secrets.PKDB_MODELS_TOKEN || '' }}
         SBMLSIM_COMPARE_PKDB_MODELS_COMMIT: ${{ matrix.corpus == 'complex-models' && 'develop' || '' }}
+        SHARD: ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
       # word splitting of the engines is intended; a model gets at most half
       # an hour, a hung one is a failed measurement and not a hung job
       run: |
@@ -108,6 +139,7 @@ jobs:
       env:
         CHECKED: ${{ matrix.checked }}
         CORPUS: ${{ matrix.corpus }}
+        SHARD: ${{ matrix.shard || '' }}
       run: |
         set -o pipefail
         uv run --no-sync python -m sbmlsim_compare report results --out results/summary.md
@@ -118,6 +150,9 @@ jobs:
           # compared, and the agreement report is part of the artifact
           uv run --no-sync python -m sbmlsim_compare report agreement pkdb_models results --out results/agreement/pkdb_models
           uv run --no-sync python -m sbmlsim_compare baseline results --check --any-version --engines $CHECKED | tee results/differences.txt
+        elif [ -n "$SHARD" ]; then
+          # a shard measures a part of the corpus
+          uv run --no-sync python -m sbmlsim_compare baseline results --check --engines $CHECKED | tee results/differences.txt
         else
           # every model of the corpus, also one the run lost (`--full`)
           uv run --no-sync python -m sbmlsim_compare baseline results --check --full --engines $CHECKED | tee results/differences.txt
@@ -126,7 +161,7 @@ jobs:
       if: ${{ always() }}
       uses: actions/upload-artifact@v7
       with:
-        name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'core-roadrunner-copasi' }}
+        name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'core-roadrunner-copasi' }}${{ matrix.shard && format('-{0}', strategy.job-index) || '' }}
         path: |
           results
           uv.lock
