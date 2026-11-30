@@ -18,9 +18,12 @@ the order of simultaneous events seeded before every simulation, as sbmlsim
 0.59 ran it. The result is compared with the expected results of the case by
 the criterion of the suite, `|c - u| <= absolute + relative |c|` with the
 tolerances of the case, and with the result of the engine core by the scaled
-difference of sbmlsim's benchmark. A case which passes is simulated twice
-more on its loaded model, the same simulation and the simulation after one of
-half its duration, which must give the first results bitwise (`repeat`).
+difference of sbmlsim's benchmark. A case which passes runs through the
+repeat check of sbmlsim 0.59 (`repeat_check`): the same simulation again, the
+simulation after one of half its duration and a steady state against the one
+of a fresh model must give the first results bitwise (`repeat`, the
+difference its message), a case of random event execution within its
+tolerances where 0.59 allowed it.
 
 The outcome of a case is the status of sbmlsim's runner: `pass`, `tolerance`,
 `not_read`, `simulation_error`, `missing_variable`, `repeat` and
@@ -39,7 +42,7 @@ from typing import Any, Final
 
 import numpy as np
 import pandas as pd
-from sbmlsim.simulation import Simulation
+from sbmlsim.simulation import Simulation, SteadyState
 
 from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
@@ -88,6 +91,10 @@ SIMULATION_ERROR = "simulation_error"
 MISSING_VARIABLE = "missing_variable"
 REPEAT = "repeat"
 NOT_CONVERTED = "not_converted"
+
+#: the test tag of the cases whose simultaneous events of equal priority are
+#: executed in a random order, which the repeat check allows for
+RANDOM_EVENT_EXECUTION: Final[str] = "RandomEventExecution"
 
 #: the keys of `NNNNN-model.m` which are read
 _TAG_PATTERN = re.compile(r"^(componentTags|testTags):(.*)$", re.MULTILINE)
@@ -181,12 +188,21 @@ class Case:
             *(f"[{v}]" if v in concentration else v for v in self.variables),
         ]
 
-    def simulation(self, fraction: float = 1.0) -> Simulation:
-        """Get the simulation of the case, or of a part of its duration."""
+    def simulation(
+        self, fraction: float = 1.0, steady_state: bool = False
+    ) -> Simulation:
+        """Get the simulation of the case, or of a part of its duration.
+
+        Args:
+            fraction: the part of its duration, with as many of its steps.
+            steady_state: integrate to a steady state before it, for at most
+                the duration of the case; one which is not reached raises.
+        """
         return Simulation(
             start=self.start,
             end=self.start + self.duration * fraction,
             steps=max(1, round(self.steps * fraction)),
+            presimulation=SteadyState(max_time=self.duration) if steady_state else None,
         )
 
     def expected(self) -> dict[str, np.ndarray]:
@@ -265,16 +281,26 @@ def _columns(case: Case, result: Any) -> dict[str, np.ndarray]:
     }
 
 
-def _difference(first: Any, second: Any) -> str:
-    """Describe how a later simulation differs from the first, bitwise; empty when equal."""
+def _difference(first: Any, second: Any, what: str) -> str:
+    """Describe how a later simulation differs from the first, bitwise; empty when equal.
+
+    The description of `repeat_difference` of sbmlsim 0.59: how many values
+    differ and the largest difference, its column, time and values.
+    """
     a = np.asarray(first.values, dtype=float)
     b = np.asarray(second.values, dtype=float)
     if list(first.columns) != list(second.columns) or a.shape != b.shape:
-        return f"the shape {b.shape} and not {a.shape}"
+        return f"{what} has the shape {b.shape} and not {a.shape} of the first"
     differ = ~((a == b) | (np.isnan(a) & np.isnan(b)))
     if not differ.any():
         return ""
-    return f"{int(differ.sum())} values differ, at most {float(np.nanmax(np.abs(a - b))):.3g}"
+    worst = int(np.argmax(np.where(differ, np.abs(a - b), -1.0).ravel()))
+    row, col = divmod(worst, a.shape[1])
+    return (
+        f"{what} differs from the first in {int(differ.sum())} values, at most "
+        f"{abs(a[row, col] - b[row, col]):.3g} in '{list(first.columns)[col]}' at "
+        f"the time {a[row, 0]:g} ({a[row, col]!r} and {b[row, col]!r})"
+    )
 
 
 def _seed(model: Any) -> None:
@@ -409,30 +435,104 @@ def run_case(
             columns,
         )
 
-    # the determinism of the engine: the same simulation again, and after a
-    # shorter one, on the loaded model
     try:
-        _seed(model)
-        again = simulator.simulate(model, case.simulation())
-        difference = _difference(observed, again)
-        if not difference:
-            simulator.simulate(model, case.simulation(fraction=0.5))
-            _seed(model)
-            later = simulator.simulate(model, case.simulation())
-            difference = _difference(observed, later)
-            if difference:
-                difference = f"after a shorter simulation {difference}"
-        else:
-            difference = f"a second simulation: {difference}"
+        difference = repeat_check(case, simulator, model, observed, sbml)
     except Exception as err:  # a failed repetition is the outcome of the case
-        difference = f"a repeated simulation failed: {_first_line(err)}"
+        difference = f"a simulation of the loaded model after the first failed: {_first_line(err)}"
     if difference:
         return CaseRun(
-            document(m.status(m.OK, outcome=REPEAT), reference, against_core), columns
+            document(m.status(m.OK, difference[:300], REPEAT), reference, against_core),
+            columns,
         )
     return CaseRun(
         document(m.status(m.OK, outcome=PASS), reference, against_core), columns
     )
+
+
+def _steady_state(case: Case, simulator: Any, model: Any) -> Any:
+    """Simulate a case after a steady state, the result or the name of its error."""
+    _seed(model)
+    try:
+        return simulator.simulate(model, case.simulation(steady_state=True))
+    except Exception as err:  # the error is compared with the one of a fresh model
+        return type(err).__name__
+
+
+def repeat_check(
+    case: Case, simulator: Any, model: Any, first: Any, source: Path | str
+) -> str:
+    """Simulate a case again on its loaded model and describe what differs.
+
+    The repeat check of sbmlsim 0.59 (`testsuite/runner.py`), after a first
+    simulation which passed:
+
+    1. the same simulation again;
+    2. a simulation of half the duration, then the simulation of the case;
+    3. the simulation with a steady state before it, compared with that
+       simulation of a fresh model; both may fail to reach a steady state,
+       then with the same error.
+
+    Each must equal the first bitwise. The generator of the order of
+    simultaneous events of roadrunner is seeded before every simulation. A
+    case of random event execution (the test tag `RandomEventExecution`) is
+    compared with its expected results in 2 and within the tolerances of the
+    case in 3 instead.
+
+    Args:
+        case: the case.
+        simulator: the simulator of the case.
+        model: the loaded model, simulated once.
+        first: the first simulation.
+        source: the model as it was loaded, for the fresh model of 3.
+
+    Returns:
+        An empty string, or what differs.
+    """
+    random = RANDOM_EVENT_EXECUTION in case.tags
+
+    _seed(model)
+    second = simulator.simulate(model, case.simulation())
+    difference = _difference(first, second, "the second simulation of the loaded model")
+    if difference:
+        return difference
+
+    simulator.simulate(model, case.simulation(fraction=0.5))
+    _seed(model)
+    third = simulator.simulate(model, case.simulation())
+    difference = _difference(
+        first, third, "a simulation of the loaded model after a shorter one"
+    )
+    if difference and not (
+        random
+        and m.pointwise_agreement(
+            case.expected(), _columns(case, third), case.absolute, case.relative
+        )["passed"]
+    ):
+        return difference
+
+    fresh = simulator.load(source)
+    fresh.set_selections(case.selections)
+    expected = _steady_state(case, simulator, fresh)
+    observed = _steady_state(case, simulator, model)
+    what = "a steady state after the simulations of the loaded model"
+    if isinstance(expected, str) or isinstance(observed, str):
+        if expected != observed:
+            reference = expected if isinstance(expected, str) else "results"
+            got = observed if isinstance(observed, str) else "results"
+            return f"{what} gives {got}, a steady state of a fresh model {reference}"
+        return ""
+    difference = _difference(expected, observed, what)
+    if difference and random:
+        a = np.asarray(expected.values, dtype=float)
+        b = np.asarray(observed.values, dtype=float)
+        if a.shape == b.shape:
+            with np.errstate(invalid="ignore"):
+                agree = (np.abs(a - b) <= case.absolute + case.relative * np.abs(a)) | (
+                    np.isnan(a) & np.isnan(b)
+                )
+            if np.all(agree):
+                return ""
+    return difference
 
 
 def run_engines(

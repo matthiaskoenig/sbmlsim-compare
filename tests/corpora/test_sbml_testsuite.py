@@ -66,3 +66,56 @@ def test_a_case_passes_on_the_other_engines(corpora: Path, engine: str) -> None:
     m.validate(document)
     assert document["status"]["outcome"] == s.PASS
     assert document["agreement"]["core"]["passed"]
+
+
+class _Result:
+    def __init__(self, values: list[list[float]]) -> None:
+        self.columns = ["time", "S1"]
+        self.values = values
+
+
+class _Model:
+    def set_selections(self, selections: list[str]) -> None:
+        self.selections = selections
+
+
+class _Simulator:
+    """Answers the simulations of the repeat check in turn."""
+
+    def __init__(self, answers: list[object]) -> None:
+        self.answers = list(answers)
+
+    def load(self, source: object) -> _Model:
+        return _Model()
+
+    def simulate(self, model: object, simulation: object) -> object:
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def test_the_repeat_check_compares_a_steady_state_with_the_one_of_a_fresh_model(
+    corpora: Path,
+) -> None:
+    [case] = s.cases(s.fetch(), ["00001"])
+    first = _Result([[0.0, 1.0]])
+    other = _Result([[0.0, 1.5]])
+    # the same again, a shorter one, the same again, the fresh steady state,
+    # the loaded steady state
+    passes = _Simulator([first, first, first, first, first])
+    assert s.repeat_check(case, passes, _Model(), first, case.model_file) == ""
+    differs = _Simulator([first, first, first, first, other])
+    message = s.repeat_check(case, differs, _Model(), first, case.model_file)
+    assert message.startswith(
+        "a steady state after the simulations of the loaded model"
+    )
+    errors = _Simulator([first, first, first, first, RuntimeError("no steady state")])
+    message = s.repeat_check(case, errors, _Model(), first, case.model_file)
+    assert message.endswith(
+        "gives RuntimeError, a steady state of a fresh model results"
+    )
+    second = _Simulator([other])
+    assert "the second simulation of the loaded model differs" in s.repeat_check(
+        case, second, _Model(), first, case.model_file
+    )
