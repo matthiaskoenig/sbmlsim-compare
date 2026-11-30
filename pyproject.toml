@@ -121,10 +121,16 @@ markers = [
 # the package lives in the src layout, the examples, scripts and tests are
 # importable from the root of the repository; the checked python version is
 # inferred from `project.requires-python`
-root = ["./src", ".", "./scripts"]
+root = ["./src", "."]
 
 [tool.ty.src]
 include = ["src", "tests", "examples", "scripts"]
+# the scripts which recorded the results of libroadrunner before the switch to
+# the engine core (records/before-switch) run in the environment of sbmlsim
+# 0.59 and its packages, the last with libroadrunner, and use names of sbmlsim
+# which later releases remove; they are a tool of that environment, not users
+# of the sbmlsim this package builds on
+exclude = ["scripts/record_*.py", "scripts/recording"]
 
 [tool.ty.terminal]
 # warnings are failures: keep the codebase free of any diagnostic

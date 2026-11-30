@@ -33,6 +33,13 @@ ROOT = Path(__file__).resolve().parents[1]
 #: the directories whose python files are scanned
 SCANNED = ("src", "tests", "examples", "scripts")
 
+#: the files not scanned: the scripts which recorded the results of
+#: libroadrunner before the switch to the engine core (`records/before-switch`)
+#: run in the environment of sbmlsim 0.59, the last with libroadrunner, and use
+#: names of sbmlsim which later releases remove; they are a tool of that
+#: environment, not users of the sbmlsim the package builds on
+EXCLUDED = ("scripts/record_*.py", "scripts/recording/*.py")
+
 #: the committed list of the names of sbmlsim the repository uses
 API_FILE = ROOT / "sbmlsim_api.txt"
 
@@ -179,6 +186,8 @@ def _scanned() -> Iterator[ast.Module]:
         for path in sorted((ROOT / directory).rglob("*.py")):
             # this module names private names in the test of the scan
             if path == Path(__file__).resolve():
+                continue
+            if any(path.relative_to(ROOT).match(pattern) for pattern in EXCLUDED):
                 continue
             yield ast.parse(path.read_text(encoding="utf-8"))
 
