@@ -1,7 +1,7 @@
 {
  "schema": "agreement/1",
  "package": "pkdb_models",
- "created": "2026-11-30T22:33:27Z",
+ "created": "2026-11-30T23:55:21Z",
  "url": "https://matthiaskoenig.github.io/sbmlsim-compare/agreement/pkdb_models/",
  "corpus": {
   "name": "complex-models",
@@ -35,9 +35,8 @@
    "0.59.1 (git b31b9a00)"
   ],
   "sbmlsim-compare": [
-   "0.1.0.dev0 (git bea9923f)",
-   "0.1.0.dev0 (git d1c4e159)",
-   "0.1.0.dev0 (git e56445c9)"
+   "0.1.0.dev0 (git 12733489)",
+   "0.1.0.dev0 (git bafe86c1)"
   ],
   "sbmlsim-core": [
    "0.51.0"
@@ -444,7 +443,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.0305994163365219e-07,
+     "max_rel": 1.030626518158282e-07,
      "max_abs": null,
      "passed": true
     },
@@ -486,7 +485,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.0305994163365219e-07,
+     "max_rel": 1.030626518158282e-07,
      "max_abs": null,
      "passed": true
     },
@@ -528,7 +527,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.418512930922151e-08,
+     "max_rel": 9.406548191909701e-08,
      "max_abs": null,
      "passed": true
     },
@@ -570,7 +569,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.0305994163365219e-07,
+     "max_rel": 1.030626518158282e-07,
      "max_abs": null,
      "passed": true
     },
@@ -612,7 +611,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.8279788528718925e-10,
+     "max_rel": 3.818873617478312e-10,
      "max_abs": null,
      "passed": true
     },
@@ -654,7 +653,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.3547483011287363e-10,
+     "max_rel": 2.3550007499226166e-10,
      "max_abs": null,
      "passed": true
     },
@@ -696,7 +695,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.8498232607922626e-08,
+     "max_rel": 1.848089743895964e-08,
      "max_abs": null,
      "passed": true
     },
@@ -738,7 +737,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.6224569010356132e-08,
+     "max_rel": 1.6260488229248704e-08,
      "max_abs": null,
      "passed": true
     },
@@ -822,7 +821,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.2758406337267426e-09,
+     "max_rel": 1.3082101162722703e-09,
      "max_abs": null,
      "passed": true
     },
@@ -864,7 +863,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.2758406337267426e-09,
+     "max_rel": 1.3082101162722703e-09,
      "max_abs": null,
      "passed": true
     },
@@ -906,7 +905,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.559310336392905e-09,
+     "max_rel": 1.5009346147425052e-09,
      "max_abs": null,
      "passed": true
     },
@@ -948,7 +947,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.019464068235985e-09,
+     "max_rel": 4.0198878831557246e-09,
      "max_abs": null,
      "passed": true
     },
@@ -990,7 +989,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.019464068235985e-09,
+     "max_rel": 4.0198878831557246e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1032,7 +1031,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.6385334372008048e-09,
+     "max_rel": 1.6221331865869856e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1074,7 +1073,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.019464068235985e-09,
+     "max_rel": 4.0198878831557246e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1116,7 +1115,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.813377619717897e-09,
+     "max_rel": 6.8580367989905305e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1158,7 +1157,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.813377619717897e-09,
+     "max_rel": 6.8580367989905305e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1200,7 +1199,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.0278798495388456e-08,
+     "max_rel": 1.0273866219826266e-08,
      "max_abs": null,
      "passed": true
     },
@@ -1242,7 +1241,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.813377619717897e-09,
+     "max_rel": 6.8580367989905305e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1284,7 +1283,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.813377619717897e-09,
+     "max_rel": 6.8580367989905305e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1326,8 +1325,8 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.3599952647220893e-09,
-     "max_abs": 1.6928682520758318e-18,
+     "max_rel": 2.322852812676805e-09,
+     "max_abs": 4.96961158392611e-18,
      "passed": true
     },
     "core": {
@@ -1368,8 +1367,8 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.215775244932208e-09,
-     "max_abs": 1.44880345876514e-17,
+     "max_rel": 2.2112619011932348e-09,
+     "max_abs": 1.3315004377237007e-17,
      "passed": true
     },
     "core": {
@@ -1410,7 +1409,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.921842100871933e-09,
+     "max_rel": 5.9853048274888635e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1452,7 +1451,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.411376217585438e-09,
+     "max_rel": 5.309749272020235e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1494,7 +1493,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.921842100871933e-09,
+     "max_rel": 5.9853048274888635e-09,
      "max_abs": null,
      "passed": true
     },
@@ -1536,7 +1535,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.9676280316885822e-10,
+     "max_rel": 1.9803266725313821e-10,
      "max_abs": null,
      "passed": true
     },
@@ -1578,7 +1577,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.1969835710010302e-10,
+     "max_rel": 2.2031486992140002e-10,
      "max_abs": null,
      "passed": true
     },
@@ -1620,7 +1619,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.9680938702999833e-10,
+     "max_rel": 1.950032286978527e-10,
      "max_abs": null,
      "passed": true
     },
@@ -1662,7 +1661,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.728162358400957e-10,
+     "max_rel": 2.689440913995405e-10,
      "max_abs": null,
      "passed": true
     },
@@ -1704,7 +1703,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.408534116796334e-10,
+     "max_rel": 2.3811472590955656e-10,
      "max_abs": null,
      "passed": true
     },
@@ -1746,7 +1745,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.7453660687805727e-10,
+     "max_rel": 2.745775874668843e-10,
      "max_abs": null,
      "passed": true
     },
@@ -1788,7 +1787,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.083683919461985e-08,
+     "max_rel": 1.0859449517859338e-08,
      "max_abs": null,
      "passed": true
     },
@@ -1830,7 +1829,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.083683919461985e-08,
+     "max_rel": 1.0859449517859338e-08,
      "max_abs": null,
      "passed": true
     },
@@ -1872,7 +1871,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.4162957323559865e-08,
+     "max_rel": 1.4254855140331587e-08,
      "max_abs": null,
      "passed": true
     },
@@ -1914,7 +1913,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.083683919461985e-08,
+     "max_rel": 1.0859449517859338e-08,
      "max_abs": null,
      "passed": true
     },
@@ -1956,7 +1955,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.083683919461985e-08,
+     "max_rel": 1.0859449517859338e-08,
      "max_abs": null,
      "passed": true
     },
@@ -1989,7 +1988,7 @@
     "amici": {
      "code": "failed",
      "outcome": "time_limit",
-     "message": "the model did not answer within its time limit of 3600 s",
+     "message": "the model did not answer within its time limit of 1800 s",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -1997,7 +1996,7 @@
     "copasi": {
      "code": "failed",
      "outcome": "simulation_error",
-     "message": "RuntimeError: COPASI reports errors on the model 'dextromethorphan_body': >EXCEPTION 2026-11-30T21:19:00< CTrajectoryMethod (25): Invalid state at time '5.600000'.",
+     "message": "RuntimeError: COPASI reports errors on the model 'dextromethorphan_body': >EXCEPTION 2026-11-30T23:50:21< CTrajectoryMethod (25): Invalid state at time '5.600000'.",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -2031,7 +2030,7 @@
     "amici": {
      "code": "failed",
      "outcome": "time_limit",
-     "message": "the model did not answer within its time limit of 3600 s",
+     "message": "the model did not answer within its time limit of 1800 s",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -2039,7 +2038,7 @@
     "copasi": {
      "code": "failed",
      "outcome": "simulation_error",
-     "message": "RuntimeError: COPASI reports errors on the model 'dextromethorphan_body': >EXCEPTION 2026-11-30T21:19:00< CTrajectoryMethod (25): Invalid state at time '14.400000'.",
+     "message": "RuntimeError: COPASI reports errors on the model 'dextromethorphan_body': >EXCEPTION 2026-11-30T23:50:21< CTrajectoryMethod (25): Invalid state at time '14.400000'.",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -2073,7 +2072,7 @@
     "amici": {
      "code": "failed",
      "outcome": "time_limit",
-     "message": "the model did not answer within its time limit of 3600 s",
+     "message": "the model did not answer within its time limit of 1800 s",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -2081,7 +2080,7 @@
     "copasi": {
      "code": "failed",
      "outcome": "simulation_error",
-     "message": "RuntimeError: COPASI reports errors on the model 'dextromethorphan_body': >EXCEPTION 2026-11-30T21:19:00< CTrajectoryMethod (25): Invalid state at time '5.600000'.",
+     "message": "RuntimeError: COPASI reports errors on the model 'dextromethorphan_body': >EXCEPTION 2026-11-30T23:50:21< CTrajectoryMethod (25): Invalid state at time '5.600000'.",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -2124,7 +2123,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.9649203846392394e-08,
+     "max_rel": 3.9625155645439594e-08,
      "max_abs": null,
      "passed": true
     },
@@ -2166,7 +2165,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.9649203846392394e-08,
+     "max_rel": 3.9625155645439594e-08,
      "max_abs": null,
      "passed": true
     },
@@ -2208,7 +2207,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 8.648319074615549e-09,
+     "max_rel": 8.585329220061229e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2250,7 +2249,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.8191007436259535e-09,
+     "max_rel": 5.756793117706352e-09,
      "max_abs": 0.0,
      "passed": true
     },
@@ -2292,7 +2291,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.0230574424374044e-07,
+     "max_rel": 2.0244551000829505e-07,
      "max_abs": 0.0,
      "passed": true
     },
@@ -2334,7 +2333,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.8191007436259535e-09,
+     "max_rel": 5.756793117706352e-09,
      "max_abs": 0.0,
      "passed": true
     },
@@ -2376,7 +2375,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.050825417655111e-09,
+     "max_rel": 6.02939133936645e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2418,7 +2417,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.050825417655111e-09,
+     "max_rel": 6.02939133936645e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2460,7 +2459,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.0422507489891483e-08,
+     "max_rel": 1.0562582639545938e-08,
      "max_abs": null,
      "passed": true
     },
@@ -2502,7 +2501,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.050825417655111e-09,
+     "max_rel": 6.02939133936645e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2544,7 +2543,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.050825417655111e-09,
+     "max_rel": 6.02939133936645e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2586,7 +2585,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.017004328671538e-09,
+     "max_rel": 5.98500153871952e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2628,7 +2627,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.050825417655111e-09,
+     "max_rel": 6.02939133936645e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2670,7 +2669,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.6562933748374663e-09,
+     "max_rel": 3.091936580559223e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2712,7 +2711,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.6562933748374663e-09,
+     "max_rel": 3.091936580559223e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2754,7 +2753,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.310173543910189e-09,
+     "max_rel": 9.409712731532344e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2796,7 +2795,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.6562933748374663e-09,
+     "max_rel": 3.091936580559223e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2838,7 +2837,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.6562933748374663e-09,
+     "max_rel": 3.091936580559223e-09,
      "max_abs": null,
      "passed": true
     },
@@ -2880,7 +2879,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.993349846667299e-07,
+     "max_rel": 4.992465045653034e-07,
      "max_abs": null,
      "passed": false
     },
@@ -2922,7 +2921,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.993349846667299e-07,
+     "max_rel": 4.992465045653034e-07,
      "max_abs": null,
      "passed": false
     },
@@ -2964,7 +2963,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.993349846667299e-07,
+     "max_rel": 4.992465045653034e-07,
      "max_abs": null,
      "passed": false
     },
@@ -3006,7 +3005,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 3.8025356958472284e-07,
+     "max_rel": 3.8018557406976656e-07,
      "max_abs": null,
      "passed": false
     },
@@ -3048,7 +3047,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.993349846667299e-07,
+     "max_rel": 4.992465045653034e-07,
      "max_abs": null,
      "passed": false
     },
@@ -3090,7 +3089,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.993349846667299e-07,
+     "max_rel": 4.992465045653034e-07,
      "max_abs": null,
      "passed": false
     },
@@ -3132,7 +3131,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.993349846667299e-07,
+     "max_rel": 4.992465045653034e-07,
      "max_abs": null,
      "passed": false
     },
@@ -3216,7 +3215,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 3.9011150171554055e-06,
+     "max_rel": 3.901725261187904e-06,
      "max_abs": 0.0,
      "passed": false
     },
@@ -3258,7 +3257,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 1.4889188108956307e-06,
+     "max_rel": 1.4930617028304802e-06,
      "max_abs": 0.0,
      "passed": false
     },
@@ -3300,7 +3299,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.050392922809353e-11,
+     "max_rel": 9.398095177601134e-11,
      "max_abs": null,
      "passed": true
     },
@@ -3342,7 +3341,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.050392922809353e-11,
+     "max_rel": 9.398095177601134e-11,
      "max_abs": null,
      "passed": true
     },
@@ -3384,7 +3383,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.901468016042439e-10,
+     "max_rel": 4.2060771937388284e-10,
      "max_abs": null,
      "passed": true
     },
@@ -3426,7 +3425,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.642936192842847e-11,
+     "max_rel": 1.169556355733597e-10,
      "max_abs": null,
      "passed": true
     },
@@ -3468,7 +3467,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.050392922809353e-11,
+     "max_rel": 9.398095177601134e-11,
      "max_abs": null,
      "passed": true
     },
@@ -3510,7 +3509,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.0337552447740793e-10,
+     "max_rel": 2.821205486422527e-10,
      "max_abs": null,
      "passed": true
     },
@@ -3552,7 +3551,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.744812595921008e-10,
+     "max_rel": 3.515941485889277e-10,
      "max_abs": null,
      "passed": true
     },
@@ -3594,7 +3593,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.744812595921008e-10,
+     "max_rel": 3.515941485889277e-10,
      "max_abs": null,
      "passed": true
     },
@@ -3636,7 +3635,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.3517629741717644e-10,
+     "max_rel": 1.393588570222892e-10,
      "max_abs": null,
      "passed": true
     },
@@ -3678,7 +3677,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.6282500419722355e-10,
+     "max_rel": 3.0779140921932907e-10,
      "max_abs": null,
      "passed": true
     },
@@ -3720,7 +3719,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.744812595921008e-10,
+     "max_rel": 3.515941485889277e-10,
      "max_abs": null,
      "passed": true
     },
@@ -3762,7 +3761,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.8980789928693626e-10,
+     "max_rel": 1.9219360254645946e-10,
      "max_abs": null,
      "passed": true
     },
@@ -3846,7 +3845,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.14429770927726e-09,
+     "max_rel": 9.418576119327974e-09,
      "max_abs": 0.0,
      "passed": true
     },
@@ -3888,7 +3887,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.6037494093425612e-09,
+     "max_rel": 1.0581083902334542e-09,
      "max_abs": null,
      "passed": true
     },
@@ -3972,7 +3971,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.1479332153416642e-09,
+     "max_rel": 7.487417750953033e-10,
      "max_abs": null,
      "passed": true
     },
@@ -4014,7 +4013,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.4920657642903025e-08,
+     "max_rel": 2.49724664726745e-08,
      "max_abs": 0.0,
      "passed": true
     },
@@ -4056,7 +4055,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 0.012650744315322216,
+     "max_rel": 0.0112172241275962,
      "max_abs": 0.0,
      "passed": false
     },
@@ -4182,7 +4181,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.0203612434536986e-10,
+     "max_rel": 1.9972584718201533e-10,
      "max_abs": null,
      "passed": true
     },
@@ -4224,7 +4223,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.454638734125275e-10,
+     "max_rel": 1.9437743423350232e-10,
      "max_abs": null,
      "passed": true
     },
@@ -4266,7 +4265,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.0667119583064549e-10,
+     "max_rel": 1.955177031422281e-10,
      "max_abs": null,
      "passed": true
     },
@@ -4308,7 +4307,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.1361999328858562e-10,
+     "max_rel": 1.05222027808327e-10,
      "max_abs": null,
      "passed": true
     },
@@ -4350,7 +4349,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.1035849773585426e-10,
+     "max_rel": 3.3791457364043e-10,
      "max_abs": null,
      "passed": true
     },
@@ -4392,7 +4391,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.9756622910172317e-10,
+     "max_rel": 1.1470609257825105e-10,
      "max_abs": null,
      "passed": true
     },
@@ -4434,7 +4433,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.090119245328688e-09,
+     "max_rel": 1.0779441142768365e-09,
      "max_abs": null,
      "passed": true
     },
@@ -4476,7 +4475,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.090119245328688e-09,
+     "max_rel": 1.0779441142768365e-09,
      "max_abs": null,
      "passed": true
     },
@@ -4517,7 +4516,7 @@
     "copasi": {
      "code": "failed",
      "outcome": "simulation_error",
-     "message": "RuntimeError: COPASI reports errors on the model 'lenvatinib_body_female': >EXCEPTION 2026-11-30T21:19:41< CTrajectoryMethod (25): Invalid state at time '-nan'.",
+     "message": "RuntimeError: COPASI reports errors on the model 'lenvatinib_body_female': >EXCEPTION 2026-11-30T23:51:03< CTrajectoryMethod (25): Invalid state at time '-nan'.",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -4560,7 +4559,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.5588279371002065e-09,
+     "max_rel": 1.5758702224585425e-09,
      "max_abs": null,
      "passed": true
     },
@@ -4602,7 +4601,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.5588279371002065e-09,
+     "max_rel": 1.5758702224585425e-09,
      "max_abs": null,
      "passed": true
     },
@@ -4643,7 +4642,7 @@
     "copasi": {
      "code": "failed",
      "outcome": "simulation_error",
-     "message": "RuntimeError: COPASI reports errors on the model 'lenvatinib_body': >EXCEPTION 2026-11-30T21:19:39< CTrajectoryMethod (25): Invalid state at time '-nan'.",
+     "message": "RuntimeError: COPASI reports errors on the model 'lenvatinib_body': >EXCEPTION 2026-11-30T23:50:59< CTrajectoryMethod (25): Invalid state at time '-nan'.",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -4686,7 +4685,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.684806401004381e-10,
+     "max_rel": 7.699767204378963e-10,
      "max_abs": null,
      "passed": true
     },
@@ -4728,7 +4727,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.684806401004381e-10,
+     "max_rel": 7.699767204378963e-10,
      "max_abs": null,
      "passed": true
     },
@@ -4770,7 +4769,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.5658667741122373e-09,
+     "max_rel": 2.537203056439224e-09,
      "max_abs": null,
      "passed": true
     },
@@ -4812,7 +4811,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.0038215462443985e-09,
+     "max_rel": 2.178776184628446e-09,
      "max_abs": 0.0,
      "passed": true
     },
@@ -4854,7 +4853,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.0038215462443985e-09,
+     "max_rel": 2.178776184628446e-09,
      "max_abs": 0.0,
      "passed": true
     },
@@ -4896,7 +4895,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.908560812878059e-09,
+     "max_rel": 4.10217042074093e-09,
      "max_abs": 0.0,
      "passed": true
     },
@@ -4938,7 +4937,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.0038215462443985e-09,
+     "max_rel": 2.178776184628446e-09,
      "max_abs": 0.0,
      "passed": true
     },
@@ -4980,7 +4979,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.814237153848407e-08,
+     "max_rel": 3.814236183856291e-08,
      "max_abs": 0.0,
      "passed": true
     },
@@ -5022,7 +5021,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 0.0001158661662796329,
+     "max_rel": 0.00011586619623947686,
      "max_abs": null,
      "passed": false
     },
@@ -5064,7 +5063,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 0.0001158661662796329,
+     "max_rel": 0.00011586619623947686,
      "max_abs": null,
      "passed": false
     },
@@ -5106,7 +5105,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 2.8933824817413028e-05,
+     "max_rel": 2.8933833802443064e-05,
      "max_abs": null,
      "passed": false
     },
@@ -5148,7 +5147,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 0.0001158661662796329,
+     "max_rel": 0.00011586619623947686,
      "max_abs": null,
      "passed": false
     },
@@ -5190,7 +5189,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 0.999246664474687,
+     "max_rel": 0.9976077187916901,
      "max_abs": null,
      "passed": false
     },
@@ -5232,7 +5231,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.1276038526847076e-07,
+     "max_rel": 4.0519169769542755e-07,
      "max_abs": 0.0,
      "passed": false
     },
@@ -5274,7 +5273,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 0.999246664474687,
+     "max_rel": 0.9976077187916901,
      "max_abs": null,
      "passed": false
     },
@@ -5316,7 +5315,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 0.999246664474687,
+     "max_rel": 0.9976077187916901,
      "max_abs": null,
      "passed": false
     },
@@ -5358,7 +5357,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 9.201394781396696e-07,
+     "max_rel": 8.810501901528298e-07,
      "max_abs": null,
      "passed": false
     },
@@ -5400,7 +5399,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 9.201394781396696e-07,
+     "max_rel": 8.810501901528298e-07,
      "max_abs": null,
      "passed": false
     },
@@ -5442,7 +5441,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.481706918715712e-09,
+     "max_rel": 7.441954470967697e-09,
      "max_abs": null,
      "passed": true
     },
@@ -5484,7 +5483,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 9.201394781396696e-07,
+     "max_rel": 8.810501901528298e-07,
      "max_abs": null,
      "passed": false
     },
@@ -5526,7 +5525,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 9.201394781396696e-07,
+     "max_rel": 8.810501901528298e-07,
      "max_abs": null,
      "passed": false
     },
@@ -5568,7 +5567,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 9.201394781396696e-07,
+     "max_rel": 8.810501901528298e-07,
      "max_abs": null,
      "passed": false
     },
@@ -5610,7 +5609,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.931187942293921e-10,
+     "max_rel": 2.460696485422061e-10,
      "max_abs": null,
      "passed": true
     },
@@ -5643,7 +5642,7 @@
     "amici": {
      "code": "failed",
      "outcome": "time_limit",
-     "message": "the model did not answer within its time limit of 3600 s",
+     "message": "the model did not answer within its time limit of 1800 s",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -5651,7 +5650,7 @@
     "copasi": {
      "code": "failed",
      "outcome": "simulation_error",
-     "message": "RuntimeError: COPASI reports errors on the model 'metoprolol_body': >EXCEPTION 2026-11-30T21:19:34< CTrajectoryMethod (25): Invalid state at time '4.800000'.",
+     "message": "RuntimeError: COPASI reports errors on the model 'metoprolol_body': >EXCEPTION 2026-11-30T23:51:04< CTrajectoryMethod (25): Invalid state at time '4.800000'.",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -5685,7 +5684,7 @@
     "amici": {
      "code": "failed",
      "outcome": "time_limit",
-     "message": "the model did not answer within its time limit of 3600 s",
+     "message": "the model did not answer within its time limit of 1800 s",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -5693,7 +5692,7 @@
     "copasi": {
      "code": "failed",
      "outcome": "simulation_error",
-     "message": "RuntimeError: COPASI reports errors on the model 'metoprolol_body': >EXCEPTION 2026-11-30T21:19:34< CTrajectoryMethod (25): Invalid state at time '14.400000'.",
+     "message": "RuntimeError: COPASI reports errors on the model 'metoprolol_body': >EXCEPTION 2026-11-30T23:51:04< CTrajectoryMethod (25): Invalid state at time '14.400000'.",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -5727,7 +5726,7 @@
     "amici": {
      "code": "failed",
      "outcome": "time_limit",
-     "message": "the model did not answer within its time limit of 3600 s",
+     "message": "the model did not answer within its time limit of 1800 s",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -5735,7 +5734,7 @@
     "copasi": {
      "code": "failed",
      "outcome": "simulation_error",
-     "message": "RuntimeError: COPASI reports errors on the model 'metoprolol_body': >EXCEPTION 2026-11-30T21:19:34< CTrajectoryMethod (25): Invalid state at time '4.800000'.",
+     "message": "RuntimeError: COPASI reports errors on the model 'metoprolol_body': >EXCEPTION 2026-11-30T23:51:04< CTrajectoryMethod (25): Invalid state at time '4.800000'.",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -5769,7 +5768,7 @@
     "amici": {
      "code": "failed",
      "outcome": "time_limit",
-     "message": "the model did not answer within its time limit of 3600 s",
+     "message": "the model did not answer within its time limit of 1800 s",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -5777,7 +5776,7 @@
     "copasi": {
      "code": "failed",
      "outcome": "simulation_error",
-     "message": "RuntimeError: COPASI reports errors on the model 'metoprolol_body': >EXCEPTION 2026-11-30T21:19:34< CTrajectoryMethod (25): Invalid state at time '4.800000'.",
+     "message": "RuntimeError: COPASI reports errors on the model 'metoprolol_body': >EXCEPTION 2026-11-30T23:51:05< CTrajectoryMethod (25): Invalid state at time '4.800000'.",
      "max_rel": null,
      "max_abs": null,
      "passed": null
@@ -5820,7 +5819,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.622994616748917e-09,
+     "max_rel": 3.6139803712765996e-09,
      "max_abs": null,
      "passed": true
     },
@@ -5862,7 +5861,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.622994616748917e-09,
+     "max_rel": 3.6139803712765996e-09,
      "max_abs": null,
      "passed": true
     },
@@ -5904,7 +5903,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.168016124251687e-08,
+     "max_rel": 1.168461241604716e-08,
      "max_abs": null,
      "passed": true
     },
@@ -5946,7 +5945,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.356205846601783e-08,
+     "max_rel": 7.376499697640025e-08,
      "max_abs": null,
      "passed": true
     },
@@ -5988,7 +5987,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.356205846601783e-08,
+     "max_rel": 7.376499697640025e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6030,7 +6029,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 6.058353345324771e-08,
+     "max_rel": 6.083684694398688e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6072,7 +6071,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.356205846601783e-08,
+     "max_rel": 7.376499697640025e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6114,7 +6113,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.356205846601783e-08,
+     "max_rel": 7.376499697640025e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6156,7 +6155,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.6184810503463197e-08,
+     "max_rel": 2.6428660141772926e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6198,7 +6197,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.353132041580578e-08,
+     "max_rel": 7.353184926409613e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6240,7 +6239,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.289844245314886e-08,
+     "max_rel": 7.331136502405915e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6282,7 +6281,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 8.180922138162177e-08,
+     "max_rel": 8.22709434062528e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6324,7 +6323,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.747170820604142e-08,
+     "max_rel": 1.719784593859677e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6366,7 +6365,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 8.180922138162177e-08,
+     "max_rel": 8.22709434062528e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6408,8 +6407,8 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.1041307854168555e-09,
-     "max_abs": 9.285668850637276e-17,
+     "max_rel": 5.0356598301467756e-09,
+     "max_abs": 3.261440098383236e-17,
      "passed": true
     },
     "core": {
@@ -6450,8 +6449,8 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.1041307854168555e-09,
-     "max_abs": 9.285668850637276e-17,
+     "max_rel": 5.0356598301467756e-09,
+     "max_abs": 3.261440098383236e-17,
      "passed": true
     },
     "core": {
@@ -6492,8 +6491,8 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.487440697686953e-09,
-     "max_abs": 1.5211176459110194e-17,
+     "max_rel": 5.498420749844592e-09,
+     "max_abs": 2.4415518340619145e-17,
      "passed": true
     },
     "core": {
@@ -6534,8 +6533,8 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.1041307854168555e-09,
-     "max_abs": 9.285668850637276e-17,
+     "max_rel": 5.0356598301467756e-09,
+     "max_abs": 3.261440098383236e-17,
      "passed": true
     },
     "core": {
@@ -6576,7 +6575,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.791121461728724e-09,
+     "max_rel": 9.913665946509403e-09,
      "max_abs": null,
      "passed": true
     },
@@ -6618,7 +6617,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.791121461728724e-09,
+     "max_rel": 9.913665946509403e-09,
      "max_abs": null,
      "passed": true
     },
@@ -6660,7 +6659,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 7.126485610401983e-09,
+     "max_rel": 7.190241457504982e-09,
      "max_abs": null,
      "passed": true
     },
@@ -6702,7 +6701,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.791121461728724e-09,
+     "max_rel": 9.913665946509403e-09,
      "max_abs": null,
      "passed": true
     },
@@ -6744,7 +6743,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.356436364477844e-08,
+     "max_rel": 5.3562130915807214e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6786,7 +6785,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.0122686646439005e-08,
+     "max_rel": 1.0154095339668958e-08,
      "max_abs": null,
      "passed": true
     },
@@ -6828,7 +6827,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.979872734056766e-09,
+     "max_rel": 5.012967171118977e-09,
      "max_abs": null,
      "passed": true
     },
@@ -6954,7 +6953,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.904742520239758e-06,
+     "max_rel": 4.904423506313371e-06,
      "max_abs": null,
      "passed": false
     },
@@ -6996,7 +6995,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.904742520239758e-06,
+     "max_rel": 4.904423506313371e-06,
      "max_abs": null,
      "passed": false
     },
@@ -7038,7 +7037,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 1.3878304249148599e-06,
+     "max_rel": 1.3877067965850642e-06,
      "max_abs": null,
      "passed": false
     },
@@ -7080,7 +7079,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 4.904742520239758e-06,
+     "max_rel": 4.904423506313371e-06,
      "max_abs": null,
      "passed": false
     },
@@ -7122,7 +7121,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.6370643129486315e-10,
+     "max_rel": 3.5717022094908043e-10,
      "max_abs": null,
      "passed": true
     },
@@ -7164,7 +7163,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.6370643129486315e-10,
+     "max_rel": 3.5717022094908043e-10,
      "max_abs": null,
      "passed": true
     },
@@ -7206,7 +7205,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.2705677641870409e-09,
+     "max_rel": 7.137817163419257e-10,
      "max_abs": null,
      "passed": true
     },
@@ -7248,7 +7247,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.565198007409342e-10,
+     "max_rel": 3.598127478346936e-10,
      "max_abs": null,
      "passed": true
     },
@@ -7290,7 +7289,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.0748994471013295e-09,
+     "max_rel": 3.792161704627179e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7332,7 +7331,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.977588403103449e-09,
+     "max_rel": 2.543129862461004e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7374,7 +7373,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.500597543953974e-09,
+     "max_rel": 5.483175091998637e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7416,7 +7415,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.500597543953974e-09,
+     "max_rel": 5.483175091998637e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7458,7 +7457,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 9.6329763998391e-09,
+     "max_rel": 9.381619928446717e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7500,7 +7499,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.500597543953974e-09,
+     "max_rel": 5.483175091998637e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7542,7 +7541,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 5.500597543953974e-09,
+     "max_rel": 5.483175091998637e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7794,7 +7793,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.3301946871556655e-09,
+     "max_rel": 3.335651529377999e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7836,7 +7835,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.6609273069600334e-09,
+     "max_rel": 3.734532560162298e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7878,7 +7877,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.6197335987643923e-09,
+     "max_rel": 2.643633641649526e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7920,7 +7919,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.6197335987643923e-09,
+     "max_rel": 2.643633641649526e-09,
      "max_abs": null,
      "passed": true
     },
@@ -7962,7 +7961,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.2483737440718443e-09,
+     "max_rel": 2.960428783466845e-09,
      "max_abs": null,
      "passed": true
     },
@@ -8004,7 +8003,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.6197335987643923e-09,
+     "max_rel": 2.643633641649526e-09,
      "max_abs": null,
      "passed": true
     },
@@ -8046,7 +8045,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.414593599715896e-09,
+     "max_rel": 2.448959478197378e-09,
      "max_abs": null,
      "passed": true
     },
@@ -8088,7 +8087,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.0021471253770326e-09,
+     "max_rel": 2.8651817263569505e-09,
      "max_abs": null,
      "passed": true
     },
@@ -8130,7 +8129,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.414593599715896e-09,
+     "max_rel": 2.448959478197378e-09,
      "max_abs": null,
      "passed": true
     },
@@ -8172,7 +8171,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.0205546047209682e-08,
+     "max_rel": 1.0205543523664761e-08,
      "max_abs": null,
      "passed": true
     },
@@ -8214,7 +8213,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.539018908259722e-09,
+     "max_rel": 2.561480540691295e-09,
      "max_abs": null,
      "passed": true
     },
@@ -8256,7 +8255,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 2.6321320269665164e-09,
+     "max_rel": 2.66956191508797e-09,
      "max_abs": null,
      "passed": true
     },
@@ -8298,7 +8297,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.542899111269636e-08,
+     "max_rel": 1.530541943565026e-08,
      "max_abs": null,
      "passed": true
     },
@@ -8340,7 +8339,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.542899111269636e-08,
+     "max_rel": 1.530541943565026e-08,
      "max_abs": null,
      "passed": true
     },
@@ -8382,7 +8381,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.80964374678894e-09,
+     "max_rel": 4.814163351510407e-09,
      "max_abs": null,
      "passed": true
     },
@@ -8424,7 +8423,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.542899111269636e-08,
+     "max_rel": 1.530541943565026e-08,
      "max_abs": null,
      "passed": true
     },
@@ -8466,7 +8465,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 1.542899111269636e-08,
+     "max_rel": 1.530541943565026e-08,
      "max_abs": null,
      "passed": true
     },
@@ -8508,7 +8507,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.71859855397727e-10,
+     "max_rel": 4.615612601944222e-10,
      "max_abs": null,
      "passed": true
     },
@@ -8550,7 +8549,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.71859855397727e-10,
+     "max_rel": 4.615612601944222e-10,
      "max_abs": null,
      "passed": true
     },
@@ -8592,7 +8591,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.71859855397727e-10,
+     "max_rel": 4.615612601944222e-10,
      "max_abs": null,
      "passed": true
     },
@@ -8634,7 +8633,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 3.72328328972759e-10,
+     "max_rel": 3.6913736444081916e-10,
      "max_abs": null,
      "passed": true
     },
@@ -8676,7 +8675,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.25108358075892e-10,
+     "max_rel": 4.6430634914823547e-10,
      "max_abs": null,
      "passed": true
     },
@@ -8718,7 +8717,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.2805512289694134e-10,
+     "max_rel": 4.277129532371391e-10,
      "max_abs": null,
      "passed": true
     },
@@ -8760,7 +8759,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.2805512289694134e-10,
+     "max_rel": 4.277129532371391e-10,
      "max_abs": null,
      "passed": true
     },
@@ -8802,7 +8801,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.2805512289694134e-10,
+     "max_rel": 4.277129532371391e-10,
      "max_abs": null,
      "passed": true
     },
@@ -8844,7 +8843,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.460811110046875e-10,
+     "max_rel": 5.092497008079938e-10,
      "max_abs": null,
      "passed": true
     },
@@ -8886,7 +8885,7 @@
      "code": "ok",
      "outcome": "pass",
      "message": null,
-     "max_rel": 4.175025065466186e-10,
+     "max_rel": 4.1470692588587265e-10,
      "max_abs": null,
      "passed": true
     },
