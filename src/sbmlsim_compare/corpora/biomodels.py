@@ -497,9 +497,20 @@ def select(
             progress(line)
         time.sleep(PAUSE)
     content = selection(entries)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
+    write_selection(content, out)
     return content
+
+
+def write_selection(content: Mapping[str, Any], out: Path) -> Path:
+    """Write a list of entries: its fields indented and an entry per line, so a refresh is a diff of lines."""
+    head = {k: v for k, v in content.items() if k != "entries"}
+    lines = json.dumps(head, indent=1)[:-2]
+    entries = ",\n".join(
+        "  " + json.dumps(entry, separators=(",", ":")) for entry in content["entries"]
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(f'{lines},\n "entries": [\n{entries}\n ]\n}}\n', encoding="utf-8")
+    return out
 
 
 # -- the corpus --------------------------------------------------------------
