@@ -95,3 +95,17 @@ def test_an_unstable_model_may_have_any_of_its_outcomes(tmp_path: Path) -> None:
     # writing again keeps the list
     baselines.write([_document("00285", "pass")], tmp_path)
     assert "unstable" in json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_a_run_of_another_version_compares_the_models_of_the_baseline(
+    tmp_path: Path,
+) -> None:
+    baselines.write([_document("a", "pass"), _document("b", "pass")], tmp_path)
+    run = [
+        _document("a", "pass", version="v2"),
+        _document("b", "differs", version="v2"),
+        _document("new", "pass", version="v2"),
+    ]
+    assert baselines.differences(run, tmp_path, any_version=True) == [
+        "sbml-testsuite core b: differs, the baseline pass"
+    ]

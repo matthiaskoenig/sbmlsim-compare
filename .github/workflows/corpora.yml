@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: [sbml-testsuite, petab-testsuite, petab-benchmark]
+        corpus: [sbml-testsuite, petab-testsuite, petab-benchmark, biomodels, complex-models]
         name: [core roadrunner copasi, amici]
         include:
           # the core runs in both rows, every other engine is compared with
@@ -89,6 +89,10 @@ jobs:
       env:
         CORPUS: ${{ matrix.corpus }}
         ENGINES: ${{ matrix.engines }}
+        # the complex models clone pkdb_models, a private repository, with a
+        # token which reads it, and follow the head of its develop branch
+        SBMLSIM_COMPARE_GITHUB_TOKEN: ${{ matrix.corpus == 'complex-models' && secrets.PKDB_MODELS_TOKEN || '' }}
+        SBMLSIM_COMPARE_PKDB_MODELS_COMMIT: ${{ matrix.corpus == 'complex-models' && 'develop' || '' }}
       # word splitting of the engines is intended; a model gets at most half
       # an hour, a hung one is a failed measurement and not a hung job
       run: uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers 4 --timeout 1800 --out results
@@ -97,12 +101,21 @@ jobs:
       shell: bash
       env:
         CHECKED: ${{ matrix.checked }}
+        CORPUS: ${{ matrix.corpus }}
       run: |
         set -o pipefail
         uv run --no-sync python -m sbmlsim_compare report results --out results/summary.md
         cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
-        # every model of the corpus, also one the run lost (`--full`)
-        uv run --no-sync python -m sbmlsim_compare baseline results --check --full --engines $CHECKED | tee results/differences.txt
+        if [ "$CORPUS" = complex-models ]; then
+          # the head of pkdb_models is another version than the pinned one of
+          # the baselines: the outcomes of the models the baselines have are
+          # compared, and the agreement report is part of the artifact
+          uv run --no-sync python -m sbmlsim_compare report agreement pkdb_models results --out results/agreement/pkdb_models
+          uv run --no-sync python -m sbmlsim_compare baseline results --check --any-version --engines $CHECKED | tee results/differences.txt
+        else
+          # every model of the corpus, also one the run lost (`--full`)
+          uv run --no-sync python -m sbmlsim_compare baseline results --check --full --engines $CHECKED | tee results/differences.txt
+        fi
     - name: Upload the measurements
       if: ${{ always() }}
       uses: actions/upload-artifact@v7

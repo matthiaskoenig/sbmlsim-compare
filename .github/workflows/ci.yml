@@ -46,10 +46,11 @@ jobs:
       run: uv run --no-sync pytest $SKIP_SLOW --durations=15
 
   smoke:
-    # the smoke set of the corpora: a handful of cases of the SBML Test Suite
-    # and two cases of the PEtab test suite on the engine core, roadrunner and
-    # COPASI, checked against the committed baselines; AMICI runs it in its
-    # job. The corpora are downloaded once per pinned version (the key names
+    # the smoke set of the corpora: a handful of cases of the SBML Test Suite,
+    # two cases of the PEtab test suite, three entries of BioModels and two
+    # models of the benchmark (the complex models without pkdb_models, whose
+    # repository is private) on the engine core, roadrunner and COPASI,
+    # checked against the committed baselines; AMICI runs it in its job. The corpora are downloaded once per pinned version (the key names
     # the files which pin them) and kept in the cache of the repository
     name: smoke (corpora)
     runs-on: ubuntu-latest
@@ -69,11 +70,13 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ~/.cache/sbmlsim-compare
-        key: corpora-smoke-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'uv.lock') }}
+        key: corpora-smoke-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels.json', 'uv.lock') }}
     - name: Run the smoke set
       run: |
         uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core roadrunner copasi --out results
         uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core roadrunner copasi --out results
+        uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core roadrunner copasi --out results
+        uv run --no-sync python -m sbmlsim_compare run complex-models --smoke --engines core roadrunner copasi --out results
     - name: Report and compare with the baselines
       run: |
         uv run --no-sync python -m sbmlsim_compare report results --out results/summary.md
@@ -122,11 +125,12 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ~/.cache/sbmlsim-compare
-        key: corpora-smoke-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'uv.lock') }}
+        key: corpora-smoke-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels.json', 'uv.lock') }}
     - name: Run the smoke set on AMICI
       run: |
         uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core amici --out results
         uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core amici --out results
+        uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core amici --out results
         uv run --no-sync python -m sbmlsim_compare baseline results --check --engines amici
 
   tests:

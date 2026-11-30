@@ -17,6 +17,11 @@ nav = [
   { "Corpora" = "corpora.md" },
   { "Measurements" = "measurement.md" },
   { "Benchmarks" = "benchmarks.md" },
+  { "Agreement of the model packages" = [
+    { "pkdb_models" = "agreement/pkdb_models/index.md" },
+    { "sbmlsim" = "agreement/sbmlsim/index.md" },
+  ] },
+  { "Records before the switch" = "records.md" },
   { "The public API of sbmlsim" = "public-api.md" },
   { "API reference" = [
     { "runner" = "api/runner.md" },
@@ -26,6 +31,8 @@ nav = [
     { "backends" = "api/backends.md" },
     { "measurement" = "api/measurement.md" },
     { "corpora" = "api/corpora.md" },
+    { "agreement" = "api/agreement.md" },
+    { "records" = "api/records.md" },
     { "baselines" = "api/baselines.md" },
     { "benchmark" = "api/benchmark.md" },
   ] },

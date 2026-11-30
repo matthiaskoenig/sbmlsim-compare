@@ -21,10 +21,11 @@ reviewed diff of the list. The version of the corpus is the first 12 hex
 digits of the SHA-256 of the entries of the list, so a new list is a new
 directory of the cache.
 
-`fetch` downloads the SBML and the SED-ML of the usable entries at their
-pinned revision into `~/.cache/sbmlsim-compare/biomodels/<version>/<entry>/`
-(`SBMLSIM_COMPARE_BIOMODELS` points at such a directory instead) and checks
-their SHA-256. A usable entry is one time course (`timecourse.run_engines`):
+The SBML and the SED-ML of a usable entry are downloaded at their pinned
+revision into `~/.cache/sbmlsim-compare/biomodels/<version>/<entry>/` when a
+run first needs them (`entries`), so the smoke set downloads three entries,
+and their SHA-256 is checked (`SBMLSIM_COMPARE_BIOMODELS` points at such a
+directory instead). A usable entry is one time course (`timecourse.run_engines`):
 no reference values exist, so every engine is compared with the engine core.
 """
 
@@ -33,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 import urllib.parse
@@ -519,15 +521,20 @@ def version() -> str:
 
 
 def _download_entry(entry: Mapping[str, Any], directory: Path) -> None:
-    """Download the SBML and the SED-ML of an entry and check their SHA-256.
+    """Download the SBML and the SED-ML of an entry into a directory, checked by their SHA-256.
 
-    A file which is there with its SHA-256 is kept, so an interrupted
-    download goes on where it ended.
+    The files go into a staging directory next to it, which is renamed into
+    place when both are there, so the directory of an entry is complete or
+    missing.
     """
-    directory.mkdir(parents=True, exist_ok=True)
+    if directory.is_dir():
+        return
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    staging = directory.with_name(f".{directory.name}.partial")
+    staging.mkdir(exist_ok=True)
     for kind in ("sbml", "sedml"):
         pinned = entry[kind]
-        path = directory / pinned["file"]
+        path = staging / pinned["file"]
         if path.is_file() and _sha256(path.read_bytes()) == pinned.get("sha256"):
             continue
         content = _get_bytes(file_url(entry["id"], entry["revision"], pinned["file"]))
@@ -539,27 +546,27 @@ def _download_entry(entry: Mapping[str, Any], directory: Path) -> None:
             )
         path.write_bytes(content)
         time.sleep(PAUSE)
+    if not directory.exists():
+        staging.replace(directory)
 
 
 def fetch(listing: Mapping[str, Any] | None = None) -> Path:
-    """Get the directory of the usable entries, downloading them once.
+    """Get the directory of the entries of the list, which `entries` downloads when it needs them.
 
-    The files are downloaded into `<version>.partial` next to the directory
-    of the version, which is renamed into place when every entry is there, so
-    an interrupted download goes on and never leaves a directory which looks
-    complete. The variable `PATH_VARIABLE` points at such a directory instead.
+    The variable `PATH_VARIABLE` points at a directory of the entries instead,
+    which is not downloaded into.
     """
     listing = listing or read_selection()
-    target = cache.corpus_path(CORPUS, str(listing["version"]), PATH_VARIABLE)
-    if target.is_dir():
-        return target
-    partial = target.with_name(f"{target.name}.partial")
-    for entry in listing["entries"]:
-        if entry["status"] == USABLE:
-            _download_entry(entry, partial / entry["id"])
-    if not target.exists():
-        partial.replace(target)
-    return target
+    return cache.corpus_path(CORPUS, str(listing["version"]), PATH_VARIABLE)
+
+
+def download(root: Path, ids: Sequence[str], listing: Mapping[str, Any]) -> None:
+    """Download the entries of a list which a directory of the cache lacks, one after the other."""
+    if os.environ.get(PATH_VARIABLE):
+        return
+    usable = {e["id"]: e for e in listing["entries"] if e["status"] == USABLE}
+    for entry in ids:
+        _download_entry(usable[entry], Path(root) / entry)
 
 
 def output_times(simulation: Mapping[str, Any]) -> tuple[float, ...]:
@@ -609,5 +616,6 @@ def entries(
     unknown = [i for i in wanted if i not in usable]
     if unknown:
         raise ValueError(f"No usable entries of BioModels: {', '.join(unknown)}")
+    download(root, wanted, listing)
     for entry in wanted:
         yield model_of(usable[entry], root)
