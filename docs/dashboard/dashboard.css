@@ -548,6 +548,62 @@ input:disabled,
   background: var(--surface-2);
 }
 
+.table tr.kind-row th {
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+}
+
+.marker {
+  display: inline-block;
+  width: 14px;
+  margin-right: 4px;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* the measurements of a model: a table, and cards on a phone */
+.cards {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.card dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+}
+
+.card dt {
+  color: var(--ink-2);
+}
+
+.card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
 .table .empty {
   text-align: center;
   color: var(--ink-2);
@@ -948,6 +1004,14 @@ input:disabled,
 
   .table td.model {
     max-width: 150px;
+  }
+
+  .cards {
+    display: flex;
+  }
+
+  .measurements-table {
+    display: none;
   }
 
   /* the exponent of the multiplier of an axis, which the renderer draws at 0.7 of its size */

@@ -7,6 +7,7 @@ import { attachFigure } from "./vendor/sbmlsim-core/figure.mjs";
 import { loadPlot } from "./vendor/sbmlsim-core/plot.mjs";
 import {
   DEFAULT_STATE,
+  ENGINE_MARKERS,
   TABS,
   datasetLabel,
   engineColor,
@@ -14,7 +15,10 @@ import {
   formatBytes,
   formatNumber,
   formatSeconds,
+  historyRows,
   historySpec,
+  KIND_LABELS,
+  kindOf,
   overview,
   pageOf,
   parseState,
@@ -449,13 +453,21 @@ function pager(page, pages, total) {
 
 function overviewHtml(rows) {
   const groups = overview(rows);
+  const kinds = new Set(groups.map((g) => g.kind));
+  let kind = null;
   const body = groups
     .map((g) => {
       const others = Object.entries(g.results)
         .sort((a, b) => b[1] - a[1])
         .map(([result, count]) => `${badge(result)} ${count}`)
         .join(" ");
-      return `<tr><td>${engineCell(g.engine)}</td><td>${escape(g.path)}</td><td class="num count-cell">${g.total.toLocaleString("en")}</td><td class="num count-cell">${g.pass.toLocaleString("en")} <span class="count">(${((100 * g.pass) / g.total).toFixed(1)} %)</span></td><td class="others">${others || "-"}</td><td class="num">${escape(formatSeconds(g.simulate))}</td></tr>`;
+      // the corpus runs and the native benchmark are counted apart, each under its heading
+      const heading =
+        kinds.size > 1 && g.kind !== kind
+          ? `<tr class="kind-row"><th scope="rowgroup" colspan="6">${escape(KIND_LABELS[g.kind])}</th></tr>`
+          : "";
+      kind = g.kind;
+      return `${heading}<tr><td>${engineCell(g.engine)}</td><td>${escape(g.path)}</td><td class="num count-cell">${g.total.toLocaleString("en")}</td><td class="num count-cell">${g.pass.toLocaleString("en")} <span class="count">(${((100 * g.pass) / g.total).toFixed(1)} %)</span></td><td class="others">${others || "-"}</td><td class="num">${escape(formatSeconds(g.simulate))}</td></tr>`;
     })
     .join("");
   const models = new Set(rows.map((r) => `${r.dataset}:${r.model}`)).size;
@@ -467,22 +479,58 @@ function overviewHtml(rows) {
     </div></section>`;
 }
 
+/** The marker of an engine as a symbol of the text, the shape the history draws it with. */
+const MARKER_SYMBOLS = { circle: "●", square: "■", triangle: "▲", diamond: "◆" };
+
+function seriesCell(engine, path) {
+  const marker = MARKER_SYMBOLS[ENGINE_MARKERS[engine]?.type] ?? "●";
+  const label = path === "python" ? engine : `${engine} (${path})`;
+  return `<span class="marker" style="color:${engineColor(engine, currentTheme())}" aria-hidden="true">${marker}</span>${escape(label)}`;
+}
+
 function renderHistory() {
+  const passed = (run, kind) => {
+    const counts = Object.entries(run.counts ?? {})
+      .filter(([dataset]) => kindOf(dataset) === kind)
+      .flatMap(([, c]) => Object.values(c));
+    if (!counts.length) return "-";
+    return `${counts.reduce((n, c) => n + c[0], 0).toLocaleString("en")} of ${counts.reduce((n, c) => n + c[1], 0).toLocaleString("en")}`;
+  };
   const table = data.runs
     .map((run) => {
-      const totals = Object.values(run.counts ?? {}).flatMap((c) => Object.values(c));
-      const pass = totals.reduce((n, c) => n + c[0], 0);
-      const all = totals.reduce((n, c) => n + c[1], 0);
       const current = run.id === data.run.id;
-      return `<tr><td class="mono">${current ? "<strong>" : ""}<a href="${escape(stateToSearch({ ...DEFAULT_STATE, run: run.id, tab: "history" }) || "?")}" data-run="${escape(run.id)}">${escape(runLabel(run))}</a>${current ? "</strong>" : ""}</td><td class="num">${pass.toLocaleString("en")} of ${all.toLocaleString("en")}</td><td class="mono">${run.commit ? escape(run.commit.slice(0, 8)) : "-"}</td><td>${run.run_url ? `<a href="${escape(run.run_url)}">workflow run</a>` : "-"}</td><td class="num">${escape(formatBytes(run.bytes))}</td><td>${run.models === false ? "summaries" : "summaries, time courses"}</td></tr>`;
+      return `<tr><td class="mono">${current ? "<strong>" : ""}<a href="${escape(stateToSearch({ ...DEFAULT_STATE, run: run.id, tab: "history" }) || "?")}" data-run="${escape(run.id)}">${escape(runLabel(run))}</a>${current ? "</strong>" : ""}</td><td class="num count-cell">${passed(run, "corpus")}</td><td class="num count-cell">${passed(run, "native")}</td><td class="mono">${run.commit ? escape(run.commit.slice(0, 8)) : "-"}</td><td>${run.run_url ? `<a href="${escape(run.run_url)}">workflow run</a>` : "-"}</td><td class="num">${escape(formatBytes(run.bytes))}</td><td>${run.models === false ? "summaries" : "summaries, time courses"}</td></tr>`;
     })
     .join("");
+  // every series at every run (the latest 12), also the ones the figure draws on each other
+  const series = historyRows(data.index, state, 12);
+  let dataset = null;
+  const seriesBody = series.rows
+    .map((row) => {
+      const heading =
+        row.dataset !== dataset
+          ? `<tr class="kind-row"><th scope="rowgroup" colspan="${series.runs.length + 1}">${escape(datasetLabel(row.dataset))}</th></tr>`
+          : "";
+      dataset = row.dataset;
+      const cells = row.counts
+        .map((c) => `<td class="num count-cell">${c ? `${c[0].toLocaleString("en")} <span class="count">of ${c[1].toLocaleString("en")}</span>` : "-"}</td>`)
+        .join("");
+      return `${heading}<tr><td>${seriesCell(row.engine, row.path)}</td>${cells}</tr>`;
+    })
+    .join("");
+  const runHeads = series.runs.map((run) => `<th scope="col" class="num">${escape(run.created.slice(0, 10))}</th>`).join("");
   $("#panel").innerHTML = `${datasetNote(state.corpus)}
-    <div class="panel-bar"><p>The models which pass per engine and path in every run${state.corpus || state.engine || state.path ? ", for the filters" : ""}.</p></div>
+    <div class="panel-bar"><p>The models which pass per engine and path in every run${state.corpus || state.engine || state.path ? ", for the filters" : ""}: a colour and a marker per engine, a line per path; the table below lists every series at every run.</p></div>
     <div class="figure" id="history-figure"><p class="figure-placeholder">Drawing the history…</p></div>
-    <h3 class="section-title runs-title">Runs</h3>
-    <div class="table-wrap" tabindex="0" role="region" aria-label="Runs">
-      <table class="table"><thead><tr><th scope="col">Run</th><th scope="col" class="num">Passed</th><th scope="col">Commit</th><th scope="col">Workflow</th><th scope="col" class="num">Published</th><th scope="col">Data</th></tr></thead><tbody>${table}</tbody></table>
+    <h3 class="section-title runs-title" id="series-heading">Passed per run</h3>
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="series-heading">
+      <table class="table" id="series"><thead><tr><th scope="col">Engine</th>${runHeads}</tr></thead><tbody>${
+        seriesBody || `<tr><td colspan="${series.runs.length + 1}" class="empty">No run matches the filters.</td></tr>`
+      }</tbody></table>
+    </div>
+    <h3 class="section-title runs-title" id="runs-heading">Runs</h3>
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="runs-heading">
+      <table class="table"><thead><tr><th scope="col">Run</th><th scope="col" class="num">Corpus runs passed</th><th scope="col" class="num">Native passed</th><th scope="col">Commit</th><th scope="col">Workflow</th><th scope="col" class="num">Published</th><th scope="col">Data</th></tr></thead><tbody>${table}</tbody></table>
     </div>`;
   const container = $("#history-figure");
   if (!historySpec(data.index, state, 800)) {
@@ -514,24 +562,46 @@ async function renderResults() {
 // ------------------------------------------------------------------------------------------------
 // the detail of a model
 
+function agreementLines(m) {
+  return ["core", "reference", "python"]
+    .map((name) => {
+      const a = m.agreement?.[name];
+      if (!a) return "";
+      const criterion = a.criterion
+        ? `${a.criterion.kind}${a.criterion.relative != null ? `, rel. ${a.criterion.relative}` : ""}${a.criterion.absolute != null ? `, abs. ${a.criterion.absolute}` : ""}`
+        : "";
+      return `<div><strong>${name}</strong>: ${difference(a.max_rel, a.passed)} rel., ${escape(formatNumber(a.max_abs))} abs.${a.worst ? ` in <code>${escape(a.worst)}</code>` : ""}${criterion ? ` <span class="count">(${escape(criterion)})</span>` : ""}</div>`;
+    })
+    .join("");
+}
+
+function timingLines(m) {
+  return Object.entries(m.timings ?? {})
+    .map(([phase, t]) => `<div>${escape(phase.replaceAll("_", " "))}: ${escape(formatSeconds(t.median))}${t.rounds?.length > 1 ? ` <span class="count">(${t.rounds.length} rounds)</span>` : ""}</div>`)
+    .join("");
+}
+
 function measurementRows(measurements) {
   return measurements
+    .map(
+      (m) =>
+        `<tr><td>${engineCell(m.engine.name)}</td><td>${escape(m.path)}</td><td class="mono">${escape(m.engine.version ?? "-")}</td><td>${badge(m.result)}</td><td class="message">${agreementLines(m) || "-"}</td><td>${timingLines(m) || "-"}</td><td class="message">${escape(m.status.message ?? "")}</td></tr>`,
+    )
+    .join("");
+}
+
+/** The measurements of a model as cards, which a phone shows instead of the table. */
+function measurementCards(measurements) {
+  return measurements
     .map((m) => {
-      const agreements = ["core", "reference", "python"]
-        .map((name) => {
-          const a = m.agreement?.[name];
-          if (!a) return "";
-          const criterion = a.criterion
-            ? `${a.criterion.kind}${a.criterion.relative != null ? `, rel. ${a.criterion.relative}` : ""}${a.criterion.absolute != null ? `, abs. ${a.criterion.absolute}` : ""}`
-            : "";
-          return `<div><strong>${name}</strong>: ${difference(a.max_rel, a.passed)} rel., ${escape(formatNumber(a.max_abs))} abs.${a.worst ? ` in <code>${escape(a.worst)}</code>` : ""} <span class="count">(${escape(criterion)})</span></div>`;
-        })
-        .join("");
-      const timings = Object.entries(m.timings ?? {})
-        .map(([phase, t]) => `<div>${escape(phase.replaceAll("_", " "))}: ${escape(formatSeconds(t.median))}${t.rounds?.length > 1 ? ` <span class="count">(${t.rounds.length} rounds)</span>` : ""}</div>`)
-        .join("");
-      const version = m.engine.version ?? "-";
-      return `<tr><td>${engineCell(m.engine.name)}</td><td>${escape(m.path)}</td><td class="mono">${escape(version)}</td><td>${badge(m.result)}</td><td class="message">${agreements || "-"}</td><td>${timings || "-"}</td><td class="message">${escape(m.status.message ?? "")}</td></tr>`;
+      const rows = [
+        ["Version", `<code>${escape(m.engine.version ?? "-")}</code>`],
+        ["Agreement", agreementLines(m)],
+        ["Timings", timingLines(m)],
+        ["Message", escape(m.status.message ?? "")],
+      ].filter(([, value]) => value);
+      return `<article class="card"><header class="card-head"><span>${engineCell(m.engine.name)} <span class="count">${escape(m.path)}</span></span>${badge(m.result)}</header>
+        <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></article>`;
     })
     .join("");
 }
@@ -579,7 +649,10 @@ async function renderDetail() {
     facts.push(["corpus version", model.corpus.version]);
     if (model.model.source) facts.push(["file", model.model.source]);
     if (sim.kind) facts.push(["simulation", sim.kind]);
-    if (sim.start != null && sim.end != null) facts.push(["time", `${sim.start} to ${sim.end}`]);
+    const timeUnit = model.timecourses?.units?.time;
+    if (sim.start != null && sim.end != null) {
+      facts.push(["time", `${sim.start} to ${sim.end} ${timeUnit ?? "(unit of the model)"}`]);
+    }
     if (sim.points != null) facts.push(["points", sim.points]);
     if (sim.tolerances) facts.push(["tolerances", `abs. ${sim.tolerances.absolute}, rel. ${sim.tolerances.relative}`]);
   }
@@ -591,7 +664,8 @@ async function renderDetail() {
       <a class="button button-link" href="${escape(back)}" id="back">← All results</a></div>
     ${datasetNote(dataset)}
     ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join("")}</dl>` : ""}
-    <div class="table-wrap" tabindex="0" role="region" aria-label="Measurements of the model">
+    <div class="cards" aria-label="Measurements of the model">${measurementCards(measurements)}</div>
+    <div class="table-wrap measurements-table" tabindex="0" role="region" aria-label="Measurements of the model">
       <table class="table"><thead><tr><th scope="col">Engine</th><th scope="col">Path</th><th scope="col">Version</th><th scope="col">Result</th><th scope="col">Agreement</th><th scope="col">Timings</th><th scope="col">Message</th></tr></thead>
       <tbody>${measurementRows(measurements)}</tbody></table>
     </div>

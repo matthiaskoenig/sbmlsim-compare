@@ -211,6 +211,7 @@ class _Found:
 
     entries: dict[tuple[str, str, str, str], _Entry] = field(default_factory=dict)
     duplicates: int = 0
+    unreadable: list[str] = field(default_factory=list)
     packages: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     engines: dict[tuple[str, str], set[str]] = field(
         default_factory=lambda: defaultdict(set)
@@ -254,12 +255,19 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _collect(inputs: Sequence[Path]) -> _Found:
-    """Find the measurements of the inputs; the first of a model, engine and path is kept."""
+    """Find the measurements of the inputs; the first of a model, engine and path is kept.
+
+    A JSON file which cannot be read or parsed, e.g. one a killed job left
+    truncated, is listed in `unreadable`, so it never vanishes from a run
+    without a trace; a JSON file which is no measurement (a task of the native
+    benchmark) is passed over.
+    """
     found = _Found()
     for path in _files(inputs):
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
-        except OSError, ValueError:
+        except (OSError, ValueError) as err:
+            found.unreadable.append(f"{path}: {type(err).__name__}: {err}"[:300])
             continue
         if not isinstance(document, dict) or document.get("schema") != m.SCHEMA_VERSION:
             continue
@@ -402,7 +410,8 @@ def timecourses_of(documents: Sequence[Mapping[str, Any]]) -> dict[str, Any] | N
 
     Returns:
         The output shown (`FIGURE_OUTPUTS`), the columns plotted and how many
-        the model has, the scale of the time and of every column, and per
+        the model has, the units the model states for the time and the
+        columns (of the first output which carries them), the scale of the time and of every column, and per
         engine and path its points per column (`[x, y]`, integers of the
         scales, each the difference to the integer before it, `None` for a
         column it lacks); `None` when no measurement has an output.
@@ -411,6 +420,7 @@ def timecourses_of(documents: Sequence[Mapping[str, Any]]) -> dict[str, Any] | N
 
     found: list[tuple[Mapping[str, Any], dict[str, np.ndarray]]] = []
     output = None
+    units: dict[str, str] = {}
     for document in documents:
         outputs = document.get("outputs") or {}
         name = next((n for n in FIGURE_OUTPUTS if n in outputs), None)
@@ -420,6 +430,8 @@ def timecourses_of(documents: Sequence[Mapping[str, Any]]) -> dict[str, Any] | N
         if not columns or columns[0] != "time" or len(values) == 0:
             continue
         output = output or name
+        for column, unit in (outputs[name].get("units") or {}).items():
+            units.setdefault(column, unit)
         found.append((document, {c: values[:, k] for k, c in enumerate(columns)}))
     if not found:
         return None
@@ -453,6 +465,7 @@ def timecourses_of(documents: Sequence[Mapping[str, Any]]) -> dict[str, Any] | N
         "output": output,
         "columns": plotted,
         "total": len(every),
+        "units": {c: units[c] for c in ("time", *plotted) if c in units},
         "time": time_scale.to_dict(),
         "scales": scales,
         "lines": lines,
@@ -681,6 +694,7 @@ def publish(
         ],
         "datasets": datasets,
         "duplicates": found.duplicates,
+        "unreadable": found.unreadable,
         "thinning": {
             "tolerance": float(_thinning().THIN_TOLERANCE),
             "resolution": RESOLUTION,

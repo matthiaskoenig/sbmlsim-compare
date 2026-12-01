@@ -255,16 +255,26 @@ export function pageOf(rows, page, size = PAGE_SIZE) {
   return { rows: rows.slice((current - 1) * size, current * size), page: current, pages };
 }
 
+/** The kind of a dataset: `corpus` for a corpus run, `native` for the native benchmark. */
+export function kindOf(dataset) {
+  return dataset.startsWith("native-") ? "native" : "corpus";
+}
+
+/** The names of the kinds of datasets as the page shows them. */
+export const KIND_LABELS = { corpus: "Corpus runs", native: "Native benchmark" };
+
 /**
- * The overview of rows per engine and path: the measurements, how many pass, the other results
- * and the median of the timed simulation.
+ * The overview of rows per kind of dataset, engine and path: the measurements, how many pass,
+ * the other results and the median of the timed simulation. The corpus runs and the native
+ * benchmark simulate different things, so their rows are never counted together.
  */
 export function overview(rows) {
   const groups = new Map();
   for (const row of rows) {
-    const key = `${row.engine}/${row.path}`;
+    const kind = kindOf(row.dataset);
+    const key = `${kind}/${row.engine}/${row.path}`;
     if (!groups.has(key)) {
-      groups.set(key, { engine: row.engine, path: row.path, total: 0, pass: 0, results: {}, simulate: [] });
+      groups.set(key, { kind, engine: row.engine, path: row.path, total: 0, pass: 0, results: {}, simulate: [] });
     }
     const group = groups.get(key);
     group.total += 1;
@@ -272,8 +282,14 @@ export function overview(rows) {
     else group.results[row.result] = (group.results[row.result] ?? 0) + 1;
     if (row["t:simulate"] != null) group.simulate.push(row["t:simulate"]);
   }
+  const kinds = Object.keys(KIND_LABELS);
   return [...groups.values()]
-    .sort((a, b) => ENGINES.indexOf(a.engine) - ENGINES.indexOf(b.engine) || PATHS.indexOf(a.path) - PATHS.indexOf(b.path))
+    .sort(
+      (a, b) =>
+        kinds.indexOf(a.kind) - kinds.indexOf(b.kind) ||
+        ENGINES.indexOf(a.engine) - ENGINES.indexOf(b.engine) ||
+        PATHS.indexOf(a.path) - PATHS.indexOf(b.path),
+    )
     .map(({ simulate, ...group }) => ({ ...group, simulate: median(simulate) }));
 }
 
@@ -335,6 +351,18 @@ export const PATH_LINES = { python: "solid", rust: "dashed", cpp: "dotted" };
  */
 export const ENGINE_WIDTHS = { core: 4, roadrunner: 2.75, copasi: 1.75, amici: 1 };
 
+/**
+ * The marker of an engine in the history, so engines at the same count are told apart without
+ * colour: each a shape of its own, the engine core largest and each later engine smaller, so
+ * markers on each other stay visible as rings.
+ */
+export const ENGINE_MARKERS = {
+  core: { type: "circle", size: 13 },
+  roadrunner: { type: "square", size: 10 },
+  copasi: { type: "triangle", size: 9 },
+  amici: { type: "diamond", size: 6 },
+};
+
 /** The colour of an engine in a theme, `light` or `dark`. */
 export function engineColor(engine, theme = "light") {
   return ENGINE_COLORS[engine]?.[theme] ?? (theme === "dark" ? "#9c9c9c" : "#666666");
@@ -378,12 +406,13 @@ export function timecourseSpec(model, width, theme = "light") {
   const count = timecourses.columns.length;
   const columns = Math.min(figureColumns(width), count);
   const rows = Math.ceil(count / columns);
+  const units = timecourses.units ?? {};
   const plots = timecourses.columns.map((name, k) => ({
     id: `p${k}`,
     row: Math.floor(k / columns),
     column: k % columns,
-    title: name,
-    x: { label: "time" },
+    title: units[name] ? `${name} [${units[name]}]` : name,
+    x: units.time ? { label: "time", unit: units.time } : { label: "time (unit of the model)" },
     y: { label: name, label_visible: false },
     elements: timecourses.lines
       .filter((line) => line.points[k])
@@ -412,6 +441,40 @@ export function timecourseSpec(model, width, theme = "light") {
     legend: { scope: "plot", position: "bottom" },
     plots,
   };
+}
+
+/**
+ * The models which pass per run of every dataset, engine and path a state keeps, the read-out of
+ * the history: every series at every run, also the ones a figure draws on each other.
+ *
+ * @param {object} index the index of the runs (`compareindex/1`)
+ * @param {object} state the state of the view
+ * @param {number} [last] the latest runs, every run without
+ * @returns {{runs: object[], rows: {dataset: string, engine: string, path: string, counts: (number[]|null)[]}[]}}
+ */
+export function historyRows(index, state, last = Infinity) {
+  const runs = (index.runs ?? []).slice(-last);
+  const keys = new Map();
+  for (const run of runs) {
+    for (const [dataset, counts] of Object.entries(run.counts ?? {})) {
+      if (state.corpus && dataset !== state.corpus) continue;
+      for (const key of Object.keys(counts)) {
+        const [engine, path] = key.split("/");
+        if ((state.engine && engine !== state.engine) || (state.path && path !== state.path)) continue;
+        keys.set(`${dataset}|${key}`, { dataset, engine, path });
+      }
+    }
+  }
+  const order = sortDatasets(new Set([...keys.values()].map((k) => k.dataset)));
+  const rows = [...keys.values()]
+    .sort(
+      (a, b) =>
+        order.indexOf(a.dataset) - order.indexOf(b.dataset) ||
+        ENGINES.indexOf(a.engine) - ENGINES.indexOf(b.engine) ||
+        PATHS.indexOf(a.path) - PATHS.indexOf(b.path),
+    )
+    .map((k) => ({ ...k, counts: runs.map((run) => run.counts?.[k.dataset]?.[`${k.engine}/${k.path}`] ?? null) }));
+  return { runs, rows };
 }
 
 /**
@@ -477,8 +540,8 @@ export function historySpec(index, state, width, theme = "light") {
           y: runs.map((run) => run.counts?.[id]?.[key]?.[0] ?? null),
           style: {
             color: engineColor(engine, theme),
-            line: { type: PATH_LINES[path] ?? "solid", width: 2 },
-            marker: { type: "circle", size: 7 },
+            line: { type: PATH_LINES[path] ?? "solid", width: ENGINE_WIDTHS[engine] ?? 1.5 },
+            marker: ENGINE_MARKERS[engine] ?? { type: "circle", size: 7 },
           },
         };
       }),

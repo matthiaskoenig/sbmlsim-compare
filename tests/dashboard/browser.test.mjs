@@ -3,8 +3,11 @@
 // page, labels of at least 11 px on a phone, controls which do not move while the data loads,
 // the filters in the URL, the detail of a model with its figure, whose legend toggles a line.
 //
-//   node --test tests/dashboard/
-//   SITE=site node --test tests/dashboard/      # the built site, with the fixture in site/results
+//   node --test --test-force-exit 'tests/dashboard/*.test.mjs'
+//   SITE=site node --test --test-force-exit 'tests/dashboard/*.test.mjs'   # the built site, with the fixture in site/results
+//
+// `--test-force-exit` ends the run when the tests ended, also when a process of Chrome which
+// outlives it keeps a pipe of Node open.
 //
 // Chrome is driven through its DevTools protocol over the WebSocket of Node, without a package;
 // `CHROME` names the browser, else the first of `google-chrome`, `chromium` and
@@ -166,10 +169,13 @@ class Browser {
     // Chrome ends its own processes, whose pipes would keep Node waiting
     await Promise.race([this.send("Browser.close").catch(() => {}), new Promise((done) => setTimeout(done, 2000))]);
     this.socket.close();
+    const ended = new Promise((done) => (this.child.exitCode !== null ? done() : this.child.once("exit", done)));
     this.child.kill();
+    const timer = setTimeout(() => this.child.kill("SIGKILL"), 3000);
+    await ended;
+    clearTimeout(timer);
     this.child.stderr.destroy();
     this.child.stdout.destroy();
-    this.child.unref();
     rmSync(this.profile, { recursive: true, force: true });
   }
 }
@@ -277,16 +283,48 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       await browser.evaluate(`document.querySelector('#model-figure .sbmlsim-legend-entry[data-legend="roadrunner/cpp"]').dispatchEvent(new MouseEvent("click", { bubbles: true }))`);
       const hidden = await browser.evaluate(`document.querySelectorAll('#model-figure .sbmlsim-hidden[data-legend="roadrunner/cpp"]').length`);
       assert.ok(hidden > 0);
+      // the measurements are a table on a desktop and cards on a phone, whose rows hold no
+      // empty space and whose badges are not cut off
+      const shown = await browser.evaluate(`(() => {
+        const visible = (e) => e && getComputedStyle(e).display !== "none";
+        const cards = [...document.querySelectorAll("#detail .card")];
+        return { table: visible(document.querySelector(".measurements-table")), cards: visible(document.querySelector(".cards")),
+          clipped: cards.filter((c) => c.scrollWidth > c.clientWidth).length, count: cards.length,
+          tall: Math.max(0, ...cards.map((c) => c.getBoundingClientRect().height)) };
+      })()`);
+      assert.equal(shown.table, width >= 600);
+      assert.equal(shown.cards, width < 600);
+      if (width < 600) {
+        assert.equal(shown.count, 4);
+        assert.equal(shown.clipped, 0);
+      }
       if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
       assert.deepEqual(browser.errors, []);
     });
   }
 
-  test("the history draws the runs", async () => {
+  test("the overview counts the corpus runs and the native benchmark apart", async () => {
     await browser.view(1440, "light");
-    await browser.open(`${base}?tab=history`);
-    await browser.until("'drawn' in (document.querySelector('#history-figure')?.dataset ?? {})", "the history");
-    const plots = await browser.evaluate("document.querySelectorAll('#history-figure .sbmlsim-plot').length");
-    assert.ok(plots >= 5);
+    await browser.open(base);
+    await browser.until("document.querySelectorAll('#overview tbody tr').length > 1", "the overview");
+    const headings = await browser.evaluate(`[...document.querySelectorAll("#overview tr.kind-row")].map((r) => r.textContent)`);
+    assert.deepEqual(headings, ["Corpus runs", "Native benchmark"]);
   });
+
+  for (const width of [1440, 390]) {
+    test(`the history at ${width} px draws the runs and lists every series`, async () => {
+      browser.errors.length = 0;
+      await browser.view(width, "light");
+      await browser.open(`${base}?tab=history`);
+      await browser.until("'drawn' in (document.querySelector('#history-figure')?.dataset ?? {})", "the history");
+      const found = await browser.evaluate(`({ plots: document.querySelectorAll('#history-figure .sbmlsim-plot').length,
+        series: document.querySelectorAll('#series tbody tr:not(.kind-row)').length,
+        scroll: document.documentElement.scrollWidth, inner: innerWidth })`);
+      assert.ok(found.plots >= 5);
+      assert.ok(found.series >= 20);
+      assert.ok(found.scroll <= found.inner);
+      if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
+      assert.deepEqual(browser.errors, []);
+    });
+  }
 });

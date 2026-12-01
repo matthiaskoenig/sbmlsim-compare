@@ -619,6 +619,7 @@ def run_engines(
     if timecourses:
         from sbmlsim_compare.corpora.timecourse import record_timecourses
 
+        sbml, _error = case.sbml()
         record_timecourses(
             [
                 (
@@ -628,6 +629,7 @@ def run_engines(
                     else {"time": run.time, **run.columns},
                 )
                 for run in runs
-            ]
+            ],
+            sbml,
         )
     return [run.document for run in runs]

@@ -1,7 +1,7 @@
 // The data of the dashboard: the rows of a summary, the filters, the sorting, the state in the
 // URL and the figures, on the committed fixture of published results.
 //
-//   node --test tests/dashboard/
+//   node --test --test-force-exit 'tests/dashboard/*.test.mjs'
 
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -14,6 +14,7 @@ import {
   filterRows,
   formatNumber,
   formatSeconds,
+  historyRows,
   historySpec,
   overview,
   pageOf,
@@ -95,6 +96,12 @@ test("a page of rows and the overview", () => {
   const groups = overview(rows);
   assert.equal(groups.reduce((n, g) => n + g.total, 0), rows.length);
   assert.equal(groups[0].engine, "core");
+  // the corpus runs and the native benchmark are never counted together
+  assert.deepEqual([...new Set(groups.map((g) => g.kind))], ["corpus", "native"]);
+  const corpusCore = groups.find((g) => g.kind === "corpus" && g.engine === "core" && g.path === "python");
+  const nativeCore = groups.find((g) => g.kind === "native" && g.engine === "core" && g.path === "python");
+  assert.equal(corpusCore.total, rows.filter((r) => !r.dataset.startsWith("native-") && r.engine === "core").length);
+  assert.ok(nativeCore.total > 0);
 });
 
 test("the phases, labels, numbers and results as the page writes them", () => {
@@ -124,11 +131,16 @@ test("the figure of a model draws every engine and path with the renderer", () =
     assert.equal(spec.plots.length, model.timecourses.columns.length);
     const svg = plot.render(spec);
     assert.ok(svg.startsWith("<svg"));
+    assert.equal(spec.plots[0].x.label, "time");
+    assert.ok(spec.plots[0].x.unit, "the time axis has the unit of the model");
+    assert.match(spec.plots[0].title, /\[.+\]$/, "a plot title names the unit of its column");
     const groups = new Set(spec.plots.flatMap((p) => p.elements.map((e) => e.legend)));
     assert.ok(groups.has("core/rust") && groups.has("roadrunner/cpp"));
     for (const group of groups) assert.ok(svg.includes(`data-legend="${group}"`));
   }
   assert.equal(timecourseSpec({ timecourses: null }, 800), null);
+  const unitless = timecourseSpec({ timecourses: { ...model.timecourses, units: {} } }, 800);
+  assert.equal(unitless.plots[0].x.label, "time (unit of the model)");
 });
 
 test("the history draws the runs per dataset with the renderer", () => {
@@ -139,4 +151,23 @@ test("the history draws the runs per dataset with the renderer", () => {
   assert.equal(filtered.plots.length, 1);
   assert.deepEqual(filtered.plots[0].elements.map((e) => e.legend), ["copasi/python"]);
   assert.equal(historySpec(index, { ...DEFAULT_STATE, corpus: "nothing" }, 800), null);
+  // engines at the same count are told apart by their markers and widths, not by colour alone
+  const elements = spec.plots.find((p) => p.title === "PEtab test suite").elements;
+  const markers = elements.map((e) => e.style.marker.type);
+  assert.equal(new Set(markers).size, elements.length);
+  const sizes = elements.map((e) => e.style.marker.size);
+  assert.deepEqual(sizes, [...sizes].sort((a, b) => b - a));
+});
+
+test("the history lists every series at every run", () => {
+  const { runs, rows: series } = historyRows(index, DEFAULT_STATE);
+  assert.equal(runs.length, index.runs.length);
+  const keys = new Set(index.runs.flatMap((run) => Object.entries(run.counts).flatMap(([d, c]) => Object.keys(c).map((k) => `${d}|${k}`))));
+  assert.equal(series.length, keys.size);
+  const amici = series.find((r) => r.dataset === "biomodels" && r.engine === "amici");
+  assert.equal(amici.counts[0], null, "AMICI was not in the first run of the fixture");
+  assert.ok(amici.counts[1][1] > 0);
+  const last = historyRows(index, { ...DEFAULT_STATE, engine: "copasi" }, 1);
+  assert.equal(last.runs.length, 1);
+  assert.ok(last.rows.every((r) => r.engine === "copasi"));
 });

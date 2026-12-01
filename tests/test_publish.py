@@ -61,6 +61,8 @@ def _corpus_run(model: str = "m1", difference: float = 1e-3) -> list[dict]:
         )
         measured.append((document, columns))
     record_timecourses(measured)
+    for document, _columns in measured:
+        document["outputs"]["timecourse"]["units"] = {"time": "min", "A": "mmol/l"}
     return [d for d, _c in measured]
 
 
@@ -197,6 +199,7 @@ def test_the_time_courses_of_a_model_are_thinned_and_stored_in_steps(
     ]
     assert "outputs" not in model["measurements"][0]
     courses = model["timecourses"]
+    assert courses["units"] == {"time": "min", "A": "mmol/l"}
     # the worst column of the agreement first
     worst = model["measurements"][1]["agreement"]["core"]["worst"]
     assert courses["columns"][0] == worst
@@ -251,6 +254,32 @@ def test_the_models_of_older_runs_are_removed_and_their_summaries_kept(
     # a run published again replaces its directory and its entry
     publish.publish([measurements], root, "22", created=_created(22))
     assert len(json.loads((root / "index.json").read_text())["runs"]) == 3
+
+
+def test_an_unreadable_measurement_is_listed_and_not_dropped_silently(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    measurements = _write(_corpus_run(), tmp_path / "measurements")
+    truncated = measurements / "biomodels" / "copasi" / "python" / "m1.json"
+    truncated.parent.mkdir(parents=True)
+    truncated.write_text('{"schema": "measurement/1", "corp', encoding="utf-8")
+    (measurements / "tasks.json").write_text('{"tasks": []}', encoding="utf-8")
+    code = cli.main(
+        [
+            "publish",
+            str(measurements),
+            "--out",
+            str(tmp_path / "published"),
+            "--run",
+            "1",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert f"unreadable: {truncated}: JSONDecodeError" in out
+    [run] = (tmp_path / "published" / "runs").iterdir()
+    [line] = json.loads((run / "run.json").read_text())["unreadable"]
+    assert line.startswith(f"{truncated}: JSONDecodeError")
 
 
 def test_a_run_without_measurements_and_a_run_id_without_letters_are_refused(

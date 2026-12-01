@@ -158,30 +158,41 @@ def shown_columns(
 
 def record_timecourses(
     measured: Sequence[tuple[dict[str, Any], Mapping[str, np.ndarray] | None]],
+    sbml: str | Path | None = None,
 ) -> None:
     """Record the time courses of the measurements of one simulation in them.
 
     The columns of every engine are the ones `shown_columns` chooses over all
     of them, so the time courses of the engines show the same columns, and the
     output `timecourse` of a measurement is those columns with the time first
-    (`timecourse_output`); a measurement without a simulation records none.
+    and the units the model states for them (`timecourse_output`); a
+    measurement without a simulation records none.
 
     Args:
         measured: the measurements, one per engine, with the columns the
             engine simulated by name, `time` among them (`None` for none).
+        sbml: the SBML file or text of the model, whose units the time
+            courses carry (`native.outputs.units_of`); none without.
     """
+    from sbmlsim_compare.native.outputs import units_of
+
     names: list[str] = []
     for _document, columns in measured:
         names.extend(c for c in columns or {} if c != "time" and c not in names)
     shown = shown_columns([d for d, _columns in measured], names)
+    if not any(columns is not None and "time" in columns for _d, columns in measured):
+        return
+    units = units_of(sbml, ["time", *shown]) if sbml is not None else {}
     for document, columns in measured:
         if columns is None or "time" not in columns:
             continue
         kept = {c: columns[c] for c in ("time", *shown) if c in columns}
-        document["outputs"] = {TIMECOURSE: timecourse_output(kept)}
+        document["outputs"] = {TIMECOURSE: timecourse_output(kept, units)}
 
 
-def timecourse_output(columns: Mapping[str, np.ndarray]) -> dict[str, Any]:
+def timecourse_output(
+    columns: Mapping[str, np.ndarray], units: Mapping[str, str] | None = None
+) -> dict[str, Any]:
     """Get the time course of a simulation as the output of a measurement.
 
     The rows are the ones `thinned_rows` keeps, every value the exact double
@@ -190,6 +201,7 @@ def timecourse_output(columns: Mapping[str, np.ndarray]) -> dict[str, Any]:
 
     Args:
         columns: the simulated columns by name, `time` among them.
+        units: the units of the columns by name, which the output carries.
 
     Returns:
         The output (`native.outputs.encode`), `time` first and the other
@@ -199,7 +211,7 @@ def timecourse_output(columns: Mapping[str, np.ndarray]) -> dict[str, Any]:
 
     names = ["time", *(c for c in columns if c != "time")]
     matrix = np.column_stack([np.asarray(columns[c], dtype=float) for c in names])
-    return encode(names, matrix[thinned_rows(columns)])
+    return encode(names, matrix[thinned_rows(columns)], units)
 
 
 @dataclass(frozen=True)
@@ -450,7 +462,7 @@ def run_engines(
             )
     if timecourses:
         for measured in pending.values():
-            record_timecourses(measured)
+            record_timecourses(measured, model.source)
     return documents
 
 

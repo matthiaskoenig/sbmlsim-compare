@@ -362,6 +362,10 @@ def _publish(arguments: argparse.Namespace) -> int:
             f"{dataset['measurements']} measurements, "
             f"{publish.size_text(dataset['bytes'])}"
         )
+    if run["duplicates"]:
+        print(f"  {run['duplicates']} measurements of a model measured before skipped")
+    for line in run["unreadable"]:
+        print(f"  unreadable: {line}")
     return 0
 
 

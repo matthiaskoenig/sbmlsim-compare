@@ -373,9 +373,13 @@ jobs:
         git push --quiet $lease origin next:results
 
   pages:
-    # the documentation with the dashboard and the results just published
+    # the documentation with the dashboard and the results just published; a
+    # job without a status function in its condition is skipped when any job
+    # of its needs failed, also a corpus job before `publish`, so the condition
+    # names the outcome of `publish` alone
     name: pages
     needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     permissions:
       contents: read
       pages: write

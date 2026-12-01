@@ -292,6 +292,8 @@ def test_a_run_records_its_time_course_on_request() -> None:
         output = document["outputs"][t.TIMECOURSE]
         assert output["columns"][0] == "time"
         assert sorted(output["columns"][1:]) == ["PX", "PY"]
+        # the units the model states, as sbmlsim reads them
+        assert output["units"] == {"time": "min", "PX": "item", "PY": "item"}
         assert [row[0] for row in output["values"]] == [float(x) for x in range(11)]
     [plain] = t.run_engines(model, ["core"], "complex-models", "test")
     assert "outputs" not in plain

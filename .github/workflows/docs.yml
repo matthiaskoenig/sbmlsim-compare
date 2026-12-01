@@ -59,7 +59,7 @@ jobs:
           uv run --no-sync python scripts/dashboard_assets.py --check
           cp -r site "$RUNNER_TEMP/site-test"
           cp -r tests/data/published "$RUNNER_TEMP/site-test/results"
-          SITE="$RUNNER_TEMP/site-test" CHROME=google-chrome node --test 'tests/dashboard/*.test.mjs'
+          SITE="$RUNNER_TEMP/site-test" CHROME=google-chrome node --test --test-force-exit 'tests/dashboard/*.test.mjs'
       - name: Add the published results
         # the branch `results` (the runs of the workflow `corpora`) is served
         # under results/, which the dashboard reads; before its first run the
