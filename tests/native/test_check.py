@@ -276,17 +276,122 @@ def test_nothing_compared_fails_the_check(documents: Documents) -> None:
     assert "nothing was compared" in check.markdown(result)
 
 
-def test_another_build_of_the_engine_is_compared_as_another_engine(
+def test_another_build_of_the_engine_differs_unless_allowed(
     documents: Documents,
 ) -> None:
     source = documents["core", "rust"]["environment"]["sources"]["sbmlsim-core"]
     source["requested_revision"] = "develop"
     _shift(documents["core", "rust"], tasks.AGREEMENT, 1 + 1e-9)
+    # without the opt-in a build of the head of develop is a difference
     result = _check(documents)
-    assert result.passed, check.markdown(result)
+    assert not result.passed
     row = _row(result, "rust")
+    assert row.outcome == "differs"
+    assert "--allow-other-build" in _message(row)
+    # the weekly run compares it as another engine and says so
+    allowed = _check(documents, allow_other_build=True)
+    assert allowed.passed, check.markdown(allowed)
+    row = _row(allowed, "rust")
     assert _agreement(row)["criterion"]["kind"] == "scaled"
     assert "another build of the engine" in _message(row)
+
+
+def test_the_optimization_level_of_the_jit_is_part_of_the_task(
+    documents: Documents,
+) -> None:
+    task = tasks.read_task(TASKS / "benchmark" / "repressilator" / tasks.TASK_FILE)
+    level = task["roadrunner"]["jit_optimization"]
+    assert level == "O2"
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        assert documents[key]["engine"]["options"] == {"jit_optimization": level}
+    # a C++ path which compiled at another level than the Python path differs,
+    # also when its outputs are equal bit for bit
+    other = copy.deepcopy(documents)
+    other["roadrunner", "cpp"]["engine"]["options"]["jit_optimization"] = "O0"
+    row = _row(_check(other), "cpp")
+    assert row.outcome == "differs"
+    assert "O0" in _message(row)
+    # and so does one at another level than the task, with its Python path
+    other = copy.deepcopy(documents)
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        other[key]["engine"]["options"]["jit_optimization"] = "O3"
+    row = _row(_check(other), "cpp")
+    assert row.outcome == "differs"
+    assert "the task at O2" in _message(row)
+
+
+def test_a_recorded_difference_which_grows_is_a_finding(
+    documents: Documents, tmp_path: Path
+) -> None:
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        _shift(documents[key], tasks.AGREEMENT, 1 + 1e-6)
+    check.write_baselines(_check(documents), tmp_path)
+    recorded = json.loads(
+        (tmp_path / "benchmark" / "roadrunner-cpp.json").read_text(encoding="utf-8")
+    )
+    difference = recorded["differences"]["repressilator"]
+    assert recorded["outcomes"]["repressilator"] == "differs"
+    assert difference["worst"] == "PX"
+    assert recorded["growth"] == check.GROWTH
+    assert recorded["unstable"] == []
+    # within the growth factor it is the recorded difference
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        _shift(documents[key], tasks.AGREEMENT, 1 + 2e-6)
+    assert _check(documents, baselines=tmp_path).passed
+    # beyond it, a finding
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        _shift(documents[key], tasks.AGREEMENT, 1 + 1e-4)
+    result = _check(documents, baselines=tmp_path)
+    assert not result.passed
+    core = _row(result, "cpp", "core python")
+    assert core.outcome == "changed"
+    assert "grew to" in _message(core)
+    # a model of the unstable list is no finding
+    recorded["unstable"] = ["repressilator"]
+    (tmp_path / "benchmark" / "roadrunner-cpp.json").write_text(
+        json.dumps(recorded), encoding="utf-8"
+    )
+    assert _check(documents, baselines=tmp_path).passed
+
+
+def test_a_difference_of_two_paths_never_becomes_a_baseline(
+    documents: Documents, tmp_path: Path
+) -> None:
+    _shift(documents["roadrunner", "cpp"], tasks.AGREEMENT, 1 + 1e-3)
+    result = _check(documents)
+    assert _row(result, "cpp").outcome == "differs"
+    with pytest.raises(check.BaselineRefused, match="differences of two paths"):
+        check.write_baselines(result, tmp_path)
+    assert not (tmp_path / "benchmark").exists()
+    with pytest.raises(check.BaselineRefused, match="compared nothing"):
+        check.write_baselines(check.check([], paths=["python"]), tmp_path)
+
+
+def test_a_partial_run_is_merged_into_the_baseline(
+    documents: Documents, tmp_path: Path
+) -> None:
+    file = tmp_path / "benchmark" / "roadrunner-cpp.json"
+    file.parent.mkdir(parents=True)
+    other = {
+        "corpus": "benchmark",
+        "version": "1",
+        "outcomes": {"perfusion": "differs"},
+        "differences": {"perfusion": {"max_rel": 7.5e-6, "max_abs": 0.0, "worst": "B"}},
+        "unstable": ["perfusion"],
+    }
+    file.write_text(json.dumps(other), encoding="utf-8")
+    check.write_baselines(_check(documents), tmp_path)
+    merged = json.loads(file.read_text(encoding="utf-8"))
+    assert merged["outcomes"] == {"perfusion": "differs", "repressilator": "pass"}
+    assert set(merged["differences"]) == {"perfusion", "repressilator"}
+    assert merged["unstable"] == ["perfusion"]
+    assert (merged["n_models"], merged["n_passed"]) == (2, 1)
+    # a baseline of another version of the corpus is replaced
+    file.write_text(json.dumps({**other, "version": "0"}), encoding="utf-8")
+    check.write_baselines(_check(documents), tmp_path)
+    replaced = json.loads(file.read_text(encoding="utf-8"))
+    assert replaced["outcomes"] == {"repressilator": "pass"}
+    assert replaced["unstable"] == []
 
 
 def test_the_command_line_records_the_agreements(

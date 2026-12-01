@@ -8,7 +8,8 @@
 // libroadrunner, so that the two paths of roadrunner measure the same simulation:
 //
 // - it loads the SBML that path compiles (`roadrunner.xml`, with the helper parameters of its
-//   initial assignments) with LLJIT at the default optimization level;
+//   initial assignments) with LLJIT at the optimization level of the task, the one that path
+//   compiled the model at (`jit_optimization`), recorded as `engine.options`;
 // - it gives CVODE every setting the Python path set, read back from roadrunner (`settings`);
 // - it executes the segment plan of the task (`segments`): the reset to the model as loaded
 //   (the values a reset misses set back), the values before the initialization and the events
@@ -181,6 +182,8 @@ struct Measured {
     Status status;
     json timings = json::object();
     json outputs = json::object();
+    // the options the model was compiled with, e.g. the optimization level of the JIT
+    json options = json::object();
 };
 
 std::string read_text(const fs::path& path) {
@@ -193,10 +196,23 @@ std::string read_text(const fs::path& path) {
     return text.str();
 }
 
-rr::LoadSBMLOptions load_options() {
+// The options of the load of a model: LLJIT at the optimization level of the task, the level
+// the Python path of roadrunner compiled the model at (`jit_optimization`, O0 to O3, which
+// roadrunner calls NONE, LESS, DEFAULT and AGGRESSIVE).
+rr::LoadSBMLOptions load_options(const std::string& level) {
+    static const std::map<std::string, rr::LoadSBMLOptions::LLJIT_OPTIMIZATION_LEVELS> levels{
+        {"O0", rr::LoadSBMLOptions::NONE},
+        {"O1", rr::LoadSBMLOptions::LESS},
+        {"O2", rr::LoadSBMLOptions::DEFAULT},
+        {"O3", rr::LoadSBMLOptions::AGGRESSIVE},
+    };
+    const auto found = levels.find(level);
+    if (found == levels.end()) {
+        throw std::runtime_error("the optimization level '" + level + "' is none of O0 to O3");
+    }
     rr::LoadSBMLOptions options;
     options.setLLVMBackend(rr::LoadSBMLOptions::LLJIT);
-    options.setLLJitOptimizationLevel(rr::LoadSBMLOptions::DEFAULT);
+    options.setLLJitOptimizationLevel(found->second);
     return options;
 }
 
@@ -585,7 +601,9 @@ Measured measure(const json& task, const fs::path& task_path) {
         read_text(task_path.parent_path() / roadrunner.at("sbml").at("file").get<std::string>());
     const std::vector<std::string> selections = roadrunner.at("selections").get<std::vector<std::string>>();
     const json& simulations = roadrunner.at("simulations");
-    const rr::LoadSBMLOptions options = load_options();
+    const std::string level = roadrunner.at("jit_optimization").get<std::string>();
+    const rr::LoadSBMLOptions options = load_options(level);
+    measured.options["jit_optimization"] = level;
 
     std::optional<rr::RoadRunner> runner;
     try {
@@ -622,6 +640,14 @@ Measured measure(const json& task, const fs::path& task_path) {
     return measured;
 }
 
+json engine_json(const Measured& measured) {
+    json engine{{"name", "roadrunner"}, {"version", engine_version()}};
+    if (!measured.options.empty()) {
+        engine["options"] = measured.options;
+    }
+    return engine;
+}
+
 json document(const json& task, const Measured& measured) {
     json model{{"id", task.at("model").at("id")},
                {"source", task.at("model").at("source")},
@@ -637,7 +663,7 @@ json document(const json& task, const Measured& measured) {
                 {"corpus", task.at("corpus")},
                 {"model", model},
                 {"simulation", task.at("simulation")},
-                {"engine", {{"name", "roadrunner"}, {"version", engine_version()}}},
+                {"engine", engine_json(measured)},
                 {"path", "cpp"},
                 {"status", status_json(measured.status)},
                 {"timings", measured.timings},

@@ -27,6 +27,7 @@ or a task the Python path could not measure, and 2 for a bad command line.
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from sbmlsim_compare.native import check as native_check
@@ -74,7 +75,13 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument(
         "--write-baselines",
         action="store_true",
-        help="write the agreements of the C++ path with the core as the baselines",
+        help="merge the agreements of the C++ path with the core into the baselines",
+    )
+    verify.add_argument(
+        "--allow-other-build",
+        action="store_true",
+        help="compare a Rust path of another build of the engine than the bindings "
+        "by the scaled criterion instead of reporting it (the weekly run)",
     )
     commands.add_parser(
         "roadrunner-commit",
@@ -119,16 +126,24 @@ def main(argv: list[str]) -> int:
         arguments.paths,
         arguments.tasks,
         arguments.baselines,
+        allow_other_build=arguments.allow_other_build,
     )
     if not arguments.no_record:
         native_check.record_agreements(result, arguments.measurements)
-    if arguments.write_baselines:
-        for path in native_check.write_baselines(result, arguments.baselines):
-            print(path)
     table = native_check.markdown(result)
     print(table, end="")
     if arguments.out:
         arguments.out.write_text(table, encoding="utf-8")
     if arguments.json:
         arguments.json.write_text(native_check.to_json(result) + "\n", encoding="utf-8")
+    if arguments.write_baselines:
+        try:
+            written = native_check.write_baselines(result, arguments.baselines)
+        except native_check.BaselineRefused as err:
+            print(f"error: {err}", file=sys.stderr)
+            return 1
+        for path in written:
+            print(path)
+        # the outcomes of the run are the baseline now
+        return 0
     return 0 if result.passed else 1

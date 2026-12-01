@@ -17,9 +17,13 @@ task, by the native rule:
 The native rule: every value bit for bit equal where both ran on glibc, and
 within a relative 1e-7 of the reference elsewhere (`NATIVE_RTOL`, the rule of
 the tests of sbmlsim-core, whose native engine takes the `pow` of the C
-library). When the Rust path ran another build of the engine than the
-bindings of the Python path (the weekly run on the head of develop of
-sbmlsim-core), it is compared by the scaled criterion and its row says so.
+library). A Rust path of another build of the engine than the bindings of
+the Python path differs: the pin of the crates is the locked release of the
+bindings (`tests/native/test_pin.py`); only `allow_other_build` (the weekly
+run on the head of develop of sbmlsim-core) compares it by the scaled
+criterion, and its row says so. A native path must have compiled the model
+with the options of its Python path (`engine.options`, the optimization level
+of the JIT of roadrunner, which is also the level of the task).
 
 For every model and native path the measurement must exist (`missing`), record
 the task of the reference, the sha256 of the task file when the directory of
@@ -33,10 +37,13 @@ The agreement of the C++ path with the engine core is no equivalence of two
 paths but one of two engines: it is the scaled criterion of the Python
 benchmark (`measurement.scaled_agreement`, 2.7e-7 with the absolute tolerance
 1e-12) on the simulation `agreement`, whose outcome (`pass`, `differs`,
-`not_compared`) is recorded per model in a baseline per engine and path
-(`baselines/native/<corpus>/roadrunner-cpp.json`, `write_baselines`), so a
-known difference, e.g. the large model of the benchmark, is a recorded
-`differs` and an outcome other than the baseline's is a finding (`changed`).
+`not_compared`) is recorded per model with its largest differences in a
+baseline per engine and path (`baselines/native/<corpus>/roadrunner-cpp.json`,
+`write_baselines`), so a known difference, e.g. the large model of the
+benchmark, is a recorded `differs`, and an outcome other than the baseline's
+or a difference grown beyond `GROWTH` times its record is a finding
+(`changed`). A baseline is never written from a check with a difference of
+two paths, and a run is merged into the baseline of its corpus.
 
 A finding fails the check (`CheckResult.passed`), and so does a run in which
 nothing was compared. The agreements are written into the measurements
@@ -92,6 +99,11 @@ BASELINE_PATH: Final = ("roadrunner", "cpp")
 
 #: the version of a baseline of the native benchmark
 BASELINE_SCHEMA: Final = "nativebaseline/1"
+
+#: the factor a recorded difference of the C++ path to the core may grow by
+#: before it is a finding, from at least the criterion: an order of magnitude,
+#: well above the noise of a run of the same build, which is none on glibc
+GROWTH: Final = 10.0
 
 
 @dataclass
@@ -352,8 +364,14 @@ def _native_row(
     corpus: str,
     model: str,
     task: Mapping[str, Any] | None,
+    allow_other_build: bool = False,
 ) -> tuple[Row, bool]:
-    """Check a native path against the Python path of its engine; the row and whether outputs were compared."""
+    """Check a native path against the Python path of its engine; the row and whether outputs were compared.
+
+    A Rust path of another build of the engine than the bindings of the
+    Python path differs, unless `allow_other_build` compares it as another
+    engine by the scaled criterion (the weekly run on the head of develop).
+    """
     engine = PATH_ENGINES[path]
     against = " ".join(NATIVE_PAIRS[path])
     if document is None:
@@ -384,19 +402,63 @@ def _native_row(
         row.outcome = "not_compared"
         row.message = document["status"].get("message")
         return row, False
+    options = _options_problem(reference, document, task)
+    if options:
+        row.outcome, row.message = "differs", options
+        return row, False
     native = path != "rust" or _same_engine(reference, document)
+    other_build = (
+        "another build of the engine than the Python bindings "
+        f"({document['engine']['version']} against {reference['engine']['version']})"
+    )
+    if not native and not allow_other_build:
+        # the bitwise equivalence of the two paths needs one build of the engine
+        row.outcome = "differs"
+        row.message = (
+            f"{other_build}: the native rule needs the build of the bindings, "
+            "--allow-other-build compares it as another engine"
+        )
+        return row, False
     names = sorted(reference.get("outputs", {})) if native else [tasks.AGREEMENT]
     agreement, problem = _compare_outputs(reference, document, names, native)
     row.agreement = agreement
     if problem:
         row.outcome, row.message = "differs", problem
     elif not native:
-        row.message = (
-            "another build of the engine than the Python bindings "
-            f"({document['engine']['version']} against "
-            f"{reference['engine']['version']}), compared as another engine"
-        )
+        row.message = f"{other_build}, compared as another engine"
     return row, True
+
+
+def _options_problem(
+    reference: Mapping[str, Any],
+    document: Mapping[str, Any],
+    task: Mapping[str, Any] | None,
+) -> str | None:
+    """Get how the options a native path compiled the model with differ, `None` if not.
+
+    The options of the engine (`engine.options`, e.g. the optimization level
+    of the JIT of roadrunner) must be the ones of the Python path of the
+    engine and, for the C++ path, the level the task names: the outputs of
+    two levels can agree bit for bit while the timings measure other code.
+    """
+    ours = document["engine"].get("options") or {}
+    theirs = reference["engine"].get("options") or {}
+    if ours != theirs:
+        return (
+            f"the engine compiled the model with {ours or 'no options'}, the Python "
+            f"path with {theirs or 'no options'}"
+        )
+    level = ((task or {}).get("roadrunner") or {}).get("jit_optimization")
+    if (
+        document["engine"]["name"] == "roadrunner"
+        and level is not None
+        and ours.get("jit_optimization") != level
+    ):
+        return (
+            f"the engine compiled the model at {ours.get('jit_optimization')}, the "
+            f"task at {level}"
+        )
+    return None
 
 
 def _core_row(
@@ -404,9 +466,15 @@ def _core_row(
     document: Mapping[str, Any] | None,
     corpus: str,
     model: str,
-    baselines: Mapping[str, Mapping[str, str]],
+    baselines: Mapping[str, Mapping[str, Any]],
 ) -> Row:
-    """Check the agreement of the C++ path with the engine core against its baseline."""
+    """Check the agreement of the C++ path with the engine core against its baseline.
+
+    The outcome must be the one of the baseline (`changed` otherwise), and a
+    recorded difference must not grow beyond `GROWTH` times its recorded size
+    (`changed` as well); a model of the unstable list of the baseline is no
+    finding whatever its outcome.
+    """
     engine, path = BASELINE_PATH
     row = Row(corpus, model, path, engine, "core python", "pass")
     if (
@@ -421,24 +489,61 @@ def _core_row(
         row.agreement = agreement
         row.core_outcome = "differs" if problem else "pass"
         row.message = problem
-    outcomes = baselines.get(corpus)
-    row.baseline = None if outcomes is None else outcomes.get(model)
-    if row.baseline is None:
+    detail = f": {row.message}" if row.message else ""
+    baseline = baselines.get(corpus)
+    row.baseline = None if baseline is None else baseline["outcomes"].get(model)
+    if baseline is None or row.baseline is None:
         row.outcome = "new"
-        row.message = f"{row.core_outcome}, no baseline" + (
-            f": {row.message}" if row.message else ""
-        )
-    elif row.baseline != row.core_outcome:
+        row.message = f"{row.core_outcome}, no baseline{detail}"
+        return row
+    if model in baseline.get("unstable", []):
+        row.message = f"{row.core_outcome}, unstable in the baseline{detail}"
+        return row
+    if row.baseline != row.core_outcome:
         row.outcome = "changed"
         row.message = (
             f"the agreement with the core is '{row.core_outcome}', the baseline "
-            f"'{row.baseline}'" + (f": {row.message}" if row.message else "")
+            f"'{row.baseline}'{detail}"
         )
+        return row
+    grown = _growth(row.agreement, baseline.get("differences", {}).get(model))
+    if grown:
+        row.outcome = "changed"
+        row.message = grown
     elif row.core_outcome != "pass":
-        row.message = f"{row.core_outcome}, as in the baseline" + (
-            f": {row.message}" if row.message else ""
-        )
+        row.message = f"{row.core_outcome}, as in the baseline{detail}"
     return row
+
+
+def _growth(
+    agreement: Mapping[str, Any] | None, recorded: Mapping[str, Any] | None
+) -> str | None:
+    """Get how a difference grew beyond `GROWTH` times its recorded size, `None` if not.
+
+    The largest relative and the largest absolute difference are compared one
+    by one with the ones the baseline recorded for the model; a difference
+    which the baseline recorded as 0 or not at all grows from the criterion
+    (2.7e-7 relative, the absolute tolerance 1e-12), so a model which agrees
+    bit for bit is no finding for a difference well inside the criterion.
+    """
+    if not agreement or not recorded:
+        return None
+    floors = {
+        "max_rel": m.AGREEMENT_RTOL,
+        "max_abs": benchmark.TIGHT_ABSOLUTE_TOLERANCE,
+    }
+    for key, floor in floors.items():
+        now, before = agreement.get(key), recorded.get(key)
+        if now is None:
+            continue
+        limit = GROWTH * max(float(before or 0.0), floor)
+        if float(now) > limit:
+            return (
+                f"the {key.replace('_', ' ')}. difference to the core grew to {now:.3g} "
+                f"(column {agreement.get('worst')}), beyond {GROWTH:g} times the "
+                f"baseline's {before if before is not None else 0:.3g}"
+            )
+    return None
 
 
 def baseline_file(directory: Path, corpus: str) -> Path:
@@ -449,40 +554,82 @@ def baseline_file(directory: Path, corpus: str) -> Path:
 
 def read_baselines(
     directory: Path, corpora: Iterable[str]
-) -> dict[str, dict[str, str]]:
-    """Get the outcomes of the baselines of the corpora which have one, by corpus."""
+) -> dict[str, dict[str, Any]]:
+    """Get the baselines of the corpora which have one, by corpus."""
     found = {}
     for corpus in corpora:
         file = baseline_file(directory, corpus)
         if file.is_file():
-            found[corpus] = dict(
-                json.loads(file.read_text(encoding="utf-8"))["outcomes"]
-            )
+            found[corpus] = json.loads(file.read_text(encoding="utf-8"))
     return found
+
+
+class BaselineRefused(ValueError):
+    """A check whose agreements must not become a baseline."""
 
 
 def write_baselines(result: CheckResult, directory: Path) -> list[Path]:
     """Write the agreement of the C++ path with the core of every corpus as its baseline.
 
+    A difference of two paths is a finding and never a baseline: a check with
+    a native path which is `missing` or `differs` is refused. The outcomes of
+    a run are merged into the baseline of its corpus at the same version, so a
+    run of some models (`native tasks --models`) keeps the others and the
+    unstable list; a baseline of another version of the corpus is replaced.
+    Every model records its outcome and its largest differences with their
+    column (`differences`), from which a later run may not grow beyond
+    `GROWTH` times.
+
     Args:
-        result: the check, of every model of the corpora.
+        result: the check.
         directory: the directory of the baselines.
 
     Returns:
         The baselines written.
+
+    Raises:
+        BaselineRefused: for a check with a difference of two paths, or one
+            which compared nothing.
     """
+    findings = [r for r in result.rows if r.against != "core python" or r.path != "cpp"]
+    findings = [r for r in findings if r.outcome in ("missing", "differs")]
+    if result.compared == 0:
+        raise BaselineRefused("The check compared nothing, which is no baseline.")
+    if findings:
+        named = ", ".join(f"{r.model} ({r.path}: {r.outcome})" for r in findings[:5])
+        raise BaselineRefused(
+            f"The check has {len(findings)} differences of two paths, which are "
+            f"findings and no baseline: {named}."
+        )
     engine, path = BASELINE_PATH
-    by_corpus: dict[str, dict[str, str]] = defaultdict(dict)
+    by_corpus: dict[str, dict[str, Row]] = defaultdict(dict)
     for row in result.rows:
-        if row.against == "core python" and row.core_outcome is not None:
-            by_corpus[row.corpus][row.model] = row.core_outcome
+        if (row.path, row.against) == ("cpp", "core python") and row.core_outcome:
+            by_corpus[row.corpus][row.model] = row
     written = []
-    for corpus, outcomes in sorted(by_corpus.items()):
+    for corpus, rows in sorted(by_corpus.items()):
+        file = baseline_file(directory, corpus)
+        version = result.versions.get(corpus)
+        previous = (
+            json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
+        )
+        if previous.get("version") != version:
+            previous = {}
+        outcomes = dict(previous.get("outcomes", {}))
+        differences = dict(previous.get("differences", {}))
+        for model, row in rows.items():
+            outcomes[model] = str(row.core_outcome)
+            agreement = row.agreement or {}
+            differences[model] = {
+                "max_rel": agreement.get("max_rel"),
+                "max_abs": agreement.get("max_abs"),
+                "worst": agreement.get("worst"),
+            }
         ordered = dict(sorted(outcomes.items()))
         content = {
             "schema": BASELINE_SCHEMA,
             "corpus": corpus,
-            "version": result.versions.get(corpus),
+            "version": version,
             "engine": engine,
             "path": path,
             "against": {
@@ -495,11 +642,13 @@ def write_baselines(result: CheckResult, directory: Path) -> list[Path]:
                 "absolute": benchmark.TIGHT_ABSOLUTE_TOLERANCE,
                 "relative": m.AGREEMENT_RTOL,
             },
+            "growth": GROWTH,
             "n_models": len(ordered),
             "n_passed": sum(1 for v in ordered.values() if v == "pass"),
             "outcomes": ordered,
+            "differences": dict(sorted(differences.items())),
+            "unstable": sorted(previous.get("unstable", [])),
         }
-        file = baseline_file(directory, corpus)
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
         written.append(file)
@@ -511,6 +660,7 @@ def check(
     paths: Sequence[str] = tuple(PATH_ENGINES),
     tasks_directory: Path | None = None,
     baselines: Path = BASELINES,
+    allow_other_build: bool = False,
 ) -> CheckResult:
     """Check that the paths of every model measured the same simulation, see the module.
 
@@ -522,6 +672,10 @@ def check(
             measured, and every measurement must record its sha256.
         baselines: the directory of the baselines of the agreement of the C++
             path with the engine core.
+        allow_other_build: compare a Rust path of another build of the engine
+            than the bindings by the scaled criterion, saying so, instead of
+            reporting it as a difference (the weekly run on the head of
+            develop of sbmlsim-core).
 
     Returns:
         The check.
@@ -568,6 +722,7 @@ def check(
                 corpus,
                 model,
                 task if task is not None else {"sha256": None},
+                allow_other_build,
             )
             rows.append(row)
             compared += int(was_compared)

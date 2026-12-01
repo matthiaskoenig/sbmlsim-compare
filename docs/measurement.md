@@ -9,7 +9,7 @@ Every path of the package which simulates a model writes the same document, the 
 | `corpus` | `name` and the pinned `version` of the corpus |
 | `model` | its `id` in the corpus, its file (`source`, relative to the root of the corpus), the `sha256` of the file and the `tags` of the corpus |
 | `simulation` | `kind` (`timecourse`, `petab`, `sedml`, `scan`), `start`, `end`, `steps` or `times`, the `points` of a scan, the `selections`, the `changes` as sbmlsim writes them, the `tolerances` of the integrator and the file of the corpus the simulation is read from (`reference`) |
-| `engine` | `name` (`core`, `roadrunner`, `copasi`, `amici`) and `version`, the one of its distribution for the Python path |
+| `engine` | `name` (`core`, `roadrunner`, `copasi`, `amici`), `version`, the one of its distribution for the Python path, and the `options` it compiled the model with, e.g. the optimization level of the JIT of roadrunner (`jit_optimization`) of the native benchmark |
 | `path` | `python`, `rust` or `cpp` |
 | `status` | `code` (`ok`, `unsupported` with the reason, `failed` with the message), `message` and the `outcome` in the words of the corpus, the value of its baseline |
 | `timings` | the phases by name (`load`, `compile`, `instantiate`, `simulate`, `scan_serial`, `scan_parallel`, ...), each the `median` of its `rounds` in seconds with the time of every round, the timed `calls` of a round and the `warmups` before them |

@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-01T01:15:09+00:00",
+ "created": "2026-12-01T03:13:34+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -126,7 +126,10 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git f35126ec)"
+  "version": "2.12.0 (git f35126ec)",
+  "options": {
+   "jit_optimization": "O2"
+  }
  },
  "path": "cpp",
  "status": {
@@ -136,33 +139,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.07160862,
+   "median": 0.037819991,
    "rounds": [
-    0.07160862
+    0.037819991
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.0075477265,
+   "median": 0.0052525435,
    "rounds": [
-    0.0075477265,
-    0.007609563,
-    0.007276871,
-    0.0075795945,
-    0.007287949
+    0.0051201445,
+    0.005100314,
+    0.0052525435,
+    0.0056329725,
+    0.005415787
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.001595277,
+   "median": 0.000966094,
    "rounds": [
-    0.001624712,
-    0.001595277,
-    0.0015772264999999999,
-    0.0016459690000000002,
-    0.0013976955000000002
+    0.000890381,
+    0.000966094,
+    0.0009004684999999999,
+    0.0011940190000000002,
+    0.0011264355
    ],
    "calls": 20,
    "warmups": 3
@@ -204,7 +207,7 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "056b3efcf85ca7f270f5846a707f5d355eeb65bfb8c344474f0805ac708ead3f"
+  "sha256": "c0a860e188e712965ad1a472a593fbc8a16b8a197a3171a7cf31bccacea1c7fa"
  },
  "outputs": {
   "timed": {

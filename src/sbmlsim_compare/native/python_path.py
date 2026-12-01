@@ -218,6 +218,10 @@ def _roadrunner_document(
         tags=task["model"]["tags"],
     )
     document["task"] = {"file": task["file"], "sha256": task["sha256"]}
+    if roadrunner.model is not None:
+        document["engine"]["options"] = {
+            "jit_optimization": str(roadrunner.model.jit_optimization)
+        }
     document["outputs"] = {
         name: outputs.encode(columns, values)
         for name, (columns, values) in roadrunner.outputs.items()

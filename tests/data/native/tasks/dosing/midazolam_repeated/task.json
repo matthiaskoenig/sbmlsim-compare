@@ -841,6 +841,7 @@
    "file": "roadrunner.xml",
    "sha256": "0f441a94147c0cb06f8c2819ff25554666ee4dd7419e9e19fc79934773e91531"
   },
+  "jit_optimization": "O2",
   "selections": [
    "time",
    "PODOSE_mid",
@@ -1116,5 +1117,5 @@
    }
   }
  },
- "sha256": "e824633078dd6624bf53e170d51ca56b99ae31b95fc859c180f1c62440436708"
+ "sha256": "26f730ff268d3f5a66a08e70fe7b3679e49e9a54dc7ce980df07bad878fba97c"
 }

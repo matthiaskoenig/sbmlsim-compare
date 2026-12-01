@@ -280,8 +280,10 @@ jobs:
       # also after a path which failed, whose models the check names
       if: ${{ !cancelled() }}
       run: |
+        # the Rust path is the head of develop of sbmlsim-core, another build
+        # than the bindings: it is compared as another engine, and says so
         uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
-          --json results/native.json | tee results/native.md
+          --allow-other-build --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
       if: ${{ always() }}

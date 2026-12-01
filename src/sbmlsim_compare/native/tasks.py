@@ -502,7 +502,7 @@ class Roadrunner:
 
     Attributes:
         block: the part `roadrunner` of the task: the SBML roadrunner
-            compiles, the selections, the segment plan (`segments`), the
+            compiles, the optimization level of its JIT, the selections, the segment plan (`segments`), the
             reason the C++ harness does not simulate it, and per simulation
             the settings of CVODE as the Python path set them.
         sbml: the SBML roadrunner compiles, `None` for a model it refuses.
@@ -553,6 +553,7 @@ def _roadrunner(model: NativeModel, selections: Sequence[str]) -> Roadrunner:
 
     block: dict[str, Any] = {
         "sbml": None,
+        "jit_optimization": None,
         "selections": list(selections),
         "segments": None,
         "unsupported": None,
@@ -565,6 +566,9 @@ def _roadrunner(model: NativeModel, selections: Sequence[str]) -> Roadrunner:
         message = f"{type(err).__name__}: {err}"
         block["unsupported"] = f"roadrunner does not load the model: {message}"
         return Roadrunner(block, None, {}, None, message)
+    # the level the Python path compiled the model at, which the C++ path
+    # compiles it at (`resolve_jit_optimization`, `SBMLSIM_JIT_OPTIMIZATION`)
+    block["jit_optimization"] = str(loaded.jit_optimization)
     block["sbml"] = {
         "file": ROADRUNNER_SBML_FILE,
         "sha256": hashlib.sha256(loaded.loaded_sbml.encode("utf-8")).hexdigest(),
