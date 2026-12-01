@@ -37,6 +37,8 @@ Each package has its script, run in the environment of a checkout of that packag
 | pkpdsim | `scripts/record_pkpdsim.py` | the tag 0.49.0 (26ebefa) | pkpdsim 0.49.0, sbmlsim 0.59.0, sbmlsim-core 0.49.0, libroadrunner 2.12.0.dev714, no COPASI |
 | pkdb_models | `scripts/record_pkdb_models.py` | `develop` at bff57d26, on sbmlsim 0.59.1 | pkdb-models 0.12.0 at that commit, pkpdsim 0.49.1, sbmlsim 0.59.1, sbmlsim-core 0.49.1, libroadrunner 2.12.0.dev724, no COPASI |
 
+The records of roadrunner which the tests of sbmlsim compare the engine core with, `tests/data/before_switch/` of sbmlsim, were written by `scripts/record_roadrunner.py` in a checkout of sbmlsim 0.59 (commit `7ad7c2c8` of the branch `archive/engine-removal-records`); the script moved here from sbmlsim, which keeps the records and the tests against them, and its docstring has the commands.
+
 The scripts of the tissue models write their figures and tables into the checkout of pkdb_models when they run (e.g. `tpm/iri/models/output/iri_liver.tsv`); `record_pkdb_models.py` checks out every tracked file a part rewrote again before it writes the record of the part, so the provenance names the clean commit. All of them on python 3.14.10 on Linux x86_64 (glibc 2.39), the provenance of every record names the exact versions.
 
 ```bash
