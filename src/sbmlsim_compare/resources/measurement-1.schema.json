@@ -91,12 +91,35 @@
       }
     },
     "values": {"type": "object", "description": "further numbers of the corpus, e.g. the log-likelihood of a PEtab problem and its reference", "additionalProperties": {"type": ["number", "null"]}},
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "sha256"],
+      "description": "the task of the native benchmark the measurement simulated (`python -m sbmlsim_compare native tasks`): the paths of one model which measured the same simulation share its sha256",
+      "properties": {
+        "file": {"type": "string", "description": "the file of the task relative to the directory of the tasks"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "the sha256 the task carries, of its content and of its SBML"}
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "description": "the output of the simulations of a task by their names (`timed`, `agreement`), which the equivalence check of the native benchmark compares",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["columns", "values"],
+        "properties": {
+          "columns": {"type": "array", "items": {"type": "string"}, "description": "the columns, `time` first"},
+          "values": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/value"}}, "description": "the rows, every one a value per column"}
+        }
+      }
+    },
     "environment": {
       "type": "object",
       "additionalProperties": false,
       "required": ["python", "machine", "packages"],
       "properties": {
-        "python": {"type": "string"},
+        "python": {"type": ["string", "null"], "description": "the version of python, null for a native path, which runs no python"},
         "machine": {
           "type": "object",
           "additionalProperties": false,
@@ -106,7 +129,8 @@
             "release": {"type": "string"},
             "architecture": {"type": "string"},
             "processor": {"type": "string"},
-            "cpus": {"type": "integer", "minimum": 1}
+            "cpus": {"type": "integer", "minimum": 1},
+            "libc": {"type": ["string", "null"], "description": "the C library the process runs on, e.g. glibc, whose functions (pow) a native engine takes: values of two native builds are bitwise equal on glibc only"}
           }
         },
         "packages": {"type": "object", "additionalProperties": {"type": ["string", "null"]}, "description": "the version of every package by its distribution, null when it is not installed"},
@@ -132,6 +156,10 @@
     }
   },
   "$defs": {
+    "value": {
+      "oneOf": [{"type": "number"}, {"enum": ["NaN", "Infinity", "-Infinity"]}],
+      "description": "a number, the shortest decimal which reads back as its double, or a value which is not finite by its name"
+    },
     "timing": {
       "type": "object",
       "additionalProperties": false,
@@ -158,7 +186,7 @@
           "additionalProperties": false,
           "required": ["kind"],
           "properties": {
-            "kind": {"enum": ["scaled", "pointwise", "petab"], "description": "scaled: max_rel is the largest difference of a column over the largest magnitude of that column in the reference, max_abs the largest difference of a column which is zero in the reference, over the values finite in both (sbmlsim's benchmark, docs/benchmarks.md), passed when max_rel <= relative and max_abs <= absolute, the absolute tolerance of the integration, every column of the reference was compared and at least one value; pointwise: |c - u| <= absolute + relative |c| at every point (the SBML Test Suite); petab: |c - u| <= absolute at every simulation and the log-likelihood within its tolerance (the PEtab suites)"},
+            "kind": {"enum": ["scaled", "pointwise", "petab", "native"], "description": "native: two builds of one engine on the same request, every value bitwise equal where both ran on glibc (relative 0) and within relative 1e-7 of the reference elsewhere (relative 1e-7), the rule of the tests of sbmlsim-core, every column and row of the reference compared; scaled: max_rel is the largest difference of a column over the largest magnitude of that column in the reference, max_abs the largest difference of a column which is zero in the reference, over the values finite in both (sbmlsim's benchmark, docs/benchmarks.md), passed when max_rel <= relative and max_abs <= absolute, the absolute tolerance of the integration, every column of the reference was compared and at least one value; pointwise: |c - u| <= absolute + relative |c| at every point (the SBML Test Suite); petab: |c - u| <= absolute at every simulation and the log-likelihood within its tolerance (the PEtab suites)"},
             "absolute": {"type": ["number", "null"]},
             "relative": {"type": ["number", "null"]}
           }

@@ -1516,7 +1516,9 @@ def result_from_measurements(
     so a run which was stored is rendered again without measuring again.
 
     Args:
-        documents: measurements; the ones of another corpus are left out.
+        documents: measurements; the ones of another corpus are left out, and
+            so are the ones of the native benchmark (a native path, or a task
+            of `sbmlsim_compare.native`), which measures other phases.
         corpus: the corpus of the benchmark, whose models are taken in the
             order of `MODELS` and then in the order of the documents.
 
@@ -1526,7 +1528,13 @@ def result_from_measurements(
     Raises:
         ValueError: without a measurement of the benchmark.
     """
-    documents = [d for d in documents if d["corpus"]["name"] == corpus]
+    documents = [
+        d
+        for d in documents
+        if d["corpus"]["name"] == corpus
+        and d.get("path", "python") == "python"
+        and "task" not in d
+    ]
     if not documents:
         raise ValueError("There is no measurement of the benchmark.")
 
