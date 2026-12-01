@@ -43,7 +43,7 @@ dependencies = [
 	# its stable names only (`sbmlsim_api.txt`, `docs/public-api.md`)
 	"sbmlsim>=0.60.1",
 	# the planner and the engine core the other engines are compared with
-	"sbmlsim-core>=0.54.1",
+	"sbmlsim-core>=0.55.0",
 	# the validation of the measurement JSON against its JSON Schema
 	# (`sbmlsim_compare.measurement`)
 	"jsonschema>=4.25.1",
@@ -160,7 +160,7 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "src/sbmlsim_compare/__init_
 # dependency becomes `sbmlsim>=0.61.0`. The scheduled runs of the corpora move
 # it to the head of the branch (`uv add` of the source with the branch as its
 # `rev`, then `uv lock --upgrade`, `.github/workflows/corpora.yml`)
-sbmlsim = { git = "https://github.com/matthiaskoenig/sbmlsim", rev = "cfcdb51c19a5c5812a5c606b4a6c75d165ec9eaf" }
+sbmlsim = { git = "https://github.com/matthiaskoenig/sbmlsim", rev = "1d88e5d4a08730bd8910d2b932c0e4c73b459261" }
 # the builds of the branch `develop` of libroadrunner, a package index of their
 # wheels (matthiaskoenig/roadrunner-wheels, versions `<version>.dev<run>`);
 # `uv lock --upgrade-package libroadrunner` moves the lock to the latest build

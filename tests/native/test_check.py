@@ -504,15 +504,16 @@ def test_the_units_of_a_model_sbmlsim_cannot_read_are_none_and_logged(
 ) -> None:
     from sbmlsim_compare.native import outputs
 
-    # the kind celsius of SBML level 2 version 1, which sbmlsim reads no unit of
-    # (the kind avogadro, which this test used before, it reads since 0.60.1)
+    # a unit of a kind which SBML does not have, which sbmlsim reads no unit of
+    # (the kinds avogadro and celsius of level 2 version 1, which this test used
+    # before, it reads since 0.60.1 and 0.61.0)
     sbml = """<?xml version="1.0" encoding="UTF-8"?>
 <sbml xmlns="http://www.sbml.org/sbml/level2" level="2" version="1">
   <model id="m">
     <listOfUnitDefinitions>
       <unitDefinition id="temperature">
         <listOfUnits>
-          <unit kind="celsius"/>
+          <unit kind="furlong"/>
         </listOfUnits>
       </unitDefinition>
     </listOfUnitDefinitions>
