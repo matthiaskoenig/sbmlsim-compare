@@ -1,0 +1,292 @@
+// The dashboard in headless Chrome on the committed fixture of published results, at the width
+// of a desktop (1440 px) and of a phone (390 px), light and dark: no horizontal scroll of the
+// page, labels of at least 11 px on a phone, controls which do not move while the data loads,
+// the filters in the URL, the detail of a model with its figure, whose legend toggles a line.
+//
+//   node --test tests/dashboard/
+//   SITE=site node --test tests/dashboard/      # the built site, with the fixture in site/results
+//
+// Chrome is driven through its DevTools protocol over the WebSocket of Node, without a package;
+// `CHROME` names the browser, else the first of `google-chrome`, `chromium` and
+// `chromium-browser` on the path. Without one the tests are skipped.
+
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join, normalize, resolve } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+
+/** Where a path of the server is read from: the built site, or the dashboard and the fixture. */
+function fileOf(pathname) {
+  const path = normalize(decodeURIComponent(pathname));
+  if (process.env.SITE) return join(resolve(ROOT, process.env.SITE), path);
+  if (path.startsWith("/dashboard/")) return join(ROOT, "docs", path);
+  if (path.startsWith("/results/")) return join(ROOT, "tests/data/published", path.slice("/results/".length));
+  return null;
+}
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".wasm": "application/wasm",
+};
+
+function serve() {
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    let file = fileOf(url.pathname);
+    if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+    if (!file || !existsSync(file)) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
+    createReadStream(file).pipe(response);
+  });
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
+}
+
+function chromeBinary() {
+  if (process.env.CHROME) return process.env.CHROME;
+  for (const name of ["google-chrome", "chromium", "chromium-browser"]) {
+    if (spawnSync("which", [name]).status === 0) return name;
+  }
+  return null;
+}
+
+/** A session of the DevTools protocol on one page of a browser. */
+class Browser {
+  static async launch(binary) {
+    const profile = mkdtempSync(join(tmpdir(), "dashboard-chrome-"));
+    const child = spawn(binary, [
+      "--headless=new",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${profile}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-gpu",
+      "--hide-scrollbars",
+      "about:blank",
+    ]);
+    const url = await new Promise((done, fail) => {
+      let text = "";
+      child.stderr.on("data", (chunk) => {
+        text += chunk;
+        const found = text.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (found) done(found[1]);
+      });
+      child.on("exit", (code) => fail(new Error(`Chrome ended with ${code}: ${text}`)));
+    });
+    const browser = new Browser(child, profile, new WebSocket(url));
+    await new Promise((done) => browser.socket.addEventListener("open", done, { once: true }));
+    const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
+    browser.session = sessionId;
+    await browser.page("Page.enable");
+    await browser.page("Runtime.enable");
+    return browser;
+  }
+
+  constructor(child, profile, socket) {
+    this.child = child;
+    this.profile = profile;
+    this.socket = socket;
+    this.next = 0;
+    this.pending = new Map();
+    this.errors = [];
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id != null && this.pending.has(message.id)) {
+        const { done, fail } = this.pending.get(message.id);
+        this.pending.delete(message.id);
+        if (message.error) fail(new Error(message.error.message));
+        else done(message.result);
+      } else if (message.method === "Runtime.exceptionThrown") {
+        this.errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+      } else if (message.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(message.params.type)) {
+        this.errors.push(message.params.args.map((a) => a.value ?? a.description).join(" "));
+      }
+    });
+  }
+
+  send(method, params = {}, sessionId = undefined) {
+    const id = ++this.next;
+    this.socket.send(JSON.stringify({ id, method, params, sessionId }));
+    return new Promise((done, fail) => this.pending.set(id, { done, fail }));
+  }
+
+  page(method, params = {}) {
+    return this.send(method, params, this.session);
+  }
+
+  async evaluate(expression) {
+    const { result, exceptionDetails } = await this.page("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  }
+
+  async until(expression, what, timeout = 15000) {
+    const end = Date.now() + timeout;
+    while (Date.now() < end) {
+      if (await this.evaluate(expression)) return;
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    throw new Error(`timed out waiting for ${what}`);
+  }
+
+  async view(width, scheme) {
+    const phone = width < 600;
+    await this.page("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: phone ? 844 : 900,
+      deviceScaleFactor: 1,
+      mobile: phone,
+    });
+    await this.page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+  }
+
+  async open(url) {
+    await this.page("Page.navigate", { url });
+    await this.until("document.readyState === 'complete' && 'ready' in document.body.dataset", `the page ${url}`);
+  }
+
+  async close() {
+    // Chrome ends its own processes, whose pipes would keep Node waiting
+    await Promise.race([this.send("Browser.close").catch(() => {}), new Promise((done) => setTimeout(done, 2000))]);
+    this.socket.close();
+    this.child.kill();
+    this.child.stderr.destroy();
+    this.child.stdout.destroy();
+    this.child.unref();
+    rmSync(this.profile, { recursive: true, force: true });
+  }
+}
+
+/** The visible texts of the page smaller than a size, as `tag.class: size`. */
+const SMALL_TEXT = (size) => `[...document.querySelectorAll("body *")]
+  .filter((e) => e.offsetParent !== null && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+  .filter((e) => parseFloat(getComputedStyle(e).fontSize) < ${size})
+  .map((e) => e.tagName.toLowerCase() + "." + (e.getAttribute("class") ?? "") + ": " + getComputedStyle(e).fontSize)`;
+
+const CHROME = chromeBinary();
+
+describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the path" }, () => {
+  let server;
+  let browser;
+  let base;
+
+  before(async () => {
+    server = await serve();
+    base = `http://127.0.0.1:${server.address().port}/dashboard/`;
+    browser = await Browser.launch(CHROME);
+  });
+
+  after(async () => {
+    await browser?.close();
+    server?.closeAllConnections();
+    server?.close();
+  });
+
+  for (const width of [1440, 390]) {
+    for (const scheme of ["light", "dark"]) {
+      test(`the results at ${width} px, ${scheme}`, async () => {
+        browser.errors.length = 0;
+        await browser.view(width, scheme);
+        await browser.page("Page.addScriptToEvaluateOnNewDocument", {
+          source: `document.addEventListener("DOMContentLoaded", () => {
+            const rect = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+            const watch = () => { if ("loaded" in document.body.dataset) { window.__first = { filters: rect("#filters"), tabs: rect(".tabs"), run: rect("#run") }; } else requestAnimationFrame(watch); };
+            watch();
+          });`,
+        });
+        await browser.open(base);
+        await browser.until("document.querySelectorAll('#table tbody tr').length > 1", "the table");
+        const layout = await browser.evaluate(`(() => {
+          const rect = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+          return { scroll: document.documentElement.scrollWidth, inner: innerWidth, first: window.__first, now: { filters: rect("#filters"), tabs: rect(".tabs"), run: rect("#run") },
+            background: getComputedStyle(document.body).backgroundColor, overview: document.querySelectorAll("#overview tbody tr").length };
+        })()`);
+        assert.ok(layout.scroll <= layout.inner, `the page scrolls sideways: ${layout.scroll} > ${layout.inner}`);
+        assert.deepEqual(layout.now, layout.first, "a control moved while the data loaded");
+        assert.ok(layout.overview >= 6, "the overview has a row per engine and path");
+        const dark = layout.background === "rgb(15, 16, 18)";
+        assert.equal(dark, scheme === "dark", `the background is ${layout.background}`);
+        if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
+        assert.deepEqual(browser.errors, []);
+      });
+    }
+  }
+
+  test("the filters and the sorting are kept in the URL", async () => {
+    await browser.view(1440, "light");
+    await browser.open(base);
+    await browser.until("document.querySelectorAll('#table tbody tr').length > 1", "the table");
+    await browser.evaluate(`(() => {
+      const select = document.querySelector("#f-corpus");
+      select.value = "biomodels";
+      select.dispatchEvent(new Event("change"));
+      const engine = document.querySelector("#f-engine");
+      engine.value = "copasi";
+      engine.dispatchEvent(new Event("change"));
+    })()`);
+    await browser.until("location.search.includes('engine=copasi')", "the URL");
+    const rows = await browser.evaluate(`[...document.querySelectorAll("#table tbody tr")].map((tr) => tr.textContent)`);
+    assert.ok(rows.length > 0 && rows.every((text) => text.includes("BIOMD") && text.includes("copasi")));
+    await browser.evaluate(`document.querySelector('[data-sort="core_rel"]').click()`);
+    await browser.until("location.search.includes('sort=core_rel')", "the sort in the URL");
+    const search = await browser.evaluate("location.search");
+    assert.match(search, /corpus=biomodels/);
+    assert.match(search, /dir=desc/);
+    // the same URL opened again shows the same view
+    await browser.open(`${base}${search}`);
+    await browser.until("document.querySelectorAll('#table tbody tr').length > 0", "the table");
+    assert.equal(await browser.evaluate("document.querySelector('#f-engine').value"), "copasi");
+    assert.equal(await browser.evaluate(`document.querySelector('[data-sort="core_rel"]').closest("th").getAttribute("aria-sort")`), "descending");
+  });
+
+  for (const width of [1440, 390]) {
+    test(`the detail of a model at ${width} px draws every engine and path`, async () => {
+      browser.errors.length = 0;
+      await browser.view(width, "dark");
+      await browser.open(`${base}?model=native-benchmark:hctz`);
+      await browser.until("'drawn' in (document.querySelector('#model-figure')?.dataset ?? {})", "the figure");
+      const figure = await browser.evaluate(`(() => {
+        const entries = [...document.querySelectorAll("#model-figure .sbmlsim-legend-entry")];
+        return { scroll: document.documentElement.scrollWidth, inner: innerWidth, legend: entries.map((e) => e.dataset.legend),
+          buttons: entries.every((e) => e.getAttribute("role") === "button" && e.tabIndex === 0),
+          width: document.querySelector("#model-figure svg").getBoundingClientRect().width,
+          box: document.querySelector("#model-figure").clientWidth };
+      })()`);
+      assert.ok(figure.scroll <= figure.inner, `the page scrolls sideways: ${figure.scroll}`);
+      assert.deepEqual(figure.legend, ["core/python", "core/rust", "roadrunner/python", "roadrunner/cpp"]);
+      assert.ok(figure.buttons, "every legend entry is a button of the keyboard");
+      assert.ok(figure.width <= figure.box, "the figure fits its box");
+      // a legend entry hides the lines of its group
+      await browser.evaluate(`document.querySelector('#model-figure .sbmlsim-legend-entry[data-legend="roadrunner/cpp"]').dispatchEvent(new MouseEvent("click", { bubbles: true }))`);
+      const hidden = await browser.evaluate(`document.querySelectorAll('#model-figure .sbmlsim-hidden[data-legend="roadrunner/cpp"]').length`);
+      assert.ok(hidden > 0);
+      if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
+      assert.deepEqual(browser.errors, []);
+    });
+  }
+
+  test("the history draws the runs", async () => {
+    await browser.view(1440, "light");
+    await browser.open(`${base}?tab=history`);
+    await browser.until("'drawn' in (document.querySelector('#history-figure')?.dataset ?? {})", "the history");
+    const plots = await browser.evaluate("document.querySelectorAll('#history-figure .sbmlsim-plot').length");
+    assert.ok(plots >= 5);
+  });
+});

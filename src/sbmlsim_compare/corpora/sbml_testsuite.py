@@ -329,10 +329,12 @@ class CaseRun:
     Attributes:
         document: the measurement.
         columns: the simulated variables, `None` without a simulation.
+        time: the output times of the simulation, `None` without one.
     """
 
     document: dict[str, Any]
     columns: dict[str, np.ndarray] | None = None
+    time: np.ndarray | None = None
 
 
 def run_case(
@@ -409,6 +411,7 @@ def run_case(
         return CaseRun(document(m.status(code, _first_line(err), SIMULATION_ERROR)))
 
     columns = _columns(case, observed)
+    times = np.asarray(observed.values, dtype=float)[:, 0]
     expected = case.expected()
     reference = m.pointwise_agreement(expected, columns, case.absolute, case.relative)
     against_core = (
@@ -424,11 +427,13 @@ def run_case(
                 m.status(m.FAILED, message, MISSING_VARIABLE), reference, against_core
             ),
             columns,
+            times,
         )
     if not reference["passed"]:
         return CaseRun(
             document(m.status(m.OK, outcome=TOLERANCE), reference, against_core),
             columns,
+            times,
         )
 
     try:
@@ -439,9 +444,12 @@ def run_case(
         return CaseRun(
             document(m.status(m.OK, difference[:300], REPEAT), reference, against_core),
             columns,
+            times,
         )
     return CaseRun(
-        document(m.status(m.OK, outcome=PASS), reference, against_core), columns
+        document(m.status(m.OK, outcome=PASS), reference, against_core),
+        columns,
+        times,
     )
 
 
@@ -582,7 +590,11 @@ def failed_documents(
 
 
 def run_engines(
-    case: Case, engines: Sequence[str], root: Path, commit: str = SUITE_COMMIT
+    case: Case,
+    engines: Sequence[str],
+    root: Path,
+    commit: str = SUITE_COMMIT,
+    timecourses: bool = False,
 ) -> list[dict[str, Any]]:
     """Run a case on engines, the engine core first so the others are compared with it.
 
@@ -591,15 +603,31 @@ def run_engines(
         engines: the engines, in the order of `backends.ENGINES`.
         root: the directory of the semantic cases.
         commit: the commit of the suite.
+        timecourses: record the time course of every simulated case in its
+            measurement (`timecourse.record_timecourses`).
 
     Returns:
         The measurements, one per engine.
     """
     core: dict[str, np.ndarray] | None = None
-    documents = []
+    runs = []
     for engine in engines:
         run = run_case(case, engine, root, core=core, commit=commit)
         if engine == backends.CORE:
             core = run.columns
-        documents.append(run.document)
-    return documents
+        runs.append(run)
+    if timecourses:
+        from sbmlsim_compare.corpora.timecourse import record_timecourses
+
+        record_timecourses(
+            [
+                (
+                    run.document,
+                    None
+                    if run.columns is None or run.time is None
+                    else {"time": run.time, **run.columns},
+                )
+                for run in runs
+            ]
+        )
+    return [run.document for run in runs]

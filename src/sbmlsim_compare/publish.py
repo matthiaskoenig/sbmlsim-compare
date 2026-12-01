@@ -1,0 +1,732 @@
+"""The published results of a run of the corpora: the data of the dashboard.
+
+A run of the workflow `corpora` (weekly and on demand) measures every corpus on
+every engine and path; `publish` turns its measurement JSON into the files the
+dashboard reads, one directory per run on the branch `results` of the
+repository, which the deployment of the documentation serves under `results/`:
+
+```text
+index.json                              every run, with its pass counts (`compareindex/1`)
+runs/<UTC date>-<run id>/run.json       the run: versions, corpora, sizes (`comparerun/1`)
+runs/<...>/summary/<dataset>.json       a row per model, engine and path (`comparesummary/1`)
+runs/<...>/models/<dataset>/<key>.json  a model in detail, with its time courses (`comparemodel/1`)
+```
+
+A dataset is a corpus of the corpora runners (`sbml-testsuite`, ...) or of the
+native benchmark (`native-<corpus>`, a measurement with a `task`), so the
+Python path of a model in a corpus run and in the native benchmark, which
+simulate different things, stay apart. The summary of a dataset is compact,
+a header of columns and a row per measurement: the status, the result, the
+criterion values of every agreement and the median of every phase. The file
+of a model has every measurement of the model in full but its outputs, and
+its time courses (`timecourses_of`): the columns its figure plots
+(`MAX_PLOTS` at most, the columns of the largest differences first) with the
+line of every engine and path, thinned per plot by the thinning of the charts
+of sbmlsim-core (`kept_points`, at `THIN_TOLERANCE`, 1e-4 of the span of the
+axes of the plot) and stored as integers in steps of a power of ten of at
+most `RESOLUTION` (1e-5) of the span of their axis, a tenth of the tolerance
+of the thinning, each the difference to the one before it, so a page fetches
+the file when the model is opened and stays light. The dashboard draws them
+as one `figure/1` spec with the renderer of sbmlsim-core.
+
+The models of the latest `KEEP_MODELS` runs are published; an older run
+keeps its `run.json` and its summaries, which every run keeps for good.
+
+The result of a measurement is the outcome of its corpus, the word of its
+baseline (`pass`, `differs`, `not_read`, ...); the native benchmark records
+none, so a measurement of it is `pass` when every agreement it carries passed
+and `differs` otherwise.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import json
+import math
+import shutil
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+
+from sbmlsim_compare import measurement as m
+from sbmlsim_compare.backends import ENGINES
+from sbmlsim_compare.corpora.timecourse import TIMECOURSE_COLUMNS, shown_columns
+
+#: the contracts of the published files
+INDEX_CONTRACT: Final = "compareindex/1"
+RUN_CONTRACT: Final = "comparerun/1"
+SUMMARY_CONTRACT: Final = "comparesummary/1"
+MODEL_CONTRACT: Final = "comparemodel/1"
+
+#: the file of every run at the root of the published results
+INDEX_FILE: Final = "index.json"
+
+#: the directory of the runs
+RUNS_DIR: Final = "runs"
+
+#: the most plots of the figure of a model, the columns a corpus run records
+MAX_PLOTS: Final = TIMECOURSE_COLUMNS
+
+#: the finest step of the values of a time course as a share of the span of
+#: their axis, a tenth of the tolerance of the thinning
+RESOLUTION: Final = 1e-5
+
+#: the runs whose models are published, the latest ones
+KEEP_MODELS: Final = 8
+
+#: the hex digits of the file of a model, of the sha256 of its id
+KEY_DIGITS: Final = 16
+
+#: the output of a measurement a figure shows, the first one it has: the time
+#: course of a corpus run, the simulation `agreement` of the native benchmark
+#: (atol 1e-12, where the engines agree), else its timed simulation
+FIGURE_OUTPUTS: Final[tuple[str, ...]] = ("timecourse", "agreement", "timed")
+
+#: the phases in the order of the tables, others after them by name
+PHASES: Final[tuple[str, ...]] = (
+    "load",
+    "first_compile",
+    "compile",
+    "instantiate",
+    "runtime",
+    "simulate",
+    "scan_serial",
+    "scan_parallel",
+)
+
+#: the columns of a summary, `t:<phase>` the median of a phase after them
+SUMMARY_COLUMNS: Final[tuple[str, ...]] = (
+    "model",
+    "engine",
+    "path",
+    "code",
+    "result",
+    "message",
+    "core_rel",
+    "core_abs",
+    "core_worst",
+    "core_passed",
+    "reference_rel",
+    "reference_abs",
+    "reference_worst",
+    "reference_passed",
+    "python_rel",
+    "python_abs",
+    "python_worst",
+    "python_passed",
+)
+
+#: the agreements of a measurement in the order of the columns
+AGREEMENTS: Final[tuple[str, ...]] = ("core", "reference", "python")
+
+#: what every run says of its timings
+TIMINGS_NOTE: Final = (
+    "The timings are provisional: they are measured on the shared runners of "
+    "GitHub Actions, which are neither idle nor pinned, one model after the "
+    "other in a pool of four processes; the measurement of an idle machine "
+    "comes with the release 0.1.0 of the package."
+)
+
+#: what a dataset says of itself, by its id
+DATASET_NOTES: Final[dict[str, str]] = {
+    "native-biomodels": (
+        "BioModels has no baseline of the C++ path yet: the agreement of the "
+        "C++ path with the engine core on BioModels is new in every run until "
+        "a weekly run writes its baseline (baselines/native)."
+    ),
+    "petab-testsuite": "A PEtab problem has no time course: its values are the "
+    "simulations of its measurements and its log-likelihood.",
+    "petab-benchmark": "A PEtab problem has no time course: its values are the "
+    "simulations of its measurements and its log-likelihood.",
+}
+
+
+def dataset_of(document: Mapping[str, Any]) -> str:
+    """Get the dataset of a measurement: its corpus, `native-<corpus>` for the native benchmark."""
+    corpus = str(document["corpus"]["name"])
+    return f"native-{corpus}" if "task" in document else corpus
+
+
+def model_key(model_id: str) -> str:
+    """Get the name of the file of a model, the first hex digits of the sha256 of its id."""
+    return hashlib.sha256(model_id.encode("utf-8")).hexdigest()[:KEY_DIGITS]
+
+
+def result_of(document: Mapping[str, Any]) -> str:
+    """Get the result of a measurement, see the module."""
+    status = document["status"]
+    if "task" not in document:
+        return str(status.get("outcome") or status["code"])
+    if status["code"] != m.OK:
+        return str(status.get("outcome") or status["code"])
+    agreements = [a for a in document["agreement"].values() if a]
+    return "pass" if all(a["passed"] for a in agreements) else "differs"
+
+
+def _number(value: Any) -> float | None:
+    """Get a finite number, `None` for one which is not."""
+    if value is None or isinstance(value, bool):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def _ordered_phases(phases: Iterable[str]) -> list[str]:
+    """Get phases in the order of `PHASES`, others after them by name."""
+    found = set(phases)
+    return [p for p in PHASES if p in found] + sorted(found - set(PHASES))
+
+
+def _sort_key(engine: str, path: str) -> tuple[int, int]:
+    """Get the order of an engine and a path in the tables."""
+    order = list(ENGINES)
+    return (
+        order.index(engine) if engine in order else len(order),
+        list(m.PATHS).index(path) if path in m.PATHS else len(m.PATHS),
+    )
+
+
+@dataclass
+class _Entry:
+    """A measurement found in the inputs, without its outputs."""
+
+    file: Path
+    dataset: str
+    corpus: str
+    version: str
+    model: str
+    engine: str
+    path: str
+    row: dict[str, Any]
+
+
+@dataclass
+class _Found:
+    """The measurements of the inputs, the first of a model, engine and path."""
+
+    entries: dict[tuple[str, str, str, str], _Entry] = field(default_factory=dict)
+    duplicates: int = 0
+    packages: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
+    engines: dict[tuple[str, str], set[str]] = field(
+        default_factory=lambda: defaultdict(set)
+    )
+    machines: Counter[str] = field(default_factory=Counter)
+    pythons: set[str] = field(default_factory=set)
+    created: list[str] = field(default_factory=list)
+
+
+def _files(inputs: Sequence[Path]) -> Iterable[Path]:
+    """Get the JSON files of the inputs, every directory once, in the order given."""
+    seen: set[Path] = set()
+    for given in inputs:
+        root = Path(given).resolve()
+        if root in seen:
+            continue
+        seen.add(root)
+        yield from (sorted(root.rglob("*.json")) if root.is_dir() else [root])
+
+
+def _row(document: Mapping[str, Any]) -> dict[str, Any]:
+    """Get the summary of a measurement by the names of `SUMMARY_COLUMNS` and its phases."""
+    status = document["status"]
+    row: dict[str, Any] = {
+        "engine": document["engine"]["name"],
+        "path": document["path"],
+        "code": status["code"],
+        "result": result_of(document),
+        "message": status.get("message"),
+    }
+    for name in AGREEMENTS:
+        agreement = document["agreement"].get(name)
+        if agreement:
+            row[f"{name}_rel"] = _number(agreement.get("max_rel"))
+            row[f"{name}_abs"] = _number(agreement.get("max_abs"))
+            row[f"{name}_worst"] = agreement.get("worst")
+            row[f"{name}_passed"] = bool(agreement["passed"])
+    for phase, timing in document["timings"].items():
+        row[f"t:{phase}"] = _number(timing["median"])
+    return row
+
+
+def _collect(inputs: Sequence[Path]) -> _Found:
+    """Find the measurements of the inputs; the first of a model, engine and path is kept."""
+    found = _Found()
+    for path in _files(inputs):
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            continue
+        if not isinstance(document, dict) or document.get("schema") != m.SCHEMA_VERSION:
+            continue
+        dataset = dataset_of(document)
+        engine = document["engine"]["name"]
+        key = (dataset, str(document["model"]["id"]), engine, document["path"])
+        if key in found.entries:
+            found.duplicates += 1
+            continue
+        found.entries[key] = _Entry(
+            file=path,
+            dataset=dataset,
+            corpus=str(document["corpus"]["name"]),
+            version=str(document["corpus"]["version"]),
+            model=key[1],
+            engine=engine,
+            path=document["path"],
+            row=_row(document),
+        )
+        environment = document["environment"]
+        for name in environment["packages"]:
+            version = m.exact_version(name, environment)
+            if version is not None:
+                found.packages[name].add(version)
+        found.engines[(engine, document["path"])].add(
+            str(document["engine"]["version"])
+        )
+        found.machines[json.dumps(environment["machine"], sort_keys=True)] += 1
+        if environment.get("python"):
+            found.pythons.add(str(environment["python"]))
+        found.created.append(str(document["created"]))
+    return found
+
+
+def _write_json(path: Path, content: Any) -> int:
+    """Write compact JSON, its bytes."""
+    text = json.dumps(content, separators=(",", ":"), allow_nan=False)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text + "\n", encoding="utf-8")
+    return len(text) + 1
+
+
+@dataclass(frozen=True)
+class _Scale:
+    """The integer steps the values of an axis are stored in: `low + k * step`."""
+
+    low: float
+    step: float
+
+    @classmethod
+    def of(cls, values: Sequence[np.ndarray]) -> _Scale:
+        """Get the scale of the finite values of an axis."""
+        finite = [v[np.isfinite(v)] for v in values]
+        finite = [v for v in finite if v.size]
+        if not finite:
+            return cls(0.0, 1.0)
+        low = min(float(v.min()) for v in finite)
+        high = max(float(v.max()) for v in finite)
+        span = high - low
+        reference = span if span > 0 else abs(low)
+        if not reference > 0:
+            return cls(0.0, 1.0)
+        step = 10.0 ** math.floor(math.log10(reference * RESOLUTION))
+        return cls(math.floor(low / step) * step if span > 0 else low, step)
+
+    def integers(self, values: np.ndarray) -> list[int | None]:
+        """Get values as differences of integers of steps, a value which is not finite `None`.
+
+        The first finite value is its integer `k` of `low + k * step`, every
+        later one the difference to the integer of the finite value before
+        it, so the numbers of a smooth line stay short.
+        """
+        encoded: list[int | None] = []
+        before = 0
+        for v in values.tolist():
+            if not math.isfinite(v):
+                encoded.append(None)
+                continue
+            k = round((v - self.low) / self.step)
+            encoded.append(k - before)
+            before = k
+        return encoded
+
+    def to_dict(self) -> dict[str, float]:
+        """Get the scale as the file of a model has it."""
+        return {"low": self.low, "step": self.step}
+
+
+def _units(values: np.ndarray, low: float, span: float) -> np.ndarray:
+    """Get values in units of the span of their axis."""
+    return (values - low) / span if span > 0 else np.zeros_like(values)
+
+
+def _kept(
+    x: np.ndarray, y: np.ndarray, frame: tuple[float, float, float, float]
+) -> np.ndarray:
+    """Get the points of a line of a plot which are kept, as the chart of sbmlsim-core thins it.
+
+    A line of fewer than `THIN_MIN_POINTS` points is kept whole; otherwise the
+    points of its smallest and its largest value, every value which is not
+    finite with its neighbours and the points `kept_points` keeps within
+    `THIN_TOLERANCE` of the span of the axes of the plot.
+    """
+    thinning = _thinning()
+    if x.size < int(thinning.THIN_MIN_POINTS):
+        return np.ones(x.shape, dtype=bool)
+    x_low, x_span, y_low, y_span = frame
+    keep = np.zeros(x.shape, dtype=bool)
+    finite = np.isfinite(y)
+    if finite.any():
+        keep[np.argmin(np.where(finite, y, np.inf))] = True
+        keep[np.argmax(np.where(finite, y, -np.inf))] = True
+    return np.asarray(
+        thinning.kept_points(
+            _units(x, x_low, x_span),
+            _units(y, y_low, y_span),
+            float(thinning.THIN_TOLERANCE),
+            keep=keep,
+        ),
+        dtype=bool,
+    )
+
+
+def _frame(values: Sequence[np.ndarray]) -> tuple[float, float]:
+    """Get the low end and the span of the finite values of an axis."""
+    finite = [v[np.isfinite(v)] for v in values]
+    finite = [v for v in finite if v.size]
+    if not finite:
+        return 0.0, 0.0
+    low = min(float(v.min()) for v in finite)
+    return low, max(float(v.max()) for v in finite) - low
+
+
+def timecourses_of(documents: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Get the time courses of the measurements of a model, every engine and path.
+
+    Args:
+        documents: the measurements of the model, in the order of the engines
+            and paths.
+
+    Returns:
+        The output shown (`FIGURE_OUTPUTS`), the columns plotted and how many
+        the model has, the scale of the time and of every column, and per
+        engine and path its points per column (`[x, y]`, integers of the
+        scales, each the difference to the integer before it, `None` for a
+        column it lacks); `None` when no measurement has an output.
+    """
+    from sbmlsim_compare.native.outputs import decode
+
+    found: list[tuple[Mapping[str, Any], dict[str, np.ndarray]]] = []
+    output = None
+    for document in documents:
+        outputs = document.get("outputs") or {}
+        name = next((n for n in FIGURE_OUTPUTS if n in outputs), None)
+        if name is None:
+            continue
+        columns, values = decode(outputs[name])
+        if not columns or columns[0] != "time" or len(values) == 0:
+            continue
+        output = output or name
+        found.append((document, {c: values[:, k] for k, c in enumerate(columns)}))
+    if not found:
+        return None
+    every: list[str] = []
+    for _document, columns in found:
+        every.extend(c for c in columns if c != "time" and c not in every)
+    plotted = shown_columns([d for d, _c in found], every, MAX_PLOTS)
+    times = [columns["time"] for _d, columns in found]
+    time_scale = _Scale.of(times)
+    x_low, x_span = _frame(times)
+    scales = []
+    lines: list[dict[str, Any]] = [
+        {"engine": d["engine"]["name"], "path": d["path"], "points": []}
+        for d, _c in found
+    ]
+    for column in plotted:
+        values = [c[column] for _d, c in found if column in c]
+        scale = _Scale.of(values)
+        scales.append(scale.to_dict())
+        y_low, y_span = _frame(values)
+        for line, (_document, columns) in zip(lines, found, strict=True):
+            if column not in columns:
+                line["points"].append(None)
+                continue
+            x, y = columns["time"], columns[column]
+            kept = _kept(x, y, (x_low, x_span, y_low, y_span))
+            line["points"].append(
+                [time_scale.integers(x[kept]), scale.integers(y[kept])]
+            )
+    return {
+        "output": output,
+        "columns": plotted,
+        "total": len(every),
+        "time": time_scale.to_dict(),
+        "scales": scales,
+        "lines": lines,
+    }
+
+
+def _measurement_detail(document: Mapping[str, Any]) -> dict[str, Any]:
+    """Get a measurement as the file of its model has it, without its outputs."""
+    detail = {
+        "engine": document["engine"],
+        "path": document["path"],
+        "created": document["created"],
+        "status": document["status"],
+        "result": result_of(document),
+        "timings": document["timings"],
+        "agreement": document["agreement"],
+    }
+    if document.get("values"):
+        detail["values"] = document["values"]
+    return detail
+
+
+def _model_file(dataset: str, entries: Sequence[_Entry], out: Path) -> tuple[int, bool]:
+    """Write the file of a model; its bytes and whether it has time courses."""
+    documents = [json.loads(e.file.read_text(encoding="utf-8")) for e in entries]
+    first = documents[0]
+    simulation = {
+        k: v
+        for k, v in first["simulation"].items()
+        if k in ("kind", "start", "end", "steps", "points", "tolerances", "reference")
+    }
+    timecourses = timecourses_of(documents)
+    content = {
+        "contract": MODEL_CONTRACT,
+        "dataset": dataset,
+        "corpus": first["corpus"],
+        "model": first["model"],
+        "simulation": simulation,
+        "measurements": [_measurement_detail(d) for d in documents],
+        "timecourses": timecourses,
+    }
+    size = _write_json(out / f"{model_key(entries[0].model)}.json", content)
+    return size, timecourses is not None
+
+
+def _summary(
+    dataset: str, entries: Sequence[_Entry], timecourses: Mapping[str, bool]
+) -> dict[str, Any]:
+    """Get the summary of a dataset."""
+    phases = _ordered_phases(
+        p.removeprefix("t:") for e in entries for p in e.row if p.startswith("t:")
+    )
+    columns = [*SUMMARY_COLUMNS, *(f"t:{p}" for p in phases)]
+    models = sorted({e.model for e in entries})
+    index = {model: k for k, model in enumerate(models)}
+    rows = []
+    for entry in sorted(
+        entries, key=lambda e: (index[e.model], *_sort_key(e.engine, e.path))
+    ):
+        values = {**entry.row, "model": index[entry.model]}
+        rows.append([values.get(c) for c in columns])
+    first = entries[0]
+    content: dict[str, Any] = {
+        "contract": SUMMARY_CONTRACT,
+        "dataset": dataset,
+        "corpus": first.corpus,
+        "kind": "native" if dataset.startswith("native-") else "corpus",
+        "version": first.version,
+        "columns": columns,
+        "models": [
+            {
+                "id": model,
+                "key": model_key(model),
+                "timecourses": timecourses.get(model, False),
+            }
+            for model in models
+        ],
+        "rows": rows,
+    }
+    if dataset in DATASET_NOTES:
+        content["note"] = DATASET_NOTES[dataset]
+    return content
+
+
+def _counts(entries: Iterable[_Entry]) -> dict[str, list[int]]:
+    """Get the models which pass and the models per engine and path, `engine/path` keyed."""
+    counts: dict[str, list[int]] = {}
+    for entry in sorted(entries, key=lambda e: _sort_key(e.engine, e.path)):
+        count = counts.setdefault(f"{entry.engine}/{entry.path}", [0, 0])
+        count[0] += entry.row["result"] == "pass"
+        count[1] += 1
+    return counts
+
+
+def run_id_of(run: str, created: datetime.datetime) -> str:
+    """Get the id of a published run: its UTC date and the id of its workflow run."""
+    safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in run).strip("-")
+    if not safe:
+        raise ValueError(f"The run id '{run}' has no letter or digit.")
+    return f"{created.astimezone(datetime.UTC):%Y-%m-%d}-{safe}"
+
+
+def read_index(root: Path) -> dict[str, Any]:
+    """Read the index of the published results, an empty one where there is none."""
+    path = Path(root) / INDEX_FILE
+    if not path.is_file():
+        return {"contract": INDEX_CONTRACT, "runs": []}
+    index = json.loads(path.read_text(encoding="utf-8"))
+    if index.get("contract") != INDEX_CONTRACT:
+        raise ValueError(f"{path} is no {INDEX_CONTRACT} but {index.get('contract')}.")
+    return index
+
+
+@dataclass(frozen=True)
+class Published:
+    """A run written into the published results.
+
+    Attributes:
+        directory: the directory of the run.
+        run: its `run.json`.
+    """
+
+    directory: Path
+    run: dict[str, Any]
+
+
+def publish(
+    inputs: Sequence[Path],
+    root: Path,
+    run: str,
+    *,
+    commit: str | None = None,
+    run_url: str | None = None,
+    trigger: str | None = None,
+    timings_note: str | None = None,
+    created: datetime.datetime | None = None,
+) -> Published:
+    """Publish the measurements of a run into the published results.
+
+    Args:
+        inputs: the directories (or files) of the measurements, e.g. the
+            artifacts of the jobs of a run; of the measurements of one model,
+            engine and path in a dataset the first is kept, in the order of
+            the inputs and of their files.
+        root: the published results, the checkout of the branch `results`:
+            the run goes into `runs/<UTC date>-<run>/` (replaced when it is
+            there), `index.json` lists it, and the models of the runs before
+            the latest `KEEP_MODELS` are removed (`models` of their entry
+            false).
+        run: the id of the workflow run, e.g. `GITHUB_RUN_ID`.
+        commit: the commit of sbmlsim-compare the run measured with.
+        run_url: the page of the workflow run.
+        trigger: what started the run, e.g. `schedule` or `workflow_dispatch`.
+        timings_note: what the run says of its timings beside `TIMINGS_NOTE`,
+            e.g. that its machine was loaded.
+        created: the time of the publication, now without.
+
+    Returns:
+        The directory of the run and its `run.json`.
+
+    Raises:
+        ValueError: when the inputs hold no measurement.
+    """
+    created = created or datetime.datetime.now(datetime.UTC)
+    found = _collect(inputs)
+    if not found.entries:
+        raise ValueError(f"No measurement in {', '.join(str(p) for p in inputs)}.")
+    run_id = run_id_of(run, created)
+    directory = Path(root) / RUNS_DIR / run_id
+    if directory.exists():
+        shutil.rmtree(directory)
+    by_dataset: dict[str, list[_Entry]] = defaultdict(list)
+    for entry in found.entries.values():
+        by_dataset[entry.dataset].append(entry)
+    sizes: dict[str, dict[str, int]] = {}
+    datasets = []
+    for dataset in sorted(by_dataset):
+        entries = by_dataset[dataset]
+        by_model: dict[str, list[_Entry]] = defaultdict(list)
+        for entry in entries:
+            by_model[entry.model].append(entry)
+        with_timecourses: dict[str, bool] = {}
+        model_bytes = 0
+        for model, group in sorted(by_model.items()):
+            group.sort(key=lambda e: _sort_key(e.engine, e.path))
+            size, with_timecourses[model] = _model_file(
+                dataset, group, directory / "models" / dataset
+            )
+            model_bytes += size
+        summary = _summary(dataset, entries, with_timecourses)
+        summary_bytes = _write_json(directory / "summary" / f"{dataset}.json", summary)
+        sizes[dataset] = {"summary": summary_bytes, "models": model_bytes}
+        datasets.append(
+            {
+                "id": dataset,
+                "corpus": summary["corpus"],
+                "kind": summary["kind"],
+                "version": summary["version"],
+                "models": len(by_model),
+                "measurements": len(entries),
+                "timecourses": sum(with_timecourses.values()),
+                "counts": _counts(entries),
+                "bytes": summary_bytes + model_bytes,
+            }
+        )
+    total = sum(s["summary"] + s["models"] for s in sizes.values())
+    content: dict[str, Any] = {
+        "contract": RUN_CONTRACT,
+        "id": run_id,
+        "created": created.astimezone(datetime.UTC).isoformat(timespec="seconds"),
+        "measured": {"first": min(found.created), "last": max(found.created)},
+        "commit": commit,
+        "run_url": run_url,
+        "trigger": trigger,
+        "engines": [
+            {"engine": engine, "path": path, "versions": sorted(versions)}
+            for (engine, path), versions in sorted(
+                found.engines.items(), key=lambda item: _sort_key(*item[0])
+            )
+        ],
+        "packages": {name: sorted(v) for name, v in sorted(found.packages.items())},
+        "python": sorted(found.pythons),
+        "machines": [
+            {**json.loads(machine), "measurements": count}
+            for machine, count in found.machines.most_common()
+        ],
+        "datasets": datasets,
+        "duplicates": found.duplicates,
+        "thinning": {
+            "tolerance": float(_thinning().THIN_TOLERANCE),
+            "resolution": RESOLUTION,
+        },
+        "notes": {"timings": TIMINGS_NOTE, "run": timings_note},
+        "bytes": total,
+    }
+    _write_json(directory / "run.json", content)
+    index = read_index(root)
+    runs = [r for r in index["runs"] if r.get("id") != run_id]
+    runs.append(
+        {
+            "id": run_id,
+            "created": content["created"],
+            "commit": commit,
+            "run_url": run_url,
+            "trigger": trigger,
+            "bytes": total,
+            "models": True,
+            "counts": {d["id"]: d["counts"] for d in datasets},
+        }
+    )
+    runs.sort(key=lambda r: (r["created"], r["id"]))
+    for kept, entry in enumerate(reversed(runs)):
+        if kept >= KEEP_MODELS and entry.get("models", True):
+            shutil.rmtree(
+                Path(root) / RUNS_DIR / entry["id"] / "models", ignore_errors=True
+            )
+            entry["models"] = False
+    _write_json(Path(root) / INDEX_FILE, {"contract": INDEX_CONTRACT, "runs": runs})
+    return Published(directory, content)
+
+
+def _thinning() -> Any:
+    """Get the thinning of the charts of sbmlsim-core, `sbmlsim_core.chart.thinning`."""
+    import importlib
+
+    from sbmlsim.engine import import_core
+
+    import_core()
+    return importlib.import_module("sbmlsim_core.chart.thinning")
+
+
+def size_text(size: int) -> str:
+    """Get a size in bytes as a text, e.g. `3.2 MB`."""
+    for unit, scale in (("GB", 1e9), ("MB", 1e6), ("kB", 1e3)):
+        if size >= scale:
+            return f"{size / scale:.1f} {unit}"
+    return f"{size} B"

@@ -1,0 +1,142 @@
+// The data of the dashboard: the rows of a summary, the filters, the sorting, the state in the
+// URL and the figures, on the committed fixture of published results.
+//
+//   node --test tests/dashboard/
+
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { test } from "node:test";
+
+import {
+  DEFAULT_STATE,
+  datasetLabel,
+  decode,
+  filterRows,
+  formatNumber,
+  formatSeconds,
+  historySpec,
+  overview,
+  pageOf,
+  parseState,
+  phasesOf,
+  resultStyle,
+  rowsOf,
+  sortDatasets,
+  sortRows,
+  stateToSearch,
+  timecourseSpec,
+} from "../../docs/dashboard/data.js";
+import { loadPlot } from "../../docs/dashboard/vendor/sbmlsim-core/plot.mjs";
+
+const FIXTURE = new URL("../data/published/", import.meta.url);
+const read = (path) => JSON.parse(readFileSync(new URL(path, FIXTURE), "utf8"));
+const index = read("index.json");
+const latest = index.runs.at(-1);
+const run = read(`runs/${latest.id}/run.json`);
+const rows = run.datasets.flatMap((d) => rowsOf(read(`runs/${run.id}/summary/${d.id}.json`)));
+const plot = await loadPlot(new URL("../../docs/dashboard/vendor/sbmlsim-core/plot.wasm", import.meta.url));
+
+test("the fixture has every engine and path", () => {
+  const pairs = new Set(rows.map((r) => `${r.engine}/${r.path}`));
+  for (const pair of ["core/python", "roadrunner/python", "copasi/python", "amici/python", "core/rust", "roadrunner/cpp"]) {
+    assert.ok(pairs.has(pair), pair);
+  }
+  assert.ok(new Set(rows.map((r) => r.dataset)).size >= 5);
+});
+
+test("a row has its model, dataset, result and criterion values", () => {
+  const row = rows.find((r) => r.dataset === "sbml-testsuite" && r.engine === "roadrunner");
+  assert.equal(typeof row.model, "string");
+  assert.equal(row.key.length, 16);
+  assert.equal(typeof row.result, "string");
+  assert.equal(typeof row.core_passed, "boolean");
+  assert.equal(typeof row.reference_passed, "boolean");
+  assert.ok(row["t:simulate"] > 0);
+});
+
+test("the state of a view goes into its URL and back", () => {
+  const state = { ...DEFAULT_STATE, corpus: "biomodels", engine: "copasi", status: "fail", q: "BIOMD 10", tab: "timings", sort: "core_rel", dir: "desc", page: 3, model: { dataset: "petab-testsuite", id: "sbml/0001" } };
+  const search = stateToSearch(state);
+  assert.deepEqual(parseState(search), state);
+  assert.equal(stateToSearch(DEFAULT_STATE), "");
+  assert.deepEqual(parseState("?engine=nonsense&path=java&tab=x&page=-2"), DEFAULT_STATE);
+});
+
+test("the filters keep the rows of a corpus, engine, path, status and search", () => {
+  const state = { ...DEFAULT_STATE, corpus: "biomodels", engine: "roadrunner" };
+  const kept = filterRows(rows, state);
+  assert.ok(kept.length > 0);
+  assert.ok(kept.every((r) => r.dataset === "biomodels" && r.engine === "roadrunner"));
+  const failed = filterRows(rows, { ...DEFAULT_STATE, status: "fail" });
+  assert.ok(failed.length > 0 && failed.every((r) => r.result !== "pass"));
+  const passed = filterRows(rows, { ...DEFAULT_STATE, status: "pass" });
+  assert.equal(passed.length + failed.length, rows.length);
+  const searched = filterRows(rows, { ...DEFAULT_STATE, q: "biomd 0012" });
+  assert.ok(searched.length > 0 && searched.every((r) => r.model.toLowerCase().includes("biomd")));
+  const native = filterRows(rows, { ...DEFAULT_STATE, path: "cpp" });
+  assert.ok(native.every((r) => r.dataset.startsWith("native-")));
+});
+
+test("the rows sort by a column with the missing values last", () => {
+  const sorted = sortRows(rows, "core_rel", "desc");
+  const values = sorted.map((r) => r.core_rel);
+  const present = values.filter((v) => v != null);
+  assert.deepEqual(present, [...present].sort((a, b) => b - a));
+  assert.ok(values.slice(present.length).every((v) => v == null));
+  const ascending = sortRows(rows, "core_rel", "asc").map((r) => r.core_rel).filter((v) => v != null);
+  assert.deepEqual(ascending, [...ascending].sort((a, b) => a - b));
+  assert.equal(sortRows(rows, "", "asc")[0].dataset, sortDatasets(new Set(rows.map((r) => r.dataset))).sort()[0]);
+});
+
+test("a page of rows and the overview", () => {
+  const { rows: page, pages } = pageOf(rows, 99, 10);
+  assert.equal(pages, Math.ceil(rows.length / 10));
+  assert.ok(page.length > 0 && page.length <= 10);
+  const groups = overview(rows);
+  assert.equal(groups.reduce((n, g) => n + g.total, 0), rows.length);
+  assert.equal(groups[0].engine, "core");
+});
+
+test("the phases, labels, numbers and results as the page writes them", () => {
+  assert.deepEqual(phasesOf([{ "t:simulate": 1, "t:load": 2, "t:zeta": 3, "t:compile": null }]), ["load", "simulate", "zeta"]);
+  assert.equal(datasetLabel("native-biomodels"), "BioModels (native)");
+  assert.deepEqual(sortDatasets(["native-benchmark", "biomodels", "sbml-testsuite"]), ["biomodels", "sbml-testsuite", "native-benchmark"]);
+  assert.equal(formatNumber(1.23456e-7), "1.23e-7");
+  assert.equal(formatNumber(0.012345), "0.0123");
+  assert.equal(formatNumber(null), "-");
+  assert.equal(formatSeconds(0.00123), "1.23 ms");
+  assert.equal(formatSeconds(2.5e-5), "25 µs");
+  assert.equal(resultStyle("pass").tone, "good");
+  assert.notEqual(resultStyle("differs").symbol, resultStyle("pass").symbol);
+});
+
+test("a time course decodes from its scale", () => {
+  assert.deepEqual(decode([0, 3, null, -1], { low: 1, step: 0.5 }), [1, 2.5, null, 2]);
+});
+
+test("the figure of a model draws every engine and path with the renderer", () => {
+  const dir = new URL(`runs/${run.id}/models/native-benchmark/`, FIXTURE);
+  const [file] = readdirSync(dir);
+  const model = JSON.parse(readFileSync(new URL(file, dir), "utf8"));
+  for (const width of [1200, 700, 350]) {
+    const spec = timecourseSpec(model, width, "dark");
+    assert.equal(spec.width, width);
+    assert.equal(spec.plots.length, model.timecourses.columns.length);
+    const svg = plot.render(spec);
+    assert.ok(svg.startsWith("<svg"));
+    const groups = new Set(spec.plots.flatMap((p) => p.elements.map((e) => e.legend)));
+    assert.ok(groups.has("core/rust") && groups.has("roadrunner/cpp"));
+    for (const group of groups) assert.ok(svg.includes(`data-legend="${group}"`));
+  }
+  assert.equal(timecourseSpec({ timecourses: null }, 800), null);
+});
+
+test("the history draws the runs per dataset with the renderer", () => {
+  const spec = historySpec(index, DEFAULT_STATE, 1000, "light");
+  assert.ok(spec.plots.length >= 5);
+  assert.ok(plot.render(spec).startsWith("<svg"));
+  const filtered = historySpec(index, { ...DEFAULT_STATE, corpus: "biomodels", engine: "copasi" }, 390);
+  assert.equal(filtered.plots.length, 1);
+  assert.deepEqual(filtered.plots[0].elements.map((e) => e.legend), ["copasi/python"]);
+  assert.equal(historySpec(index, { ...DEFAULT_STATE, corpus: "nothing" }, 800), null);
+});

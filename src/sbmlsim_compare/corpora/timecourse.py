@@ -23,6 +23,13 @@ The outcome of a run, the word of its baseline:
 
 A comparison of the time alone does not pass either: nothing of the model is
 compared.
+
+With `timecourses` a measurement of a simulated run carries its time course
+as the output `timecourse` (`TIMECOURSE`), which the published results of a
+run show per model: the time and the columns the figure of the model shows,
+the ones where the engines differ most first and `TIMECOURSE_COLUMNS` at most
+(`shown_columns`), thinned to the rows which are visibly apart
+(`thinned_rows`).
 """
 
 from __future__ import annotations
@@ -51,6 +58,148 @@ NO_REFERENCE: Final = "no_reference"
 NOT_READ: Final = "not_read"
 SIMULATION_ERROR: Final = "simulation_error"
 NOT_COMPARED: Final = "not_compared"
+
+#: the name of the output of a measurement which carries its time course
+TIMECOURSE: Final = "timecourse"
+
+
+def _span_units(values: np.ndarray) -> np.ndarray:
+    """Get values in units of the span of their finite values, 0 for a column of no span."""
+    finite = values[np.isfinite(values)]
+    if finite.size == 0:
+        return np.zeros_like(values)
+    low, high = float(finite.min()), float(finite.max())
+    if not high > low:
+        return np.where(np.isfinite(values), 0.0, values)
+    return (values - low) / (high - low)
+
+
+def thinned_rows(columns: Mapping[str, np.ndarray]) -> np.ndarray:
+    """Get the rows of a time course which are visibly apart on a plot of each column.
+
+    The thinning of the lines of a chart of sbmlsim-core
+    (`sbmlsim_core.chart.thinning.kept_points`, Ramer-Douglas-Peucker at
+    `THIN_TOLERANCE`, 1e-4 of the span of the axes) over every column at once,
+    each in units of its own span over the time: a row is left out only when
+    every column is within the tolerance of the segment between the rows kept
+    around it; the first and the last row, the rows of the smallest and the
+    largest value of every column and every value which is not finite with its
+    neighbours are kept, and a time course of fewer than `THIN_MIN_POINTS`
+    (100) rows is kept whole, as the chart keeps such a line. A plot of
+    several time courses of a column spans at least the span of each, so the
+    rows kept for one keep it within the tolerance of that plot as well.
+
+    Args:
+        columns: the columns by name, `time` among them.
+
+    Returns:
+        Whether every row is kept.
+    """
+    import importlib
+
+    from sbmlsim.engine import import_core
+
+    import_core()
+    thinning = importlib.import_module("sbmlsim_core.chart.thinning")
+    time = np.asarray(columns["time"], dtype=float)
+    values = [np.asarray(v, dtype=float) for c, v in columns.items() if c != "time"]
+    if not values or time.size < int(thinning.THIN_MIN_POINTS):
+        return np.ones(time.shape, dtype=bool)
+    yu = np.vstack([_span_units(v) for v in values])
+    keep = np.zeros(time.shape, dtype=bool)
+    for column in values:
+        finite = np.isfinite(column)
+        if finite.any():
+            keep[np.argmin(np.where(finite, column, np.inf))] = True
+            keep[np.argmax(np.where(finite, column, -np.inf))] = True
+    return np.asarray(
+        thinning.kept_points(
+            _span_units(time), yu, float(thinning.THIN_TOLERANCE), keep=keep
+        ),
+        dtype=bool,
+    )
+
+
+#: the most columns of a time course a measurement records, the plots of the
+#: figure of its model in the published results
+TIMECOURSE_COLUMNS: Final = 12
+
+
+def shown_columns(
+    documents: Sequence[Mapping[str, Any]],
+    names: Sequence[str],
+    limit: int = TIMECOURSE_COLUMNS,
+) -> list[str]:
+    """Get the columns of a simulation which its time courses show.
+
+    The worst column of every agreement which failed first, then the worst
+    columns of the others, then the columns in their order, `limit` at most:
+    the columns where the engines differ most are always shown.
+
+    Args:
+        documents: the measurements of the simulation, one per engine and path.
+        names: its columns but the time, in their order.
+        limit: the most columns.
+
+    Returns:
+        The columns, in the order they are shown.
+    """
+    chosen: list[str] = []
+    for failed in (True, False):
+        for document in documents:
+            for agreement in document["agreement"].values():
+                if not agreement or bool(agreement["passed"]) == failed:
+                    continue
+                worst = agreement.get("worst")
+                if worst in names and worst not in chosen:
+                    chosen.append(worst)
+    return (chosen + [c for c in names if c not in chosen])[:limit]
+
+
+def record_timecourses(
+    measured: Sequence[tuple[dict[str, Any], Mapping[str, np.ndarray] | None]],
+) -> None:
+    """Record the time courses of the measurements of one simulation in them.
+
+    The columns of every engine are the ones `shown_columns` chooses over all
+    of them, so the time courses of the engines show the same columns, and the
+    output `timecourse` of a measurement is those columns with the time first
+    (`timecourse_output`); a measurement without a simulation records none.
+
+    Args:
+        measured: the measurements, one per engine, with the columns the
+            engine simulated by name, `time` among them (`None` for none).
+    """
+    names: list[str] = []
+    for _document, columns in measured:
+        names.extend(c for c in columns or {} if c != "time" and c not in names)
+    shown = shown_columns([d for d, _columns in measured], names)
+    for document, columns in measured:
+        if columns is None or "time" not in columns:
+            continue
+        kept = {c: columns[c] for c in ("time", *shown) if c in columns}
+        document["outputs"] = {TIMECOURSE: timecourse_output(kept)}
+
+
+def timecourse_output(columns: Mapping[str, np.ndarray]) -> dict[str, Any]:
+    """Get the time course of a simulation as the output of a measurement.
+
+    The rows are the ones `thinned_rows` keeps, every value the exact double
+    of its row: the output shows the time course, while the agreements of the
+    measurement are computed on every row.
+
+    Args:
+        columns: the simulated columns by name, `time` among them.
+
+    Returns:
+        The output (`native.outputs.encode`), `time` first and the other
+        columns in their order.
+    """
+    from sbmlsim_compare.native.outputs import encode
+
+    names = ["time", *(c for c in columns if c != "time")]
+    matrix = np.column_stack([np.asarray(columns[c], dtype=float) for c in names])
+    return encode(names, matrix[thinned_rows(columns)])
 
 
 @dataclass(frozen=True)
@@ -160,6 +309,7 @@ def run_engines(
     engines: Sequence[str],
     corpus: str,
     version: str,
+    timecourses: bool = False,
 ) -> list[dict[str, Any]]:
     """Run the simulations of a model on engines, the engine core first.
 
@@ -168,6 +318,8 @@ def run_engines(
         engines: the engines, in the order of `backends.ENGINES`.
         corpus: the corpus of the measurements.
         version: its version.
+        timecourses: record the time course of every simulated run in its
+            measurement (`record_timecourses`).
 
     Returns:
         A measurement per run and engine.
@@ -176,6 +328,10 @@ def run_engines(
     sha256 = m.file_sha256(model.source)
     core: dict[str, dict[str, np.ndarray] | None] = {}
     documents: list[dict[str, Any]] = []
+    #: the measurements of every run with the columns they simulated
+    pending: dict[
+        str, list[tuple[dict[str, Any], Mapping[str, np.ndarray] | None]]
+    ] = {}
     for engine in engines:
 
         def document(
@@ -184,8 +340,9 @@ def run_engines(
             timings: Mapping[str, Any],
             against_core: dict[str, Any] | None = None,
             engine: str = engine,
+            columns: Mapping[str, np.ndarray] | None = None,
         ) -> dict[str, Any]:
-            return m.measurement(
+            built = m.measurement(
                 corpus=corpus,
                 corpus_version=version,
                 model_id=run.id,
@@ -198,6 +355,8 @@ def run_engines(
                 agreement_core=against_core,
                 tags=run.tags,
             )
+            pending.setdefault(run.id, []).append((built, columns))
+            return built
 
         load_timing: dict[str, Any] = {}
         try:
@@ -257,12 +416,21 @@ def run_engines(
                 continue
             if engine == backends.CORE:
                 core[run.id] = columns
-                documents.append(document(run, m.status(m.OK, outcome=PASS), timings))
+                documents.append(
+                    document(
+                        run, m.status(m.OK, outcome=PASS), timings, columns=columns
+                    )
+                )
                 continue
             reference = core.get(run.id)
             if reference is None:
                 documents.append(
-                    document(run, m.status(m.OK, outcome=NO_REFERENCE), timings)
+                    document(
+                        run,
+                        m.status(m.OK, outcome=NO_REFERENCE),
+                        timings,
+                        columns=columns,
+                    )
                 )
                 continue
             agreement = m.scaled_agreement(
@@ -277,8 +445,12 @@ def run_engines(
                     m.status(m.OK, outcome=PASS if agreement["passed"] else DIFFERS),
                     timings,
                     agreement,
+                    columns=columns,
                 )
             )
+    if timecourses:
+        for measured in pending.values():
+            record_timecourses(measured)
     return documents
 
 

@@ -13,7 +13,7 @@ def _corpus() -> Corpus:
         version="1",
         fetch=lambda: Path("."),
         items=lambda root, ids: [],
-        run_item=lambda item, engines, root: [],
+        run_item=lambda item, engines, root, timecourses: [],
         key=str,
         failed=lambda item, engines, root, message: [
             {"model": item, "engine": engine, "failed": message} for engine in engines

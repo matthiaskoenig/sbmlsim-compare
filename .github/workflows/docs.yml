@@ -7,12 +7,18 @@ on:
   pull_request:
     branches: [develop]
   workflow_dispatch:
+  # the workflow `corpora` redeploys the site after it published a run to the
+  # branch `results`
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # a literal prefix and not the name of the workflow: called by the workflow
+  # `corpora` (`workflow_call`) the name is the caller's, whose group this must
+  # not be
+  group: docs-${{ github.event.pull_request.number || github.ref }}
   # a newer run supersedes the running one; a cancelled deployment leaves the
   # published site as it was, the newer run deploys
   cancel-in-progress: true
@@ -38,6 +44,34 @@ jobs:
         # the API reference is rendered from the docstrings by mkdocstrings,
         # so the package has to be importable
         run: uv run --no-sync zensical build --clean
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Test the dashboard on the fixture of published results
+        # the unit tests of its data and the browser tests at 1440 px and
+        # 390 px, light and dark, in the Chrome of the runner, on a copy of the
+        # site with the committed fixture as its results; the fixture is never
+        # deployed
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run --no-sync python scripts/dashboard_assets.py --check
+          cp -r site "$RUNNER_TEMP/site-test"
+          cp -r tests/data/published "$RUNNER_TEMP/site-test/results"
+          SITE="$RUNNER_TEMP/site-test" CHROME=google-chrome node --test 'tests/dashboard/*.test.mjs'
+      - name: Add the published results
+        # the branch `results` (the runs of the workflow `corpora`) is served
+        # under results/, which the dashboard reads; before its first run the
+        # dashboard says that nothing is published yet
+        shell: bash
+        run: |
+          set -o pipefail
+          if git ls-remote --exit-code --heads origin results > /dev/null; then
+            git fetch --depth=1 origin results
+            mkdir -p site/results
+            git archive FETCH_HEAD | tar -x -C site/results
+          fi
       - name: Upload the site
         uses: actions/upload-pages-artifact@v5
         with:

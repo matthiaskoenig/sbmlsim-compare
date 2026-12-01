@@ -544,6 +544,7 @@ def measurement(
     agreement_reference: Mapping[str, Any] | None = None,
     values: Mapping[str, float | None] | None = None,
     tags: Iterable[str] = (),
+    outputs: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build a measurement.
 
@@ -564,6 +565,9 @@ def measurement(
         agreement_reference: the agreement with the reference of the corpus.
         values: further numbers of the corpus.
         tags: tags of the model in the corpus.
+        outputs: the outputs of the simulations by their names, each the
+            `columns` and the `values` of `native.outputs.encode`, e.g. the
+            time course of a corpus run with `timecourses`.
 
     Returns:
         The measurement, valid against the schema.
@@ -596,6 +600,8 @@ def measurement(
     }
     if values:
         document["values"] = {k: _number(v) for k, v in values.items()}
+    if outputs:
+        document["outputs"] = {name: dict(o) for name, o in outputs.items()}
     return document
 
 

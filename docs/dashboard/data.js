@@ -1,0 +1,495 @@
+// The data of the dashboard: the published results read into rows, the filters, the sorting,
+// the state of a view in its URL and the figures the page draws. Plain functions without the
+// DOM, so they run in a page and in Node (`tests/dashboard/data.test.mjs`).
+
+/** The engines in the order of every table, the engine core first. */
+export const ENGINES = ["core", "roadrunner", "copasi", "amici"];
+
+/** The paths an engine is driven through. */
+export const PATHS = ["python", "rust", "cpp"];
+
+/** The rows of a table on one page. */
+export const PAGE_SIZE = 100;
+
+/** The phases in the order of the tables, others after them by name. */
+export const PHASES = [
+  "load",
+  "first_compile",
+  "compile",
+  "instantiate",
+  "runtime",
+  "simulate",
+  "scan_serial",
+  "scan_parallel",
+];
+
+/** The names of the corpora as the page shows them. */
+const CORPUS_LABELS = {
+  "sbml-testsuite": "SBML Test Suite",
+  "petab-testsuite": "PEtab test suite",
+  "petab-benchmark": "PEtab benchmark collection",
+  biomodels: "BioModels",
+  "complex-models": "Complex models",
+  benchmark: "Benchmark models",
+  dosing: "Dosed simulations",
+};
+
+/** The label of a dataset: its corpus, and the native benchmark for a native one. */
+export function datasetLabel(id) {
+  const native = id.startsWith("native-");
+  const corpus = native ? id.slice("native-".length) : id;
+  const label = CORPUS_LABELS[corpus] ?? corpus;
+  return native ? `${label} (native)` : label;
+}
+
+/** The order of datasets: the corpora runs first, then the native benchmark, by label. */
+export function sortDatasets(ids) {
+  return [...ids].sort((a, b) => {
+    const na = a.startsWith("native-");
+    const nb = b.startsWith("native-");
+    if (na !== nb) return na ? 1 : -1;
+    return datasetLabel(a).localeCompare(datasetLabel(b));
+  });
+}
+
+/**
+ * The presentation of a result: a symbol and a tone, so a status is never told by its colour
+ * alone; the text is the result itself.
+ */
+export function resultStyle(result) {
+  switch (result) {
+    case "pass":
+      return { symbol: "✓", tone: "good" };
+    case "differs":
+    case "tolerance":
+    case "repeat":
+      return { symbol: "≠", tone: "warning" };
+    case "time_limit":
+      return { symbol: "⧗", tone: "serious" };
+    case "not_read":
+    case "unsupported":
+    case "not_converted":
+    case "conversion":
+    case "no_reference":
+    case "not_compared":
+      return { symbol: "○", tone: "neutral" };
+    default:
+      return { symbol: "✕", tone: "critical" };
+  }
+}
+
+/** The result of a row as the page writes it. */
+export function resultText(result) {
+  return String(result ?? "-").replaceAll("_", " ");
+}
+
+/**
+ * The rows of a summary (`comparesummary/1`): an object per measurement with the model, the
+ * dataset and every column by its name.
+ *
+ * @param {object} summary the summary of a dataset
+ * @returns {object[]} the rows
+ */
+export function rowsOf(summary) {
+  if (summary.contract !== "comparesummary/1") {
+    throw new Error(`no comparesummary/1 but ${summary.contract}`);
+  }
+  const { columns, models } = summary;
+  return summary.rows.map((values) => {
+    const row = { dataset: summary.dataset, corpus: summary.corpus };
+    columns.forEach((name, k) => {
+      row[name] = values[k];
+    });
+    const model = models[row.model];
+    row.model = model.id;
+    row.key = model.key;
+    row.timecourses = model.timecourses;
+    return row;
+  });
+}
+
+/** The phases of rows, in the order of `PHASES`, others after them by name. */
+export function phasesOf(rows) {
+  const found = new Set();
+  for (const row of rows) {
+    for (const name of Object.keys(row)) {
+      if (name.startsWith("t:") && row[name] != null) found.add(name.slice(2));
+    }
+  }
+  const known = PHASES.filter((p) => found.has(p));
+  const others = [...found].filter((p) => !PHASES.includes(p)).sort();
+  return [...known, ...others];
+}
+
+/** The state of a view without a choice: every corpus, engine, path and status. */
+export const DEFAULT_STATE = Object.freeze({
+  run: null,
+  corpus: "",
+  engine: "",
+  path: "",
+  status: "",
+  q: "",
+  tab: "agreement",
+  sort: "",
+  dir: "asc",
+  page: 1,
+  model: null,
+});
+
+/** The tabs of the results. */
+export const TABS = ["agreement", "timings", "history"];
+
+/**
+ * The state of a view read from the query of its URL; an unknown value is the default.
+ *
+ * @param {string} search the query, e.g. `location.search`
+ * @returns {object} the state
+ */
+export function parseState(search) {
+  const params = new URLSearchParams(search);
+  const state = { ...DEFAULT_STATE };
+  for (const name of ["run", "corpus", "engine", "path", "status", "q", "sort"]) {
+    const value = params.get(name);
+    if (value) state[name] = value;
+  }
+  if (state.engine && !ENGINES.includes(state.engine)) state.engine = "";
+  if (state.path && !PATHS.includes(state.path)) state.path = "";
+  const tab = params.get("tab");
+  if (TABS.includes(tab)) state.tab = tab;
+  if (params.get("dir") === "desc") state.dir = "desc";
+  const page = Number.parseInt(params.get("page") ?? "", 10);
+  if (Number.isFinite(page) && page > 1) state.page = page;
+  const model = params.get("model");
+  if (model && model.includes(":")) {
+    const at = model.indexOf(":");
+    state.model = { dataset: model.slice(0, at), id: model.slice(at + 1) };
+  }
+  return state;
+}
+
+/**
+ * The query of a state, without the values which are the default, so a link is short.
+ *
+ * @param {object} state the state
+ * @returns {string} the query with its `?`, or an empty text
+ */
+export function stateToSearch(state) {
+  const params = new URLSearchParams();
+  for (const name of ["run", "corpus", "engine", "path", "status", "q", "tab", "sort", "dir"]) {
+    const value = state[name];
+    if (value != null && value !== "" && value !== DEFAULT_STATE[name]) params.set(name, value);
+  }
+  if (state.page > 1) params.set("page", String(state.page));
+  if (state.model) params.set("model", `${state.model.dataset}:${state.model.id}`);
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+/** Whether a row has the status a filter names: `pass`, `fail` (any other) or a result. */
+function hasStatus(row, status) {
+  if (!status) return true;
+  if (status === "pass") return row.result === "pass";
+  if (status === "fail") return row.result !== "pass";
+  return row.result === status;
+}
+
+/**
+ * The rows a state keeps: its corpus, engine, path and status, and the models whose id holds
+ * every word of its search, ignoring case.
+ */
+export function filterRows(rows, state) {
+  const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter(
+    (row) =>
+      (!state.corpus || row.dataset === state.corpus) &&
+      (!state.engine || row.engine === state.engine) &&
+      (!state.path || row.path === state.path) &&
+      hasStatus(row, state.status) &&
+      words.every((word) => row.model.toLowerCase().includes(word)),
+  );
+}
+
+/** The order of the engines and paths, then the model and the dataset, of the default sort. */
+function naturalOrder(a, b) {
+  return (
+    a.dataset.localeCompare(b.dataset) ||
+    a.model.localeCompare(b.model, undefined, { numeric: true }) ||
+    ENGINES.indexOf(a.engine) - ENGINES.indexOf(b.engine) ||
+    PATHS.indexOf(a.path) - PATHS.indexOf(b.path)
+  );
+}
+
+/**
+ * The rows sorted by a column; a missing value goes last in either direction, and equal values
+ * keep the natural order.
+ *
+ * @param {object[]} rows the rows
+ * @param {string} key the column, `""` for the natural order
+ * @param {"asc"|"desc"} dir the direction
+ * @returns {object[]} a sorted copy
+ */
+export function sortRows(rows, key, dir = "asc") {
+  const sorted = [...rows];
+  if (!key) return sorted.sort(naturalOrder);
+  const sign = dir === "desc" ? -1 : 1;
+  return sorted.sort((a, b) => {
+    const x = a[key];
+    const y = b[key];
+    const xMissing = x == null || x === "";
+    const yMissing = y == null || y === "";
+    if (xMissing || yMissing) {
+      return xMissing === yMissing ? naturalOrder(a, b) : xMissing ? 1 : -1;
+    }
+    let order;
+    if (typeof x === "number" && typeof y === "number") order = x - y;
+    else if (typeof x === "boolean" && typeof y === "boolean") order = Number(x) - Number(y);
+    else order = String(x).localeCompare(String(y), undefined, { numeric: true });
+    return order * sign || naturalOrder(a, b);
+  });
+}
+
+/** The rows of a page and the pages there are; a page beyond the last is the last. */
+export function pageOf(rows, page, size = PAGE_SIZE) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const current = Math.min(Math.max(1, page), pages);
+  return { rows: rows.slice((current - 1) * size, current * size), page: current, pages };
+}
+
+/**
+ * The overview of rows per engine and path: the measurements, how many pass, the other results
+ * and the median of the timed simulation.
+ */
+export function overview(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = `${row.engine}/${row.path}`;
+    if (!groups.has(key)) {
+      groups.set(key, { engine: row.engine, path: row.path, total: 0, pass: 0, results: {}, simulate: [] });
+    }
+    const group = groups.get(key);
+    group.total += 1;
+    if (row.result === "pass") group.pass += 1;
+    else group.results[row.result] = (group.results[row.result] ?? 0) + 1;
+    if (row["t:simulate"] != null) group.simulate.push(row["t:simulate"]);
+  }
+  return [...groups.values()]
+    .sort((a, b) => ENGINES.indexOf(a.engine) - ENGINES.indexOf(b.engine) || PATHS.indexOf(a.path) - PATHS.indexOf(b.path))
+    .map(({ simulate, ...group }) => ({ ...group, simulate: median(simulate) }));
+}
+
+/** The median of numbers, `null` of none. */
+export function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/** A number with 3 significant digits, `-` without one. */
+export function formatNumber(value) {
+  if (value == null || !Number.isFinite(value)) return "-";
+  if (value === 0) return "0";
+  const magnitude = Math.abs(value);
+  return magnitude >= 1e-3 && magnitude < 1e5
+    ? String(Number(value.toPrecision(3)))
+    : value.toExponential(2).replace(/\.?0+e/, "e");
+}
+
+/** A duration in seconds with its unit, `-` without one. */
+export function formatSeconds(value) {
+  if (value == null || !Number.isFinite(value)) return "-";
+  if (value >= 1) return `${Number(value.toPrecision(3))} s`;
+  if (value >= 1e-3) return `${Number((value * 1e3).toPrecision(3))} ms`;
+  return `${Number((value * 1e6).toPrecision(3))} µs`;
+}
+
+/** A size in bytes, e.g. `3.2 MB`. */
+export function formatBytes(size) {
+  for (const [unit, scale] of [["GB", 1e9], ["MB", 1e6], ["kB", 1e3]]) {
+    if (size >= scale) return `${(size / scale).toFixed(1)} ${unit}`;
+  }
+  return `${size} B`;
+}
+
+/** The plots in a row of a figure on a page of a width. */
+export function figureColumns(width) {
+  if (width >= 880) return 3;
+  if (width >= 560) return 2;
+  return 1;
+}
+
+/** The colours of the engines, light and dark, the first four slots of the categorical palette. */
+export const ENGINE_COLORS = {
+  core: { light: "#257de0", dark: "#338ced" },
+  roadrunner: { light: "#f47230", dark: "#e76624" },
+  copasi: { light: "#00b894", dark: "#00a888" },
+  amici: { light: "#f2a600", dark: "#d28e05" },
+};
+
+/** The line of a path, so the paths of an engine are told apart without colour. */
+export const PATH_LINES = { python: "solid", rust: "dashed", cpp: "dotted" };
+
+/**
+ * The width of the line of an engine in a figure of time courses: the engine core widest, each
+ * later engine narrower, so lines which lie on each other stay visible as stripes.
+ */
+export const ENGINE_WIDTHS = { core: 4, roadrunner: 2.75, copasi: 1.75, amici: 1 };
+
+/** The colour of an engine in a theme, `light` or `dark`. */
+export function engineColor(engine, theme = "light") {
+  return ENGINE_COLORS[engine]?.[theme] ?? (theme === "dark" ? "#9c9c9c" : "#666666");
+}
+
+/** The label of an engine and a path in a figure: the engine, with a native path in brackets. */
+function lineLabel(engine, path) {
+  return path === "python" ? engine : `${engine} (${path})`;
+}
+
+/** The height of a row of plots on a page of a width. */
+function rowHeight(width) {
+  return width < 560 ? 220 : 240;
+}
+
+/**
+ * The values of the integers of a scale (`low + k * step`), each stored as the difference to the
+ * integer of the value before it, a gap `null`.
+ */
+export function decode(differences, scale) {
+  let k = 0;
+  return differences.map((d) => {
+    if (d == null) return null;
+    k += d;
+    return scale.low + k * scale.step;
+  });
+}
+
+/**
+ * The figure of the time courses of a model (`comparemodel/1`): a plot per column with the line
+ * of every engine and path, the paths told apart by their line, in rows for a width.
+ *
+ * @param {object} model the file of the model
+ * @param {number} width the width in pixels
+ * @param {"light"|"dark"} theme the theme the colours are for
+ * @returns {object|null} the `figure/1` spec, `null` without time courses
+ */
+export function timecourseSpec(model, width, theme = "light") {
+  const timecourses = model.timecourses;
+  if (!timecourses || !timecourses.columns.length) return null;
+  const count = timecourses.columns.length;
+  const columns = Math.min(figureColumns(width), count);
+  const rows = Math.ceil(count / columns);
+  const plots = timecourses.columns.map((name, k) => ({
+    id: `p${k}`,
+    row: Math.floor(k / columns),
+    column: k % columns,
+    title: name,
+    x: { label: "time" },
+    y: { label: name, label_visible: false },
+    elements: timecourses.lines
+      .filter((line) => line.points[k])
+      .map((line) => {
+        const [x, y] = line.points[k];
+        const group = `${line.engine}/${line.path}`;
+        return {
+          id: `${group}/${k}`,
+          kind: "curve",
+          label: lineLabel(line.engine, line.path),
+          legend: group,
+          x: decode(x, timecourses.time),
+          y: decode(y, timecourses.scales[k]),
+          style: {
+            color: engineColor(line.engine, theme),
+            line: { type: PATH_LINES[line.path] ?? "solid", width: ENGINE_WIDTHS[line.engine] ?? 1.5 },
+          },
+        };
+      }),
+  }));
+  return {
+    contract: "figure/1",
+    width: Math.max(240, Math.floor(width)),
+    height: rows * rowHeight(width),
+    grid: { rows, columns, wspace: columns > 1 ? 0.35 : 0.3, hspace: 0.6 },
+    legend: { scope: "plot", position: "bottom" },
+    plots,
+  };
+}
+
+/**
+ * The figure of the history of the runs: a plot per dataset with the models which pass per
+ * engine and path over the runs, for the datasets, engines and paths a state keeps.
+ *
+ * @param {object} index the index of the runs (`compareindex/1`)
+ * @param {object} state the state of the view
+ * @param {number} width the width in pixels
+ * @param {"light"|"dark"} theme the theme the colours are for
+ * @returns {object|null} the `figure/1` spec, `null` when nothing is left
+ */
+export function historySpec(index, state, width, theme = "light") {
+  const runs = index.runs ?? [];
+  const datasets = sortDatasets(
+    new Set(runs.flatMap((run) => Object.keys(run.counts ?? {}))),
+  ).filter((id) => !state.corpus || id === state.corpus);
+  const keep = (key) => {
+    const [engine, path] = key.split("/");
+    return (!state.engine || engine === state.engine) && (!state.path || path === state.path);
+  };
+  const shown = datasets.filter((id) => runs.some((run) => Object.keys(run.counts?.[id] ?? {}).some(keep)));
+  if (!shown.length) return null;
+  const columns = Math.min(figureColumns(width), shown.length);
+  const rows = Math.ceil(shown.length / columns);
+  const ticks = runs.map((_run, k) => k);
+  const labels = runs.map((run) => run.created.slice(0, 10));
+  const step = Math.max(1, Math.ceil(runs.length / (width < 560 ? 4 : 8)));
+  // a count of a few models has the integers as its ticks, not halves
+  const integerTicks = (id, keys) => {
+    const most = Math.max(0, ...runs.flatMap((run) => keys.map((key) => run.counts?.[id]?.[key]?.[0] ?? 0)));
+    return most <= 6 ? { max: Math.max(1, most) * 1.05, ticks: Array.from({ length: Math.max(1, most) + 1 }, (_v, k) => k) } : {};
+  };
+  const plots = shown.map((id, k) => {
+    const keys = [...new Set(runs.flatMap((run) => Object.keys(run.counts?.[id] ?? {})))]
+      .filter(keep)
+      .sort((a, b) => {
+        const [ea, pa] = a.split("/");
+        const [eb, pb] = b.split("/");
+        return ENGINES.indexOf(ea) - ENGINES.indexOf(eb) || PATHS.indexOf(pa) - PATHS.indexOf(pb);
+      });
+    return {
+      id: `history-${k}`,
+      row: Math.floor(k / columns),
+      column: k % columns,
+      title: datasetLabel(id),
+      x: {
+        label: "run",
+        min: -0.5,
+        max: Math.max(0.5, runs.length - 0.5),
+        ticks: ticks.filter((t) => t % step === 0),
+        tick_labels: labels.filter((_l, t) => t % step === 0),
+      },
+      y: { label: "models passing", min: 0, ...integerTicks(id, keys) },
+      elements: keys.map((key) => {
+        const [engine, path] = key.split("/");
+        return {
+          id: `${key}/${k}`,
+          kind: "curve",
+          label: lineLabel(engine, path),
+          legend: key,
+          x: ticks,
+          y: runs.map((run) => run.counts?.[id]?.[key]?.[0] ?? null),
+          style: {
+            color: engineColor(engine, theme),
+            line: { type: PATH_LINES[path] ?? "solid", width: 2 },
+            marker: { type: "circle", size: 7 },
+          },
+        };
+      }),
+    };
+  });
+  return {
+    contract: "figure/1",
+    width: Math.max(240, Math.floor(width)),
+    height: rows * rowHeight(width),
+    grid: { rows, columns, wspace: columns > 1 ? 0.35 : 0.3, hspace: 0.6 },
+    legend: { scope: "plot", position: "bottom" },
+    plots,
+  };
+}
