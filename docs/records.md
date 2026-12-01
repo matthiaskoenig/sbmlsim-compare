@@ -53,3 +53,7 @@ The other records are the results of runs of their package after the switch:
 - the tests of a package, in the format the capture plugin of the recording writes (`scripts/recording/capture.py`), with the absolute tolerance of the simulator of a test as `absolute_tolerance` of the test where the test gives one (`sbmlsim_compare.records.tests.CURRENT_FORMAT`);
 - the traces of the tissue models, the calls of a script in their order, each with the result of the core now (`core`, or `core_error`) and its settings when they are made or change (`core_settings`), the format of the mirrors of `scripts/recording/trace.py` (`sbmlsim_compare.records.traces.CURRENT_FORMAT`);
 - every other record of results in its own format, as above.
+
+## The reference of the core of the spt scripts
+
+The traces of the spt scripts of pkdb_models have no reference of the core in their frozen record (the core compiled no draw of distrib then). `records/core-reference/pkdb_models` adds one next to it, which leaves the frozen record as it is: the same calls with the core at the tolerances the scripts run at since the switch (`core`) and at rtol 1e-12 (`tight`), under the rule of the traces, recorded by `scripts/record_core_reference_pkdb_models.py` (see its README). `records check pkdb_models --records records/core-reference --current DIR` holds a later run of the scripts to it, core with core.
