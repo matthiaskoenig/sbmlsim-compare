@@ -57,9 +57,30 @@ def decode(output: Mapping[str, Any]) -> tuple[tuple[str, ...], np.ndarray]:
         time and a column per selection.
     """
     columns = tuple(str(c) for c in output["columns"])
-    rows = [
-        [NOT_FINITE[v] if isinstance(v, str) else float(v) for v in row]
-        for row in output["values"]
-    ]
-    values = np.array(rows, dtype=np.float64).reshape(len(rows), len(columns))
+    rows = output["values"]
+    for row in rows:
+        if len(row) != len(columns):
+            raise ValueError(
+                f"A row of an output has {len(row)} values for {len(columns)} columns."
+            )
+    try:
+        values = np.array(
+            [[_read(v) for v in row] for row in rows], dtype=np.float64
+        ).reshape(len(rows), len(columns))
+    except (KeyError, TypeError) as err:
+        raise ValueError(f"An output has a value which is no number: {err}") from None
     return columns, values
+
+
+def _read(value: Any) -> float:
+    """Get a value of an output: a number, or a value which is not finite by its name.
+
+    Raises:
+        KeyError: for a text which names no value.
+        TypeError: for anything else which is no number, e.g. `null` or `true`.
+    """
+    if isinstance(value, str):
+        return NOT_FINITE[value]
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError(repr(value))
+    return float(value)

@@ -111,7 +111,7 @@
         "required": ["columns", "values"],
         "properties": {
           "columns": {"type": "array", "items": {"type": "string"}, "description": "the columns, `time` first"},
-          "values": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/value"}}, "description": "the rows, every one a value per column"}
+          "values": {"type": "array", "items": {"type": "array"}, "description": "the rows, every one a value per column: a number, the shortest decimal which reads back as its double, or a value which is not finite by its name (NaN, Infinity, -Infinity); the values are checked where they are read (sbmlsim_compare.native.outputs.decode) and not by this schema, which would check every number of a large output one by one"}
         }
       }
     },
@@ -157,10 +157,6 @@
     }
   },
   "$defs": {
-    "value": {
-      "oneOf": [{"type": "number"}, {"enum": ["NaN", "Infinity", "-Infinity"]}],
-      "description": "a number, the shortest decimal which reads back as its double, or a value which is not finite by its name"
-    },
     "timing": {
       "type": "object",
       "additionalProperties": false,

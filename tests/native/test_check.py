@@ -325,3 +325,16 @@ def test_the_command_line_records_the_agreements(
     _shift(documents["roadrunner", "cpp"], tasks.AGREEMENT, 2.0)
     m.write(documents["roadrunner", "cpp"], tmp_path / "results")
     assert main(["native", "check", str(tmp_path / "results"), "--no-record"]) == 1
+
+
+def test_a_value_of_an_output_which_is_no_number_is_refused() -> None:
+    columns = ("time", "x")
+    assert outputs.decode({"columns": columns, "values": [[0.0, "NaN"]]})[1].shape == (
+        1,
+        2,
+    )
+    for wrong in ("nan", None, True):
+        with pytest.raises(ValueError, match="no number"):
+            outputs.decode({"columns": columns, "values": [[0.0, wrong]]})
+    with pytest.raises(ValueError, match="1 values for 2 columns"):
+        outputs.decode({"columns": columns, "values": [[0.0]]})
