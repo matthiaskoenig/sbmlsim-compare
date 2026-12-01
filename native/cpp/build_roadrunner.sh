@@ -31,6 +31,16 @@ while getopts c:w: opt; do
     esac
 done
 
+# a full commit whose install the workspace holds needs no clone (a cached build)
+if [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
+    cached=${ws:-$HOME/.cache/sbmlsim-compare/roadrunner/$commit}
+    if [ -f "$cached/install/COMMIT" ] && [ "$(cat "$cached/install/COMMIT")" = "$commit" ]; then
+        echo "$commit" > "$cached/install/REVISION"
+        echo "roadrunner $commit is installed in $cached/install"
+        exit 0
+    fi
+fi
+
 src_tmp=$(mktemp -d)
 trap 'rm -rf "$src_tmp"' EXIT
 git -c advice.detachedHead=false clone --quiet --filter=blob:none --no-checkout "$REPOSITORY" "$src_tmp/roadrunner"

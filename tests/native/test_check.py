@@ -2,6 +2,7 @@
 
 import copy
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -269,6 +270,22 @@ def test_a_task_the_harness_does_not_execute_is_not_compared_and_counted(
     )
 
 
+def test_without_the_tasks_a_refusal_of_the_harness_is_read_from_its_measurement(
+    documents: Documents, tmp_path: Path
+) -> None:
+    cpp = documents["roadrunner", "cpp"]
+    cpp["status"] = m.status(
+        m.UNSUPPORTED, "the model has 2 events, which the C++ harness does not fire"
+    )
+    cpp["outputs"] = {}
+    result = check.check(documents.values(), baselines=tmp_path / "none")
+    assert _row(result, "cpp").outcome == "not_compared"
+    # a model roadrunner cannot load in C++ but in Python is a difference
+    cpp["status"] = m.status(m.UNSUPPORTED, f"{check.CPP_LOAD_FAILURE}no file")
+    result = check.check(documents.values(), baselines=tmp_path / "none")
+    assert _row(result, "cpp").outcome == "differs"
+
+
 def test_nothing_compared_fails_the_check(documents: Documents) -> None:
     result = check.check([documents["core", "python"]], paths=["python"])
     assert result.compared == 0
@@ -294,6 +311,13 @@ def test_another_build_of_the_engine_differs_unless_allowed(
     row = _row(allowed, "rust")
     assert _agreement(row)["criterion"]["kind"] == "scaled"
     assert "another build of the engine" in _message(row)
+    # the ratio of the timings is no cost of the Python layer then
+    page = check.markdown(allowed)
+    assert "times the one of the rust path" not in page
+    assert "another build of core than the Python path on every model" in page
+    assert "times the one of the rust path" in check.markdown(
+        _check(_documents("benchmark"))
+    )
 
 
 def test_the_optimization_level_of_the_jit_is_part_of_the_task(
@@ -385,6 +409,7 @@ def test_a_partial_run_is_merged_into_the_baseline(
     assert merged["outcomes"] == {"perfusion": "differs", "repressilator": "pass"}
     assert set(merged["differences"]) == {"perfusion", "repressilator"}
     assert merged["unstable"] == ["perfusion"]
+
     assert (merged["n_models"], merged["n_passed"]) == (2, 1)
     # a baseline of another version of the corpus is replaced
     file.write_text(json.dumps({**other, "version": "0"}), encoding="utf-8")
@@ -392,6 +417,35 @@ def test_a_partial_run_is_merged_into_the_baseline(
     replaced = json.loads(file.read_text(encoding="utf-8"))
     assert replaced["outcomes"] == {"repressilator": "pass"}
     assert replaced["unstable"] == []
+
+
+def test_a_run_of_every_model_drops_a_model_which_left_the_set(
+    documents: Documents, tmp_path: Path
+) -> None:
+    file = tmp_path / "baselines" / "benchmark" / "roadrunner-cpp.json"
+    file.parent.mkdir(parents=True)
+    other = {
+        "corpus": "benchmark",
+        "version": "1",
+        "outcomes": {"gone": "differs"},
+        "differences": {"gone": {"max_rel": 7.5e-6, "max_abs": 0.0, "worst": "B"}},
+        "unstable": ["gone"],
+    }
+    file.write_text(json.dumps(other), encoding="utf-8")
+    directory = tmp_path / "tasks"
+    shutil.copytree(TASKS / "benchmark", directory / "benchmark")
+    index = directory / "benchmark" / tasks.INDEX_FILE
+    content = json.loads(index.read_text(encoding="utf-8"))
+    index.write_text(json.dumps({**content, "complete": True}), encoding="utf-8")
+    result = check.check(
+        documents.values(), tasks_directory=directory, baselines=tmp_path / "none"
+    )
+    assert result.complete == {"benchmark"}
+    check.write_baselines(result, tmp_path / "baselines")
+    written = json.loads(file.read_text(encoding="utf-8"))
+    assert written["outcomes"] == {"repressilator": "pass"}
+    assert set(written["differences"]) == {"repressilator"}
+    assert written["unstable"] == []
 
 
 def test_the_command_line_records_the_agreements(
@@ -443,3 +497,25 @@ def test_a_value_of_an_output_which_is_no_number_is_refused() -> None:
             outputs.decode({"columns": columns, "values": [[0.0, wrong]]})
     with pytest.raises(ValueError, match="1 values for 2 columns"):
         outputs.decode({"columns": columns, "values": [[0.0]]})
+
+
+def test_the_units_of_a_model_sbmlsim_cannot_read_are_none_and_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from sbmlsim_compare.native import outputs
+
+    sbml = """<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="m" timeUnits="per_avogadro">
+    <listOfUnitDefinitions>
+      <unitDefinition id="per_avogadro">
+        <listOfUnits>
+          <unit kind="avogadro" exponent="-1" scale="0" multiplier="1"/>
+        </listOfUnits>
+      </unitDefinition>
+    </listOfUnitDefinitions>
+  </model>
+</sbml>"""
+    with caplog.at_level("WARNING", logger="sbmlsim_compare.native.outputs"):
+        assert outputs.units_of(sbml, ["time"]) == {}
+    assert "sbmlsim cannot read them" in caplog.text

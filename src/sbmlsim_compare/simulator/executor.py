@@ -228,6 +228,12 @@ def _simulate(
 ) -> np.ndarray:
     """Integrate the segments of a plan, see the module.
 
+    The C++ path of the native benchmark mirrors this integration of the segments in its
+    own code (`sbmlsim_compare.native.segments` writes the plan it executes,
+    `native/cpp/src/main.cpp`, class `Executor`, executes it); a change here changes
+    them as well, which the weekly test of the harness
+    (`tests/native/test_cpp_harness.py`) holds to bit for bit.
+
     Args:
         plan: the plan.
         model: the loaded model.

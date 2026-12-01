@@ -39,7 +39,7 @@ dependencies = [
 	# the plans of the simulations (compiled by sbmlsim-core), the models, the
 	# results, the units and the engine core which the engines of this package
 	# are compared with; sbmlsim without engines, from its git source (see
-	# `tool.uv.sources`) until it is released as 0.60.0; the package builds on
+	# `tool.uv.sources`) until it is released as 0.61.0; the package builds on
 	# its stable names only (`sbmlsim_api.txt`, `docs/public-api.md`)
 	"sbmlsim>=0.59.1",
 	# the planner and the engine core the other engines are compared with
@@ -156,8 +156,8 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "src/sbmlsim_compare/__init_
 
 [tool.uv.sources]
 # sbmlsim without engines (the branch `feat/engine-removal`), pinned to a commit
-# until it is released as 0.60.0; then this source goes and the floor of the
-# dependency becomes `sbmlsim>=0.60.0`. The scheduled runs of the corpora move
+# until it is released as 0.61.0; then this source goes and the floor of the
+# dependency becomes `sbmlsim>=0.61.0`. The scheduled runs of the corpora move
 # it to the head of the branch (`uv add` of the source with the branch as its
 # `rev`, then `uv lock --upgrade`, `.github/workflows/corpora.yml`)
 sbmlsim = { git = "https://github.com/matthiaskoenig/sbmlsim", rev = "d9f11db165667b91f7d9770cb4ee93f901b04910" }

@@ -21,12 +21,16 @@ The rule of a value of a call:
   max(2.7e-7 x the magnitude, the floor) of `tight`;
 - a call with `core_error` and `tight_error` (the scripts of spt): a value
   computed now lies within max(10 x the relative tolerance of the run x the
-  largest magnitude of the quantity in roadrunner, the floor) of roadrunner.
+  largest magnitude of the quantity in roadrunner, the floor) of roadrunner;
+- any other call (roadrunner's value only, e.g. a `getReducedJacobian` of a
+  script which mirrors none) has no reference the rule names and stays
+  recorded for information.
 
 The largest magnitude of a quantity is the largest absolute value of its
 column over every recorded row of every call of the trace in the tight
-reference (in roadrunner for the last case), of a value (`getValue`) the
-value itself. The floor is the absolute tolerance the record ran with
+reference (in roadrunner for the case of spt), of the value of any call
+which is no `simulate` (`getValue`, `getReducedJacobian`, `oneStep`) the
+absolute value itself, since its entries are no states. The floor is the absolute tolerance the record ran with
 (`core_settings`): `per_state` of a state by `state_ids`; of a concentration
 `[S]` the entry of `S` over the size of the compartment of `S`
 (`species_compartments`) at that row (`tight_volumes`); the smallest entry
@@ -238,7 +242,8 @@ def _check_call(
     tight = r.numeric(call.get("tight"))
     roadrunner = r.numeric(call.get("values", call.get("value")))
     value = r.numeric(now.get("core"))
-    scalar = call.get("call") == "getValue"
+    columns_of_states = call.get("call") == "simulate"
+    spt = "core_error" in call and "tight_error" in call
     reference = tight if tight is not None else roadrunner
     if reference is None:
         return None
@@ -250,7 +255,7 @@ def _check_call(
     )
 
     def magnitude(maxima: Mapping[str, float], of: np.ndarray) -> Any:
-        if scalar or of.ndim < 2:
+        if not columns_of_states or of.ndim < 2:
             return np.abs(of)
         return np.asarray([maxima.get(c, 0.0) for c in names])
 
@@ -283,17 +288,15 @@ def _check_call(
             r.FLOOR: floor,
         }
         found = r.bounded(value, tight, terms)
-    elif roadrunner is not None:
+    elif roadrunner is not None and spt:
         rtol = float((integrator or {}).get("relative_tolerance") or 0.0)
         terms = {
             r.SPT: 10.0 * rtol * magnitude(roadrunner_max, roadrunner),
             r.FLOOR: floor,
         }
-        if recorded_core is not None:
-            terms[r.RECORDED] = 2.0 * np.abs(recorded_core - roadrunner)
         found = r.bounded(value, roadrunner, terms)
     else:
-        return None
+        return None  # no reference the rule names: recorded for information
     if found is None:
         return None
     count, v, ref, bound, term = found

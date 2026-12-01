@@ -55,6 +55,23 @@ def test_the_native_rule_follows_the_version_of_the_core() -> None:
         records.evaluate(manifest, {"unknown.json": current})
 
 
+def test_the_native_rule_needs_both_versions_of_the_core(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manifest = records.Manifest.read("sbmlsim")
+    record = json.loads(json.dumps(manifest.record("battery.json")))
+    del record["provenance"]["versions"]["sbmlsim-core"]
+    current = json.loads(json.dumps(record))
+    simulation = current["data"]["credibility_toy"]["runs"]["default"]["simulations"][
+        "dose"
+    ]
+    simulation["core"] = simulation["values"]
+    monkeypatch.setattr(records.Manifest, "record", lambda self, name: record)
+    monkeypatch.setattr(records, "installed_core", lambda: None)
+    # no version in the record, in the current result or installed: no native rule
+    assert records.evaluate(manifest, {"battery.json": current}) == []
+
+
 def test_the_current_results_are_read_from_a_directory(tmp_path: Path) -> None:
     manifest = records.Manifest.read("pkdb_models")
     record = manifest.record("tpm/acetaminophen.simulations.apap_liver_minimal")
@@ -98,3 +115,13 @@ def test_the_records_of_the_runs_of_a_package_are_not_produced_here() -> None:
         produce.produce(records.Manifest.read("pkpdsim"))
     with pytest.raises(ValueError, match="computed by the runs"):
         produce.produce(records.Manifest.read("sbmlsim"), ["tests/fit.json.gz"])
+
+
+def test_the_recipes_of_the_producer_are_the_ones_of_the_record() -> None:
+    from sbmlsim_compare.records import recipes
+
+    data = records.Manifest.read("sbmlsim").record("scales.json")["data"]
+    for name, (_, end, preinit) in recipes.PACKAGED.items():
+        assert data[name]["simulation"] == {"end": end, "preinit_changes": preinit}
+    assert data["test_scales.DRUG"]["simulation"] == recipes.DRUG_DESCRIPTION
+    assert set(data["test_scales.DRUG"]["scales"]["default"]) == set(recipes.DRUG_CASES)

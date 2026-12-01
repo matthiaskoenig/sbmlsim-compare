@@ -33,11 +33,30 @@ def test_a_baseline_is_written_per_corpus_and_engine(tmp_path: Path) -> None:
         "corpus": "sbml-testsuite",
         "version": "v1",
         "engine": "core",
+        "engine_versions": ["1"],
         "n_models": 2,
         "n_passed": 1,
         "outcomes": {"00001": "tolerance", "00002": "pass"},
     }
     assert baselines.differences(documents, tmp_path) == []
+
+
+def test_a_baseline_records_the_versions_of_its_engine(tmp_path: Path) -> None:
+    first = _document("00001", "pass")
+    baselines.write([first, _document("00002", "pass")], tmp_path)
+    newer = _document("00002", "pass")
+    newer["engine"]["version"] = "2"
+    baselines.write([newer], tmp_path)
+    # the outcome kept from the first run keeps its version
+    content = baselines.read(tmp_path, "sbml-testsuite", "core") or {}
+    assert content["engine_versions"] == ["1", "2"]
+    baselines.write([first, newer], tmp_path)
+    content = baselines.read(tmp_path, "sbml-testsuite", "core") or {}
+    assert content["engine_versions"] == ["1", "2"]
+    first["engine"]["version"] = "2"
+    baselines.write([first, newer], tmp_path)
+    content = baselines.read(tmp_path, "sbml-testsuite", "core") or {}
+    assert content["engine_versions"] == ["2"]
 
 
 def test_a_run_of_a_part_keeps_the_other_outcomes(tmp_path: Path) -> None:

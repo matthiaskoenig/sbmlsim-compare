@@ -38,10 +38,10 @@ The job `docs` of a pull request builds the site, checks the vendored renderer a
 
 ```bash
 uv run --no-sync zensical build --clean
-cp -r tests/data/published site/results                # the fixture, for a preview
-python -m http.server --directory site                 # http://localhost:8000/dashboard/
-node --test --test-force-exit 'tests/dashboard/*.test.mjs'               # the unit and browser tests (Chrome on the path)
-uv run --no-sync python scripts/dashboard_assets.py    # vendor the renderer after a move of sbmlsim-core
+cp -r tests/data/published site/results                     # the fixture, for a preview
+python -m http.server --directory site                      # http://localhost:8000/dashboard/
+node --test --test-force-exit 'tests/dashboard/*.test.mjs'  # the unit and browser tests (Chrome on the path)
+uv run --no-sync python scripts/dashboard_assets.py         # vendor the renderer after a move of sbmlsim-core
 ```
 
 The weekly job `publish` needs `contents: write` for the branch `results`, which its token gets through the checkout of the branch (never on a command line), and the job `pages` deploys the site again with the documentation workflow (`pages: write`).

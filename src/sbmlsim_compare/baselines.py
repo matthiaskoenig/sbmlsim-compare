@@ -1,9 +1,11 @@
 """The baselines of the corpora: the outcome of every model per engine.
 
 A baseline is `baselines/<corpus>/<engine>.json` of the repository: the
-corpus, its version, the engine, the number of models and of the ones which
-pass, and the outcome of every model (`outcomes`), e.g. `pass`, `tolerance`
-or `not_read`. It is written from the measurements of a run (`write`) and a
+corpus, its version, the engine, the versions of the engine its outcomes were
+measured with (`engine_versions`, absent in a baseline written before they
+were recorded), the number of models and of the ones which pass, and the
+outcome of every model (`outcomes`), e.g. `pass`, `tolerance` or
+`not_read`. It is written from the measurements of a run (`write`) and a
 run is checked against it (`differences`), so a change of an engine, of
 sbmlsim or of the package which changes an outcome shows up as a difference.
 """
@@ -49,15 +51,38 @@ def group(
     return groups
 
 
+def engine_versions(
+    documents: Iterable[Mapping[str, Any]],
+) -> dict[tuple[str, str, str], list[str]]:
+    """Get the versions of the engine of the measurements of every baseline, keyed as `group`."""
+    found: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    for document in documents:
+        if document.get("path", "python") != "python" or "task" in document:
+            continue
+        key = (
+            document["corpus"]["name"],
+            document["corpus"]["version"],
+            document["engine"]["name"],
+        )
+        if document["engine"].get("version"):
+            found[key].add(str(document["engine"]["version"]))
+    return {key: sorted(values) for key, values in found.items()}
+
+
 def baseline(
-    corpus: str, version: str, engine: str, outcomes: Mapping[str, str]
+    corpus: str,
+    version: str,
+    engine: str,
+    outcomes: Mapping[str, str],
+    versions: Iterable[str] = (),
 ) -> dict[str, Any]:
-    """Get the baseline of the outcomes of an engine on a corpus."""
+    """Get the baseline of the outcomes of an engine on a corpus, with the versions of the engine."""
     ordered = dict(sorted(outcomes.items()))
+    content: dict[str, Any] = {"corpus": corpus, "version": version, "engine": engine}
+    if sorted(versions):
+        content["engine_versions"] = sorted(set(versions))
     return {
-        "corpus": corpus,
-        "version": version,
-        "engine": engine,
+        **content,
         "n_models": len(ordered),
         "n_passed": sum(1 for value in ordered.values() if value == PASS),
         "outcomes": ordered,
@@ -87,14 +112,23 @@ def write(documents: Iterable[Mapping[str, Any]], directory: Path) -> list[Path]
     Returns:
         The files written.
     """
+    documents = list(documents)
     written = []
-    for (corpus, version, engine), outcomes in sorted(group(documents).items()):
+    measured = engine_versions(documents)
+    for key, outcomes in sorted(group(documents).items()):
+        corpus, version, engine = key
         previous = read(directory, corpus, engine)
-        merged = dict(outcomes)
-        content = baseline(corpus, version, engine, merged)
+        versions = measured.get(key, [])
+        content = baseline(corpus, version, engine, outcomes, versions)
         if previous is not None and previous.get("version") == version:
             merged = {**previous.get("outcomes", {}), **outcomes}
-            content = baseline(corpus, version, engine, merged)
+            # the outcomes kept from the baseline keep their versions
+            kept = (
+                previous.get("engine_versions", [])
+                if len(merged) > len(outcomes)
+                else []
+            )
+            content = baseline(corpus, version, engine, merged, [*kept, *versions])
             if previous.get("unstable"):
                 content["unstable"] = previous["unstable"]
         path = path_of(directory, corpus, engine)

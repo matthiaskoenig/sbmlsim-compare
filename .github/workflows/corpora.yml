@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # the branch of sbmlsim without engines until it is released as 0.60.0,
+  # the branch of sbmlsim without engines until it is released as 0.61.0,
   # then `develop`
   SBMLSIM_BRANCH: ${{ inputs.sbmlsim-branch || 'feat/engine-removal' }}
 
@@ -61,24 +61,28 @@ jobs:
           - corpus: biomodels
             name: amici
             shard: 1/4
+            part: 1
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
           - corpus: biomodels
             name: amici
             shard: 2/4
+            part: 2
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
           - corpus: biomodels
             name: amici
             shard: 3/4
+            part: 3
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
           - corpus: biomodels
             name: amici
             shard: 4/4
+            part: 4
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
@@ -122,9 +126,10 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ~/.cache/sbmlsim/amici
-        # a shard keeps the models it compiles in an entry of its own
-        key: amici-models-${{ matrix.corpus }}${{ matrix.shard && format('-{0}', strategy.job-index) || '' }}-${{ github.run_id }}
-        restore-keys: amici-models-${{ matrix.corpus }}${{ matrix.shard && format('-{0}', strategy.job-index) || '' }}-
+        # a shard keeps the models it compiles in an entry of its own, named by
+        # its part and not by its place in the matrix, which an edit moves
+        key: amici-models-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
+        restore-keys: amici-models-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-
     - name: Run the corpus
       env:
         CORPUS: ${{ matrix.corpus }}
@@ -158,10 +163,11 @@ jobs:
           # the head of pkdb_models is another version than the pinned one of
           # the baselines: the outcomes of the models the baselines have are
           # compared, and the agreement report is part of the artifact
-          uv run --no-sync python -m sbmlsim_compare report agreement pkdb_models results --out results/agreement/pkdb_models
+          uv run --no-sync python -m sbmlsim_compare agreement pkdb_models results --out results/agreement/pkdb_models
           uv run --no-sync python -m sbmlsim_compare baseline results --check --any-version --engines $CHECKED | tee results/differences.txt
         elif [ -n "$SHARD" ]; then
-          # a shard measures a part of the corpus
+          # a shard measures a part of the corpus; the job `shards` checks that
+          # the shards together measured every model (`--full`)
           uv run --no-sync python -m sbmlsim_compare baseline results --check --engines $CHECKED | tee results/differences.txt
         else
           # every model of the corpus, also one the run lost (`--full`)
@@ -171,11 +177,37 @@ jobs:
       if: ${{ always() }}
       uses: actions/upload-artifact@v7
       with:
-        name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'core-roadrunner-copasi' }}${{ matrix.shard && format('-{0}', strategy.job-index) || '' }}
+        name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'core-roadrunner-copasi' }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
         path: |
           results
           uv.lock
         if-no-files-found: ignore
+
+  shards:
+    # the shards of AMICI on BioModels check their own parts; together they
+    # measure every entry of the baseline, also one a shard lost (`--full`),
+    # also after a shard which failed, whose missing entries this job names
+    name: biomodels (amici, every shard)
+    needs: corpus
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up uv and python
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        sync: --extra dev
+    - name: Download the measurements of the shards
+      uses: actions/download-artifact@v8
+      with:
+        pattern: measurements-biomodels-amici-*
+        path: shards
+    - name: Compare every entry with the baseline
+      run: uv run --no-sync python -m sbmlsim_compare baseline shards --check --full --engines amici
 
   native:
     name: native (${{ matrix.corpus }})
@@ -222,7 +254,10 @@ jobs:
     - name: Pin the Rust path to the head of develop of sbmlsim-core
       run: native/rust/pin.sh develop
     - name: Restore the build of the Rust path
-      uses: actions/cache@v4
+      # the build of the pinned crates which the pushes to develop save (ci.yml);
+      # the head of develop changes every week, so its build, about 1.6 GB, is
+      # not saved, the crates of the pin are reused and the rest is built
+      uses: actions/cache/restore@v4
       with:
         path: |
           ~/.cargo/registry
@@ -244,17 +279,27 @@ jobs:
         echo "ROADRUNNER_COMMIT=$commit" >> "$GITHUB_ENV"
         echo "ROADRUNNER_WORKSPACE=$HOME/roadrunner/$commit" >> "$GITHUB_ENV"
     - name: Restore the build of libroadrunner
-      uses: actions/cache@v4
+      id: roadrunner-cache
+      uses: actions/cache/restore@v4
       with:
         path: ~/roadrunner
         key: roadrunner-${{ env.ROADRUNNER_COMMIT }}
     - name: Build libroadrunner and the C++ path
+      # build_roadrunner.sh clones nothing when the cache holds the commit
       run: |
         native/cpp/build_roadrunner.sh -c "$ROADRUNNER_COMMIT" -w "$ROADRUNNER_WORKSPACE"
         cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
           -DROADRUNNER_INSTALL_PREFIX="$ROADRUNNER_WORKSPACE/install" \
           -DLLVM_INSTALL_PREFIX="$ROADRUNNER_WORKSPACE/llvm"
         cmake --build native/cpp/build --parallel
+    - name: Save the build of libroadrunner
+      # every row builds a commit the cache lacks, one row saves it, so the
+      # rows do not race to save the same key
+      if: ${{ matrix.corpus == 'benchmark' && steps.roadrunner-cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: ~/roadrunner
+        key: roadrunner-${{ env.ROADRUNNER_COMMIT }}
     - name: Test the C++ path against the Python path of roadrunner
       if: ${{ matrix.corpus == 'benchmark' }}
       env:

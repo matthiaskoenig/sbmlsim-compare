@@ -128,6 +128,9 @@ def test_the_points_of_level_1_version_3_are_steps() -> None:
             "repeatedTask",
         ),
         ("<sedML", "no XML"),
+        (_sedml(changes=CHANGE.replace('"2.5"', '"two"')), "newValue .* is no number"),
+        (_sedml().replace('outputEndTime="20"', 'outputEndTime="t"'), "no number"),
+        (_sedml().replace('numberOfSteps="30"', 'numberOfSteps="inf"'), "steps is inf"),
     ],
 )
 def test_a_sedml_the_runner_does_not_express_is_listed_with_its_reason(
@@ -202,6 +205,29 @@ def test_the_selection_lists_every_curated_entry_with_its_status(
         "no_sbml": 1,
     }
     assert content["version"] == b.version_of(content["entries"])
+
+
+def test_an_entry_the_api_does_not_answer_is_listed_and_a_parser_error_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(b, "PAUSE", 0.0)
+    api = _Api()
+
+    def unanswered(url: str) -> bytes:
+        raise TimeoutError("timed out")
+
+    content = b.select(
+        tmp_path / "list.json", ids=["BIOMD1"], get=api.get, download=unanswered
+    )
+    (line,) = content["entries"]
+    assert line["status"] == b.NO_SBML
+    assert "did not answer: TimeoutError" in line["reason"]
+
+    def broken(url: str) -> bytes:
+        raise KeyError("a bug of the parser")
+
+    with pytest.raises(KeyError, match="a bug of the parser"):
+        b.select(tmp_path / "list.json", ids=["BIOMD1"], get=api.get, download=broken)
 
 
 def test_the_committed_list_has_every_entry_with_a_reason() -> None:

@@ -34,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -142,11 +143,19 @@ def _selection(target: str, only_substance: set[str]) -> str | None:
     return None
 
 
+def _float(text: str, what: str) -> float:
+    """Get the number of the text of an attribute, refusing one which is none."""
+    try:
+        return float(text)
+    except ValueError:
+        raise NotExpressible(f"the {what} '{text}' is no number") from None
+
+
 def _number(element: ET.Element, *names: str) -> float:
     """Get the first of the numbers of attributes of an element."""
     for name in names:
         if element.get(name) is not None:
-            return float(element.get(name, ""))
+            return _float(element.get(name, ""), f"{name} of the {_local(element.tag)}")
     raise NotExpressible(f"the {_local(element.tag)} has none of {', '.join(names)}")
 
 
@@ -195,7 +204,9 @@ def _model_changes(
                         f"the change of the {match['attribute']} of a {match['kind']}"
                     )
                 target = _ATTRIBUTES[key].format(id=match["id"])
-                changes[target] = float(item.get("newValue", "nan"))
+                changes[target] = _float(
+                    item.get("newValue", "nan"), f"newValue of '{target}'"
+                )
     return changes
 
 
@@ -258,7 +269,10 @@ def parse_sedml(text: str, sbml_file: str, sbml: str = "") -> dict[str, Any]:
             start = _number(simulation, "initialTime")
             output_start = _number(simulation, "outputStartTime")
             end = _number(simulation, "outputEndTime")
-            steps = int(_number(simulation, "numberOfSteps", "numberOfPoints"))
+            number = _number(simulation, "numberOfSteps", "numberOfPoints")
+            if not math.isfinite(number):
+                raise NotExpressible(f"the number of steps is {number:g}")
+            steps = int(number)
         except NotExpressible as err:
             reasons.append(f"the task '{tid}': {err}")
             continue
@@ -508,7 +522,10 @@ def select(
     for entry in ids or curated_ids(get):
         try:
             line = select_entry(entry, get, download)
-        except Exception as err:  # an entry the API does not answer is listed
+        except (OSError, json.JSONDecodeError) as err:
+            # an entry the API does not answer is listed; any other error is
+            # one of the parser (a SED-ML it cannot express is `NotExpressible`
+            # inside `select_entry`) and stops the selection
             line = {
                 "id": entry,
                 "name": "",

@@ -502,9 +502,10 @@ class Roadrunner:
 
     Attributes:
         block: the part `roadrunner` of the task: the SBML roadrunner
-            compiles, the optimization level of its JIT, the selections, the segment plan (`segments`), the
-            reason the C++ harness does not simulate it, and per simulation
-            the settings of CVODE as the Python path set them.
+            compiles, the optimization level of its JIT, the selections, the
+            segment plan (`segments`), the reason the C++ harness does not
+            simulate it, and per simulation the settings of CVODE as the
+            Python path set them.
         sbml: the SBML roadrunner compiles, `None` for a model it refuses.
         outputs: the output of every simulation by its name, the columns and
             the values, of `Simulator.simulate` of sbmlsim-compare.
@@ -688,6 +689,8 @@ def build_task(model: NativeModel, corpus: str, corpus_version: str) -> Built:
         "simulation": _simulation_record(model, times),
         "times": times,
         "selections": list(timed.columns),
+        # for information: neither native path reads `preinit` and `states`
+        # (the requests carry them, the C++ path reads its `roadrunner` block)
         "preinit": [[str(k), float(v)] for k, v in timed.request["preinit"]],
         "states": list(timed_model.state_ids()),
         "simulations": records,
@@ -739,7 +742,9 @@ def write_tasks(
 
     Returns:
         The index, also written as `tasks.json` of the directory: the corpus,
-        its version, the files of the tasks and the models without one.
+        its version, the files of the tasks, the models without one and
+        whether every model of the set was asked for (`complete`), so a
+        baseline of a complete run drops a model which left the set.
     """
     chosen = model_set(corpus)
     version = chosen.version()
@@ -760,6 +765,7 @@ def write_tasks(
         "corpus": {"name": corpus, "version": version},
         "tasks": written,
         "skipped": skipped,
+        "complete": ids is None,
     }
     index_path = Path(out) / corpus / INDEX_FILE
     index_path.parent.mkdir(parents=True, exist_ok=True)

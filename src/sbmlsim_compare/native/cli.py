@@ -1,7 +1,7 @@
 """The command line of the native benchmark: `python -m sbmlsim_compare native`.
 
 ```bash
-# the tasks of a model set: benchmark, complex-models, biomodels
+# the tasks of a model set: benchmark, dosing, complex-models, biomodels
 python -m sbmlsim_compare native tasks benchmark --out tasks [--models demo hctz]
 
 # the Python path of every task
