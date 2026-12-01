@@ -133,25 +133,106 @@ jobs:
         uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core amici --out results
         uv run --no-sync python -m sbmlsim_compare baseline results --check --engines amici
 
+  native:
+    # the native benchmark on the models of the benchmark but the large one: the
+    # tasks, the Python path and the Rust path on the crates of sbmlsim-core, and
+    # the equivalence check of the two (docs/native.md); the C++ path on
+    # libroadrunner is built and run by the weekly run of the corpora
+    name: native (python, rust)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        # bash with pipefail: a failure piped through `tee` fails the step
+        shell: bash
+    env:
+      # the wasi-sdk the build of sbmlsim-host builds the engine with, the one
+      # of the continuous integration of sbmlsim-core
+      WASI_SDK_VERSION: "34.0"
+      WASI_SDK_SHA256: b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up the environment
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        sync: --extra dev
+        cache-suffix: native
+        save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+    - name: Install the wasi-sdk
+      run: |
+        sdk="wasi-sdk-${WASI_SDK_VERSION}-x86_64-linux"
+        mkdir -p "$HOME/tools"
+        curl -sSLo "$RUNNER_TEMP/${sdk}.tar.gz" "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/${sdk}.tar.gz"
+        echo "${WASI_SDK_SHA256}  $RUNNER_TEMP/${sdk}.tar.gz" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/${sdk}.tar.gz" -C "$HOME/tools"
+        echo "WASI_SDK_PATH=$HOME/tools/${sdk}" >> "$GITHUB_ENV"
+    - name: Install the Rust toolchain
+      # the channel and the targets of native/rust/rust-toolchain.toml
+      working-directory: native/rust
+      run: rustup toolchain install
+    - name: Restore the build of the Rust path
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          native/rust/target
+        key: native-rust-${{ hashFiles('native/rust/Cargo.lock', 'native/rust/rust-toolchain.toml') }}
+        restore-keys: native-rust-
+    - name: Lint, test and build the Rust path
+      working-directory: native/rust
+      run: |
+        cargo fmt --check
+        cargo clippy --release --locked --all-targets -- -D warnings
+        cargo test --release --locked
+        cargo build --release --locked
+    - name: Run the native benchmark
+      run: |
+        uv run --no-sync python -m sbmlsim_compare native tasks benchmark --out tasks \
+          --models repressilator demo midazolam hctz
+        uv run --no-sync python -m sbmlsim_compare native python tasks --out results
+        native/rust/target/release/sbmlsim-compare-native --out results tasks
+    - name: Check that the paths agree
+      # also after a path which failed, whose models the check names
+      if: ${{ !cancelled() }}
+      run: |
+        uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
+          --paths python rust --json results/native.json | tee results/native.md
+        cat results/native.md >> "$GITHUB_STEP_SUMMARY"
+    - name: Upload the measurements
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: measurements-native
+        path: |
+          tasks
+          results
+        if-no-files-found: ignore
+
   tests:
     # the name the branch protection requires, see .github/rulesets/develop.json;
     # it aggregates the jobs, so its name stays when they change
     name: tests
-    needs: [test, smoke, amici]
+    needs: [test, smoke, native, amici]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-    - name: Check the results of the tests, the smoke set and the amici engine
+    - name: Check the results of the tests, the smoke set, the native benchmark and the amici engine
       env:
         RESULT: ${{ needs.test.result }}
         SMOKE: ${{ needs.smoke.result }}
+        NATIVE: ${{ needs.native.result }}
         AMICI: ${{ needs.amici.result }}
         EVENT: ${{ github.event_name }}
       run: |
-        echo "tests: $RESULT, smoke: $SMOKE, amici engine: $AMICI"
+        echo "tests: $RESULT, smoke: $SMOKE, native: $NATIVE, amici engine: $AMICI"
         test "$RESULT" = "success"
         test "$SMOKE" = "success"
+        test "$NATIVE" = "success"
         if [ "$EVENT" = "pull_request" ]; then
           test "$AMICI" = "skipped"
         else
