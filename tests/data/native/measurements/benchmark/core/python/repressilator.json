@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-01T03:17:28+00:00",
+ "created": "2026-12-01T06:37:21+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -126,7 +126,7 @@
  },
  "engine": {
   "name": "core",
-  "version": "0.51.1"
+  "version": "0.53.0"
  },
  "path": "python",
  "status": {
@@ -136,49 +136,49 @@
  },
  "timings": {
   "compile": {
-   "median": 0.0016041920171119273,
+   "median": 0.004641944484319538,
    "rounds": [
-    0.0015571060066577047,
-    0.0014173804956953973,
-    0.0016041920171119273,
-    0.0016555284964852035,
-    0.0016304744931403548
+    0.004706614505266771,
+    0.004255343490513042,
+    0.004663170519052073,
+    0.004639315011445433,
+    0.004641944484319538
    ],
    "calls": 20,
    "warmups": 0
   },
   "instantiate": {
-   "median": 0.0002632749965414405,
+   "median": 0.0002916930243372917,
    "rounds": [
-    0.00026390000130049884,
-    0.0002662244951352477,
-    0.00025997799821197987,
-    0.0002632749965414405,
-    0.00026324199279770255
+    0.0003025299811270088,
+    0.00028160851798020303,
+    0.0002992519875988364,
+    0.0002916930243372917,
+    0.0002795644977595657
    ],
    "calls": 20,
    "warmups": 0
   },
   "load": {
-   "median": 0.04068384497077204,
+   "median": 0.06481420301133767,
    "rounds": [
-    0.036107887513935566,
-    0.04068384497077204,
-    0.04501275849179365,
-    0.052369123994139954,
-    0.04010225899401121
+    0.07703121949452907,
+    0.06481420301133767,
+    0.03734603451448493,
+    0.06645697451313026,
+    0.040224452008260414
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0018797910015564412,
+   "median": 0.004300241504097357,
    "rounds": [
-    0.003784419532166794,
-    0.0016205344873014838,
-    0.0018797910015564412,
-    0.0019441204785834998,
-    0.0018587059748824686
+    0.0018415054946672171,
+    0.0019012115080840886,
+    0.004829114506719634,
+    0.004300241504097357,
+    0.0043650765146594495
    ],
    "calls": 20,
    "warmups": 3
@@ -200,8 +200,8 @@
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.59.1",
-   "sbmlsim-core": "0.51.1",
+   "sbmlsim": "0.59.8",
+   "sbmlsim-core": "0.53.0",
    "libroadrunner": "2.12.0.dev742",
    "python-copasi": "4.48.311",
    "amici": null,
@@ -217,15 +217,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "60ec6927e2b16e3f01f957c3889d79aa7b5bd792",
+    "commit": "df7a1e87f0c3a6cd05815f8b156d261f2e3928b7",
     "dirty": false
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "b31b9a00452522ad320a88c2a72479fb7d86f113",
-    "requested_revision": "b31b9a00452522ad320a88c2a72479fb7d86f113"
+    "commit": "d9f11db165667b91f7d9770cb4ee93f901b04910",
+    "requested_revision": "d9f11db165667b91f7d9770cb4ee93f901b04910"
    }
   }
  },
@@ -4729,7 +4729,35 @@
      3.450709913636775,
      0.1925398716374601
     ]
-   ]
+   ],
+   "units": {
+    "time": "min",
+    "PX": "item",
+    "PY": "item",
+    "PZ": "item",
+    "X": "item",
+    "Y": "item",
+    "Z": "item",
+    "Reaction1": "item",
+    "Reaction2": "item",
+    "Reaction3": "item",
+    "Reaction4": "item",
+    "Reaction5": "item",
+    "Reaction6": "item",
+    "Reaction7": "item",
+    "Reaction8": "item",
+    "Reaction9": "item",
+    "Reaction10": "1/item",
+    "Reaction11": "1/item",
+    "Reaction12": "1/item",
+    "cell": "fl",
+    "[PX]": "item/fl",
+    "[PY]": "item/fl",
+    "[PZ]": "item/fl",
+    "[X]": "item/fl",
+    "[Y]": "item/fl",
+    "[Z]": "item/fl"
+   }
   },
   "agreement": {
    "columns": [
@@ -9221,7 +9249,35 @@
      3.4507098809287324,
      0.19253987212741
     ]
-   ]
+   ],
+   "units": {
+    "time": "min",
+    "PX": "item",
+    "PY": "item",
+    "PZ": "item",
+    "X": "item",
+    "Y": "item",
+    "Z": "item",
+    "Reaction1": "item",
+    "Reaction2": "item",
+    "Reaction3": "item",
+    "Reaction4": "item",
+    "Reaction5": "item",
+    "Reaction6": "item",
+    "Reaction7": "item",
+    "Reaction8": "item",
+    "Reaction9": "item",
+    "Reaction10": "1/item",
+    "Reaction11": "1/item",
+    "Reaction12": "1/item",
+    "cell": "fl",
+    "[PX]": "item/fl",
+    "[PY]": "item/fl",
+    "[PZ]": "item/fl",
+    "[X]": "item/fl",
+    "[Y]": "item/fl",
+    "[Z]": "item/fl"
+   }
   }
  }
 }

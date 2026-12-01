@@ -160,7 +160,7 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "src/sbmlsim_compare/__init_
 # dependency becomes `sbmlsim>=0.60.0`. The scheduled runs of the corpora move
 # it to the head of the branch (`uv add` of the source with the branch as its
 # `rev`, then `uv lock --upgrade`, `.github/workflows/corpora.yml`)
-sbmlsim = { git = "https://github.com/matthiaskoenig/sbmlsim", rev = "b31b9a00452522ad320a88c2a72479fb7d86f113" }
+sbmlsim = { git = "https://github.com/matthiaskoenig/sbmlsim", rev = "d9f11db165667b91f7d9770cb4ee93f901b04910" }
 # the builds of the branch `develop` of libroadrunner, a package index of their
 # wheels (matthiaskoenig/roadrunner-wheels, versions `<version>.dev<run>`);
 # `uv lock --upgrade-package libroadrunner` moves the lock to the latest build
