@@ -504,18 +504,23 @@ def test_the_units_of_a_model_sbmlsim_cannot_read_are_none_and_logged(
 ) -> None:
     from sbmlsim_compare.native import outputs
 
+    # the kind celsius of SBML level 2 version 1, which sbmlsim reads no unit of
+    # (the kind avogadro, which this test used before, it reads since 0.60.1)
     sbml = """<?xml version="1.0" encoding="UTF-8"?>
-<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
-  <model id="m" timeUnits="per_avogadro">
+<sbml xmlns="http://www.sbml.org/sbml/level2" level="2" version="1">
+  <model id="m">
     <listOfUnitDefinitions>
-      <unitDefinition id="per_avogadro">
+      <unitDefinition id="temperature">
         <listOfUnits>
-          <unit kind="avogadro" exponent="-1" scale="0" multiplier="1"/>
+          <unit kind="celsius"/>
         </listOfUnits>
       </unitDefinition>
     </listOfUnitDefinitions>
+    <listOfParameters>
+      <parameter id="T" value="37" units="temperature"/>
+    </listOfParameters>
   </model>
 </sbml>"""
     with caplog.at_level("WARNING", logger="sbmlsim_compare.native.outputs"):
-        assert outputs.units_of(sbml, ["time"]) == {}
+        assert outputs.units_of(sbml, ["time", "T"]) == {}
     assert "sbmlsim cannot read them" in caplog.text
