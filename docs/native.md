@@ -1,12 +1,13 @@
 # Native benchmarks
 
-The engine core of sbmlsim is a set of Rust crates of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), which sbmlsim drives through their Python bindings, and libroadrunner is a C++ library, which sbmlsim-compare drives through its Python bindings. The native benchmark measures the same simulation on three paths, so the difference of two paths is what the layer between them costs and the agreement of their outputs proves that they measured the same thing:
+The engine core of sbmlsim is a set of Rust crates of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), which sbmlsim drives through their Python bindings, and libroadrunner is a C++ library, which sbmlsim-compare drives through its Python bindings. The native benchmark measures the same simulation through the Python layer and natively, for both engines, so the difference of two paths of an engine is what its Python layer costs, and the agreement of their outputs, bit for bit, proves that they measured the same thing:
 
-| path | engine | what runs | measurement |
+| engine | path | what runs | measurement |
 | --- | --- | --- | --- |
-| `python` | `core` | `Simulator.simulate` of sbmlsim, the path of the [Python benchmark](benchmarks.md) | `<out>/<corpus>/core/python/<model>.json` |
-| `rust` | `core` | `sbmlsim-compare-native` of `native/rust`, on the crates of sbmlsim-core | `<out>/<corpus>/core/rust/<model>.json` |
-| `cpp` | `roadrunner` | `sbmlsim-compare-cpp` of `native/cpp`, on the C++ API of libroadrunner | `<out>/<corpus>/roadrunner/cpp/<model>.json` |
+| `core` | `python` | `Simulator.simulate` of sbmlsim, the path of the [Python benchmark](benchmarks.md) | `<out>/<corpus>/core/python/<model>.json` |
+| `core` | `rust` | `sbmlsim-compare-native` of `native/rust`, on the crates of sbmlsim-core | `<out>/<corpus>/core/rust/<model>.json` |
+| `roadrunner` | `python` | `Simulator.simulate` of sbmlsim-compare, its executor of roadrunner | `<out>/<corpus>/roadrunner/python/<model>.json` |
+| `roadrunner` | `cpp` | `sbmlsim-compare-cpp` of `native/cpp`, on the C++ API of libroadrunner | `<out>/<corpus>/roadrunner/cpp/<model>.json` |
 
 Every path writes the [measurement JSON](measurement.md) `measurement/1`, with the task it measured (`task`) and the output of every simulation of the task (`outputs`).
 
@@ -14,10 +15,11 @@ Every path writes the [measurement JSON](measurement.md) `measurement/1`, with t
 
 ```bash
 # the tasks of a model set: benchmark (the five models of the Python benchmark),
-# complex-models (the catalogue of the variants of pkdb_models) or biomodels
+# dosing (their doses during a simulation), complex-models (the catalogue of the
+# variants of pkdb_models) or biomodels
 uv run --no-sync python -m sbmlsim_compare native tasks benchmark --out tasks
 
-# the Python path
+# the Python paths of the engine core and of roadrunner
 uv run --no-sync python -m sbmlsim_compare native python tasks --out results
 
 # the Rust path and the C++ path, built as below
@@ -32,38 +34,51 @@ The measurements of the native benchmark go into a directory of their own: the P
 
 ## The tasks
 
-A task is one simulation of one model, written by Python and read by both native paths, a directory `<corpus>/<model id>/` of `model.xml` and `task.json` (`nativetask/1`, `sbmlsim_compare.native.tasks`):
+A task is one simulation of one model, written by Python and read by both native paths, a directory `<corpus>/<model id>/` of `model.xml`, `roadrunner.xml` and `task.json` (`nativetask/1`, `sbmlsim_compare.native.tasks`):
 
-- `model.xml` is the SBML the engine compiles, the SBML of the model with the parameters sbmlsim adds (`SBMLModel.engine_sbml`), and `sbml.sha256` its sha256;
+- `model.xml` is the SBML the engine core compiles, the SBML of the model with the parameters sbmlsim adds (`SBMLModel.engine_sbml`), and `sbml.sha256` its sha256;
 - `compile` are the options the Python path compiles with (`optimize`, `jacobian` and the analytic parameter Jacobian of `compile_sbml`);
 - `measure` is how every phase is timed: `repetitions` timed calls after `warmups` untimed ones make a round, and the phase is the median of `rounds` rounds;
-- `times`, `selections`, `preinit` and `states` are the output times, the selections, the values before the initialization and the states of the absolute tolerance vector, in its order;
-- `simulations` has two simulations, the ones of the Python benchmark of a model: `timed`, at the settings of a run (the defaults of `Simulator`: rtol 1e-10 and the absolute tolerance `AbsoluteTolerance()` of sbmlsim), which every path times, and `agreement`, at atol 1e-12 and rtol 1e-10, where the engines agree. Each has the settings of the integrator (the relative tolerance, the absolute tolerance of every state as the engine core computes it, the steps and the step sizes) and the request of `simulation/1` which sbmlsim sends to the engine for it.
+- `times`, `selections`, `preinit` and `states` are the output times, the selections, the values before the initialization and the states of the absolute tolerance vector of the engine core, in its order;
+- `simulations` has two simulations, the ones of the Python benchmark of a model: `timed`, at the settings of a run (the defaults of `Simulator`: rtol 1e-10 and the absolute tolerance `AbsoluteTolerance()` of sbmlsim), which every path times, and `agreement`, at atol 1e-12 and rtol 1e-10, where the engines agree. Each has the settings of the integrator of the engine core (the relative tolerance, the absolute tolerance of every state, the steps and the step sizes) and the request of `simulation/1` which sbmlsim sends to the engine for it;
+- `roadrunner` is the Python path of roadrunner on the same simulation, which the C++ path executes again: the SBML that path compiles (`roadrunner.xml`, the SBML of the model with the helper parameters of its initial assignments, `RoadrunnerSBMLModel.loaded_sbml`), the selections, per simulation every setting of CVODE as that path set it, read back from roadrunner, and the segment plan of the simulation (`segments`), or the reason the harness does not execute it (`unsupported`).
 
-The request is the one sbmlsim builds for the plan of the simulation (`simulation_plan`, then `executor_core.request_of`, a name outside the stable API of sbmlsim, see [The public API of sbmlsim](public-api.md)). A task is only written when that request, simulated once more on the engine of the bindings, gives the output of `Simulator.simulate` bit for bit, so the request is the simulation the Python path runs; a model without a task is listed with its reason in `<corpus>/tasks.json`.
+The request of the engine core is the one sbmlsim builds for the plan of the simulation (`simulation_plan`, then `executor_core.request_of`, a name outside the stable API of sbmlsim, see [The public API of sbmlsim](public-api.md)). A task is only written when that request, simulated once more on the engine of the bindings, gives the output of `Simulator.simulate` bit for bit, so the request is the simulation the Python path runs; a model without a task is listed with its reason in `<corpus>/tasks.json`.
 
-A task carries the sha256 of its content, the canonical JSON of every field but `sha256`, which includes the sha256 of its SBML, and every measurement records it. The Python path builds the task of its model again before it measures and refuses a task file of another sha256: a task written by another version of a package is written again, never measured as it is.
+The segment plan (`sbmlsim_compare.native.segments`) is engine neutral: the plan of the simulation written down as the steps the executor of roadrunner takes, with every number it sets and every choice it makes from the symbols of the model resolved. `local_time` is whether the segments are integrated from the time 0 of the engine (a model whose math does not read the time); `initialize` the values before the initialization in the order the model of roadrunner sets them (a value of a target, a compartment which keeps the concentrations of the species it names, and the initial assignments which read a changed entity, evaluated again from their helper parameter); `steady_state` the pre-equilibration with its tolerances, its longest time and the states whose rates of change must vanish; `changes` the numbers at absolute times, in the order the executor applies them (the compartments with the concentrations they keep, then every other target); `times`, `start`, `end` and `time_shift` of the output. The harness does not execute a model with events (the executor of roadrunner fires them itself), the steps of the integrator as the output, a steady state after the end, a value which is a formula, or a model with an entity named `time`; such a task is `unsupported` on the C++ path with its reason, and the check counts them per corpus.
+
+The model set `dosing` gives the changes and the steady state something to do: an oral dose of HCTZ repeated twice, one of midazolam every six hours (three doses at output times, two rows at each), and a dose of HCTZ after the steady state of its electrolytes, with the selections of the dose, the venous concentrations and the excretion.
+
+A task carries the sha256 of its content, the canonical JSON of every field but `sha256`, which includes the sha256 of its two SBMLs, and every measurement records it. The Python path builds the task of its model again before it measures and refuses a task file of another sha256: a task written by another version of a package is written again, never measured as it is.
 
 ## The paths
 
-**Python.** The phases of the Python path: `compile`, `compile_sbml` of the bindings with the options of the task; `instantiate`, the load of the compiled module into the runtime of sbmlsim; `load`, `load_model` in the engine core, which finds the model compiled (the `load s` of the Python benchmark); and `simulate`, `Simulator.simulate` of the timed simulation, the whole path of sbmlsim: the plan, the request, the simulation on the engine and the result.
+**Python, engine core.** `compile`, `compile_sbml` of the bindings with the options of the task; `instantiate`, the load of the compiled module into the runtime of sbmlsim; `load`, `load_model` in the engine core, which finds the model compiled (the `load s` of the Python benchmark); and `simulate`, `Simulator.simulate` of the timed simulation, the whole path of sbmlsim: the plan, the request, the simulation on the engine and the result.
 
-**Rust.** `sbmlsim-compare-native` runs the engine path of the bindings, call for call: `sbmlsim_compiler::compile` with the options of the task (`compile`), `Runtime::load` into the runtime of the embedded engine without a deadline and with the persistent cache of wasmtime, as `sbmlsim.model.model_core.runtime` creates it (`instantiate`), one instance of the native engine (`LoadedModel::instantiate_native`), on which the request of the timed simulation is simulated (`simulate`); `runtime` is the creation of the runtime, once per process. It links mimalloc as its global allocator, as the bindings do on every platform but macOS, since the compiler and the load allocate on their hot path. The difference of the Python path and the Rust path of a phase is therefore the Python layer: the bindings for `compile` and `instantiate`, sbmlsim for `simulate`.
+**Rust.** `sbmlsim-compare-native` runs the engine path of the bindings, call for call: `sbmlsim_compiler::compile` with the options of the task (`compile`), `Runtime::load` into the runtime of the embedded engine without a deadline and with the persistent cache of wasmtime, as `sbmlsim.model.model_core.runtime` creates it (`instantiate`), one instance of the native engine (`LoadedModel::instantiate_native`), on which the request of the timed simulation is simulated (`simulate`); `runtime` is the creation of the runtime, once per process. It links mimalloc as its global allocator, as the bindings do on every platform but macOS, since the compiler and the load allocate on their hot path. The difference of the two paths of the engine core is therefore its Python layer: the bindings for `compile` and `instantiate`, sbmlsim for `simulate`.
 
-**C++.** `sbmlsim-compare-cpp` loads `model.xml` with LLJIT at its default optimization level, as the Python path of roadrunner in sbmlsim-compare loads a model, the first load of the process (`first_compile`, which compiles the model) and the loads after it (`load`, which find it compiled in the cache of roadrunner); it sets the values before the initialization as initial values (`init(...)`), gives CVODE the settings of the simulation (the relative tolerance, the absolute tolerance of every state of roadrunner by its id in `states`, the steps, the step sizes, stiff), and a simulation is a reset of the model to its initial values and one `simulate` of the output times of the task (`simulate`). A request with changes or a steady state is not simulated: its measurement is `unsupported`, since the harness simulates time courses, and the check does not compare it.
+**Python, roadrunner.** `load`, `load_model` in roadrunner, which finds the model compiled in the cache of roadrunner, and `simulate`, `Simulator.simulate` of sbmlsim-compare of the timed simulation: the plan and its executor of roadrunner, which resets the model to the model as loaded, sets the values before the initialization and integrates every segment.
+
+**C++.** `sbmlsim-compare-cpp` loads `roadrunner.xml` with LLJIT at its default optimization level, as the Python path of roadrunner loads it, the first load of the process (`first_compile`, which compiles the model) and the loads after it (`load`, which find it compiled), gives CVODE every setting of the simulation of the task, and executes the segment plan as the executor of the Python path does: after a simulation the parameters and compartments which differ from the model as loaded are set back, the model is reset without its events and every value which differs from the model as loaded is set back; the actions of `initialize` follow and the events at the time 0 fire (the time of the model before 0, a restart of the integrator at 0); then the steady state, and the segments between the changes, each integrated with exact output at its times (in its local time where `local_time` holds), a change applied at its time and the state before it and after it two rows of the output (`simulate`).
 
 Every phase of every path is measured the same way, a round being the median of its timed calls and the phase the median of the rounds, the method of the Python benchmark (`docs/benchmarks.md` of sbmlsim, `Measurement(median, rounds)`).
 
 ## The equivalence check
 
-`python -m sbmlsim_compare native check <measurements> --tasks <tasks>` groups the measurements by corpus and model. The Python path of the engine core is the reference; for every model and path:
+`python -m sbmlsim_compare native check <measurements> --tasks <tasks>` groups the measurements by corpus and model. Every native path is compared with the Python path of its own engine on the same task:
 
-- the measurement exists (`missing` otherwise) and records the sha256 of the task file, whose content and SBML are checked;
+- the measurement exists (`missing` otherwise) and records the sha256 of the task file, whose content and SBMLs are checked;
 - its output has the columns of the reference, i.e. the same selections, and the same output times;
-- the Rust path agrees with the Python path by the native rule on every simulation: every value bit for bit equal where both ran on glibc, and within a relative 1e-7 of the reference elsewhere, the rule of the tests of sbmlsim-core, whose native engine takes `pow` of the C library;
-- the C++ path agrees with the Python path of the engine core by the scaled criterion of the Python benchmark on the simulation `agreement` (the largest difference of a column over its largest magnitude in the core at most 2.7e-7, a column which is zero in the core within the absolute tolerance 1e-12, see [Measurements](measurement.md)).
+- it agrees with the reference by the native rule, on every simulation of the task: every value bit for bit equal where both ran on glibc, and within a relative 1e-7 of the reference elsewhere, the rule of the tests of sbmlsim-core, whose native engine takes `pow` of the C library;
+- it has the status of the reference; a task the harness does not execute is `not_compared`, and the check counts these per corpus with their reasons.
 
-The Rust path must have the status of the Python path; the C++ path of a model the reference did not simulate, or which the harness does not simulate, is `not_compared`. When the Rust path ran another build of the engine than the bindings of the Python path, i.e. the weekly run on the head of `develop` of sbmlsim-core, it is compared as another engine is, by the scaled criterion, and its row says so. A difference is a finding and fails the check (exit code 1), and so does a run in which nothing was compared; it never becomes a baseline. The table of the check has a row per model and path with the agreement and the medians of the phases, and its last line is the median ratio of the timed simulation of the Python path over the one of the Rust path.
+When the Rust path ran another build of the engine than the bindings of the Python path, i.e. the weekly run on the head of `develop` of sbmlsim-core, it is compared by the scaled criterion and its row says so. The C++ path runs the build of libroadrunner of the Python path: locally the commit of the pin (below), in the weekly run the commit of the wheel it installed.
+
+The agreement of the C++ path with the engine core is no equivalence of two paths but one of two engines: it is the scaled criterion of the Python benchmark (the largest difference of a column over its largest magnitude in the core at most 2.7e-7, a column which is zero in the core within the absolute tolerance 1e-12, see [Measurements](measurement.md)) on the simulation `agreement`, and its outcome per model (`pass`, `differs`, `not_compared`) is recorded in a baseline per engine and path, `baselines/native/<corpus>/roadrunner-cpp.json`, written with `--write-baselines`. A known difference is therefore a recorded `differs`, e.g. the large model of the benchmark (7.49e-6 in `BUF_out`, the difference the Python benchmark reports for roadrunner), and an outcome other than the baseline's is a finding (`changed`); a model the baseline does not have is `new`.
+
+A finding (`missing`, `differs`, `changed`) fails the check (exit code 1), and so does a run in which nothing was compared; it never becomes a baseline by itself. The table of the check has a row per model, path and reference with the agreement and the medians of the phases, the tasks a native path did not simulate counted per corpus, and the median ratio of the timed simulation of the Python path of each engine over its native path. The check writes `agreement.python` (against the Python path of the same engine) and `agreement.core` (against the engine core) into the measurements of the native paths.
+
+**Why the two paths of roadrunner agree bit for bit.** A first harness reset the model with `reset(ALL)` and gave CVODE the absolute tolerance vector the engine core computes, mapped by the ids of the states. It agreed with the Python path of roadrunner bit for bit on every model and simulation of the benchmark but one, the timed simulation of HCTZ, by 2.0e-14 relative. The cause is the tolerance vector: for the concentration species of a compartment of the model, the absolute tolerance (the tolerance of a concentration times the initial volume) is 2.8192964601769908e-12 in the engine core and 2.819296460176991e-12 in the Python path of roadrunner, one unit in the last place apart, which moves a step of CVODE. The harness now gives CVODE every setting the Python path of roadrunner set, read back from roadrunner, loads the SBML that path compiles and executes its executor, so no difference of a setting, of the SBML or of the order of the calls is left between the two.
 
 ## The builds
 
@@ -79,7 +94,7 @@ native/rust/pin.sh develop
 
 The binary records in every measurement the version of the crates with the commit cargo locked (`engine.version`, e.g. `0.51.1 (git 5ddd0c6d)`, and `environment.sources["sbmlsim-core"]` with the requested tag or branch) and the commit of sbmlsim-compare it was built from, with whether the checkout had changes (`build.rs`).
 
-**C++.** The wheels of libroadrunner on the index of the builds of `develop` carry the Python module only, no headers and no shared library, so the C++ path builds libroadrunner from source: `native/cpp/build_roadrunner.sh` clones [sys-bio/roadrunner](https://github.com/sys-bio/roadrunner) at a pinned commit and runs its own build script (`scripts/build_roadrunner.sh`) against the prebuilt dependencies and LLVM its continuous integration uses, into `~/.cache/sbmlsim-compare/roadrunner/<commit>` (about 1 GB, a few minutes on 20 cores). The pinned commit is f35126ec, the build 2.12.0.dev742 of the wheel the Python path of roadrunner runs (`uv.lock`), so the C++ path and the Python path of roadrunner simulate with the same roadrunner; `-c develop` builds the head of the branch, as the weekly run does. The harness reads and writes JSON with [nlohmann/json](https://github.com/nlohmann/json) 3.12.0, pinned by its sha256:
+**C++.** The wheels of libroadrunner on the index of the builds of `develop` carry the Python module only, no headers and no shared library, so the C++ path builds libroadrunner from source: `native/cpp/build_roadrunner.sh` clones [sys-bio/roadrunner](https://github.com/sys-bio/roadrunner) at a pinned commit and runs its own build script (`scripts/build_roadrunner.sh`) against the prebuilt dependencies and LLVM its continuous integration uses, into `~/.cache/sbmlsim-compare/roadrunner/<commit>` (about 1 GB, a few minutes on 20 cores). The pinned commit is f35126ec, the build 2.12.0.dev742 of the wheel the Python path of roadrunner runs (`uv.lock`), so the C++ path and the Python path of roadrunner simulate with the same roadrunner. `python -m sbmlsim_compare native roadrunner-commit` gives the commit of the installed wheel from its release on matthiaskoenig/roadrunner-wheels, which the weekly run builds. The harness reads and writes JSON with [nlohmann/json](https://github.com/nlohmann/json) 3.12.0, pinned by its sha256:
 
 ```bash
 native/cpp/build_roadrunner.sh
@@ -87,34 +102,41 @@ W=~/.cache/sbmlsim-compare/roadrunner/f35126ec5e8b94828d710af1e82e04895d29c761
 cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
     -DROADRUNNER_INSTALL_PREFIX=$W/install -DLLVM_INSTALL_PREFIX=$W/llvm
 cmake --build native/cpp/build
+# the harness itself against the Python path of roadrunner
+SBMLSIM_COMPARE_CPP=$PWD/native/cpp/build/sbmlsim-compare-cpp uv run --no-sync pytest -n 0 tests/native/test_cpp_harness.py
 ```
 
 Every measurement of the C++ path records the version of libroadrunner with its commit (`engine.version`, e.g. `2.12.0 (git f35126ec)`) and the requested revision, which `build_roadrunner.sh` writes next to the install, and the commit of sbmlsim-compare the harness was configured from.
 
 ## Continuous integration
 
-A pull request builds the Rust path (its target cached), runs its tests and runs the models of the benchmark but the large one through the Python and the Rust path, with the equivalence check of the two. The weekly run of the corpora (`corpora.yml`, also on demand) builds both native paths on the newest versions, the Rust path on the head of `develop` of sbmlsim-core and libroadrunner at the head of its `develop` branch (cached per commit), and runs the benchmark, the complex models and BioModels through the three paths and the check.
+A pull request builds the Rust path (its target cached), lints and tests it, and runs four models of the benchmark (all but the large one) and the dosed simulations through the Python paths and the Rust path, with the equivalence check of the Rust path. The weekly run of the corpora (`corpora.yml`, also on demand) builds both native paths on the newest versions, the Rust path on the head of `develop` of sbmlsim-core and libroadrunner at the commit of the wheel the Python path installed (cached per commit), tests the harness against the Python path of roadrunner, and runs the benchmark, the dosed simulations, the complex models and BioModels through the four paths and the check, against the baselines of `baselines/native`.
 
 ## A first measurement
 
-Provisional: one run of the five models of the benchmark on 2026-12-01, on an interactive desktop which was not idle (a load average of 2 to 4 on 20 hardware threads, unpinned), a 12th Gen Intel Core i7-12700 with Ubuntu 24.04 and the kernel 7.0.0-44, sbmlsim-core 0.51.1 (bindings and crates) and libroadrunner 2.12.0 at f35126ec. The seconds are medians; the measurement of an idle machine for the documentation comes with the release 0.1.0 of the package.
+Provisional: one run of the five models of the benchmark on 2026-12-01, on an interactive desktop which was not idle (other runs in parallel, a load average of 2 to 4 on 20 hardware threads, unpinned), a 12th Gen Intel Core i7-12700 with Ubuntu 24.04 and the kernel 7.0.0-44, sbmlsim-core 0.51.1 (bindings and crates) and libroadrunner 2.12.0 at f35126ec (wheel and C++ build). The seconds are medians; the measurement of an idle machine for the documentation comes with the release 0.1.0 of the package.
 
-| model | path | compile s | instantiate s | load s | simulate s |
-| --- | --- | --- | --- | --- | --- |
-| repressilator | python | 0.000647 | 0.000106 | 0.0118 | 0.000586 |
-| repressilator | rust | 0.00068 | 5.48e-05 | - | 0.000446 |
-| repressilator | cpp | - | - | 0.00276 | 0.000591 |
-| demo | python | 0.00111 | 0.000114 | 0.0141 | 0.000168 |
-| demo | rust | 0.0011 | 5.37e-05 | - | 1.44e-05 |
-| demo | cpp | - | - | 0.00247 | 0.00013 |
-| midazolam | python | 0.0052 | 0.000493 | 0.00635 | 0.000664 |
-| midazolam | rust | 0.00524 | 0.000169 | - | 0.000376 |
-| midazolam | cpp | - | - | 0.00636 | 0.000783 |
-| hctz | python | 0.0051 | 0.000398 | 0.00839 | 0.000859 |
-| hctz | rust | 0.00511 | 0.000157 | - | 0.000656 |
-| hctz | cpp | - | - | 0.0123 | 0.00108 |
-| perfusion | python | 0.223 | 0.0065 | 0.126 | 0.0515 |
-| perfusion | rust | 0.232 | 0.00336 | - | 0.0524 |
-| perfusion | cpp | - | - | 0.169 | 0.0724 |
+| model | engine | path | compile s | instantiate s | load s | simulate s |
+| --- | --- | --- | --- | --- | --- | --- |
+| repressilator | core | python | 0.000681 | 9.86e-05 | 0.0125 | 0.00059 |
+| repressilator | core | rust | 0.000679 | 6.74e-05 | - | 0.000434 |
+| repressilator | roadrunner | python | - | - | 0.0163 | 0.000955 |
+| repressilator | roadrunner | cpp | - | - | 0.00299 | 0.000613 |
+| demo | core | python | 0.00114 | 0.000115 | 0.0155 | 0.000163 |
+| demo | core | rust | 0.00112 | 7.13e-05 | - | 1.46e-05 |
+| demo | roadrunner | python | - | - | 0.0186 | 0.000462 |
+| demo | roadrunner | cpp | - | - | 0.00247 | 0.000157 |
+| midazolam | core | python | 0.0055 | 0.000489 | 0.00702 | 0.000646 |
+| midazolam | core | rust | 0.00538 | 0.000179 | - | 0.000392 |
+| midazolam | roadrunner | python | - | - | 0.0158 | 0.00135 |
+| midazolam | roadrunner | cpp | - | - | 0.00662 | 0.000834 |
+| hctz | core | python | 0.00528 | 0.000421 | 0.0091 | 0.000898 |
+| hctz | core | rust | 0.00516 | 0.000213 | - | 0.000668 |
+| hctz | roadrunner | python | - | - | 0.0389 | 0.00167 |
+| hctz | roadrunner | cpp | - | - | 0.0128 | 0.00118 |
+| perfusion | core | python | 0.238 | 0.00684 | 0.135 | 0.0537 |
+| perfusion | core | rust | 0.237 | 0.00339 | - | 0.0529 |
+| perfusion | roadrunner | python | - | - | 0.914 | 0.0827 |
+| perfusion | roadrunner | cpp | - | - | 0.239 | 0.0804 |
 
-The compilation costs the same on both paths of the engine core, as it should for one call of the same compiler. The Python layer is the instantiation (the bindings convert the description of the model) and, for a simulation of a small model, sbmlsim around one request: 0.15 ms of the 0.17 ms of the demo model, about 0.2 ms of HCTZ, nothing which a simulation of the large model shows. The Rust path agrees with the Python path bit for bit on every model; the C++ path agrees with the engine core within the criterion on four models and differs on the large one (7.49e-6 in `BUF_out`), the difference the Python benchmark reports for roadrunner on that model, which is therefore one of the engines and not of a path.
+The compilation costs the same on both paths of the engine core, as it should for one call of the same compiler. The Python layer of the engine core is the instantiation (the bindings convert the description of the model) and, for a simulation of a small model, sbmlsim around one request: 0.15 ms of the 0.16 ms of the demo model, about 0.2 ms of HCTZ, nothing which a simulation of the large model shows. The Python layer of roadrunner is the load (sbmlsim-compare reads the symbols and the units of the model, about 0.68 of the 0.91 s of the large model) and, for a simulation, the plan and the executor around the calls of roadrunner, 0.3 to 0.5 ms. Every native path agrees with the Python path of its engine bit for bit on every model; the C++ path agrees with the engine core within the criterion on four models and differs on the large one, as its baseline records.

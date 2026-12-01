@@ -6,10 +6,12 @@ name: corpora
 # sbmlsim shows up as a change between two runs; every measurement records
 # the exact versions it ran with. The measurement JSON of a run is uploaded as
 # an artifact, and its outcomes are compared with the committed baselines.
-# The native benchmark (docs/native.md) runs the benchmark, the complex models
-# and BioModels through the Python path, the Rust path on the head of develop
-# of sbmlsim-core and the C++ path on the head of develop of libroadrunner,
-# and checks that the three paths agree.
+# The native benchmark (docs/native.md) runs the benchmark, its dosed
+# simulations, the complex models and BioModels through the Python paths, the
+# Rust path on the head of develop of sbmlsim-core and the C++ path on the
+# build of libroadrunner the Python path installed, checks every native path
+# against the Python path of its engine and the agreement of the C++ path with
+# the core against its baselines (baselines/native).
 
 on:
   schedule:
@@ -178,7 +180,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: [benchmark, complex-models, biomodels]
+        corpus: [benchmark, dosing, complex-models, biomodels]
     defaults:
       run:
         # bash with pipefail: a failure piped through `tee` fails the step
@@ -227,10 +229,14 @@ jobs:
     - name: Build the Rust path
       working-directory: native/rust
       run: cargo build --release --locked
-    - name: Find the head of develop of libroadrunner
-      # the build is kept outside of the cache of the corpora, an entry per commit
+    - name: Find the commit of the installed libroadrunner
+      # the C++ path builds the commit of the wheel the Python path of roadrunner
+      # installed, so both run one build; the build is kept outside of the cache
+      # of the corpora, an entry per commit
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
       run: |
-        commit=$(git ls-remote https://github.com/sys-bio/roadrunner refs/heads/develop | cut -f1)
+        commit=$(uv run --no-sync python -m sbmlsim_compare native roadrunner-commit)
         echo "ROADRUNNER_COMMIT=$commit" >> "$GITHUB_ENV"
         echo "ROADRUNNER_WORKSPACE=$HOME/roadrunner/$commit" >> "$GITHUB_ENV"
     - name: Restore the build of libroadrunner
@@ -245,6 +251,11 @@ jobs:
           -DROADRUNNER_INSTALL_PREFIX="$ROADRUNNER_WORKSPACE/install" \
           -DLLVM_INSTALL_PREFIX="$ROADRUNNER_WORKSPACE/llvm"
         cmake --build native/cpp/build --parallel
+    - name: Test the C++ path against the Python path of roadrunner
+      if: ${{ matrix.corpus == 'benchmark' }}
+      env:
+        SBMLSIM_COMPARE_CPP: ${{ github.workspace }}/native/cpp/build/sbmlsim-compare-cpp
+      run: uv run --no-sync pytest -n 0 tests/native/test_cpp_harness.py
     - name: Restore the corpora
       uses: actions/cache@v4
       with:

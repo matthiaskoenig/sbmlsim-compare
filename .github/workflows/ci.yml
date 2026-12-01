@@ -134,10 +134,11 @@ jobs:
         uv run --no-sync python -m sbmlsim_compare baseline results --check --engines amici
 
   native:
-    # the native benchmark on the models of the benchmark but the large one: the
-    # tasks, the Python path and the Rust path on the crates of sbmlsim-core, and
-    # the equivalence check of the two (docs/native.md); the C++ path on
-    # libroadrunner is built and run by the weekly run of the corpora
+    # the native benchmark on the models of the benchmark but the large one and
+    # on their dosed simulations: the tasks, the Python paths and the Rust path
+    # on the crates of sbmlsim-core, and the equivalence check of the Rust path
+    # (docs/native.md); the C++ path on libroadrunner is built and run by the
+    # weekly run of the corpora
     name: native (python, rust)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -193,6 +194,7 @@ jobs:
       run: |
         uv run --no-sync python -m sbmlsim_compare native tasks benchmark --out tasks \
           --models repressilator demo midazolam hctz
+        uv run --no-sync python -m sbmlsim_compare native tasks dosing --out tasks
         uv run --no-sync python -m sbmlsim_compare native python tasks --out results
         native/rust/target/release/sbmlsim-compare-native --out results tasks
     - name: Check that the paths agree
