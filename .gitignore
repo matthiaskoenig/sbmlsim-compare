@@ -36,3 +36,8 @@ docs/superpowers/
 .vscode/
 *~
 .DS_Store
+
+# the builds of the native benchmark: the target of cargo (with the build of the engine of
+# sbmlsim-core in wasm-build) and the build tree of the C++ harness
+native/rust/target/
+native/cpp/build/

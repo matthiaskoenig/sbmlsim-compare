@@ -1,0 +1,6 @@
+# The build script of sbmlsim-host builds `engine.wasm` and `mathlib.wasm` with a cargo of its
+# own in `$CARGO_TARGET_DIR/wasm-build`; without the variable it would write into the checkout
+# of sbmlsim-core in the git cache of cargo. The variable keeps that build in the target of this
+# workspace, which continuous integration caches.
+[env]
+CARGO_TARGET_DIR = { value = "target", relative = true }

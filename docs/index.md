@@ -35,4 +35,5 @@ difference = abs(copasi["Cve_hctz"] - roadrunner["Cve_hctz"]).max()
 - [Records before the switch](records.md): the evaluator which holds the results of sbmlsim, pkpdsim and pkdb_models on the engine core to the rules of their records of libroadrunner.
 - [Measurements](measurement.md): the measurement JSON every corpus and benchmark writes, and its schema.
 - [Benchmarks](benchmarks.md): the load, one simulation and the scans of four packaged models and one large model in every engine, with the agreement of the engines with the engine core.
+- [Native benchmarks](native.md): one simulation through Python, the Rust crates of sbmlsim-core and the C++ API of libroadrunner, with the check that the three paths simulated the same and agree.
 - [The public API of sbmlsim](public-api.md): the rule that this package builds on the stable names of sbmlsim only, and the list of the names it uses.

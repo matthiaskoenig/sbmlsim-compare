@@ -296,13 +296,25 @@ class RoadrunnerSBMLModel(EngineModel):
         )
 
         # load model
-        self.r: roadrunner.RoadRunner | None = (
-            load_roadrunner(sbml, self.jit_optimization)
-            if self.hierarchical
+        from_text = bool(
+            self.hierarchical
             or self.initial_helpers
             or self.event_markers
             or self.parameters
             or self.source.content is not None
+        )
+        #: the SBML roadrunner compiled, the text it was given (`_loadable`):
+        #: the SBML of the model with the helpers and the markers of sbmlsim,
+        #: else the file of the model, which the C++ path of the native
+        #: benchmark loads to simulate what this model simulates
+        self.loaded_sbml: str = (
+            _loadable(sbml)
+            if from_text or self.source.path is None
+            else _loadable(Path(self.source.path))
+        )
+        self.r: roadrunner.RoadRunner | None = (
+            load_roadrunner(sbml, self.jit_optimization)
+            if from_text
             else self.load_roadrunner_model(
                 source=self.source, optimization=self.jit_optimization
             )

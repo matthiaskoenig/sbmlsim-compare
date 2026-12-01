@@ -29,9 +29,17 @@ def outcome(document: Mapping[str, Any]) -> str:
 def group(
     documents: Iterable[Mapping[str, Any]],
 ) -> dict[tuple[str, str, str], dict[str, str]]:
-    """Get the outcomes of measurements by corpus, version and engine, keyed by model."""
+    """Get the outcomes of measurements by corpus, version and engine, keyed by model.
+
+    The baselines are the outcomes of the corpora on the Python path: a
+    measurement of the native benchmark (a native path, or a task of
+    `sbmlsim_compare.native`) is checked by its equivalence check and never
+    enters a baseline.
+    """
     groups: dict[tuple[str, str, str], dict[str, str]] = defaultdict(dict)
     for document in documents:
+        if document.get("path", "python") != "python" or "task" in document:
+            continue
         key = (
             document["corpus"]["name"],
             document["corpus"]["version"],

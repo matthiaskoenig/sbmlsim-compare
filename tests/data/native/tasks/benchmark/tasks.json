@@ -1,0 +1,15 @@
+{
+ "schema": "nativetask/1",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "tasks": [
+  {
+   "id": "repressilator",
+   "file": "benchmark/repressilator/task.json",
+   "sha256": "c0a860e188e712965ad1a472a593fbc8a16b8a197a3171a7cf31bccacea1c7fa"
+  }
+ ],
+ "skipped": []
+}

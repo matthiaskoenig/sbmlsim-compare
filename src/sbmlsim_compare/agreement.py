@@ -19,6 +19,12 @@ models of the benchmark). `python -m sbmlsim_compare report agreement
 - `docs/agreement/<package>/agreement.svg`, the figure: the largest relative
   difference to the core of every simulation per engine, drawn by the
   renderer of sbmlsim-core.
+
+The engines are grouped by the path they were driven through (`python`, and
+the native paths `rust` and `cpp` of `sbmlsim_compare.native`): a column of
+the report is an engine on a path (`column_of`), the engine alone for the
+Python path, e.g. `roadrunner`, and the engine with its path otherwise, e.g.
+`core (rust)` or `roadrunner (cpp)`.
 """
 
 from __future__ import annotations
@@ -32,7 +38,7 @@ from typing import Any, Final
 
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.baselines import outcome
-from sbmlsim_compare.measurement import AGREEMENT_RTOL
+from sbmlsim_compare.measurement import AGREEMENT_RTOL, PATHS
 
 #: the version of the format of the data of a report
 AGREEMENT_SCHEMA: Final = "agreement/1"
@@ -56,6 +62,22 @@ COLOURS: Final = {
 
 #: the smallest difference drawn on the logarithmic axis, an exact agreement
 FLOOR: Final = 1e-17
+
+
+def column_of(engine: str, path: str) -> str:
+    """Get the column of an engine on a path: the engine alone for the Python path."""
+    return engine if path == "python" else f"{engine} ({path})"
+
+
+def _columns(documents: Iterable[Mapping[str, Any]]) -> list[tuple[str, str, str]]:
+    """Get the columns of measurements as (column, engine, path), engines first, then paths."""
+    present = {(d["engine"]["name"], d.get("path", "python")) for d in documents}
+    return [
+        (column_of(engine, path), engine, path)
+        for engine in ENGINES
+        for path in PATHS
+        if (engine, path) in present
+    ]
 
 
 def tags_of(document: Mapping[str, Any]) -> dict[str, str]:
@@ -90,10 +112,11 @@ def _testsuite(baseline: Path) -> dict[str, Any] | None:
 
 
 def _versions(documents: Iterable[Mapping[str, Any]]) -> dict[str, list[str]]:
-    """Get the versions of the engines and of the packages the measurements name."""
+    """Get the versions of the engines on their paths and of the packages the measurements name."""
     versions: dict[str, set[str]] = defaultdict(set)
     for document in documents:
-        versions[document["engine"]["name"]].add(str(document["engine"]["version"]))
+        column = column_of(document["engine"]["name"], document.get("path", "python"))
+        versions[column].add(str(document["engine"]["version"]))
         environment = document.get("environment", {})
         packages = environment.get("packages", {})
         sources = environment.get("sources", {}) or {}
@@ -128,9 +151,9 @@ def report(
     chosen = package_documents(documents, package)
     if not chosen:
         raise ValueError(f"No measurements of the package '{package}'.")
-    engines = [e for e in ENGINES if any(d["engine"]["name"] == e for d in chosen)]
+    columns = _columns(chosen)
     runs: dict[str, dict[str, Any]] = {}
-    counts: dict[str, Counter[str]] = {e: Counter() for e in engines}
+    counts: dict[str, Counter[str]] = {column: Counter() for column, _, _ in columns}
     for document in sorted(chosen, key=lambda d: str(d["model"]["id"])):
         tags = tags_of(document)
         run = runs.setdefault(
@@ -145,9 +168,9 @@ def report(
                 "engines": {},
             },
         )
-        engine = document["engine"]["name"]
+        column = column_of(document["engine"]["name"], document.get("path", "python"))
         against = document["agreement"].get("core") or {}
-        run["engines"][engine] = {
+        run["engines"][column] = {
             "code": document["status"]["code"],
             "outcome": outcome(document),
             "message": document["status"].get("message"),
@@ -155,7 +178,7 @@ def report(
             "max_abs": against.get("max_abs"),
             "passed": against.get("passed"),
         }
-        counts[engine][outcome(document)] += 1
+        counts[column][outcome(document)] += 1
     first = chosen[0]
     absolute = first["simulation"].get("tolerances", {}).get("absolute")
     return {
@@ -176,11 +199,13 @@ def report(
         "versions": _versions(chosen),
         "testsuite": _testsuite(testsuite),
         "engines": {
-            engine: {
-                "simulations": sum(counts[engine].values()),
-                "outcomes": dict(sorted(counts[engine].items())),
+            column: {
+                "engine": engine,
+                "path": path,
+                "simulations": sum(counts[column].values()),
+                "outcomes": dict(sorted(counts[column].items())),
             }
-            for engine in engines
+            for column, engine, path in columns
         },
         "simulations": list(runs.values()),
     }
@@ -191,11 +216,11 @@ def _number(value: float | None) -> str:
     return "-" if value is None else f"{value:.2g}"
 
 
-def _cell(entry: Mapping[str, Any] | None, engine: str) -> str:
+def _cell(entry: Mapping[str, Any] | None, column: str) -> str:
     """Get the cell of an engine of a simulation: its outcome and its difference to the core."""
     if entry is None:
         return "-"
-    if engine == "core" or entry.get("max_rel") is None:
+    if column == "core" or entry.get("max_rel") is None:
         return str(entry["outcome"])
     return f"{entry['outcome']} {_number(entry['max_rel'])}"
 
@@ -210,18 +235,21 @@ def markdown(data: Mapping[str, Any]) -> str:
         "",
         f"The models of the package `{package}` simulated by every engine and compared with the engine core (sbmlsim-core), the code verification a release of a model cites. Corpus `{data['corpus']['name']}` at {', '.join(data['corpus']['versions'])}; the data of this page is [agreement.json](agreement.json), generated by `python -m sbmlsim_compare report agreement {package} <measurements>` on {data['created']}.",
         "",
-        f"A simulation agrees with the core when the largest difference of a column relative to the largest magnitude of that column in the core is at most {criterion['relative']:g} and the largest difference of a column which is zero in the core is at most {criterion['absolute']:g}, the absolute tolerance of the runs (relative tolerance {criterion['tolerances']['relative']:g}). The outcome of a simulation: `pass` (the core simulates it, another engine agrees with it), `differs` (another engine simulates it beyond the criterion), `no_reference` (the core does not simulate it), `not_read` and `simulation_error` (the engine does not load the model or does not simulate it), `time_limit` (the run of the model did not end in time).",
+        f"A simulation agrees with the core when the largest difference of a column relative to the largest magnitude of that column in the core is at most {criterion['relative']:g} and the largest difference of a column which is zero in the core is at most {criterion['absolute']:g}, the absolute tolerance of the runs (relative tolerance {criterion['tolerances']['relative']:g}). The outcome of a simulation: `pass` (the core simulates it, another engine agrees with it), `differs` (another engine simulates it beyond the criterion), `no_reference` (the core does not simulate it), `not_read` and `simulation_error` (the engine does not load the model or does not simulate it), `time_limit` (the run of the model did not end in time). An engine driven through a native path of the native benchmark is a column of its own, e.g. `core (rust)` or `roadrunner (cpp)`.",
         "",
         "## Summary",
         "",
-        "| engine | version | simulations | outcomes |",
-        "| --- | --- | --- | --- |",
+        "| engine | path | version | simulations | outcomes |",
+        "| --- | --- | --- | --- | --- |",
     ]
-    for engine in engines:
-        entry = data["engines"][engine]
-        version = ", ".join(data["versions"].get(engine, []))
+    for column in engines:
+        entry = data["engines"][column]
+        engine, path = entry.get("engine", column), entry.get("path", "python")
+        version = ", ".join(data["versions"].get(column, []))
         outcomes = ", ".join(f"{k} {v}" for k, v in entry["outcomes"].items())
-        lines.append(f"| {engine} | {version} | {entry['simulations']} | {outcomes} |")
+        lines.append(
+            f"| {engine} | {path} | {version} | {entry['simulations']} | {outcomes} |"
+        )
     suite = data.get("testsuite")
     lines += ["", "## The engine core on the SBML Test Suite", ""]
     if suite:
@@ -289,6 +317,10 @@ def figure(data: Mapping[str, Any]) -> Any:
     from sbmlsim.plot.chart import Chart, ChartAxis
 
     engines = [e for e in data["engines"] if e != "core"]
+    colours = {
+        column: COLOURS.get(entry.get("engine", column), "#333333")
+        for column, entry in data["engines"].items()
+    }
     values = {
         engine: [
             max(float(entry["max_rel"]), FLOOR)
@@ -332,7 +364,7 @@ def figure(data: Mapping[str, Any]) -> Any:
                 line="none",
                 marker="circle",
                 size=5,
-                color=COLOURS.get(engine, "#333333"),
+                color=colours[engine],
                 opacity=0.6,
             )
     if engines:

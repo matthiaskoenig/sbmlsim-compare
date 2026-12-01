@@ -17,6 +17,7 @@ nav = [
   { "Corpora" = "corpora.md" },
   { "Measurements" = "measurement.md" },
   { "Benchmarks" = "benchmarks.md" },
+  { "Native benchmarks" = "native.md" },
   { "Agreement of the model packages" = [
     { "pkdb_models" = "agreement/pkdb_models/index.md" },
     { "sbmlsim" = "agreement/sbmlsim/index.md" },
@@ -35,6 +36,7 @@ nav = [
     { "records" = "api/records.md" },
     { "baselines" = "api/baselines.md" },
     { "benchmark" = "api/benchmark.md" },
+    { "native" = "api/native.md" },
   ] },
 ]
 

@@ -1,0 +1,445 @@
+"""The equivalence check of the native benchmark, on the measurements of the four paths."""
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from sbmlsim_compare import measurement as m
+from sbmlsim_compare.cli import main
+from sbmlsim_compare.native import check, outputs, tasks
+
+#: the tasks of the repressilator (benchmark) and of a repeated oral dose of
+#: midazolam (dosing) and their measurements on the four paths, written by
+#: `native tasks`, `native python` and the two native binaries
+DATA = Path(__file__).resolve().parents[1] / "data" / "native"
+TASKS = DATA / "tasks"
+MEASUREMENTS = DATA / "measurements"
+
+#: the committed baselines of the agreement of the C++ path with the core
+BASELINES = Path(__file__).resolve().parents[2] / "baselines" / "native"
+
+#: the keys of the measurements of a model: engine and path
+KEYS = (
+    ("core", "python"),
+    ("core", "rust"),
+    ("roadrunner", "python"),
+    ("roadrunner", "cpp"),
+)
+
+Documents = dict[tuple[str, str], dict[str, Any]]
+
+
+def _documents(corpus: str) -> Documents:
+    return {
+        (d["engine"]["name"], d["path"]): d
+        for d in m.read(MEASUREMENTS)
+        if d["corpus"]["name"] == corpus
+    }
+
+
+@pytest.fixture
+def documents() -> Documents:
+    return _documents("benchmark")
+
+
+@pytest.fixture
+def dosed() -> Documents:
+    return _documents("dosing")
+
+
+def _check(documents: Documents, **arguments: Any) -> check.CheckResult:
+    arguments.setdefault("baselines", BASELINES)
+    return check.check(
+        documents.values(), tasks_directory=TASKS / "benchmark", **arguments
+    )
+
+
+def _row(result: check.CheckResult, path: str, against: str | None = None) -> check.Row:
+    wanted = against or " ".join(check.NATIVE_PAIRS[path])
+    return next(
+        row
+        for row in result.rows
+        if row.path == path and row.against == wanted and row.corpus == "benchmark"
+    )
+
+
+def _agreement(row: check.Row) -> dict[str, Any]:
+    assert row.agreement is not None
+    return row.agreement
+
+
+def _message(row: check.Row) -> str:
+    assert row.message is not None
+    return row.message
+
+
+def _shift(document: dict[str, Any], name: str, factor: float) -> None:
+    """Scale one value of the second column of an output by a factor."""
+    row = document["outputs"][name]["values"][50]
+    row[1] = float(row[1]) * factor
+
+
+def test_every_native_measurement_validates_against_the_schema() -> None:
+    found = list(m.read(MEASUREMENTS))
+    assert {(d["corpus"]["name"], d["engine"]["name"], d["path"]) for d in found} == {
+        (corpus, *key) for corpus in ("benchmark", "dosing") for key in KEYS
+    }
+    for document in found:
+        m.validate(document)
+        task = tasks.read_task(TASKS / document["task"]["file"])
+        assert document["task"]["sha256"] == task["sha256"]
+        if document["path"] != "python":
+            assert document["environment"]["python"] is None
+    rust = next(d for d in found if d["path"] == "rust")
+    cpp = next(d for d in found if d["path"] == "cpp")
+    assert rust["environment"]["sources"]["sbmlsim-core"]["commit"]
+    assert cpp["environment"]["sources"]["libroadrunner"]["commit"]
+
+
+def test_the_paths_of_the_committed_measurements_agree() -> None:
+    result = check.check(
+        list(m.read(MEASUREMENTS)), tasks_directory=TASKS, baselines=BASELINES
+    )
+    assert result.passed, check.markdown(result)
+    assert result.compared == 4
+    rust, cpp = _row(result, "rust"), _row(result, "cpp")
+    for row in (rust, cpp):
+        assert _agreement(row)["criterion"] == {
+            "kind": "native",
+            "absolute": 0.0,
+            "relative": 0.0,
+        }
+        assert _agreement(row)["max_rel"] == 0.0
+    core = _row(result, "cpp", "core python")
+    assert (core.core_outcome, core.baseline, core.outcome) == ("pass", "pass", "pass")
+    assert _agreement(core)["criterion"]["kind"] == "scaled"
+    text = check.markdown(result)
+    assert "of core takes" in text
+    assert "of roadrunner takes" in text
+
+
+def test_the_harness_simulates_a_dosed_model_as_the_python_path_of_roadrunner(
+    dosed: Documents,
+) -> None:
+    output = dosed["roadrunner", "cpp"]["outputs"][tasks.TIMED]
+    columns, values = outputs.decode(output)
+    # the two rows at every dose which is an output time: before and after it
+    times = list(values[:, 0])
+    for dose in (360.0, 720.0, 1080.0):
+        assert times.count(dose) == 2
+    dose = columns.index("PODOSE_mid")
+    before, after = (values[k, dose] for k, t in enumerate(times) if t == 720.0)
+    assert after > before
+    result = check.check(
+        dosed.values(), tasks_directory=TASKS / "dosing", baselines=BASELINES
+    )
+    cpp = next(
+        r for r in result.rows if r.path == "cpp" and r.against == "roadrunner python"
+    )
+    assert cpp.outcome == "pass", check.markdown(result)
+    assert _agreement(cpp)["criterion"]["kind"] == "native"
+    assert _agreement(cpp)["max_abs"] == 0.0
+
+
+def test_one_bit_of_a_native_path_is_a_finding(documents: Documents) -> None:
+    for key in (("core", "rust"), ("roadrunner", "cpp")):
+        other = copy.deepcopy(documents)
+        columns, values = outputs.decode(other[key]["outputs"][tasks.TIMED])
+        values[50, 1] = float(np.nextafter(values[50, 1], 2 * values[50, 1]))
+        other[key]["outputs"][tasks.TIMED] = outputs.encode(columns, values)
+        result = _check(other)
+        assert not result.passed
+        row = _row(result, key[1])
+        assert row.outcome == "differs"
+        assert "'timed' differs" in _message(row)
+
+
+def test_off_glibc_the_native_rule_is_relative(documents: Documents) -> None:
+    for document in documents.values():
+        document["environment"]["machine"]["libc"] = None
+    _shift(documents["core", "rust"], tasks.AGREEMENT, 1 + 5e-8)
+    result = _check(documents)
+    assert result.passed, check.markdown(result)
+    relative = _agreement(_row(result, "rust"))["criterion"]["relative"]
+    assert relative == check.NATIVE_RTOL
+    _shift(documents["core", "rust"], tasks.AGREEMENT, 1 + 5e-7)
+    assert _row(_check(documents), "rust").outcome == "differs"
+
+
+def test_an_agreement_with_the_core_other_than_the_baseline_is_a_finding(
+    documents: Documents, tmp_path: Path
+) -> None:
+    # the C++ path moved away from the core, and its Python path with it
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        _shift(documents[key], tasks.AGREEMENT, 1 + 1e-3)
+    result = _check(documents)
+    assert not result.passed
+    core = _row(result, "cpp", "core python")
+    assert (core.core_outcome, core.baseline) == ("differs", "pass")
+    assert core.outcome == "changed"
+    assert _row(result, "cpp").outcome == "pass"
+    # a recorded difference is no finding
+    check.write_baselines(result, tmp_path)
+    file = tmp_path / "benchmark" / "roadrunner-cpp.json"
+    recorded = json.loads(file.read_text(encoding="utf-8"))
+    assert recorded["outcomes"] == {"repressilator": "differs"}
+    assert recorded["against"] == {
+        "engine": "core",
+        "path": "python",
+        "simulation": tasks.AGREEMENT,
+    }
+    again = _check(documents, baselines=tmp_path)
+    assert again.passed, check.markdown(again)
+    assert "as in the baseline" in _message(_row(again, "cpp", "core python"))
+    # a model without a baseline is new, not a finding
+    fresh = _check(documents, baselines=tmp_path / "none")
+    assert fresh.passed
+    assert _row(fresh, "cpp", "core python").outcome == "new"
+
+
+def test_another_task_selections_or_times_are_findings(documents: Documents) -> None:
+    other = copy.deepcopy(documents)
+    other["roadrunner", "cpp"]["task"]["sha256"] = "0" * 64
+    row = _row(_check(other), "cpp")
+    assert row.outcome == "differs"
+    assert _message(row).startswith("the measurement records the task")
+    other = copy.deepcopy(documents)
+    other["core", "rust"]["outputs"][tasks.AGREEMENT]["columns"][1] = "other"
+    assert "selections" in _message(_row(_check(other), "rust"))
+    other = copy.deepcopy(documents)
+    other["roadrunner", "cpp"]["outputs"][tasks.AGREEMENT]["values"][3][0] = 3.5
+    assert "output times" in _message(_row(_check(other), "cpp"))
+
+
+def test_a_missing_path_fails_and_a_path_not_asked_for_does_not(
+    documents: Documents,
+) -> None:
+    without = {k: d for k, d in documents.items() if k != ("roadrunner", "cpp")}
+    result = _check(without)
+    assert not result.passed
+    assert _row(result, "cpp").outcome == "missing"
+    assert _check(without, paths=["python", "rust"]).passed
+
+
+def test_a_status_of_a_native_path_other_than_its_python_path_is_a_finding(
+    documents: Documents,
+) -> None:
+    documents["core", "rust"]["status"] = m.status(m.FAILED, "it failed", "error")
+    row = _row(_check(documents), "rust")
+    assert row.outcome == "differs"
+    assert "it failed" in _message(row)
+
+
+def test_a_task_the_harness_does_not_execute_is_not_compared_and_counted(
+    documents: Documents, tmp_path: Path
+) -> None:
+    source = TASKS / "benchmark"
+    target = tmp_path / "tasks" / "benchmark"
+    for path in source.rglob("*"):
+        if path.is_file():
+            copied = target / path.relative_to(source)
+            copied.parent.mkdir(parents=True, exist_ok=True)
+            copied.write_bytes(path.read_bytes())
+    file = target / "repressilator" / tasks.TASK_FILE
+    task = json.loads(file.read_text(encoding="utf-8"))
+    reason = "the model has 2 events, which the C++ harness does not fire"
+    task["roadrunner"]["unsupported"] = reason
+    task["sha256"] = tasks.task_sha256(task)
+    file.write_text(json.dumps(task), encoding="utf-8")
+    for document in documents.values():
+        document["task"]["sha256"] = task["sha256"]
+    cpp = documents["roadrunner", "cpp"]
+    cpp["status"] = m.status(m.UNSUPPORTED, reason, "unsupported")
+    cpp["outputs"] = {}
+    # a model the harness newly refuses is a change against a baseline of
+    # `pass`; without a baseline it is no finding
+    result = check.check(
+        documents.values(),
+        tasks_directory=tmp_path / "tasks",
+        baselines=tmp_path / "none",
+    )
+    assert result.passed, check.markdown(result)
+    assert _row(result, "cpp").outcome == "not_compared"
+    assert "The cpp path did not simulate 1 of the 1 tasks of benchmark" in (
+        check.markdown(result)
+    )
+
+
+def test_nothing_compared_fails_the_check(documents: Documents) -> None:
+    result = check.check([documents["core", "python"]], paths=["python"])
+    assert result.compared == 0
+    assert not result.passed
+    assert "nothing was compared" in check.markdown(result)
+
+
+def test_another_build_of_the_engine_differs_unless_allowed(
+    documents: Documents,
+) -> None:
+    source = documents["core", "rust"]["environment"]["sources"]["sbmlsim-core"]
+    source["requested_revision"] = "develop"
+    _shift(documents["core", "rust"], tasks.AGREEMENT, 1 + 1e-9)
+    # without the opt-in a build of the head of develop is a difference
+    result = _check(documents)
+    assert not result.passed
+    row = _row(result, "rust")
+    assert row.outcome == "differs"
+    assert "--allow-other-build" in _message(row)
+    # the weekly run compares it as another engine and says so
+    allowed = _check(documents, allow_other_build=True)
+    assert allowed.passed, check.markdown(allowed)
+    row = _row(allowed, "rust")
+    assert _agreement(row)["criterion"]["kind"] == "scaled"
+    assert "another build of the engine" in _message(row)
+
+
+def test_the_optimization_level_of_the_jit_is_part_of_the_task(
+    documents: Documents,
+) -> None:
+    task = tasks.read_task(TASKS / "benchmark" / "repressilator" / tasks.TASK_FILE)
+    level = task["roadrunner"]["jit_optimization"]
+    assert level == "O2"
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        assert documents[key]["engine"]["options"] == {"jit_optimization": level}
+    # a C++ path which compiled at another level than the Python path differs,
+    # also when its outputs are equal bit for bit
+    other = copy.deepcopy(documents)
+    other["roadrunner", "cpp"]["engine"]["options"]["jit_optimization"] = "O0"
+    row = _row(_check(other), "cpp")
+    assert row.outcome == "differs"
+    assert "O0" in _message(row)
+    # and so does one at another level than the task, with its Python path
+    other = copy.deepcopy(documents)
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        other[key]["engine"]["options"]["jit_optimization"] = "O3"
+    row = _row(_check(other), "cpp")
+    assert row.outcome == "differs"
+    assert "the task at O2" in _message(row)
+
+
+def test_a_recorded_difference_which_grows_is_a_finding(
+    documents: Documents, tmp_path: Path
+) -> None:
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        _shift(documents[key], tasks.AGREEMENT, 1 + 1e-6)
+    check.write_baselines(_check(documents), tmp_path)
+    recorded = json.loads(
+        (tmp_path / "benchmark" / "roadrunner-cpp.json").read_text(encoding="utf-8")
+    )
+    difference = recorded["differences"]["repressilator"]
+    assert recorded["outcomes"]["repressilator"] == "differs"
+    assert difference["worst"] == "PX"
+    assert recorded["growth"] == check.GROWTH
+    assert recorded["unstable"] == []
+    # within the growth factor it is the recorded difference
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        _shift(documents[key], tasks.AGREEMENT, 1 + 2e-6)
+    assert _check(documents, baselines=tmp_path).passed
+    # beyond it, a finding
+    for key in (("roadrunner", "python"), ("roadrunner", "cpp")):
+        _shift(documents[key], tasks.AGREEMENT, 1 + 1e-4)
+    result = _check(documents, baselines=tmp_path)
+    assert not result.passed
+    core = _row(result, "cpp", "core python")
+    assert core.outcome == "changed"
+    assert "grew to" in _message(core)
+    # a model of the unstable list is no finding
+    recorded["unstable"] = ["repressilator"]
+    (tmp_path / "benchmark" / "roadrunner-cpp.json").write_text(
+        json.dumps(recorded), encoding="utf-8"
+    )
+    assert _check(documents, baselines=tmp_path).passed
+
+
+def test_a_difference_of_two_paths_never_becomes_a_baseline(
+    documents: Documents, tmp_path: Path
+) -> None:
+    _shift(documents["roadrunner", "cpp"], tasks.AGREEMENT, 1 + 1e-3)
+    result = _check(documents)
+    assert _row(result, "cpp").outcome == "differs"
+    with pytest.raises(check.BaselineRefused, match="differences of two paths"):
+        check.write_baselines(result, tmp_path)
+    assert not (tmp_path / "benchmark").exists()
+    with pytest.raises(check.BaselineRefused, match="compared nothing"):
+        check.write_baselines(check.check([], paths=["python"]), tmp_path)
+
+
+def test_a_partial_run_is_merged_into_the_baseline(
+    documents: Documents, tmp_path: Path
+) -> None:
+    file = tmp_path / "benchmark" / "roadrunner-cpp.json"
+    file.parent.mkdir(parents=True)
+    other = {
+        "corpus": "benchmark",
+        "version": "1",
+        "outcomes": {"perfusion": "differs"},
+        "differences": {"perfusion": {"max_rel": 7.5e-6, "max_abs": 0.0, "worst": "B"}},
+        "unstable": ["perfusion"],
+    }
+    file.write_text(json.dumps(other), encoding="utf-8")
+    check.write_baselines(_check(documents), tmp_path)
+    merged = json.loads(file.read_text(encoding="utf-8"))
+    assert merged["outcomes"] == {"perfusion": "differs", "repressilator": "pass"}
+    assert set(merged["differences"]) == {"perfusion", "repressilator"}
+    assert merged["unstable"] == ["perfusion"]
+    assert (merged["n_models"], merged["n_passed"]) == (2, 1)
+    # a baseline of another version of the corpus is replaced
+    file.write_text(json.dumps({**other, "version": "0"}), encoding="utf-8")
+    check.write_baselines(_check(documents), tmp_path)
+    replaced = json.loads(file.read_text(encoding="utf-8"))
+    assert replaced["outcomes"] == {"repressilator": "pass"}
+    assert replaced["unstable"] == []
+
+
+def test_the_command_line_records_the_agreements(
+    documents: Documents, tmp_path: Path
+) -> None:
+    for document in documents.values():
+        document["agreement"] = {"core": None, "reference": None}
+        m.write(document, tmp_path / "results")
+    table = tmp_path / "check.md"
+    found = tmp_path / "check.json"
+    arguments = [
+        "native",
+        "check",
+        str(tmp_path / "results"),
+        "--tasks",
+        str(TASKS / "benchmark"),
+    ]
+    files = ["--out", str(table), "--json", str(found)]
+    assert main([*arguments, "--baselines", str(BASELINES), *files]) == 0
+    assert json.loads(found.read_text(encoding="utf-8"))["passed"] is True
+    line = "| benchmark | repressilator | core | rust | core python | pass | native |"
+    assert line in table.read_text(encoding="utf-8")
+    recorded = {
+        (d["engine"]["name"], d["path"]): d for d in m.read(tmp_path / "results")
+    }
+    assert recorded["core", "python"]["agreement"]["core"] is None
+    rust = recorded["core", "rust"]["agreement"]
+    assert rust["python"]["passed"] is True
+    assert rust["core"]["criterion"]["kind"] == "native"
+    cpp = recorded["roadrunner", "cpp"]["agreement"]
+    assert cpp["python"]["criterion"]["kind"] == "native"
+    assert cpp["core"]["criterion"]["kind"] == "scaled"
+    baselines = tmp_path / "baselines"
+    assert main([*arguments, "--baselines", str(baselines), "--write-baselines"]) == 0
+    assert (baselines / "benchmark" / "roadrunner-cpp.json").is_file()
+    _shift(documents["roadrunner", "cpp"], tasks.AGREEMENT, 2.0)
+    m.write(documents["roadrunner", "cpp"], tmp_path / "results")
+    assert main(["native", "check", str(tmp_path / "results"), "--no-record"]) == 1
+
+
+def test_a_value_of_an_output_which_is_no_number_is_refused() -> None:
+    columns = ("time", "x")
+    assert outputs.decode({"columns": columns, "values": [[0.0, "NaN"]]})[1].shape == (
+        1,
+        2,
+    )
+    for wrong in ("nan", None, True):
+        with pytest.raises(ValueError, match="no number"):
+            outputs.decode({"columns": columns, "values": [[0.0, wrong]]})
+    with pytest.raises(ValueError, match="1 values for 2 columns"):
+        outputs.decode({"columns": columns, "values": [[0.0]]})

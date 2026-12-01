@@ -232,6 +232,7 @@ def _environment() -> str:
                 "architecture": platform.machine(),
                 "processor": platform.processor() or platform.machine(),
                 "cpus": os.cpu_count() or 1,
+                "libc": platform.libc_ver()[0] or None,
             },
             "packages": {name: version_of(name) for name in PACKAGES},
             "sources": {

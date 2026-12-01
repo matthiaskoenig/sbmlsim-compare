@@ -6,6 +6,12 @@ name: corpora
 # sbmlsim shows up as a change between two runs; every measurement records
 # the exact versions it ran with. The measurement JSON of a run is uploaded as
 # an artifact, and its outcomes are compared with the committed baselines.
+# The native benchmark (docs/native.md) runs the benchmark, its dosed
+# simulations, the complex models and BioModels through the Python paths, the
+# Rust path on the head of develop of sbmlsim-core and the C++ path on the
+# build of libroadrunner the Python path installed, checks every native path
+# against the Python path of its engine and the agreement of the C++ path with
+# the core against its baselines (baselines/native).
 
 on:
   schedule:
@@ -165,4 +171,128 @@ jobs:
         path: |
           results
           uv.lock
+        if-no-files-found: ignore
+
+  native:
+    name: native (${{ matrix.corpus }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        corpus: [benchmark, dosing, complex-models, biomodels]
+    defaults:
+      run:
+        # bash with pipefail: a failure piped through `tee` fails the step
+        shell: bash
+    env:
+      # the wasi-sdk the build of sbmlsim-host builds the engine with, the one
+      # of the continuous integration of sbmlsim-core
+      WASI_SDK_VERSION: "34.0"
+      WASI_SDK_SHA256: b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up uv and python
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        cache-suffix: corpora-base
+    - name: Resolve the newest versions
+      run: |
+        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_BRANCH}"
+        uv lock --upgrade
+        uv sync --extra dev
+    - name: Install the wasi-sdk
+      run: |
+        sdk="wasi-sdk-${WASI_SDK_VERSION}-x86_64-linux"
+        mkdir -p "$HOME/tools"
+        curl -sSLo "$RUNNER_TEMP/${sdk}.tar.gz" "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/${sdk}.tar.gz"
+        echo "${WASI_SDK_SHA256}  $RUNNER_TEMP/${sdk}.tar.gz" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/${sdk}.tar.gz" -C "$HOME/tools"
+        echo "WASI_SDK_PATH=$HOME/tools/${sdk}" >> "$GITHUB_ENV"
+    - name: Install the Rust toolchain
+      working-directory: native/rust
+      run: rustup toolchain install
+    - name: Pin the Rust path to the head of develop of sbmlsim-core
+      run: native/rust/pin.sh develop
+    - name: Restore the build of the Rust path
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          native/rust/target
+        key: native-rust-develop-${{ hashFiles('native/rust/Cargo.lock', 'native/rust/rust-toolchain.toml') }}
+        restore-keys: native-rust-
+    - name: Build the Rust path
+      working-directory: native/rust
+      run: cargo build --release --locked
+    - name: Find the commit of the installed libroadrunner
+      # the C++ path builds the commit of the wheel the Python path of roadrunner
+      # installed, so both run one build; the build is kept outside of the cache
+      # of the corpora, an entry per commit
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        commit=$(uv run --no-sync python -m sbmlsim_compare native roadrunner-commit)
+        echo "ROADRUNNER_COMMIT=$commit" >> "$GITHUB_ENV"
+        echo "ROADRUNNER_WORKSPACE=$HOME/roadrunner/$commit" >> "$GITHUB_ENV"
+    - name: Restore the build of libroadrunner
+      uses: actions/cache@v4
+      with:
+        path: ~/roadrunner
+        key: roadrunner-${{ env.ROADRUNNER_COMMIT }}
+    - name: Build libroadrunner and the C++ path
+      run: |
+        native/cpp/build_roadrunner.sh -c "$ROADRUNNER_COMMIT" -w "$ROADRUNNER_WORKSPACE"
+        cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
+          -DROADRUNNER_INSTALL_PREFIX="$ROADRUNNER_WORKSPACE/install" \
+          -DLLVM_INSTALL_PREFIX="$ROADRUNNER_WORKSPACE/llvm"
+        cmake --build native/cpp/build --parallel
+    - name: Test the C++ path against the Python path of roadrunner
+      if: ${{ matrix.corpus == 'benchmark' }}
+      env:
+        SBMLSIM_COMPARE_CPP: ${{ github.workspace }}/native/cpp/build/sbmlsim-compare-cpp
+      run: uv run --no-sync pytest -n 0 tests/native/test_cpp_harness.py
+    - name: Restore the corpora
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/sbmlsim-compare
+        key: native-corpora-${{ matrix.corpus }}-${{ hashFiles('src/sbmlsim_compare/corpora/*.py') }}
+    - name: Run the native benchmark
+      env:
+        CORPUS: ${{ matrix.corpus }}
+        # the complex models clone pkdb_models, a private repository, with a
+        # token which reads it, and follow the head of its develop branch
+        SBMLSIM_COMPARE_GITHUB_TOKEN: ${{ matrix.corpus == 'complex-models' && secrets.PKDB_MODELS_TOKEN || '' }}
+        SBMLSIM_COMPARE_PKDB_MODELS_COMMIT: ${{ matrix.corpus == 'complex-models' && 'develop' || '' }}
+      run: |
+        if [ -n "$SBMLSIM_COMPARE_GITHUB_TOKEN" ]; then
+          echo "::add-mask::$(printf 'x-access-token:%s' "$SBMLSIM_COMPARE_GITHUB_TOKEN" | base64 -w0)"
+        fi
+        uv run --no-sync python -m sbmlsim_compare native tasks "$CORPUS" --out tasks
+        uv run --no-sync python -m sbmlsim_compare native python tasks --out results
+        native/rust/target/release/sbmlsim-compare-native --out results tasks
+        native/cpp/build/sbmlsim-compare-cpp --out results tasks
+    - name: Check that the paths agree
+      # also after a path which failed, whose models the check names
+      if: ${{ !cancelled() }}
+      run: |
+        # the Rust path is the head of develop of sbmlsim-core, another build
+        # than the bindings: it is compared as another engine, and says so
+        uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
+          --allow-other-build --json results/native.json | tee results/native.md
+        cat results/native.md >> "$GITHUB_STEP_SUMMARY"
+    - name: Upload the measurements
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: measurements-native-${{ matrix.corpus }}
+        path: |
+          tasks
+          results
+          uv.lock
+          native/rust/Cargo.lock
         if-no-files-found: ignore

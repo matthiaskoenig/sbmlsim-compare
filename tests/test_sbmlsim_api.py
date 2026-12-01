@@ -78,6 +78,10 @@ UNSTABLE: dict[str, str] = {
     "(`sbmlsim_compare.records.produce`)",
     "sbmlsim.verify": "the current dumps of the record of `verify` are read "
     "with sbmlsim's own reader (`sbmlsim_compare.records.produce`)",
+    "sbmlsim.simulator.executor_core": "the task of the native benchmark carries "
+    "the request of `simulation/1` sbmlsim sends to the engine for a plan "
+    "(`request_of`), which the Rust path sends to the crates of sbmlsim-core "
+    "(`sbmlsim_compare.native.tasks`)",
     "sbmlsim.webapp": "a variant of the complex models which no panel shows is "
     "simulated by the default panel of sbmlsim's web app "
     "(`sbmlsim_compare.corpora.complex_models`)",

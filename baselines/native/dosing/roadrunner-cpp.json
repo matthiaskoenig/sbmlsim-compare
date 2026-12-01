@@ -1,0 +1,43 @@
+{
+ "schema": "nativebaseline/1",
+ "corpus": "dosing",
+ "version": "1",
+ "engine": "roadrunner",
+ "path": "cpp",
+ "against": {
+  "engine": "core",
+  "path": "python",
+  "simulation": "agreement"
+ },
+ "criterion": {
+  "kind": "scaled",
+  "absolute": 1e-12,
+  "relative": 2.7e-07
+ },
+ "growth": 10.0,
+ "n_models": 3,
+ "n_passed": 3,
+ "outcomes": {
+  "hctz_repeated": "pass",
+  "hctz_steady_state": "pass",
+  "midazolam_repeated": "pass"
+ },
+ "differences": {
+  "hctz_repeated": {
+   "max_rel": 8.981971324433202e-10,
+   "max_abs": null,
+   "worst": "[Cve_hctz]"
+  },
+  "hctz_steady_state": {
+   "max_rel": 4.0493614943556174e-10,
+   "max_abs": null,
+   "worst": "[Cve_hctz]"
+  },
+  "midazolam_repeated": {
+   "max_rel": 3.991544031064968e-10,
+   "max_abs": 0.0,
+   "worst": "[Cve_mid]"
+  }
+ },
+ "unstable": []
+}

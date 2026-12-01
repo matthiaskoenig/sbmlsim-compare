@@ -146,6 +146,7 @@ sbmlsim.simulation:Simulation
 sbmlsim.simulation:SteadyState
 sbmlsim.simulation:sampling
 sbmlsim.simulation:scan
+sbmlsim.simulator.executor_core:request_of
 sbmlsim.simulator.formula:CompiledFormula
 sbmlsim.simulator.formula:compile_formula
 sbmlsim.simulator.formula:evaluate_reduced
@@ -167,6 +168,7 @@ sbmlsim.simulator.plans:planning_model
 sbmlsim.simulator.plans:simulation_plan
 sbmlsim.simulator.scales:typical_scales
 sbmlsim.simulator:Simulator
+sbmlsim.simulator:executor_core
 sbmlsim.simulator:formula
 sbmlsim.simulator:plan
 sbmlsim.simulator:plans
