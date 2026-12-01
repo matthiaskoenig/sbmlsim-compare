@@ -17,6 +17,7 @@ with contextlib.suppress(ImportError):
     import_copasi()
 COPASI = pytest.importorskip("COPASI")
 
+from sbmlsim.engine import UnsupportedModelError  # noqa: E402
 from sbmlsim.model import AbstractModel  # noqa: E402
 from sbmlsim.model.symbols import TargetKind  # noqa: E402
 from sbmlsim.model.tolerances import AbsoluteTolerance  # noqa: E402
@@ -607,3 +608,73 @@ def test_a_compartment_without_spatial_dimensions_logs_no_warning(
     warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert not warnings, warnings
     assert model.value("C") == RoadrunnerSBMLModel(source=_probe_with(edit)).value("C")
+
+
+#: a decay of a species whose parameter carries an uncertainty of distrib and
+#: an RDF annotation, the import of which crashes COPASI 4.48
+DISTRIB = """<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"
+      xmlns:distrib="http://www.sbml.org/sbml/level3/version1/distrib/version1"
+      level="3" version="2" distrib:required="true">
+  <model id="decay" metaid="meta_decay">
+    <annotation>
+      <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+               xmlns:bqbiol="http://biomodels.net/biology-qualifiers/">
+        <rdf:Description rdf:about="#meta_decay">
+          <bqbiol:is><rdf:Bag><rdf:li rdf:resource="https://identifiers.org/taxonomy:9606"/></rdf:Bag></bqbiol:is>
+        </rdf:Description>
+      </rdf:RDF>
+    </annotation>
+    <listOfCompartments>
+      <compartment id="V" size="1" constant="true" spatialDimensions="3"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="A" compartment="V" initialConcentration="1"
+               hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+    </listOfSpecies>
+    <listOfParameters>
+      <parameter id="k" value="0.5" constant="true">
+        <distrib:listOfUncertainties>
+          <distrib:uncertainty>
+            <distrib:uncertParameter distrib:type="distribution">
+              <math xmlns="http://www.w3.org/1998/Math/MathML">
+                <apply>
+                  <csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/distrib/uniform"> uniform </csymbol>
+                  <cn> 0.1 </cn><cn> 1 </cn>
+                </apply>
+              </math>
+            </distrib:uncertParameter>
+          </distrib:uncertainty>
+        </distrib:listOfUncertainties>
+      </parameter>
+    </listOfParameters>
+    <listOfReactions>
+      <reaction id="R" reversible="false">
+        <listOfReactants>
+          <speciesReference species="A" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <kineticLaw><math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply><times/><ci>k</ci><ci>A</ci></apply>
+        </math></kineticLaw>
+      </reaction>
+    </listOfReactions>
+  </model>
+</sbml>
+"""
+
+
+def test_copasi_imports_a_model_without_its_annotations_and_uncertainties() -> None:
+    from sbmlsim_compare.model.model_copasi import _importable
+
+    imported = _importable(DISTRIB, "decay")
+    assert "distrib" not in imported and "<annotation" not in imported
+    model = load_model(AbstractModel(DISTRIB), Engine.COPASI)
+    assert model.value("k") == 0.5
+    drawn = DISTRIB.replace(
+        "<apply><times/><ci>k</ci><ci>A</ci></apply>",
+        '<apply><times/><apply><csymbol encoding="text" definitionURL='
+        '"http://www.sbml.org/sbml/symbols/distrib/uniform"> uniform </csymbol>'
+        "<cn>0</cn><cn>1</cn></apply><ci>A</ci></apply>",
+    )
+    with pytest.raises(UnsupportedModelError, match="draws from a distribution"):
+        _importable(drawn, "decay")

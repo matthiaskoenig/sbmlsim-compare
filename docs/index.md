@@ -30,7 +30,9 @@ difference = abs(copasi["Cve_hctz"] - roadrunner["Cve_hctz"]).max()
 
 - [Installation](installation.md): the package, its extras, sbmlsim without engines and the builds of libroadrunner it runs on.
 - [The engines](engines.md): roadrunner, COPASI and AMICI, their executors and the python scan path, which moved here from sbmlsim 0.59.0, and the engine core of sbmlsim they are compared with.
-- [Corpora](corpora.md): the SBML Test Suite, the PEtab test suite and the PEtab benchmark collection on every engine, pinned to the commits sbmlsim pins, with the baselines of every engine and the continuous runs.
+- [Corpora](corpora.md): the SBML Test Suite, the PEtab test suite and the PEtab benchmark collection on every engine, pinned to the commits sbmlsim pins, the curated entries of BioModels with a SED-ML time course and the complex models, with the baselines of every engine and the continuous runs.
+- Agreement of the model packages: [pkdb_models](agreement/pkdb_models/index.md) and [sbmlsim](agreement/sbmlsim/index.md), every model on every engine compared with the engine core, the code verification a release of a model cites (`agreement/<package>/`, its data `agreement/<package>/agreement.json`).
+- [Records before the switch](records.md): the evaluator which holds the results of sbmlsim, pkpdsim and pkdb_models on the engine core to the rules of their records of libroadrunner.
 - [Measurements](measurement.md): the measurement JSON every corpus and benchmark writes, and its schema.
 - [Benchmarks](benchmarks.md): the load, one simulation and the scans of four packaged models and one large model in every engine, with the agreement of the engines with the engine core.
 - [The public API of sbmlsim](public-api.md): the rule that this package builds on the stable names of sbmlsim only, and the list of the names it uses.

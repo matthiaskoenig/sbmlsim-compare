@@ -82,6 +82,7 @@ def fetch_archive(
     target: Path,
     members: str = "",
     prepare: Callable[[Path], None] | None = None,
+    keep: tuple[str, ...] = (),
 ) -> Path:
     """Download a zip archive of a repository and unpack a directory of it.
 
@@ -95,6 +96,8 @@ def fetch_archive(
         members: the directory of the archive which is unpacked.
         prepare: called with the staging directory after the unpacking and
             before it is moved into place, e.g. to convert files.
+        keep: the files and directories of the archive which are unpacked,
+            at their paths in it, every one without (after `members`).
 
     Returns:
         The target.
@@ -116,6 +119,11 @@ def fetch_archive(
                     continue
                 relative = inner[len(prefix) :].lstrip("/") if prefix else inner
                 if not relative or ".." in Path(relative).parts:
+                    continue
+                if keep and not any(
+                    relative == k or relative.startswith(k.rstrip("/") + "/")
+                    for k in keep
+                ):
                     continue
                 destination = staging / "content" / relative
                 if info.is_dir():

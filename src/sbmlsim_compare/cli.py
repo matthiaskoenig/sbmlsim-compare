@@ -17,10 +17,22 @@ python -m sbmlsim_compare report results --benchmark-page docs/benchmarks.md \\
 # compare a run with the committed baselines, or write them from it
 python -m sbmlsim_compare baseline results --check
 python -m sbmlsim_compare baseline results --write
+
+# select the entries of BioModels again (a reviewed diff of the committed list)
+python -m sbmlsim_compare select biomodels
+
+# the agreement report of a model package, into docs/agreement/<package>/
+python -m sbmlsim_compare report agreement pkdb_models results
+
+# hold the records before the switch to their rules
+python -m sbmlsim_compare records check sbmlsim
+python -m sbmlsim_compare records check pkdb_models --current current/
+python -m sbmlsim_compare records produce sbmlsim --out current/sbmlsim
 ```
 
 The exit code is 0, 1 for a run whose outcomes differ from the baselines
-(`baseline --check`) and 2 for a bad command line.
+(`baseline --check`) or a record with findings (`records check`) and 2 for a
+bad command line.
 """
 
 from __future__ import annotations
@@ -35,6 +47,18 @@ BASELINES = Path("baselines")
 
 #: the name of the Python benchmark as a corpus of the command `run`
 BENCHMARK = "benchmark"
+
+
+def _shard(text: str) -> tuple[int, int]:
+    """Get the shard `K/N` of the command line."""
+    k, _, n = text.partition("/")
+    try:
+        shard = (int(k), int(n))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"a shard is K/N, not '{text}'") from None
+    if not 1 <= shard[0] <= shard[1]:
+        raise argparse.ArgumentTypeError(f"the shard {text} is none of {n}")
+    return shard
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -55,6 +79,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--models", nargs="+", help="the ids of the models, all without")
     run.add_argument("--smoke", action="store_true", help="the smoke set of the corpus")
+    run.add_argument(
+        "--shard",
+        type=_shard,
+        help="K/N: the K-th of N shards of the models, every N-th from the K-th on",
+    )
     run.add_argument(
         "--out",
         type=Path,
@@ -101,6 +130,45 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="the run measured every model: a model of a baseline it lacks is a difference",
     )
+    baseline.add_argument(
+        "--any-version",
+        action="store_true",
+        help="the run is of another version of the corpus: compare the models the baseline has",
+    )
+    select = commands.add_parser(
+        "select", help="select the entries of a corpus and write their list"
+    )
+    select.add_argument("corpus", choices=["biomodels"])
+    select.add_argument(
+        "--out", type=Path, help="the list, the committed one of the package without"
+    )
+    select.add_argument(
+        "--models", nargs="+", help="the entries, every curated one without"
+    )
+    select.add_argument(
+        "--reparse",
+        action="store_true",
+        help="parse the SED-ML of the usable entries of the list again from the cache, without the API",
+    )
+
+    records = commands.add_parser(
+        "records", help="hold the records before the switch to their rules"
+    )
+    records.add_argument("action", choices=["check", "produce"])
+    records.add_argument("package", choices=["sbmlsim", "pkpdsim", "pkdb_models"])
+    records.add_argument(
+        "--current",
+        type=Path,
+        help="the current results: a JSON of the documents by record or a directory; "
+        "the ones this package computes without",
+    )
+    records.add_argument("--records", type=Path, help="the directory of the records")
+    records.add_argument("--names", nargs="+", help="the records, every one without")
+    records.add_argument(
+        "--repository", type=Path, help="a checkout of sbmlsim for its toy packages"
+    )
+    records.add_argument("--out", type=Path, help="the directory of `produce`")
+    records.add_argument("--json", type=Path, help="write the findings as JSON")
     action = baseline.add_mutually_exclusive_group(required=True)
     action.add_argument(
         "--check", action="store_true", help="exit 1 when an outcome differs"
@@ -147,6 +215,7 @@ def _run(arguments: argparse.Namespace) -> int:
         engines=arguments.engines,
         ids=arguments.models,
         smoke=arguments.smoke,
+        shard=arguments.shard,
         workers=arguments.workers,
         progress=progress,
         timeout=arguments.timeout,
@@ -190,10 +259,110 @@ def _baseline(arguments: argparse.Namespace) -> int:
         for path in baselines.write(documents, arguments.baselines):
             print(path)
         return 0
-    differences = baselines.differences(documents, arguments.baselines, arguments.full)
+    differences = baselines.differences(
+        documents, arguments.baselines, arguments.full, arguments.any_version
+    )
     for line in differences:
         print(line)
     return 1 if differences else 0
+
+
+def _select(arguments: argparse.Namespace) -> int:
+    """Select the entries of BioModels and write their list."""
+    from sbmlsim_compare.corpora import biomodels
+
+    out = arguments.out or biomodels.selection_path()
+    if arguments.reparse:
+        import shutil
+
+        listing = biomodels.read_selection()
+        root = biomodels.fetch(listing)
+        list(biomodels.entries(root, None, listing))  # every usable entry is there
+        content = biomodels.reparse(listing, root)
+        biomodels.write_selection(content, out)
+        target = root.with_name(str(content["version"]))
+        if root != target and not target.exists() and root.is_dir():
+            # the files of the entries are the pinned ones of either list
+            shutil.copytree(root, target)
+        print(f"{out}: {content['counts']}, version {content['version']}")
+        return 0
+
+    def progress(line: dict) -> None:
+        print(
+            f"{line['id']}: {line['status']} {line['reason'] or ''}".rstrip(),
+            flush=True,
+        )
+
+    content = biomodels.select(out, ids=arguments.models, progress=progress)
+    print(f"{out}: {content['counts']}, version {content['version']}")
+    return 0
+
+
+def _records(arguments: argparse.Namespace) -> int:
+    """Hold the records of a package to their rules, or compute their current results."""
+    import json
+
+    from sbmlsim_compare import records
+    from sbmlsim_compare.records import produce
+
+    manifest = records.Manifest.read(
+        arguments.package, arguments.records or records.RECORDS
+    )
+    if arguments.action == "produce" or arguments.current is None:
+        current = produce.produce(manifest, arguments.names, arguments.repository)
+        if arguments.out:
+            for name, document in current.items():
+                path = arguments.out / name.removesuffix(".gz")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(document) + "\n", encoding="utf-8")
+                print(path)
+        if arguments.action == "produce":
+            return 0
+    else:
+        current = records.read_current(arguments.current, manifest)
+        if arguments.names:
+            current = {k: v for k, v in current.items() if k in arguments.names}
+    findings = records.evaluate(manifest, current)
+    for name in current:
+        count = sum(1 for f in findings if f.record == name)
+        print(f"{manifest.package} {name}: {count} findings")
+    for finding in findings:
+        print(finding)
+    if arguments.json:
+        arguments.json.write_text(
+            json.dumps([f.to_dict() for f in findings], indent=1) + "\n",
+            encoding="utf-8",
+        )
+    return 1 if findings else 0
+
+
+def _agreement(argv: list[str]) -> int:
+    """Write the agreement report of a package."""
+    from sbmlsim_compare import agreement, measurement
+
+    parser = argparse.ArgumentParser(
+        prog="python -m sbmlsim_compare report agreement",
+        description="Write the agreement report of a model package.",
+    )
+    parser.add_argument("package")
+    parser.add_argument("measurements", type=Path)
+    parser.add_argument(
+        "--out", type=Path, help="the directory, docs/agreement/<package> without"
+    )
+    parser.add_argument(
+        "--testsuite",
+        type=Path,
+        default=agreement.TESTSUITE_BASELINE,
+        help="the baseline of the core on the SBML Test Suite",
+    )
+    arguments = parser.parse_args(argv)
+    data = agreement.report(
+        measurement.read(arguments.measurements), arguments.package, arguments.testsuite
+    )
+    out = arguments.out or agreement.DOCS_DIRECTORY / arguments.package
+    for path in agreement.write(data, out):
+        print(path)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -205,14 +374,21 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         The exit code.
     """
-    arguments = _parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
     logging.basicConfig(
         level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s"
     )
+    if argv[:2] == ["report", "agreement"]:
+        return _agreement(argv[2:])
+    arguments = _parser().parse_args(argv)
     if arguments.command == "run":
         return _run(arguments)
     if arguments.command == "report":
         return _report(arguments)
+    if arguments.command == "select":
+        return _select(arguments)
+    if arguments.command == "records":
+        return _records(arguments)
     return _baseline(arguments)
 
 

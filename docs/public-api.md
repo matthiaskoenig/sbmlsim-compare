@@ -21,10 +21,12 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 
 | Module | Names |
 |---|---|
-| `sbmlsim` | `Q`, `cgroup`, `console`, `domains`, `engine`, `events`, `fit`, `log`, `model`, `parallel`, `plot`, `resources`, `result`, `sbml_math`, `simulation`, `simulator`, `uncertainty`, `units` |
+| `sbmlsim` | `Q`, `cgroup`, `console`, `credibility`, `domains`, `engine`, `events`, `fit`, `log`, `model`, `parallel`, `plot`, `resources`, `result`, `run`, `sbml_math`, `sensitivity`, `serve`, `simulation`, `simulator`, `uncertainty`, `units`, `verify`, `webapp` |
 | `sbmlsim.cgroup` | `available_cpus` |
 | `sbmlsim.console` | `console` |
 | `sbmlsim.console.console` | `log`, `print`, `rule` |
+| `sbmlsim.credibility` | `battery` |
+| `sbmlsim.credibility.battery` | `BatteryRun`, `battery_settings_of`, `read_build`, `run_battery` |
 | `sbmlsim.domains` | `DOMAIN`, `VALUE_SET_URL` |
 | `sbmlsim.domains.VALUE_SET_URL` | `get` |
 | `sbmlsim.engine` | `UnsupportedModelError`, `import_core` |
@@ -63,7 +65,14 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.result.ScanResult` | `combine`, `from_netcdf` |
 | `sbmlsim.result.scan` | `BLOCK`, `CHANGES`, `FLAGS`, `INDEX`, `LostErrors`, `MAX_ERRORS`, `POINT`, `STATUS`, `TIME` |
 | `sbmlsim.result.timecourse` | `apply_weights`, `grid_weights`, `interpolate`, `without_states_before` |
+| `sbmlsim.run` | `execute` |
 | `sbmlsim.sbml_math` | `compile_math`, `math_formula` |
+| `sbmlsim.sensitivity` | `parameters` |
+| `sbmlsim.sensitivity.parameters` | `parameters_from_sbml` |
+| `sbmlsim.serve` | `export`, `runner` |
+| `sbmlsim.serve.export` | `build_bundle` |
+| `sbmlsim.serve.runner` | `ModelRegistry` |
+| `sbmlsim.serve.runner.ModelRegistry` | `of` |
 | `sbmlsim.simulation` | `Change`, `Custom`, `Dimension`, `Formula`, `Observable`, `ObservableKind`, `PK`, `Scan`, `Simulation`, `SteadyState`, `sampling`, `scan` |
 | `sbmlsim.simulation.ObservableKind` | `SCALAR`, `TIMECOURSE` |
 | `sbmlsim.simulation.Scan` | `of` |
@@ -71,12 +80,17 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.simulation.sampling` | `references` |
 | `sbmlsim.simulation.scan` | `DimensionKind`, `RESERVED` |
 | `sbmlsim.simulation.scan.DimensionKind` | `MODELS`, `SIMULATIONS`, `VALUES` |
-| `sbmlsim.simulator` | `Simulator`, `formula`, `plan`, `plans` |
+| `sbmlsim.simulator` | `Simulator`, `formula`, `plan`, `plans`, `scales` |
 | `sbmlsim.simulator.formula` | `CompiledFormula`, `compile_formula`, `evaluate_reduced`, `reduce_formula` |
 | `sbmlsim.simulator.plan` | `Assignment`, `OutputMode`, `Plan`, `PlanEvent`, `SteadyStatePlan`, `TIME_RTOL`, `model_units`, `preinit_targets`, `time_tolerance` |
 | `sbmlsim.simulator.plan.OutputMode` | `INTEGRATOR`, `TIMES` |
 | `sbmlsim.simulator.plans` | `SBMLPlanned`, `compile_scan`, `planning_model`, `simulation_plan` |
+| `sbmlsim.simulator.scales` | `typical_scales` |
 | `sbmlsim.uncertainty` | `Uncertain` |
 | `sbmlsim.units` | `Quantity`, `UnitRegistry`, `UnitsInformation`, `ureg` |
 | `sbmlsim.units.UnitsInformation` | `from_sbml`, `from_sbml_doc` |
 | `sbmlsim.units.ureg` | `Quantity`, `Unit` |
+| `sbmlsim.verify` | `dump` |
+| `sbmlsim.verify.dump` | `load` |
+| `sbmlsim.webapp` | `assets` |
+| `sbmlsim.webapp.assets` | `default_panel` |

@@ -65,5 +65,5 @@ def test_a_run_writes_measurements_which_the_report_and_the_baselines_read(
 
 def test_an_unknown_corpus_is_a_bad_command_line() -> None:
     with pytest.raises(SystemExit) as raised:
-        main(["run", "biomodels"])
+        main(["run", "unknown-corpus"])
     assert raised.value.code == 2

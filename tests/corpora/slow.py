@@ -7,9 +7,11 @@ from typing import Any
 
 
 def run(item: str, engines: Sequence[str], root: Path) -> list[dict[str, Any]]:
-    """Answer at once, sleep for a `slow` model and end the worker for a `crash` model."""
+    """Answer at once, sleep for a `slow` model, 2 s for a `wait*` one and end the worker for a `crash` model."""
     if item == "slow":
         time.sleep(60)
+    if item.startswith("wait"):
+        time.sleep(2)
     if item == "crash":
         import os
 
