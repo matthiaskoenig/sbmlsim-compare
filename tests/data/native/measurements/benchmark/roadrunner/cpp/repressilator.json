@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-01T00:41:30+00:00",
+ "created": "2026-12-01T01:03:58+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -136,33 +136,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.022640918,
+   "median": 0.023570467,
    "rounds": [
-    0.022640918
+    0.023570467
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.0028394285000000003,
+   "median": 0.0029883425000000003,
    "rounds": [
-    0.002885449,
-    0.0028308774999999996,
-    0.0028444855,
-    0.0028394285000000003,
-    0.0028362665000000002
+    0.0030610095,
+    0.0030349310000000003,
+    0.0029453715,
+    0.00298646,
+    0.0029883425000000003
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0006082285,
+   "median": 0.0006069635,
    "rounds": [
-    0.0005848155,
-    0.000597441,
-    0.0006087495,
-    0.0006082285,
-    0.0006082565
+    0.000618382,
+    0.0006082559999999999,
+    0.0006052665,
+    0.0006052605,
+    0.0006069635
    ],
    "calls": 20,
    "warmups": 3
@@ -182,7 +182,20 @@
    },
    "passed": true
   },
-  "reference": null
+  "reference": null,
+  "python": {
+   "max_abs": 0.0,
+   "max_rel": 0.0,
+   "worst": null,
+   "compared": 4242,
+   "missing": [],
+   "criterion": {
+    "kind": "native",
+    "absolute": 0.0,
+    "relative": 0.0
+   },
+   "passed": true
+  }
  },
  "values": {
   "repetitions": 20,
@@ -191,7 +204,7 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "8fa66f54b65eca9b9032f9138c819ab9ad7a9ac3b453c4d574b0565d8b3481bc"
+  "sha256": "056b3efcf85ca7f270f5846a707f5d355eeb65bfb8c344474f0805ac708ead3f"
  },
  "outputs": {
   "timed": {

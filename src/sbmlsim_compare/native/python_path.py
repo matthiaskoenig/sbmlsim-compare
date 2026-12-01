@@ -77,14 +77,14 @@ def _model_of(task: dict[str, Any]) -> tasks.NativeModel:
     return found[0]
 
 
-def measure_task(path: Path) -> dict[str, Any]:
-    """Measure a task on the Python path.
+def measure_task(path: Path) -> list[dict[str, Any]]:
+    """Measure a task on the Python path, of the engine core and of roadrunner.
 
     Args:
         path: the file of the task.
 
     Returns:
-        The measurement.
+        The measurements, of the engine core and of roadrunner.
 
     Raises:
         TaskError: for a task which is not the task of its model in the
@@ -164,6 +164,64 @@ def measure_task(path: Path) -> dict[str, Any]:
         name: outputs.encode(simulated.columns, simulated.values)
         for name, simulated in built.simulated.items()
     }
+    return [document, _roadrunner_document(task, model, built.roadrunner, timed)]
+
+
+def _roadrunner_document(
+    task: dict[str, Any],
+    model: tasks.NativeModel,
+    roadrunner: tasks.Roadrunner,
+    timed: Callable[..., dict[str, Any]],
+) -> dict[str, Any]:
+    """Measure the Python path of roadrunner on a task, the reference of the C++ path.
+
+    The phases: `load`, `load_model` in roadrunner, which finds the model
+    compiled in the cache of roadrunner, and `simulate`, `Simulator.simulate`
+    of sbmlsim-compare of the timed simulation, the whole Python path: the
+    plan, the executor of roadrunner and the result. The outputs are the ones
+    of the task, written when it was built.
+    """
+    config = task["measure"]
+    timings: dict[str, dict[str, Any]] = {}
+    if roadrunner.model is None:
+        status = m.status(m.UNSUPPORTED, roadrunner.error, m.UNSUPPORTED)
+    elif roadrunner.error is not None:
+        status = m.status(m.FAILED, roadrunner.error, m.FAILED)
+    else:
+        status = m.status(m.OK, outcome="ok")
+        source = Path(model.source)
+        simulator = benchmark.simulator(
+            benchmark.Engine.ROADRUNNER, **tasks.SETTINGS[tasks.TIMED]
+        )
+        try:
+            timings["load"] = timed(
+                lambda: benchmark.load_model(source, benchmark.Engine.ROADRUNNER)
+            )
+            timings["simulate"] = timed(
+                lambda: simulator.simulate(roadrunner.model, model.simulation),
+                config["warmups"],
+            )
+        except Exception as err:  # a failure of the model is its measurement
+            status = m.status(m.FAILED, f"{type(err).__name__}: {err}", m.FAILED)
+    document = m.measurement(
+        corpus=task["corpus"]["name"],
+        corpus_version=task["corpus"]["version"],
+        model_id=task["model"]["id"],
+        source=task["model"]["source"],
+        sha256=task["model"]["sha256"],
+        simulation=task["simulation"],
+        engine="roadrunner",
+        path="python",
+        status=status,
+        timings=timings,
+        values={key: float(value) for key, value in config.items()},
+        tags=task["model"]["tags"],
+    )
+    document["task"] = {"file": task["file"], "sha256": task["sha256"]}
+    document["outputs"] = {
+        name: outputs.encode(columns, values)
+        for name, (columns, values) in roadrunner.outputs.items()
+    }
     return document
 
 
@@ -203,10 +261,10 @@ def run(directory: Path, out: Path, ids: list[str] | None = None) -> Run:
             task_id = tasks.read_task(path)["model"]["id"]
             if ids and task_id not in ids:
                 continue
-            document = measure_task(path)
+            documents = measure_task(path)
         except Exception as err:  # one task does not stop the others
             logger.error("the task %s cannot be measured: %s", path, err)
             failed.append((path, f"{type(err).__name__}: {err}"))
             continue
-        written.append(m.write(document, out))
+        written += [m.write(document, out) for document in documents]
     return Run(written=written, failed=failed)

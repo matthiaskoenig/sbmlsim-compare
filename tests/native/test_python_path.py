@@ -10,24 +10,39 @@ from sbmlsim_compare import measurement as m
 from sbmlsim_compare.native import check, python_path, tasks
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "native"
+BASELINES = Path(__file__).resolve().parents[2] / "baselines" / "native"
 
 
 def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> None:
     out = tmp_path / "results"
     result = python_path.run(DATA / "tasks", out)
     assert result.failed == []
-    [written] = result.written
-    document = json.loads(written.read_text(encoding="utf-8"))
-    m.validate(document)
-    assert (document["engine"]["name"], document["path"]) == ("core", "python")
-    assert set(document["timings"]) == {"compile", "instantiate", "load", "simulate"}
-    assert document["timings"]["simulate"]["calls"] == 20
-    assert document["timings"]["simulate"]["warmups"] == 3
-    assert len(document["timings"]["simulate"]["rounds"]) == 5
-    # its outputs are the ones of the committed Rust path of the same task
-    rust = next(d for d in m.read(DATA / "measurements") if d["path"] == "rust")
-    result = check.check([document, rust], paths=["python", "rust"])
+    documents = [json.loads(p.read_text(encoding="utf-8")) for p in result.written]
+    assert sorted(
+        (d["corpus"]["name"], d["engine"]["name"], d["path"]) for d in documents
+    ) == [
+        ("benchmark", "core", "python"),
+        ("benchmark", "roadrunner", "python"),
+        ("dosing", "core", "python"),
+        ("dosing", "roadrunner", "python"),
+    ]
+    for document in documents:
+        m.validate(document)
+        assert document["status"]["code"] == m.OK
+        timing = document["timings"]["simulate"]
+        assert (timing["calls"], timing["warmups"], len(timing["rounds"])) == (20, 3, 5)
+    core = [d for d in documents if d["engine"]["name"] == "core"]
+    assert set(core[0]["timings"]) == {"compile", "instantiate", "load", "simulate"}
+    roadrunner = [d for d in documents if d["engine"]["name"] == "roadrunner"]
+    assert set(roadrunner[0]["timings"]) == {"load", "simulate"}
+    # the outputs are the ones of the committed native paths of the same tasks,
+    # of a repeated dose as well
+    native = [d for d in m.read(DATA / "measurements") if d["path"] != "python"]
+    result = check.check(
+        [*documents, *native], tasks_directory=DATA / "tasks", baselines=BASELINES
+    )
     assert result.passed, check.markdown(result)
+    assert result.compared == 4
 
 
 def test_a_task_of_another_simulation_is_refused(tmp_path: Path) -> None:
@@ -41,7 +56,8 @@ def test_a_task_of_another_simulation_is_refused(tmp_path: Path) -> None:
     with pytest.raises(tasks.TaskError, match="write the tasks again"):
         python_path.measure_task(path)
     result = python_path.run(directory, tmp_path / "results")
-    assert result.written == []
+    # the other task is measured
+    assert {p.parent.parent.parent.name for p in result.written} == {"dosing"}
     [(failed, message)] = result.failed
     assert failed == path
     assert message.startswith("TaskError:")

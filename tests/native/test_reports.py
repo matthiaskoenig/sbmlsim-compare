@@ -14,7 +14,7 @@ MEASUREMENTS = Path(__file__).resolve().parents[1] / "data" / "native" / "measur
 
 @pytest.fixture
 def documents() -> list[dict[str, Any]]:
-    found = list(m.read(MEASUREMENTS))
+    found = [d for d in m.read(MEASUREMENTS) if d["corpus"]["name"] == "benchmark"]
     for document in found:
         document["model"]["tags"] = ["package:sbmlsim", "project:repressilator"]
     return found
@@ -24,7 +24,12 @@ def test_the_agreement_report_groups_the_engines_by_path(
     documents: list[dict[str, Any]], tmp_path: Path
 ) -> None:
     data = agreement.report(documents, "sbmlsim", tmp_path / "no-baseline.json")
-    assert list(data["engines"]) == ["core", "core (rust)", "roadrunner (cpp)"]
+    assert list(data["engines"]) == [
+        "core",
+        "core (rust)",
+        "roadrunner",
+        "roadrunner (cpp)",
+    ]
     assert data["engines"]["core (rust)"] == {
         "engine": "core",
         "path": "rust",

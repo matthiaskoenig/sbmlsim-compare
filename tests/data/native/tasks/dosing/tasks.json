@@ -1,0 +1,15 @@
+{
+ "schema": "nativetask/1",
+ "corpus": {
+  "name": "dosing",
+  "version": "1"
+ },
+ "tasks": [
+  {
+   "id": "midazolam_repeated",
+   "file": "dosing/midazolam_repeated/task.json",
+   "sha256": "e824633078dd6624bf53e170d51ca56b99ae31b95fc859c180f1c62440436708"
+  }
+ ],
+ "skipped": []
+}

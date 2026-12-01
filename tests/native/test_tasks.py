@@ -108,3 +108,58 @@ def test_the_command_line_writes_the_tasks(
     )
     assert "benchmark/demo/task.json" in capsys.readouterr().out
     assert (tmp_path / "benchmark" / "demo" / tasks.SBML_FILE).is_file()
+
+
+def test_a_task_carries_the_python_path_of_roadrunner(tmp_path: Path) -> None:
+    tasks.write_tasks(tasks.benchmark.CORPUS, tmp_path, ["repressilator"])
+    path = tmp_path / "benchmark" / "repressilator" / tasks.TASK_FILE
+    task = tasks.read_task(path)
+    roadrunner = task["roadrunner"]
+    assert roadrunner["unsupported"] is None
+    assert roadrunner["sbml"]["file"] == tasks.ROADRUNNER_SBML_FILE
+    assert (path.parent / tasks.ROADRUNNER_SBML_FILE).read_text(encoding="utf-8")
+    assert roadrunner["selections"] == task["selections"]
+    for name in (tasks.TIMED, tasks.AGREEMENT):
+        settings = roadrunner["simulations"][name]["settings"]
+        # the settings of CVODE as the Python path of roadrunner set them
+        assert settings["relative_tolerance"] == 1e-10
+        assert isinstance(settings["absolute_tolerance"], list)
+        assert settings["linear_solver"] == "klu"
+        assert settings["variable_step_size"] is False
+    plan = roadrunner["segments"]
+    assert plan["times"] == task["times"]
+    assert plan["initialize"] == []
+    assert plan["changes"] == []
+
+
+def test_a_task_of_a_dosed_simulation_has_its_changes_and_steady_state(
+    tmp_path: Path,
+) -> None:
+    index = tasks.write_tasks(tasks.DOSING, tmp_path)
+    assert [entry["id"] for entry in index["tasks"]] == [
+        "hctz_repeated",
+        "hctz_steady_state",
+        "midazolam_repeated",
+    ]
+    repeated = tasks.read_task(
+        tmp_path / "dosing" / "midazolam_repeated" / tasks.TASK_FILE
+    )
+    assert repeated["selections"] == list(tasks.DOSING_SELECTIONS["midazolam"])
+    plan = repeated["roadrunner"]["segments"]
+    assert plan["initialize"] == [{"set": "PODOSE_mid", "value": 10.0}]
+    assert plan["changes"] == [
+        {"time": t, "actions": [{"set": "PODOSE_mid", "value": 10.0}]}
+        for t in (360.0, 720.0, 1080.0)
+    ]
+    # the request of the engine core has the same changes
+    request = repeated["simulations"][tasks.TIMED]["request"]
+    assert [change["time"] for change in request["changes"]] == [360.0, 720.0, 1080.0]
+    steady = tasks.read_task(
+        tmp_path / "dosing" / "hctz_steady_state" / tasks.TASK_FILE
+    )
+    plan = steady["roadrunner"]["segments"]
+    assert plan["steady_state"]["max_time"] == 1e8
+    assert plan["changes"] == [
+        {"time": 0.0, "actions": [{"set": "PODOSE_hctz", "value": 25.0}]}
+    ]
+    assert steady["simulations"][tasks.TIMED]["request"]["steady_state"] is not None

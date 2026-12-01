@@ -87,6 +87,7 @@
       "additionalProperties": false,
       "properties": {
         "core": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/agreement"}], "description": "against the engine core on the same simulation, null for the core itself or when the core has no result"},
+        "python": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/agreement"}], "description": "a native path against the Python path of its own engine on the same task (the native benchmark), by the native rule"},
         "reference": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/agreement"}], "description": "against the reference of the corpus, e.g. the expected results of a case of the SBML Test Suite or the simulations of a PEtab problem"}
       }
     },

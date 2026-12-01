@@ -11,8 +11,13 @@ python -m sbmlsim_compare native python tasks --out results
 native/rust/target/release/sbmlsim-compare-native --out results tasks
 native/cpp/build/sbmlsim-compare-cpp --out results tasks
 
-# the equivalence check, which records the agreements into the measurements
+# the equivalence check, which records the agreements into the measurements,
+# against the baselines of the agreement of the C++ path with the core
 python -m sbmlsim_compare native check results --tasks tasks [--paths python rust]
+python -m sbmlsim_compare native check results --tasks tasks --write-baselines
+
+# the commit of sys-bio/roadrunner the installed libroadrunner was built from
+python -m sbmlsim_compare native roadrunner-commit
 ```
 
 The exit code is 0, 1 for a check which fails, a model set without any task
@@ -60,6 +65,21 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="do not write the agreements into the measurements",
     )
+    verify.add_argument(
+        "--baselines",
+        type=Path,
+        default=native_check.BASELINES,
+        help="the baselines of the agreement of the C++ path with the core",
+    )
+    verify.add_argument(
+        "--write-baselines",
+        action="store_true",
+        help="write the agreements of the C++ path with the core as the baselines",
+    )
+    commands.add_parser(
+        "roadrunner-commit",
+        help="the commit of sys-bio/roadrunner of the installed libroadrunner",
+    )
     return parser
 
 
@@ -87,13 +107,24 @@ def main(argv: list[str]) -> int:
         for path, message in measured.failed:
             print(f"{path} not measured: {message}")
         return 1 if measured.failed else 0
+    if arguments.command == "roadrunner-commit":
+        from sbmlsim_compare.native import roadrunner_build
+
+        print(roadrunner_build.commit_of())
+        return 0
     from sbmlsim_compare import measurement
 
     result = native_check.check(
-        measurement.read(arguments.measurements), arguments.paths, arguments.tasks
+        measurement.read(arguments.measurements),
+        arguments.paths,
+        arguments.tasks,
+        arguments.baselines,
     )
     if not arguments.no_record:
         native_check.record_agreements(result, arguments.measurements)
+    if arguments.write_baselines:
+        for path in native_check.write_baselines(result, arguments.baselines):
+            print(path)
     table = native_check.markdown(result)
     print(table, end="")
     if arguments.out:

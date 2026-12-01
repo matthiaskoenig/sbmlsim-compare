@@ -252,8 +252,9 @@ mod tests {
     fn a_directory_is_every_task_below_it() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/native/tasks");
         let found = files(&[root]).unwrap();
-        assert_eq!(found.len(), 1);
+        assert_eq!(found.len(), 2);
         assert!(found[0].ends_with("benchmark/repressilator/task.json"));
+        assert!(found[1].ends_with("dosing/midazolam_repeated/task.json"));
         assert!(files(&[PathBuf::from("/no/such/task")]).is_err());
     }
 }

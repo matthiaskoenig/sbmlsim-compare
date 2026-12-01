@@ -1,0 +1,26 @@
+{
+ "schema": "nativebaseline/1",
+ "corpus": "benchmark",
+ "version": "1",
+ "engine": "roadrunner",
+ "path": "cpp",
+ "against": {
+  "engine": "core",
+  "path": "python",
+  "simulation": "agreement"
+ },
+ "criterion": {
+  "kind": "scaled",
+  "absolute": 1e-12,
+  "relative": 2.7e-07
+ },
+ "n_models": 5,
+ "n_passed": 4,
+ "outcomes": {
+  "demo": "pass",
+  "hctz": "pass",
+  "midazolam": "pass",
+  "perfusion": "differs",
+  "repressilator": "pass"
+ }
+}

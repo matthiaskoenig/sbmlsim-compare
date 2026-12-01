@@ -332,6 +332,30 @@ mod tests {
     }
 
     #[test]
+    fn a_dosed_task_is_measured_with_the_output_of_the_python_path() {
+        // the request carries changes at absolute times: the engine applies them
+        let loaded = task::read(&data().join("tasks/dosing/midazolam_repeated/task.json")).unwrap();
+        assert_eq!(
+            loaded.task.simulations[task::TIMED].request.changes.len(),
+            3
+        );
+        let runtime = Runtime::embedded_with_cache(ModuleCache::Disabled)
+            .unwrap()
+            .with_execution_timeout(None);
+        let measured = measure(&runtime, &loaded, 0.0);
+        assert_eq!(measured.status, Status::Ok);
+        let document = measurement::document(&loaded.task, &measured, &Provenance::of_build());
+        let python = json(&data().join("measurements/dosing/core/python/midazolam_repeated.json"));
+        for name in ["timed", "agreement"] {
+            assert_eq!(
+                values(&document["outputs"][name]),
+                values(&python["outputs"][name]),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn a_model_the_compiler_refuses_is_unsupported() {
         let mut loaded =
             task::read(&data().join("tasks/benchmark/repressilator/task.json")).unwrap();

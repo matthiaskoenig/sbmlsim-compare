@@ -3,19 +3,27 @@
 //   sbmlsim-compare-cpp --out DIR TASK...
 //
 // A task is a `task.json` of `python -m sbmlsim_compare native tasks`, a directory every task
-// below it. Every task is simulated with the C++ API of libroadrunner: the SBML of the task is
-// loaded (LLJIT at its default optimization level, as the python path of roadrunner in
-// sbmlsim-compare loads it), the values before the initialization are set as initial values,
-// CVODE gets the settings of the simulation (the relative tolerance, the absolute tolerance of
-// every state by its id, the steps, the step sizes, stiff), and every simulation is a reset of
-// the model to its initial values and one `simulate` of the output times of the task with the
-// selections of the task. The load of the first model, the loads after it and the timed
-// simulation are measured as the other paths do (the median of rounds, each the median of its
-// timed calls), and the measurement JSON (`path: cpp`) is written into
-// `DIR/<corpus>/roadrunner/cpp/<model id>.json` with the output of every simulation.
+// below it. The harness simulates the task as the Python path of roadrunner in sbmlsim-compare
+// does (`sbmlsim_compare.simulator.executor`), with the C++ API of the same build of
+// libroadrunner, so that the two paths of roadrunner measure the same simulation:
 //
-// A request with changes or a steady state is not simulated: it is a measurement of the status
-// `unsupported` (the harness simulates time courses).
+// - it loads the SBML that path compiles (`roadrunner.xml`, with the helper parameters of its
+//   initial assignments) with LLJIT at the default optimization level;
+// - it gives CVODE every setting the Python path set, read back from roadrunner (`settings`);
+// - it executes the segment plan of the task (`segments`): the reset to the model as loaded
+//   (the values a reset misses set back), the values before the initialization and the events
+//   at the time 0 (`initialize`), a steady state, and the segments between the changes at
+//   absolute times, each integrated with exact output at its times, in the local time of the
+//   segment for a model whose math does not read the time, with two rows at a change after
+//   the start which is an output time.
+//
+// The first load of the process (`first_compile`), the loads after it (`load`) and the timed
+// simulation (`simulate`) are measured as the other paths do (the median of rounds, each the
+// median of its timed calls), and the measurement JSON (`path: cpp`) is written into
+// `DIR/<corpus>/roadrunner/cpp/<model id>.json` with the output of every simulation. A task
+// the harness does not execute (a model with events, the steps of the integrator, a value
+// which is a formula; the reason is `roadrunner.unsupported` of the task) is a measurement of
+// the status `unsupported`.
 //
 // The exit code is 0 when every task was measured, 1 for a task which cannot be read and 2 for
 // a bad command line.
@@ -28,6 +36,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -42,6 +51,7 @@
 #include "rr/rrExecutableModel.h"
 #include "rr/rrRoadRunner.h"
 #include "rr/rrRoadRunnerOptions.h"
+#include "rr/rrSelectionRecord.h"
 #include "rr/rrVersionInfo.h"
 #include "rr/Integrator.h"
 
@@ -183,18 +193,6 @@ std::string read_text(const fs::path& path) {
     return text.str();
 }
 
-// The reason a request is not simulated by the harness, empty for one which is.
-std::string unsupported(const json& request) {
-    if (!request.at("changes").empty()) {
-        return "the C++ harness simulates time courses without changes";
-    }
-    if (!request.at("steady_state").is_null() ||
-        (request.contains("steady_state_after") && !request.at("steady_state_after").is_null())) {
-        return "the C++ harness simulates time courses without a steady state";
-    }
-    return "";
-}
-
 rr::LoadSBMLOptions load_options() {
     rr::LoadSBMLOptions options;
     options.setLLVMBackend(rr::LoadSBMLOptions::LLJIT);
@@ -202,57 +200,374 @@ rr::LoadSBMLOptions load_options() {
     return options;
 }
 
-// The ids of the states of roadrunner, in the order of the tolerance vector of CVODE.
-std::vector<std::string> state_ids(rr::RoadRunner& runner) {
-    rr::ExecutableModel* model = runner.getModel();
-    const int n = model->getStateVector(nullptr);
+// The machine epsilon of a double, `numpy.finfo(float).eps`.
+const double EPSILON = std::numeric_limits<double>::epsilon();
+
+// The parts of the model `reset_values` of the Python path resets (`RESET_ALL`).
+const int RESET_ALL = rr::SelectionRecord::TIME | rr::SelectionRecord::RATE |
+                      rr::SelectionRecord::FLOATING | rr::SelectionRecord::BOUNDARY |
+                      rr::SelectionRecord::COMPARTMENT | rr::SelectionRecord::GLOBAL_PARAMETER |
+                      rr::SelectionRecord::STOICHIOMETRY;
+
+// The values of the parameters, the compartments and the amounts of the species, the last two
+// only with `species` (`_state_values`, `_parameter_values` of the Python path).
+std::vector<double> state_values(rr::ExecutableModel* model, bool species) {
+    std::vector<double> values;
+    const auto append = [&values](int n, const std::function<void(double*)>& read) {
+        std::vector<double> part(static_cast<size_t>(n));
+        if (n > 0) {
+            read(part.data());
+        }
+        values.insert(values.end(), part.begin(), part.end());
+    };
+    append(model->getNumGlobalParameters(), [&](double* v) {
+        model->getGlobalParameterValues(static_cast<size_t>(model->getNumGlobalParameters()), nullptr, v);
+    });
+    append(model->getNumCompartments(), [&](double* v) {
+        model->getCompartmentVolumes(static_cast<size_t>(model->getNumCompartments()), nullptr, v);
+    });
+    if (species) {
+        append(model->getNumBoundarySpecies(), [&](double* v) {
+            model->getBoundarySpeciesAmounts(static_cast<size_t>(model->getNumBoundarySpecies()), nullptr, v);
+        });
+        append(model->getNumFloatingSpecies(), [&](double* v) {
+            model->getFloatingSpeciesAmounts(static_cast<size_t>(model->getNumFloatingSpecies()), nullptr, v);
+        });
+    }
+    return values;
+}
+
+// The model as loaded, which every initialization restores (`_loaded_state`).
+struct LoadedState {
     std::vector<std::string> ids;
-    for (int i = 0; i < n; ++i) {
-        ids.push_back(model->getStateVectorId(static_cast<size_t>(i)));
+    std::vector<double> values;
+    std::vector<bool> settable;
+};
+
+LoadedState loaded_state(rr::RoadRunner& runner) {
+    rr::ExecutableModel* model = runner.getModel();
+    LoadedState state;
+    for (int i = 0; i < model->getNumGlobalParameters(); ++i) {
+        state.ids.push_back(model->getGlobalParameterId(static_cast<size_t>(i)));
     }
-    return ids;
+    for (int i = 0; i < model->getNumCompartments(); ++i) {
+        state.ids.push_back(model->getCompartmentId(static_cast<size_t>(i)));
+    }
+    for (int i = 0; i < model->getNumBoundarySpecies(); ++i) {
+        state.ids.push_back(model->getBoundarySpeciesId(static_cast<size_t>(i)));
+    }
+    for (int i = 0; i < model->getNumFloatingSpecies(); ++i) {
+        state.ids.push_back(model->getFloatingSpeciesId(static_cast<size_t>(i)));
+    }
+    state.values = state_values(model, true);
+    const std::vector<std::string> rules = runner.getAssignmentRuleIds();
+    for (const std::string& id : state.ids) {
+        state.settable.push_back(std::find(rules.begin(), rules.end(), id) == rules.end());
+    }
+    return state;
 }
 
-// Applies the settings of a simulation to CVODE: the absolute tolerance of every state of
-// roadrunner is the one of the state of the same id in the task.
-void apply_settings(rr::RoadRunner& runner, const json& settings, const std::vector<std::string>& states) {
-    runner.setIntegrator("cvode");
-    rr::Integrator* integrator = runner.getIntegrator();
-    const std::vector<double> given = settings.at("absolute_tolerance").get<std::vector<double>>();
-    if (given.size() != states.size()) {
-        throw std::runtime_error("the task has " + std::to_string(given.size()) +
-                                 " absolute tolerances for " + std::to_string(states.size()) + " states");
+// The executor of the Python path of roadrunner (`sbmlsim_compare.simulator.executor`) for the
+// segment plan of a task: a model without events and an output of times.
+class Executor {
+  public:
+    Executor(rr::RoadRunner& runner, const json& segments, std::vector<std::string> selections)
+        : runner_(runner), plan_(segments), selections_(std::move(selections)), state_(loaded_state(runner)) {
+        runner_.setSelections(selections_);
     }
-    std::map<std::string, double> by_id;
-    for (size_t i = 0; i < states.size(); ++i) {
-        by_id[states[i]] = given[i];
-    }
-    std::vector<double> tolerances;
-    for (const std::string& id : state_ids(runner)) {
-        const auto found = by_id.find(id);
-        if (found == by_id.end()) {
-            throw std::runtime_error("the state '" + id + "' of roadrunner is no state of the task");
-        }
-        tolerances.push_back(found->second);
-    }
-    integrator->setValue("relative_tolerance", rr::Setting(settings.at("relative_tolerance").get<double>()));
-    integrator->setValue("absolute_tolerance", rr::Setting(tolerances));
-    integrator->setValue("maximum_num_steps", rr::Setting(settings.at("maximum_num_steps").get<int>()));
-    integrator->setValue("maximum_time_step", rr::Setting(settings.at("maximum_time_step").get<double>()));
-    integrator->setValue("initial_time_step", rr::Setting(settings.at("initial_time_step").get<double>()));
-    integrator->setValue("stiff", rr::Setting(settings.at("stiff").get<bool>()));
-}
 
-json output_json(const ls::DoubleMatrix& result, const std::vector<std::string>& columns) {
-    json rows = json::array();
-    for (unsigned int row = 0; row < result.numRows(); ++row) {
-        json values = json::array();
-        for (unsigned int column = 0; column < result.numCols(); ++column) {
-            values.push_back(number(result(row, column)));
+    // Applies the settings of CVODE of a simulation as the Python path set them.
+    void settings(const json& values) {
+        rr::Integrator* integrator = runner_.getIntegrator();
+        for (const auto& [key, value] : values.items()) {
+            if (key == "relative_tolerance" || key == "absolute_tolerance") {
+                continue;
+            }
+            integrator->setValue(key, setting(value));
         }
-        rows.push_back(values);
+        integrator->setValue("relative_tolerance", setting(values.at("relative_tolerance")));
+        integrator->setValue("absolute_tolerance", setting(values.at("absolute_tolerance")));
     }
-    return json{{"columns", columns}, {"values", rows}};
+
+    // One simulation: the initialization and the segments, the output a row per output time.
+    std::vector<std::vector<double>> run() {
+        initialize();
+        if (!plan_.at("steady_state").is_null()) {
+            steady_state(plan_.at("steady_state"));
+        }
+        std::vector<std::vector<double>> rows = segments();
+        reset_pending_ = false;
+        const double shift = plan_.at("time_shift").get<double>();
+        for (auto& row : rows) {
+            row[0] += shift;
+            for (size_t k = 1; k < selections_.size(); ++k) {
+                if (selections_[k] == "time") {
+                    row[k] = row[0];
+                }
+            }
+        }
+        return rows;
+    }
+
+  private:
+    static rr::Setting setting(const json& value) {
+        if (value.is_boolean()) {
+            return rr::Setting(value.get<bool>());
+        }
+        if (value.is_number_integer()) {
+            return rr::Setting(value.get<int>());
+        }
+        if (value.is_number()) {
+            return rr::Setting(value.get<double>());
+        }
+        if (value.is_string()) {
+            return rr::Setting(value.get<std::string>());
+        }
+        return rr::Setting(value.get<std::vector<double>>());
+    }
+
+    // Sets back every value which differs from the model as loaded (`_restore_loaded_state`).
+    void restore(bool species) {
+        const std::vector<double> current = state_values(runner_.getModel(), species);
+        for (size_t k = 0; k < current.size(); ++k) {
+            const double loaded = state_.values[k];
+            const bool both_nan = std::isnan(loaded) && std::isnan(current[k]);
+            if (current[k] != loaded && state_.settable[k] && !both_nan) {
+                runner_.setValue(state_.ids[k], loaded);
+            }
+        }
+    }
+
+    // `RoadrunnerSBMLModel.initialize`: the reset of the model after a simulation, the values
+    // as loaded, the values before the initialization and the events at the time 0.
+    void initialize() {
+        rr::Integrator* integrator = runner_.getIntegrator();
+        rr::ExecutableModel* model = runner_.getModel();
+        if (!reset_pending_) {
+            restore(false);
+            integrator->setIntegrationStartTime(0.0);
+            model->setIntegrationStartTime(0.0);
+            model->reset(RESET_ALL);
+            reset_pending_ = true;
+        }
+        restore(true);
+        for (const auto& action : plan_.at("initialize")) {
+            apply(action);
+        }
+        integrator->setIntegrationStartTime(0.0);
+        model->setIntegrationStartTime(0.0);
+        model->setTime(-std::numeric_limits<double>::infinity());
+        integrator->restart(0.0);
+    }
+
+    // One action of an initialization or a change: a value, else the value of a helper, set
+    // on its target; a compartment keeps the concentrations of the species it names.
+    void apply(const json& action) {
+        const double value = action.contains("value") ? action.at("value").get<double>()
+                                                      : runner_.getValue(action.at("from").get<std::string>());
+        if (action.contains("compartment")) {
+            std::vector<std::pair<std::string, double>> kept;
+            for (const auto& species : action.at("keep")) {
+                const std::string selection = "[" + species.get<std::string>() + "]";
+                kept.emplace_back(selection, runner_.getValue(selection));
+            }
+            runner_.setValue(action.at("compartment").get<std::string>(), value);
+            for (const auto& [selection, concentration] : kept) {
+                runner_.setValue(selection, concentration);
+            }
+        } else {
+            runner_.setValue(action.at("set").get<std::string>(), value);
+        }
+    }
+
+    // `_simulate_times`: exact output at the times of a grid, the first the start.
+    std::vector<std::vector<double>> simulate_times(const std::vector<double>& grid) {
+        rr::Integrator* integrator = runner_.getIntegrator();
+        integrator->setValue("variable_step_size", rr::Setting(false));
+        rr::SimulateOptions& options = runner_.getSimulateOptions();
+        options.reset();
+        options.setTimes(grid);
+        options.output_file = "";
+        const ls::DoubleMatrix* result = runner_.simulate(&options);
+        std::vector<std::vector<double>> rows;
+        for (unsigned int row = 0; row < result->numRows(); ++row) {
+            std::vector<double> values;
+            for (unsigned int column = 0; column < result->numCols(); ++column) {
+                values.push_back((*result)(row, column));
+            }
+            rows.push_back(values);
+        }
+        return rows;
+    }
+
+    // `executor.steady_state`: horizons growing by ten until the rates of change vanish.
+    void steady_state(const json& plan) {
+        const double atol = plan.at("absolute_tolerance").get<double>();
+        const double rtol = plan.at("relative_tolerance").get<double>();
+        const double max_time = plan.at("max_time").get<double>();
+        const std::vector<std::string> states = plan.at("states").get<std::vector<std::string>>();
+        const double start = 0.0;
+        double time = start;
+        double horizon = 1.0;
+        while (true) {
+            const double end = start + std::min(horizon, max_time);
+            simulate_times({time, end});
+            time = end;
+            const std::vector<double> rates = runner_.getRatesOfChange();
+            bool steady = true;
+            for (size_t k = 0; k < rates.size(); ++k) {
+                const double state = k < states.size() ? std::abs(runner_.getValue(states[k])) : 0.0;
+                if (!(std::abs(rates[k]) <= atol + rtol * state)) {
+                    steady = false;
+                }
+            }
+            if (steady) {
+                return;
+            }
+            if (time - start >= max_time) {
+                throw std::runtime_error("the model did not reach a steady state up to the time " +
+                                         std::to_string(max_time));
+            }
+            horizon *= 10.0;
+        }
+    }
+
+    // `integrable` of the Python path: whether CVODE integrates from the start to the stop.
+    static bool integrable(double start, double stop) {
+        const double distance = stop - start;
+        return distance > 0.0 && distance >= 2.0 * (EPSILON * std::max(std::abs(start), std::abs(stop)));
+    }
+
+    // The current values of the selections, the time first (`_state`, `_held`).
+    std::vector<double> current(double time) {
+        std::vector<double> row{time};
+        for (size_t k = 1; k < selections_.size(); ++k) {
+            row.push_back(runner_.getValue(selections_[k]));
+        }
+        return row;
+    }
+
+    // `_simulate` of the Python path for a model without events and an output of times.
+    std::vector<std::vector<double>> segments() {
+        const double start = plan_.at("start").get<double>();
+        const double end = plan_.at("end").get<double>();
+        const bool local = plan_.at("local_time").get<bool>();
+        const std::vector<double> times = plan_.at("times").get<std::vector<double>>();
+        std::map<double, const json*> changes;
+        for (const auto& change : plan_.at("changes")) {
+            changes[change.at("time").get<double>()] = &change.at("actions");
+        }
+        std::vector<double> points{start, end};
+        for (const auto& [time, actions] : changes) {
+            points.push_back(time);
+        }
+        std::sort(points.begin(), points.end());
+        points.erase(std::unique(points.begin(), points.end()), points.end());
+        const auto is_time = [&times](double t) { return std::find(times.begin(), times.end(), t) != times.end(); };
+
+        std::vector<std::vector<std::vector<double>>> blocks;
+        for (size_t k = 0; k + 1 < points.size(); ++k) {
+            const double a = points[k], b = points[k + 1];
+            const bool before_change = changes.count(b) > 0;
+            if (changes.count(a) > 0) {
+                for (const auto& action : *changes.at(a)) {
+                    apply(action);
+                }
+            }
+            const double offset = local ? a : 0.0;
+            const double s = a - offset, stop = b - offset;
+            std::vector<double> wanted;
+            for (double t : times) {
+                if (t >= a && (before_change ? t < b : t <= b)) {
+                    wanted.push_back(t);
+                }
+            }
+            std::vector<std::vector<double>> block;
+            if (!integrable(s, stop)) {
+                if (before_change && is_time(b)) {
+                    wanted.push_back(b);
+                }
+                for (double t : wanted) {
+                    block.push_back(current(t));
+                }
+            } else {
+                std::vector<double> shifted;
+                for (double t : wanted) {
+                    shifted.push_back(std::min(t - offset, stop));
+                }
+                // `_output_grid`: the sorted, distinct start, output times and stop
+                std::vector<double> all{s};
+                all.insert(all.end(), shifted.begin(), shifted.end());
+                all.push_back(stop);
+                std::sort(all.begin(), all.end());
+                std::vector<double> grid;
+                for (double t : all) {
+                    if (grid.empty() || grid.back() != t) {
+                        grid.push_back(t);
+                    }
+                }
+                std::vector<bool> asked(grid.size(), false);
+                for (double t : shifted) {
+                    asked[static_cast<size_t>(std::lower_bound(grid.begin(), grid.end(), t) - grid.begin())] = true;
+                }
+                const std::vector<std::vector<double>> result = simulate_times(grid);
+                size_t next = 0;
+                for (size_t i = 0; i < grid.size() && i < result.size(); ++i) {
+                    if (asked[i]) {
+                        block.push_back(result[i]);
+                    }
+                }
+                if (block.size() != wanted.size()) {
+                    throw std::runtime_error("the output times of a segment are not distinct in local time");
+                }
+                for (std::vector<double>& row : block) {
+                    row[0] = wanted[next++];
+                }
+                if (before_change && is_time(b)) {
+                    std::vector<double> state = result.back();
+                    state[0] = b;
+                    block.push_back(state);
+                }
+            }
+            blocks.push_back(block);
+        }
+        const bool at_end = !blocks.empty() && !blocks.back().empty() && blocks.back().back()[0] == end;
+        if (changes.count(end) > 0) {
+            for (const auto& action : *changes.at(end)) {
+                apply(action);
+            }
+            if (at_end) {
+                if (end > start) {
+                    blocks.back().push_back(current(end));
+                } else {
+                    blocks.back().back() = current(end);
+                }
+            }
+        }
+        std::vector<std::vector<double>> rows;
+        for (const auto& block : blocks) {
+            rows.insert(rows.end(), block.begin(), block.end());
+        }
+        return rows;
+    }
+
+    rr::RoadRunner& runner_;
+    const json& plan_;
+    std::vector<std::string> selections_;
+    LoadedState state_;
+    bool reset_pending_ = true;
+};
+
+json output_json(const std::vector<std::vector<double>>& rows, const std::vector<std::string>& columns) {
+    json values = json::array();
+    for (const auto& row : rows) {
+        json line = json::array();
+        for (double value : row) {
+            line.push_back(number(value));
+        }
+        values.push_back(line);
+    }
+    return json{{"columns", columns}, {"values", values}};
 }
 
 Measured measure(const json& task, const fs::path& task_path) {
@@ -261,18 +576,15 @@ Measured measure(const json& task, const fs::path& task_path) {
     const size_t repetitions = config.at("repetitions").get<size_t>();
     const size_t warmups = config.at("warmups").get<size_t>();
     const size_t count = config.at("rounds").get<size_t>();
-    const json& simulations = task.at("simulations");
-    for (const auto& [name, simulation] : simulations.items()) {
-        const std::string reason = unsupported(simulation.at("request"));
-        if (!reason.empty()) {
-            measured.status = {"unsupported", reason};
-            return measured;
-        }
+    const json& roadrunner = task.at("roadrunner");
+    if (!roadrunner.at("unsupported").is_null()) {
+        measured.status = {"unsupported", roadrunner.at("unsupported").get<std::string>()};
+        return measured;
     }
-    const std::string sbml = read_text(task_path.parent_path() / task.at("sbml").at("file").get<std::string>());
-    const std::vector<double> times = task.at("times").get<std::vector<double>>();
-    const std::vector<std::string> selections = task.at("selections").get<std::vector<std::string>>();
-    const std::vector<std::string> states = task.at("states").get<std::vector<std::string>>();
+    const std::string sbml =
+        read_text(task_path.parent_path() / roadrunner.at("sbml").at("file").get<std::string>());
+    const std::vector<std::string> selections = roadrunner.at("selections").get<std::vector<std::string>>();
+    const json& simulations = roadrunner.at("simulations");
     const rr::LoadSBMLOptions options = load_options();
 
     std::optional<rr::RoadRunner> runner;
@@ -289,10 +601,7 @@ Measured measure(const json& task, const fs::path& task_path) {
     measured.timings["load"] = timing(
         rounds(repetitions, 0, count, [&] { rr::RoadRunner other(sbml, &options); }), repetitions, 0);
     try {
-        for (const auto& entry : task.at("preinit")) {
-            runner->setValue("init(" + entry.at(0).get<std::string>() + ")", entry.at(1).get<double>());
-        }
-        runner->setSelections(selections);
+        Executor executor(*runner, roadrunner.at("segments"), selections);
         // the output of every simulation, the timed one first, before the timed calls
         std::vector<std::string> names{TIMED};
         for (const auto& [name, simulation] : simulations.items()) {
@@ -301,17 +610,12 @@ Measured measure(const json& task, const fs::path& task_path) {
             }
         }
         for (const std::string& name : names) {
-            apply_settings(*runner, simulations.at(name).at("settings"), states);
-            runner->reset(rr::SelectionRecord::ALL);
-            const ls::DoubleMatrix* result = runner->simulate(times);
-            measured.outputs[name] = output_json(*result, selections);
+            executor.settings(simulations.at(name).at("settings"));
+            measured.outputs[name] = output_json(executor.run(), selections);
         }
-        apply_settings(*runner, simulations.at(TIMED).at("settings"), states);
-        measured.timings["simulate"] = timing(rounds(repetitions, warmups, count, [&] {
-                                                  runner->reset(rr::SelectionRecord::ALL);
-                                                  runner->simulate(times);
-                                              }),
-                                              repetitions, warmups);
+        executor.settings(simulations.at(TIMED).at("settings"));
+        measured.timings["simulate"] =
+            timing(rounds(repetitions, warmups, count, [&] { executor.run(); }), repetitions, warmups);
     } catch (const std::exception& error) {
         measured.status = {"failed", std::string("roadrunner failed: ") + error.what()};
     }

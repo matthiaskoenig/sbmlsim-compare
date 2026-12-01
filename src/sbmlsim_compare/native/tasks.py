@@ -38,7 +38,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -57,6 +57,10 @@ TASK_FILE: Final = "task.json"
 
 #: the file of the SBML of a task in its directory
 SBML_FILE: Final = "model.xml"
+
+#: the file of the SBML the Python path of roadrunner compiles, in the
+#: directory of a task
+ROADRUNNER_SBML_FILE: Final = "roadrunner.xml"
 
 #: the file which lists the tasks of a directory and the models without one
 INDEX_FILE: Final = "tasks.json"
@@ -223,6 +227,111 @@ def biomodels(ids: Sequence[str] | None = None) -> list[NativeModel]:
     return models
 
 
+#: the corpus of the dosed simulations of the models of the benchmark
+DOSING: Final = "dosing"
+
+#: its version, raised when one of its simulations changes
+DOSING_VERSION: Final = "1"
+
+
+#: the selections of a dosed simulation of a model of the benchmark: the dose,
+#: the venous concentrations and the excretion which show it, and of HCTZ the
+#: electrolytes of its steady state
+DOSING_SELECTIONS: Final[dict[str, tuple[str, ...]]] = {
+    "hctz": (
+        "time",
+        "PODOSE_hctz",
+        "[Cve_hctz]",
+        "[Aurine_hctz]",
+        "[Afeces_hctz]",
+        "[na]",
+        "[cl]",
+        "ECF",
+    ),
+    "midazolam": (
+        "time",
+        "PODOSE_mid",
+        "[Cve_mid]",
+        "[Cve_mid1oh]",
+        "[Aurine_mid]",
+        "[Aurine_mid1oh]",
+        "[GU__mid]",
+        "[LI__mid]",
+    ),
+}
+
+
+def _dosing() -> dict[str, tuple[str, Any]]:
+    """Get the dosed simulations: their model of the benchmark and simulation."""
+    from sbmlsim.simulation import Change, Simulation, SteadyState
+
+    return {
+        # an oral dose repeated twice, the changes at absolute times
+        "hctz_repeated": (
+            "hctz",
+            Simulation(
+                end=24 * 60,
+                steps=100,
+                preinit_changes={"PODOSE_hctz": 25.0},
+                changes=[Change([480.0, 960.0], {"PODOSE_hctz": 25.0})],
+            ),
+        ),
+        # the steady state of the electrolytes before an oral dose at the start
+        "hctz_steady_state": (
+            "hctz",
+            Simulation(
+                end=24 * 60,
+                steps=100,
+                presimulation=SteadyState(),
+                changes=[Change([0.0], {"PODOSE_hctz": 25.0})],
+            ),
+        ),
+        # an oral dose every six hours
+        "midazolam_repeated": (
+            "midazolam",
+            Simulation(
+                end=24 * 60,
+                steps=100,
+                preinit_changes={"PODOSE_mid": 10.0},
+                changes=[Change([360.0, 720.0, 1080.0], {"PODOSE_mid": 10.0})],
+            ),
+        ),
+    }
+
+
+def dosing_models(ids: Sequence[str] | None = None) -> list[NativeModel]:
+    """Get the dosed simulations of the models of the benchmark, a selection or all.
+
+    The simulations of the benchmark dose before the initialization; these
+    dose at absolute times during a simulation and after a steady state, the
+    changes and the presimulation of the segment plan of a task.
+
+    Raises:
+        ValueError: for an id which is no dosed simulation.
+    """
+    every = _dosing()
+    names = list(ids or every)
+    unknown = [n for n in names if n not in every]
+    if unknown:
+        raise ValueError(
+            f"No dosed simulations: {', '.join(unknown)}; they are {', '.join(every)}"
+        )
+    found = []
+    for name in names:
+        base, simulation = every[name]
+        model = benchmark_models([base])[0]
+        found.append(
+            replace(
+                model,
+                id=name,
+                simulation=simulation,
+                selections=DOSING_SELECTIONS[base],
+                tags=(f"model:{base}",),
+            )
+        )
+    return found
+
+
 def _complex_version() -> str:
     from sbmlsim_compare.corpora import complex_models
 
@@ -240,6 +349,7 @@ MODEL_SETS: Final[dict[str, ModelSet]] = {
     benchmark.CORPUS: ModelSet(
         benchmark.CORPUS, lambda: benchmark.CORPUS_VERSION, benchmark_models
     ),
+    DOSING: ModelSet(DOSING, lambda: DOSING_VERSION, dosing_models),
     "complex-models": ModelSet("complex-models", _complex_version, complex_models),
     "biomodels": ModelSet("biomodels", _biomodels_version, biomodels),
 }
@@ -387,6 +497,108 @@ def _same_bits(a: np.ndarray, b: np.ndarray) -> bool:
 
 
 @dataclass(frozen=True)
+class Roadrunner:
+    """The Python path of roadrunner on a task, which the C++ path measures again.
+
+    Attributes:
+        block: the part `roadrunner` of the task: the SBML roadrunner
+            compiles, the selections, the segment plan (`segments`), the
+            reason the C++ harness does not simulate it, and per simulation
+            the settings of CVODE as the Python path set them.
+        sbml: the SBML roadrunner compiles, `None` for a model it refuses.
+        outputs: the output of every simulation by its name, the columns and
+            the values, of `Simulator.simulate` of sbmlsim-compare.
+        model: the model of roadrunner, `None` for one it refuses.
+        error: why the Python path of roadrunner did not simulate the task.
+    """
+
+    block: dict[str, Any]
+    sbml: str | None
+    outputs: dict[str, tuple[tuple[str, ...], np.ndarray]]
+    model: Any
+    error: str | None
+
+
+def _setting(value: Any) -> Any:
+    """Get a setting of CVODE of roadrunner as JSON: a bool, a number, a text or a list."""
+    if isinstance(value, bool | str):
+        return value
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, float):
+        return float(value)
+    if hasattr(value, "__iter__"):
+        return [float(v) for v in value]
+    return float(value)
+
+
+def _roadrunner(model: NativeModel, selections: Sequence[str]) -> Roadrunner:
+    """Simulate a model on the Python path of roadrunner and describe what it did.
+
+    The model is loaded in roadrunner by sbmlsim-compare and simulated with
+    the selections of the task, at the settings of every simulation of the
+    task; the settings of CVODE are read back from roadrunner after each,
+    and the plan of the simulation is written as its segment plan
+    (`segments.segment_plan`), or the reason the C++ harness does not
+    execute it.
+
+    Args:
+        model: the model.
+        selections: the selections of the task.
+
+    Returns:
+        What the Python path of roadrunner did.
+    """
+    from sbmlsim_compare.native import segments
+
+    block: dict[str, Any] = {
+        "sbml": None,
+        "selections": list(selections),
+        "segments": None,
+        "unsupported": None,
+        "simulations": {},
+    }
+    try:
+        loaded = benchmark.load_model(Path(model.source), benchmark.Engine.ROADRUNNER)
+        loaded.set_selections(list(selections))
+    except Exception as err:  # the refusal of roadrunner is the measurement
+        message = f"{type(err).__name__}: {err}"
+        block["unsupported"] = f"roadrunner does not load the model: {message}"
+        return Roadrunner(block, None, {}, None, message)
+    block["sbml"] = {
+        "file": ROADRUNNER_SBML_FILE,
+        "sha256": hashlib.sha256(loaded.loaded_sbml.encode("utf-8")).hexdigest(),
+    }
+    found: dict[str, tuple[tuple[str, ...], np.ndarray]] = {}
+    error = None
+    for name, settings in SETTINGS.items():
+        simulator = benchmark.simulator(benchmark.Engine.ROADRUNNER, **settings)
+        try:
+            result = simulator.simulate(loaded, model.simulation)
+        except Exception as err:  # a failure of the simulation is the measurement
+            error = f"The simulation '{name}' failed: {type(err).__name__}: {err}"
+            break
+        found[name] = (tuple(result.columns), np.asarray(result.values))
+        integrator = loaded.r_loaded.getIntegrator()
+        block["simulations"][name] = {
+            "settings": {
+                key: _setting(integrator.getValue(key))
+                for key in integrator.getSettings()
+            }
+        }
+        if name == TIMED:
+            try:
+                block["segments"] = segments.segment_plan(
+                    loaded, simulator.compile(loaded, model.simulation)
+                )
+            except segments.Unsupported as err:
+                block["unsupported"] = str(err)
+    if error is not None and block["unsupported"] is None:
+        block["unsupported"] = f"the Python path of roadrunner failed: {error}"
+    return Roadrunner(block, loaded.loaded_sbml, found, loaded, error)
+
+
+@dataclass(frozen=True)
 class Built:
     """The task of a model and what the Python path simulated to build it.
 
@@ -396,12 +608,14 @@ class Built:
         simulated: the simulations of the task by their names.
         model: the model of the timed simulation, loaded in the engine core
             with the settings of the run.
+        roadrunner: the Python path of roadrunner on the task.
     """
 
     task: dict[str, Any]
     sbml: str
     simulated: dict[str, Simulated]
     model: Any
+    roadrunner: Roadrunner
 
 
 def build_task(model: NativeModel, corpus: str, corpus_version: str) -> Built:
@@ -474,12 +688,22 @@ def build_task(model: NativeModel, corpus: str, corpus_version: str) -> Built:
         "states": list(timed_model.state_ids()),
         "simulations": records,
     }
+    roadrunner = _roadrunner(model, timed.columns)
+    task["roadrunner"] = roadrunner.block
     task["sha256"] = task_sha256(task)
-    return Built(task=task, sbml=sbml, simulated=simulated, model=timed_model)
+    return Built(
+        task=task,
+        sbml=sbml,
+        simulated=simulated,
+        model=timed_model,
+        roadrunner=roadrunner,
+    )
 
 
-def write_task(task: Mapping[str, Any], sbml: str, out: Path) -> Path:
-    """Write a task and its SBML into the directory of the tasks.
+def write_task(
+    task: Mapping[str, Any], sbml: str, out: Path, roadrunner_sbml: str | None = None
+) -> Path:
+    """Write a task and its SBMLs into the directory of the tasks.
 
     Returns:
         The file of the task.
@@ -487,6 +711,10 @@ def write_task(task: Mapping[str, Any], sbml: str, out: Path) -> Path:
     path = Path(out) / task["file"]
     path.parent.mkdir(parents=True, exist_ok=True)
     (path.parent / task["sbml"]["file"]).write_text(sbml, encoding="utf-8")
+    if roadrunner_sbml is not None:
+        (path.parent / ROADRUNNER_SBML_FILE).write_text(
+            roadrunner_sbml, encoding="utf-8"
+        )
     path.write_text(json.dumps(task, indent=1) + "\n", encoding="utf-8")
     return path
 
@@ -521,7 +749,7 @@ def write_tasks(
             skipped.append({"id": model.id, "message": f"{type(err).__name__}: {err}"})
             continue
         task = built.task
-        write_task(task, built.sbml, out)
+        write_task(task, built.sbml, out, built.roadrunner.sbml)
         written.append({"id": model.id, "file": task["file"], "sha256": task["sha256"]})
     index = {
         "schema": TASK_SCHEMA,
@@ -553,9 +781,12 @@ def read_task(path: Path) -> dict[str, Any]:
         )
     if task_sha256(task) != task.get("sha256"):
         raise TaskError(f"{path}: the content of the task is not the one of its sha256")
-    sbml = Path(path).parent / task["sbml"]["file"]
-    if m.file_sha256(sbml) != task["sbml"]["sha256"]:
-        raise TaskError(f"{sbml}: the SBML is not the one the task names")
+    for named in (task["sbml"], (task.get("roadrunner") or {}).get("sbml")):
+        if not named:
+            continue
+        sbml = Path(path).parent / named["file"]
+        if m.file_sha256(sbml) != named["sha256"]:
+            raise TaskError(f"{sbml}: the SBML is not the one the task names")
     return task
 
 
