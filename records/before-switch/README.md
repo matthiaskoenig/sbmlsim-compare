@@ -33,7 +33,7 @@ Each package has its script, run in the environment of a checkout of that packag
 
 | Package | Script | Checkout | Environment |
 |---|---|---|---|
-| sbmlsim | `scripts/record_sbmlsim.py` | the tag 0.59.0 (721f32dc), the last release with libroadrunner | sbmlsim 0.59.0, sbmlsim-core 0.49.0, libroadrunner 2.12.0.dev714, python-copasi 4.48.311, sbmlutils 0.19.1, numpy 2.5.4 |
+| sbmlsim | `scripts/record_sbmlsim.py` | the tag 0.59.0 (721f32dc), a release with libroadrunner (0.60.x is the last) | sbmlsim 0.59.0, sbmlsim-core 0.49.0, libroadrunner 2.12.0.dev714, python-copasi 4.48.311, sbmlutils 0.19.1, numpy 2.5.4 |
 | pkpdsim | `scripts/record_pkpdsim.py` | the tag 0.49.0 (26ebefa) | pkpdsim 0.49.0, sbmlsim 0.59.0, sbmlsim-core 0.49.0, libroadrunner 2.12.0.dev714, no COPASI |
 | pkdb_models | `scripts/record_pkdb_models.py` | `develop` at bff57d26, on sbmlsim 0.59.1 | pkdb-models 0.12.0 at that commit, pkpdsim 0.49.1, sbmlsim 0.59.1, sbmlsim-core 0.49.1, libroadrunner 2.12.0.dev724, no COPASI |
 

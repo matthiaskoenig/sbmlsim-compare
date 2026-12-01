@@ -45,7 +45,7 @@ SCANNED = ("src", "tests", "examples", "scripts")
 
 #: the files not scanned: the scripts which recorded the results of
 #: libroadrunner before the switch to the engine core (`records/before-switch`)
-#: run in the environment of sbmlsim 0.59, the last with libroadrunner, and use
+#: run in the environment of sbmlsim 0.59, a release with libroadrunner, and use
 #: names of sbmlsim which later releases remove; they are a tool of that
 #: environment, not users of the sbmlsim the package builds on
 EXCLUDED = ("scripts/record_*.py", "scripts/recording/*.py")

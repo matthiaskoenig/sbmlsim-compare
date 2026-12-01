@@ -41,7 +41,7 @@ def test_the_agreement_report_groups_the_engines_by_path(
     assert run["engines"]["roadrunner (cpp)"]["max_rel"] < m.AGREEMENT_RTOL
     page = agreement.markdown(data)
     assert "| engine | path | version | simulations | outcomes |" in page
-    assert "| core | rust | 0.53.0 (git " in page
+    assert "| core | rust | 0.54.1 (git " in page
     assert "| roadrunner | cpp | 2.12.0 (git " in page
     assert agreement.figure(data) is not None
 
