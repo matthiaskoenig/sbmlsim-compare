@@ -1,0 +1,358 @@
+"""The published results of a run: the data of the dashboard."""
+
+import datetime
+import hashlib
+import json
+import tomllib
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from sbmlsim_compare import cli, publish
+from sbmlsim_compare import measurement as m
+from sbmlsim_compare.corpora.timecourse import record_timecourses
+from sbmlsim_compare.native.outputs import encode
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "tests" / "data" / "published"
+VENDOR = ROOT / "docs" / "dashboard" / "vendor" / "sbmlsim-core"
+
+TIME = np.linspace(0.0, 10.0, 501)
+
+
+def _course(scale: float) -> dict[str, np.ndarray]:
+    return {
+        "time": TIME,
+        "A": np.exp(-TIME) * scale,
+        "B": (1 - np.exp(-TIME)) * scale,
+    }
+
+
+def _corpus_run(model: str = "m1", difference: float = 1e-3) -> list[dict]:
+    """The core and roadrunner on one model of a corpus, with their time courses."""
+    measured = []
+    core = _course(1.0)
+    for engine, columns in (("core", core), ("roadrunner", _course(1.0 + difference))):
+        agreement = (
+            None
+            if engine == "core"
+            else m.scaled_agreement(core, columns, absolute=1e-12)
+        )
+        document = m.measurement(
+            corpus="biomodels",
+            corpus_version="v1",
+            model_id=model,
+            source=f"{model}.xml",
+            sha256=None,
+            simulation={"kind": "timecourse", "start": 0.0, "end": 10.0},
+            engine=engine,
+            status=m.status(
+                m.OK,
+                outcome="pass"
+                if agreement is None or agreement["passed"]
+                else "differs",
+            ),
+            timings={
+                "load": m.timing([0.01], calls=1),
+                "simulate": m.timing([0.002], calls=1),
+            },
+            agreement_core=agreement,
+        )
+        measured.append((document, columns))
+    record_timecourses(measured)
+    for document, _columns in measured:
+        document["outputs"]["timecourse"]["units"] = {"time": "min", "A": "mmol/l"}
+    return [d for d, _c in measured]
+
+
+def _native(engine: str, path: str, passed: bool = True) -> dict:
+    """A measurement of the native benchmark."""
+    document = m.measurement(
+        corpus="biomodels",
+        corpus_version="v1",
+        model_id="m1",
+        source="m1.xml",
+        sha256=None,
+        simulation={"kind": "timecourse", "start": 0.0, "end": 10.0},
+        engine=engine,
+        engine_version="1.0",
+        path=path,
+        status=m.status(m.OK, outcome="ok"),
+        timings={"simulate": m.timing([0.001], calls=1)},
+    )
+    document["task"] = {"file": "biomodels/m1/task.json", "sha256": "1" * 64}
+    if path != "python":
+        document["agreement"]["python"] = {
+            "max_abs": 0.0,
+            "max_rel": 0.0 if passed else 1e-3,
+            "worst": None if passed else "A",
+            "criterion": {"kind": "native", "relative": 0.0},
+            "passed": passed,
+        }
+    columns = _course(1.0)
+    document["outputs"] = {
+        "timed": encode(["time", "A", "B"], np.column_stack(list(columns.values()))),
+        "agreement": encode(
+            ["time", "A", "B"], np.column_stack(list(columns.values()))
+        ),
+    }
+    return document
+
+
+def _write(documents: list[dict], out: Path) -> Path:
+    for document in documents:
+        m.write(document, out)
+    return out
+
+
+def _created(day: int) -> datetime.datetime:
+    return datetime.datetime(2026, 11, day, 3, 0, tzinfo=datetime.UTC)
+
+
+def test_a_run_is_published_with_its_versions_summaries_and_models(
+    tmp_path: Path,
+) -> None:
+    # the native benchmark writes into a directory of its own, the files of
+    # its Python path are the ones of a corpus run of the same model
+    measurements = _write(_corpus_run(), tmp_path / "measurements")
+    native = _write(
+        [
+            _native("core", "python"),
+            _native("core", "rust"),
+            _native("roadrunner", "cpp", passed=False),
+        ],
+        tmp_path / "native",
+    )
+    root = tmp_path / "published"
+    published = publish.publish(
+        [measurements, native],
+        root,
+        "42",
+        commit="abc123",
+        run_url="https://example.org/run/42",
+        created=_created(29),
+    )
+    assert published.directory == root / "runs" / "2026-11-29-42"
+    run = json.loads((published.directory / "run.json").read_text())
+    assert run["contract"] == "comparerun/1"
+    assert run["commit"] == "abc123"
+    assert run["run_url"] == "https://example.org/run/42"
+    assert [(e["engine"], e["path"]) for e in run["engines"]] == [
+        ("core", "python"),
+        ("core", "rust"),
+        ("roadrunner", "python"),
+        ("roadrunner", "cpp"),
+    ]
+    assert "sbmlsim" in run["packages"]
+    assert [d["id"] for d in run["datasets"]] == ["biomodels", "native-biomodels"]
+    assert run["thinning"]["tolerance"] == 1e-4
+    assert run["bytes"] == sum(d["bytes"] for d in run["datasets"])
+    assert run["notes"]["timings"] == publish.TIMINGS_NOTE
+
+    summary = json.loads(
+        (published.directory / "summary" / "native-biomodels.json").read_text()
+    )
+    assert summary["contract"] == "comparesummary/1"
+    assert summary["kind"] == "native"
+    assert "note" in summary
+    rows = [dict(zip(summary["columns"], row, strict=True)) for row in summary["rows"]]
+    assert [(r["engine"], r["path"], r["result"]) for r in rows] == [
+        ("core", "python", "pass"),
+        ("core", "rust", "pass"),
+        ("roadrunner", "cpp", "differs"),
+    ]
+    assert rows[2]["python_passed"] is False and rows[2]["python_worst"] == "A"
+    assert summary["models"] == [
+        {"id": "m1", "key": publish.model_key("m1"), "timecourses": True}
+    ]
+
+    index = json.loads((root / "index.json").read_text())
+    assert index["contract"] == "compareindex/1"
+    [entry] = index["runs"]
+    assert entry["counts"]["biomodels"] == {
+        "core/python": [1, 1],
+        "roadrunner/python": [0, 1],
+    }
+    assert entry["counts"]["native-biomodels"]["roadrunner/cpp"] == [0, 1]
+
+
+def test_the_time_courses_of_a_model_are_thinned_and_stored_in_steps(
+    tmp_path: Path,
+) -> None:
+    measurements = _write(_corpus_run(difference=1e-3), tmp_path / "measurements")
+    published = publish.publish(
+        [measurements], tmp_path / "published", "1", created=_created(29)
+    )
+    model = json.loads(
+        (
+            published.directory
+            / "models"
+            / "biomodels"
+            / f"{publish.model_key('m1')}.json"
+        ).read_text()
+    )
+    assert model["contract"] == "comparemodel/1"
+    assert [x["engine"]["name"] for x in model["measurements"]] == [
+        "core",
+        "roadrunner",
+    ]
+    assert "outputs" not in model["measurements"][0]
+    courses = model["timecourses"]
+    assert courses["units"] == {"time": "min", "A": "mmol/l"}
+    # the worst column of the agreement first
+    worst = model["measurements"][1]["agreement"]["core"]["worst"]
+    assert courses["columns"][0] == worst
+    assert sorted(courses["columns"]) == ["A", "B"]
+    for k, column in enumerate(courses["columns"]):
+        scale = courses["scales"][k]
+        assert scale["step"] <= 1.0 * publish.RESOLUTION
+        for line, factor in zip(courses["lines"], (1.0, 1.001), strict=True):
+            x, y = line["points"][k]
+            assert all(isinstance(v, int) for v in x + y)
+            assert len(x) < len(TIME)
+            times = courses["time"]["low"] + np.cumsum(x) * courses["time"]["step"]
+            values = scale["low"] + np.cumsum(y) * scale["step"]
+            expected = _course(factor)[column]
+            kept = np.searchsorted(TIME, times - 1e-9)
+            assert np.allclose(times, TIME[kept], atol=courses["time"]["step"])
+            assert np.max(np.abs(values - expected[kept])) <= scale["step"]
+
+
+def test_the_first_measurement_of_a_model_engine_and_path_is_kept(
+    tmp_path: Path,
+) -> None:
+    first = _write(_corpus_run(difference=1e-3), tmp_path / "first")
+    second = _write(_corpus_run(difference=1e-9), tmp_path / "second")
+    published = publish.publish(
+        [first, second, first], tmp_path / "published", "1", created=_created(29)
+    )
+    assert published.run["duplicates"] == 2
+    summary = json.loads(
+        (published.directory / "summary" / "biomodels.json").read_text()
+    )
+    results = [row[summary["columns"].index("result")] for row in summary["rows"]]
+    assert results == ["pass", "differs"]
+
+
+def test_the_models_of_older_runs_are_removed_and_their_summaries_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(publish, "KEEP_MODELS", 2)
+    measurements = _write(_corpus_run(), tmp_path / "measurements")
+    root = tmp_path / "published"
+    for day in (20, 21, 22):
+        publish.publish([measurements], root, str(day), created=_created(day))
+    index = json.loads((root / "index.json").read_text())
+    assert [(r["id"], r["models"]) for r in index["runs"]] == [
+        ("2026-11-20-20", False),
+        ("2026-11-21-21", True),
+        ("2026-11-22-22", True),
+    ]
+    assert not (root / "runs" / "2026-11-20-20" / "models").exists()
+    assert (root / "runs" / "2026-11-20-20" / "summary" / "biomodels.json").is_file()
+    # a run published again replaces its directory and its entry
+    publish.publish([measurements], root, "22", created=_created(22))
+    assert len(json.loads((root / "index.json").read_text())["runs"]) == 3
+
+
+def test_an_unreadable_measurement_is_listed_and_not_dropped_silently(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    measurements = _write(_corpus_run(), tmp_path / "measurements")
+    truncated = measurements / "biomodels" / "copasi" / "python" / "m1.json"
+    truncated.parent.mkdir(parents=True)
+    truncated.write_text('{"schema": "measurement/1", "corp', encoding="utf-8")
+    (measurements / "tasks.json").write_text('{"tasks": []}', encoding="utf-8")
+    code = cli.main(
+        [
+            "publish",
+            str(measurements),
+            "--out",
+            str(tmp_path / "published"),
+            "--run",
+            "1",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert f"unreadable: {truncated}: JSONDecodeError" in out
+    [run] = (tmp_path / "published" / "runs").iterdir()
+    [line] = json.loads((run / "run.json").read_text())["unreadable"]
+    assert line.startswith(f"{truncated}: JSONDecodeError")
+
+
+def test_a_run_without_measurements_and_a_run_id_without_letters_are_refused(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="No measurement"):
+        publish.publish([tmp_path], tmp_path / "published", "1")
+    with pytest.raises(ValueError, match="no letter or digit"):
+        publish.run_id_of("/..", _created(1))
+    assert publish.run_id_of("12 34/x", _created(1)) == "2026-11-01-12-34-x"
+
+
+def test_the_command_line_publishes_a_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    measurements = _write(_corpus_run(), tmp_path / "measurements")
+    code = cli.main(
+        [
+            "publish",
+            str(measurements),
+            "--out",
+            str(tmp_path / "published"),
+            "--run",
+            "7",
+            "--timings-note",
+            "a loaded machine",
+        ]
+    )
+    assert code == 0
+    assert "biomodels: 1 models, 2 measurements" in capsys.readouterr().out
+    [run] = (tmp_path / "published" / "runs").iterdir()
+    assert (
+        json.loads((run / "run.json").read_text())["notes"]["run"] == "a loaded machine"
+    )
+
+
+def test_the_committed_fixture_is_published_results() -> None:
+    index = json.loads((FIXTURE / "index.json").read_text())
+    assert index["contract"] == "compareindex/1"
+    assert len(index["runs"]) == 2
+    for entry in index["runs"]:
+        directory = FIXTURE / "runs" / entry["id"]
+        run = json.loads((directory / "run.json").read_text())
+        assert run["contract"] == "comparerun/1"
+        assert entry["counts"] == {d["id"]: d["counts"] for d in run["datasets"]}
+        for dataset in run["datasets"]:
+            summary = json.loads(
+                (directory / "summary" / f"{dataset['id']}.json").read_text()
+            )
+            assert len(summary["rows"]) == dataset["measurements"]
+            for model in summary["models"]:
+                assert (
+                    directory / "models" / dataset["id"] / f"{model['key']}.json"
+                ).is_file()
+    latest = json.loads(
+        (FIXTURE / "runs" / index["runs"][-1]["id"] / "run.json").read_text()
+    )
+    pairs = {(e["engine"], e["path"]) for e in latest["engines"]}
+    assert pairs >= {(e, "python") for e in ("core", "roadrunner", "copasi", "amici")}
+    assert pairs >= {("core", "rust"), ("roadrunner", "cpp")}
+    assert {d["corpus"] for d in latest["datasets"]} >= {
+        "sbml-testsuite",
+        "petab-testsuite",
+        "petab-benchmark",
+        "biomodels",
+        "complex-models",
+    }
+
+
+def test_the_vendored_renderer_is_the_locked_sbmlsim_core() -> None:
+    record = json.loads((VENDOR / "VERSION.json").read_text())
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    [locked] = [p["version"] for p in lock["package"] if p["name"] == "sbmlsim-core"]
+    assert record["version"] == locked
+    for name, sha256 in record["files"].items():
+        assert hashlib.sha256((VENDOR / name).read_bytes()).hexdigest() == sha256, name

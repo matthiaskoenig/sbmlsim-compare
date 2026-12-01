@@ -105,13 +105,14 @@
     },
     "outputs": {
       "type": "object",
-      "description": "the output of the simulations of a task by their names (`timed`, `agreement`), which the equivalence check of the native benchmark compares",
+      "description": "the output of the simulations by their names: of a task of the native benchmark (`timed`, `agreement`), which its equivalence check compares, or the time course of a corpus run with `--timecourses` (`timecourse`, the columns its figure shows, thinned to the rows which are visibly apart), which the published results show",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
         "required": ["columns", "values"],
         "properties": {
           "columns": {"type": "array", "items": {"type": "string"}, "description": "the columns, `time` first"},
+          "units": {"type": "object", "additionalProperties": {"type": "string"}, "description": "the units the model states for columns by name, as sbmlsim reads them (`UnitsInformation`): written by the Python paths, a column without a unit not listed"},
           "values": {"type": "array", "items": {"type": "array"}, "description": "the rows, every one a value per column: a number, the shortest decimal which reads back as its double, or a value which is not finite by its name (NaN, Infinity, -Infinity); the values are checked where they are read (sbmlsim_compare.native.outputs.decode) and not by this schema, which would check every number of a large output one by one"}
         }
       }

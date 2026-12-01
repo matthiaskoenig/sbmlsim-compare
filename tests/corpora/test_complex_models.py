@@ -266,3 +266,50 @@ def test_a_run_of_the_time_alone_compares_nothing(pkdb_models: Path) -> None:
     assert [d["status"]["outcome"] for d in documents] == ["not_compared"] * 2
     for document in documents:
         m.validate(document)
+
+
+def test_a_run_records_its_time_course_on_request() -> None:
+    from sbmlsim.resources import REPRESSILATOR_SBML
+
+    model = t.TimecourseModel(
+        key="repressilator",
+        source=Path(REPRESSILATOR_SBML),
+        root=Path(REPRESSILATOR_SBML).parent,
+        runs=(
+            t.TimecourseRun(
+                id="repressilator",
+                start=0.0,
+                times=tuple(float(x) for x in np.linspace(0, 10, 11)),
+                selections=("time", "PX", "PY"),
+            ),
+        ),
+    )
+    core, roadrunner = t.run_engines(
+        model, ["core", "roadrunner"], "complex-models", "test", timecourses=True
+    )
+    for document in (core, roadrunner):
+        m.validate(document)
+        output = document["outputs"][t.TIMECOURSE]
+        assert output["columns"][0] == "time"
+        assert sorted(output["columns"][1:]) == ["PX", "PY"]
+        # the units the model states, as sbmlsim reads them
+        assert output["units"] == {"time": "min", "PX": "item", "PY": "item"}
+        assert [row[0] for row in output["values"]] == [float(x) for x in range(11)]
+    [plain] = t.run_engines(model, ["core"], "complex-models", "test")
+    assert "outputs" not in plain
+
+
+def test_a_time_course_keeps_the_rows_which_are_visibly_apart() -> None:
+    time = np.linspace(0.0, 10.0, 1001)
+    straight = 2.0 * time
+    peak = np.exp(-((time - 5.0) ** 2))
+    kept = t.thinned_rows({"time": time, "A": straight})
+    assert kept[0] and kept[-1] and kept.sum() == 2
+    both = t.thinned_rows({"time": time, "A": straight, "B": peak})
+    assert 2 < both.sum() < 300
+    assert both[np.argmax(peak)]
+    short = t.thinned_rows({"time": time[:50], "A": straight[:50]})
+    assert short.all()
+    output = t.timecourse_output({"time": time, "A": straight, "B": peak})
+    assert len(output["values"]) == both.sum()
+    assert output["values"][-1] == [10.0, 20.0, float(peak[-1])]

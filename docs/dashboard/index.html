@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="The results of the scheduled runs of sbmlsim-compare: the agreement and the timings of sbmlsim-core, libroadrunner, COPASI and AMICI on every corpus.">
+<title>Results dashboard - sbmlsim-compare</title>
+<script>
+  // the theme before the first paint: the choice of the viewer, else the one of the system
+  try {
+    const theme = localStorage.getItem("sbmlsim-compare-theme");
+    if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+  } catch {}
+</script>
+<link rel="stylesheet" href="dashboard.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the results</a>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="../">sbmlsim-compare</a>
+    <span class="top-title">Results dashboard</span>
+    <nav class="top-nav" aria-label="Site">
+      <a href="../">Documentation</a>
+      <a href="../published-results/">About the data</a>
+      <button type="button" id="theme" class="theme" aria-label="Theme: system">
+        <span aria-hidden="true" id="theme-icon">◐</span><span class="theme-text" id="theme-text">System</span>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="page">
+  <section class="run" aria-labelledby="run-heading">
+    <div class="run-head">
+      <h1 id="run-heading">Scheduled runs of the corpora</h1>
+      <label class="field run-field">
+        <span class="field-label">Run</span>
+        <select id="run" disabled><option>Loading…</option></select>
+      </label>
+    </div>
+    <p class="run-meta" id="run-meta">&nbsp;</p>
+    <details class="versions" id="versions">
+      <summary>Versions, corpora and machine</summary>
+      <div class="versions-body" id="versions-body"></div>
+    </details>
+    <div class="notes" id="notes"></div>
+  </section>
+
+  <form class="filters" id="filters" aria-label="Filters" role="search">
+    <label class="field">
+      <span class="field-label">Corpus</span>
+      <select id="f-corpus" name="corpus" disabled><option value="">All corpora</option></select>
+    </label>
+    <label class="field">
+      <span class="field-label">Engine</span>
+      <select id="f-engine" name="engine" disabled>
+        <option value="">All engines</option>
+        <option value="core">core</option>
+        <option value="roadrunner">roadrunner</option>
+        <option value="copasi">copasi</option>
+        <option value="amici">amici</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Path</span>
+      <select id="f-path" name="path" disabled>
+        <option value="">All paths</option>
+        <option value="python">python</option>
+        <option value="rust">rust</option>
+        <option value="cpp">cpp</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Status</span>
+      <select id="f-status" name="status" disabled>
+        <option value="">Every status</option>
+        <option value="pass">Passed</option>
+        <option value="fail">Not passed</option>
+      </select>
+    </label>
+    <label class="field field-search">
+      <span class="field-label">Model</span>
+      <input id="f-q" name="q" type="search" placeholder="Search model ids" autocomplete="off" spellcheck="false" disabled>
+    </label>
+    <div class="field field-reset">
+      <span class="field-label" aria-hidden="true">&nbsp;</span>
+      <button type="reset" id="f-reset" class="button" disabled>Reset</button>
+    </div>
+  </form>
+
+  <section class="results" id="results" aria-label="Results">
+    <div class="tabs" role="tablist" aria-label="Views">
+      <button type="button" role="tab" id="tab-agreement" aria-controls="panel" aria-selected="true">Agreement</button>
+      <button type="button" role="tab" id="tab-timings" aria-controls="panel" aria-selected="false" tabindex="-1">Timings</button>
+      <button type="button" role="tab" id="tab-history" aria-controls="panel" aria-selected="false" tabindex="-1">History</button>
+    </div>
+    <div id="panel" role="tabpanel" aria-labelledby="tab-agreement" class="panel">
+      <p class="empty">Loading the results…</p>
+    </div>
+  </section>
+
+  <section class="detail" id="detail" hidden aria-labelledby="detail-heading"></section>
+</main>
+
+<footer class="foot">
+  <p>The data are the published results of the workflow <code>corpora</code> of <a href="https://github.com/matthiaskoenig/sbmlsim-compare">sbmlsim-compare</a>; the figures are drawn by the renderer of <a href="https://github.com/matthiaskoenig/sbmlsim-core">sbmlsim-core</a> <span id="renderer-version"></span>.</p>
+</footer>
+</body>
+</html>

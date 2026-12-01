@@ -18,6 +18,8 @@ nav = [
   { "Measurements" = "measurement.md" },
   { "Benchmarks" = "benchmarks.md" },
   { "Native benchmarks" = "native.md" },
+  { "Dashboard" = "dashboard/" },
+  { "Published results" = "published-results.md" },
   { "Agreement of the model packages" = [
     { "pkdb_models" = "agreement/pkdb_models/index.md" },
     { "sbmlsim" = "agreement/sbmlsim/index.md" },
@@ -37,6 +39,7 @@ nav = [
     { "baselines" = "api/baselines.md" },
     { "benchmark" = "api/benchmark.md" },
     { "native" = "api/native.md" },
+    { "publish" = "api/publish.md" },
   ] },
 ]
 

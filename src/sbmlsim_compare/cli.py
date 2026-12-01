@@ -30,6 +30,11 @@ python -m sbmlsim_compare native tasks benchmark --out tasks
 python -m sbmlsim_compare native python tasks --out results
 python -m sbmlsim_compare native check results --tasks tasks
 
+# publish the measurements of a run into the published results of the
+# dashboard, the checkout of the branch `results`
+python -m sbmlsim_compare publish artifacts/* --out published --run 123456789 \\
+    --commit <sha> --run-url <url>
+
 # hold the records before the switch to their rules
 python -m sbmlsim_compare records check sbmlsim
 python -m sbmlsim_compare records check pkdb_models --current current/
@@ -107,6 +112,11 @@ def _parser() -> argparse.ArgumentParser:
         type=float,
         help="the seconds a model of a corpus may take on its engines, no limit by default",
     )
+    run.add_argument(
+        "--timecourses",
+        action="store_true",
+        help="record the time course of every simulation in its measurement",
+    )
 
     report = commands.add_parser("report", help="summarize a directory of measurements")
     report.add_argument("measurements", type=Path)
@@ -155,6 +165,32 @@ def _parser() -> argparse.ArgumentParser:
         "--reparse",
         action="store_true",
         help="parse the SED-ML of the usable entries of the list again from the cache, without the API",
+    )
+
+    publish = commands.add_parser(
+        "publish", help="publish the measurements of a run for the dashboard"
+    )
+    publish.add_argument(
+        "measurements",
+        type=Path,
+        nargs="+",
+        help="the directories of the measurements; of one model, engine and path the first is kept",
+    )
+    publish.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="the published results, the checkout of the branch `results`",
+    )
+    publish.add_argument(
+        "--run", required=True, help="the id of the workflow run, e.g. GITHUB_RUN_ID"
+    )
+    publish.add_argument("--commit", help="the commit of sbmlsim-compare")
+    publish.add_argument("--run-url", help="the page of the workflow run")
+    publish.add_argument("--trigger", help="what started the run, e.g. schedule")
+    publish.add_argument(
+        "--timings-note",
+        help="what the run says of its timings, e.g. that its machine was loaded",
     )
 
     records = commands.add_parser(
@@ -225,6 +261,7 @@ def _run(arguments: argparse.Namespace) -> int:
         workers=arguments.workers,
         progress=progress,
         timeout=arguments.timeout,
+        timecourses=arguments.timecourses,
     )
     return 0
 
@@ -301,6 +338,34 @@ def _select(arguments: argparse.Namespace) -> int:
 
     content = biomodels.select(out, ids=arguments.models, progress=progress)
     print(f"{out}: {content['counts']}, version {content['version']}")
+    return 0
+
+
+def _publish(arguments: argparse.Namespace) -> int:
+    """Publish the measurements of a run for the dashboard."""
+    from sbmlsim_compare import publish
+
+    published = publish.publish(
+        arguments.measurements,
+        arguments.out,
+        arguments.run,
+        commit=arguments.commit,
+        run_url=arguments.run_url,
+        trigger=arguments.trigger,
+        timings_note=arguments.timings_note,
+    )
+    run = published.run
+    print(f"{published.directory}: {publish.size_text(run['bytes'])}")
+    for dataset in run["datasets"]:
+        print(
+            f"  {dataset['id']}: {dataset['models']} models, "
+            f"{dataset['measurements']} measurements, "
+            f"{publish.size_text(dataset['bytes'])}"
+        )
+    if run["duplicates"]:
+        print(f"  {run['duplicates']} measurements of a model measured before skipped")
+    for line in run["unreadable"]:
+        print(f"  unreadable: {line}")
     return 0
 
 
@@ -399,6 +464,8 @@ def main(argv: list[str] | None = None) -> int:
         return _select(arguments)
     if arguments.command == "records":
         return _records(arguments)
+    if arguments.command == "publish":
+        return _publish(arguments)
     return _baseline(arguments)
 
 

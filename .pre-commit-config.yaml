@@ -5,8 +5,9 @@
 # the whole repository, which is what a newly added hook should be tried with.
 
 # The models of the benchmark, the data of the examples, the copies of the
-# corpora of the tests and the figures the renderer writes are content, not
-# source, so the whitespace hooks below exclude them.
+# corpora of the tests, the figures the renderer writes and the vendored
+# renderer of the dashboard are content, not source, so the whitespace hooks
+# below exclude them.
 
 repos:
 - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -32,10 +33,10 @@ repos:
     description: Check for symlinks which do not point to anything
   - id: trailing-whitespace
     description: Trim trailing whitespaces
-    exclude: '^(benchmarks/models/|examples/comparison/(resources|diff)/|tests/data/corpora/|docs/images/benchmarks/|docs/agreement/.*\.svg)'
+    exclude: '^(benchmarks/models/|examples/comparison/(resources|diff)/|tests/data/corpora/|docs/images/benchmarks/|docs/agreement/.*\.svg|docs/dashboard/vendor/)'
   - id: end-of-file-fixer
     description: Fix empty lines at ends of files
-    exclude: '^(benchmarks/models/|examples/comparison/(resources|diff)/|tests/data/corpora/|docs/images/benchmarks/|docs/agreement/.*\.svg)'
+    exclude: '^(benchmarks/models/|examples/comparison/(resources|diff)/|tests/data/corpora/|docs/images/benchmarks/|docs/agreement/.*\.svg|docs/dashboard/vendor/)'
   - id: detect-private-key
     description: Detects the presence of private keys
   - id: check-case-conflict
@@ -43,7 +44,7 @@ repos:
   - id: mixed-line-ending
     description: Normalize mixed line endings
     args: [ --fix=lf ]
-    exclude: '^(benchmarks/models/|examples/comparison/(resources|diff)/|tests/data/corpora/|docs/images/benchmarks/|docs/agreement/.*\.svg)'
+    exclude: '^(benchmarks/models/|examples/comparison/(resources|diff)/|tests/data/corpora/|docs/images/benchmarks/|docs/agreement/.*\.svg|docs/dashboard/vendor/)'
   - id: debug-statements
     description: Check for forgotten breakpoints and debugger imports
 

@@ -12,6 +12,10 @@ name: corpora
 # build of libroadrunner the Python path installed, checks every native path
 # against the Python path of its engine and the agreement of the C++ path with
 # the core against its baselines (baselines/native).
+# The job `publish` publishes the measurements of every job, also of a job
+# whose baselines differ, as a directory of the branch `results` with the exact
+# versions of the run (`python -m sbmlsim_compare publish`, docs/published-results.md)
+# and deploys the documentation again, whose dashboard reads them.
 
 on:
   schedule:
@@ -138,7 +142,7 @@ jobs:
         if [ -n "$SBMLSIM_COMPARE_GITHUB_TOKEN" ]; then
           echo "::add-mask::$(printf 'x-access-token:%s' "$SBMLSIM_COMPARE_GITHUB_TOKEN" | base64 -w0)"
         fi
-        uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers 4 --timeout 1800 $SHARD --out results
+        uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers 4 --timeout 1800 $SHARD --timecourses --out results
     - name: Report and compare with the baselines
       # bash with pipefail: a difference of the baselines fails the run
       shell: bash
@@ -296,3 +300,88 @@ jobs:
           uv.lock
           native/rust/Cargo.lock
         if-no-files-found: ignore
+
+  publish:
+    # the measurements of every job, also of one whose baselines differ or which
+    # failed, as long as the run was not cancelled
+    name: publish
+    needs: [corpus, native]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # the commit of the branch `results`
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up uv and python
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        sync: --extra dev
+    - name: Download the measurements
+      uses: actions/download-artifact@v8
+      with:
+        pattern: measurements-*
+        path: artifacts
+    - name: Check out the published results
+      # the token of the job reaches git through the configuration of this
+      # checkout (persist-credentials), never on a command line
+      uses: actions/checkout@v7
+      with:
+        path: published
+        persist-credentials: true
+        fetch-depth: 0
+    - name: Publish the run
+      env:
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        TRIGGER: ${{ github.event_name }}
+      # the measurements of the jobs of the core, roadrunner and COPASI first,
+      # so a model the core measured in two jobs is published from the job its
+      # baseline is checked in; the branch `results` is one commit of every run
+      # (the latest models, every summary), replaced by the next run, so the
+      # repository keeps no history of published data
+      run: |
+        set -o pipefail
+        cd published
+        if git ls-remote --exit-code --heads origin results > /dev/null; then
+          git fetch --depth=1 origin results
+          git checkout --quiet -B results FETCH_HEAD
+          lease="--force-with-lease=results:$(git rev-parse HEAD)"
+        else
+          git checkout --quiet --orphan results
+          git rm -r --quiet --force .
+          lease="--force"
+        fi
+        git clean -fdxq
+        cd ..
+        uv run --no-sync python -m sbmlsim_compare publish \
+          artifacts/measurements-*-core-roadrunner-copasi artifacts/measurements-* \
+          --out published --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA" \
+          --run-url "$RUN_URL" --trigger "$TRIGGER" | tee published.txt
+        { echo '## Published results'; echo; echo '```'; cat published.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        cd published
+        git checkout --quiet --orphan next
+        git add --all
+        git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          commit --quiet -m "Results of the run $GITHUB_RUN_ID of the corpora"
+        git push --quiet $lease origin next:results
+
+  pages:
+    # the documentation with the dashboard and the results just published; a
+    # job without a status function in its condition is skipped when any job
+    # of its needs failed, also a corpus job before `publish`, so the condition
+    # names the outcome of `publish` alone
+    name: pages
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml

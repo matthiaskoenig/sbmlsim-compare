@@ -4,13 +4,16 @@ A value is the shortest decimal which reads back as its double (the `repr`
 of Python, `ryu` of serde_json and the formatting of nlohmann/json alike), and
 a value which is not finite is its name (`NaN`, `Infinity`, `-Infinity`), so
 the outputs of two paths are compared bit for bit after a round trip through
-JSON.
+JSON. An output of the Python paths may carry the units its model states for
+its columns (`units`, `units_of`), which the published results show; the
+comparison of two outputs reads their columns and values only.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
@@ -32,21 +35,64 @@ def _value(value: float) -> float | str:
     return value
 
 
-def encode(columns: Sequence[str], values: np.ndarray) -> dict[str, Any]:
+def encode(
+    columns: Sequence[str],
+    values: np.ndarray,
+    units: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
     """Get the output of a simulation as a measurement writes it.
 
     Args:
         columns: the columns, `time` first.
         values: the rows, a value per column.
+        units: the units of columns by name, see `units_of`; none without.
 
     Returns:
-        The output, `columns` and `values`.
+        The output, `columns` and `values`, and `units` of the columns which
+        have one.
     """
     array = np.asarray(values, dtype=np.float64)
-    return {
+    output: dict[str, Any] = {
         "columns": [str(c) for c in columns],
         "values": [[_value(float(v)) for v in row] for row in array],
     }
+    known = {str(c): str(units[c]) for c in columns if units and units.get(c)}
+    if known:
+        output["units"] = known
+    return output
+
+
+def units_of(sbml: str | Path, columns: Sequence[str]) -> dict[str, str]:
+    """Get the units an SBML model states for columns, as sbmlsim reads them.
+
+    The units of `UnitsInformation.from_sbml` of sbmlsim: `time` the time unit
+    of the model, `S` the amount and `[S]` the concentration of a species, a
+    parameter or a compartment its unit; a column whose unit the model does not
+    state, and every column of a model sbmlsim cannot read the units of, has
+    none.
+
+    Args:
+        sbml: the SBML file or its text.
+        columns: the columns, e.g. the selections of a simulation.
+
+    Returns:
+        The units by column, of the columns which have one.
+    """
+    from sbmlsim.units import UnitsInformation
+
+    try:
+        info = UnitsInformation.from_sbml(sbml)
+    except Exception:  # a model without readable units shows none
+        return {}
+    units: dict[str, str] = {}
+    for column in columns:
+        try:
+            unit = info[column]
+        except KeyError:
+            continue
+        if unit:
+            units[column] = str(unit)
+    return units
 
 
 def decode(output: Mapping[str, Any]) -> tuple[tuple[str, ...], np.ndarray]:

@@ -119,3 +119,20 @@ def test_the_repeat_check_compares_a_steady_state_with_the_one_of_a_fresh_model(
     assert "the second simulation of the loaded model differs" in s.repeat_check(
         case, second, _Model(), first, case.model_file
     )
+
+
+def test_a_case_records_its_time_course_on_request(corpora: Path) -> None:
+    root = s.fetch()
+    [case] = s.cases(root, ["00001"])
+    plain, _ = s.run_engines(case, ["core", "roadrunner"], root)
+    assert "outputs" not in plain
+    core, roadrunner = s.run_engines(
+        case, ["core", "roadrunner"], root, timecourses=True
+    )
+    for document in (core, roadrunner):
+        m.validate(document)
+        output = document["outputs"]["timecourse"]
+        assert output["columns"][0] == "time"
+        assert sorted(output["columns"][1:]) == sorted(case.variables)
+        assert len(output["values"]) == case.steps + 1
+        assert output["values"][0][0] == 0.0

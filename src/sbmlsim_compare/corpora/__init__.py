@@ -10,7 +10,8 @@
 
 A corpus (`Corpus`) is fetched into its cache once (`fetch`), lists its
 models (`items`), runs one model on engines (`run_item`, the engine core
-first so the others are compared with it) and names its smoke set, the few
+first so the others are compared with it, with the time courses of its
+simulations recorded in the measurements on request) and names its smoke set, the few
 models a pull request runs. `run` runs a corpus into a directory of
 measurement JSON, in a pool of processes; `SMOKE` is the smoke set of every
 corpus.
@@ -46,7 +47,9 @@ class Corpus:
         version: its pinned version.
         fetch: gets the directory of the corpus, downloading it once.
         items: gets the models of the directory, a selection of ids or all.
-        run_item: runs a model on engines into measurements.
+        run_item: runs a model on engines into measurements, the last argument
+            whether the measurements carry their time courses (a corpus
+            without time courses, the PEtab suites, records none).
         key: the id of a model.
         failed: the measurements of a model which did not answer, e.g.
             within its time limit, one per engine.
@@ -57,7 +60,7 @@ class Corpus:
     version: str
     fetch: Callable[[], Path]
     items: Callable[[Path, Sequence[str] | None], Iterable[Any]]
-    run_item: Callable[[Any, Sequence[str], Path], list[dict[str, Any]]]
+    run_item: Callable[[Any, Sequence[str], Path, bool], list[dict[str, Any]]]
     key: Callable[[Any], str]
     failed: Callable[[Any, Sequence[str], Path, str], list[dict[str, Any]]]
     smoke: tuple[str, ...]
@@ -71,7 +74,9 @@ def _sbml_testsuite() -> Corpus:
         version=s.SUITE_COMMIT,
         fetch=s.fetch,
         items=lambda root, ids: s.cases(root, ids),
-        run_item=lambda case, engines, root: s.run_engines(case, engines, root),
+        run_item=lambda case, engines, root, timecourses: s.run_engines(
+            case, engines, root, timecourses=timecourses
+        ),
         key=lambda case: case.cid,
         failed=lambda case, engines, root, message: s.failed_documents(
             case, engines, root, message, TIME_LIMIT
@@ -88,7 +93,9 @@ def _petab_testsuite() -> Corpus:
         version=p.PETAB_SUITE_COMMIT,
         fetch=p.fetch_testsuite,
         items=lambda root, ids: p.testsuite_problems(root, ids),
-        run_item=lambda problem, engines, root: p.run_engines(problem, engines),
+        run_item=lambda problem, engines, root, timecourses: p.run_engines(
+            problem, engines
+        ),
         key=lambda problem: problem.pid,
         failed=lambda problem, engines, root, message: p.failed_documents(
             problem, engines, message, TIME_LIMIT
@@ -105,7 +112,9 @@ def _petab_benchmark() -> Corpus:
         version=p.BENCHMARK_COMMIT,
         fetch=p.fetch_benchmark,
         items=lambda root, ids: p.benchmark_problems(root, ids),
-        run_item=lambda problem, engines, root: p.run_engines(problem, engines),
+        run_item=lambda problem, engines, root, timecourses: p.run_engines(
+            problem, engines
+        ),
         key=lambda problem: problem.pid,
         failed=lambda problem, engines, root, message: p.failed_documents(
             problem, engines, message, TIME_LIMIT
@@ -124,8 +133,8 @@ def _biomodels() -> Corpus:
         version=version,
         fetch=b.fetch,
         items=lambda root, ids: b.entries(root, ids),
-        run_item=lambda model, engines, root: t.run_engines(
-            model, engines, b.CORPUS, version
+        run_item=lambda model, engines, root, timecourses: t.run_engines(
+            model, engines, b.CORPUS, version, timecourses=timecourses
         ),
         key=lambda model: model.key,
         failed=lambda model, engines, root, message: t.failed_documents(
@@ -145,8 +154,8 @@ def _complex_models() -> Corpus:
         version=version,
         fetch=c.fetch,
         items=lambda root, ids: c.models(root, ids),
-        run_item=lambda model, engines, root: t.run_engines(
-            model, engines, c.CORPUS, version
+        run_item=lambda model, engines, root, timecourses: t.run_engines(
+            model, engines, c.CORPUS, version, timecourses=timecourses
         ),
         key=lambda model: model.key,
         failed=lambda model, engines, root, message: t.failed_documents(
@@ -180,10 +189,14 @@ def corpus(name: str) -> Corpus:
 
 
 def _run_one(
-    name: str, item: Any, engines: Sequence[str], root: Path
+    name: str,
+    item: Any,
+    engines: Sequence[str],
+    root: Path,
+    timecourses: bool = False,
 ) -> list[dict[str, Any]]:
     """Run one model of a corpus on engines, in a worker of the pool."""
-    return corpus(name).run_item(item, engines, root)
+    return corpus(name).run_item(item, engines, root, timecourses)
 
 
 def run(
@@ -196,6 +209,7 @@ def run(
     shard: tuple[int, int] | None = None,
     progress: Callable[[str, list[dict[str, Any]]], None] | None = None,
     timeout: float | None = None,
+    timecourses: bool = False,
 ) -> list[Path]:
     """Run a corpus on engines into a directory of measurements.
 
@@ -214,6 +228,10 @@ def run(
         timeout: the seconds a model may take on its engines, `None` without
             a limit; with one the models run in a pool even for one worker,
             see `_run_pooled`.
+        timecourses: record the time course of every simulation in its
+            measurement, the output `timecourse`, which the published results
+            of a run show (the SBML Test Suite, BioModels and the complex
+            models; the PEtab suites have no time course).
 
     Returns:
         The files written.
@@ -246,11 +264,11 @@ def run(
 
     if timeout is None and (workers <= 1 or len(items) <= 1):
         for item in items:
-            keep(item, _run_one(name, item, chosen, root))
+            keep(item, _run_one(name, item, chosen, root, timecourses))
         return written
     _run_pooled(
         selected,
-        functools.partial(_run_one, name),
+        functools.partial(_run_one, name, timecourses=timecourses),
         items,
         chosen,
         root,

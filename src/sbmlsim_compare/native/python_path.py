@@ -161,7 +161,11 @@ def measure_task(path: Path) -> list[dict[str, Any]]:
     )
     document["task"] = {"file": task["file"], "sha256": task["sha256"]}
     document["outputs"] = {
-        name: outputs.encode(simulated.columns, simulated.values)
+        name: outputs.encode(
+            simulated.columns,
+            simulated.values,
+            outputs.units_of(source, simulated.columns),
+        )
         for name, simulated in built.simulated.items()
     }
     return [document, _roadrunner_document(task, model, built.roadrunner, timed)]
@@ -223,7 +227,7 @@ def _roadrunner_document(
             "jit_optimization": str(roadrunner.model.jit_optimization)
         }
     document["outputs"] = {
-        name: outputs.encode(columns, values)
+        name: outputs.encode(columns, values, outputs.units_of(model.source, columns))
         for name, (columns, values) in roadrunner.outputs.items()
     }
     return document
