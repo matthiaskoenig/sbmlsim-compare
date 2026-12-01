@@ -64,6 +64,12 @@ class SBMLModelLike(Protocol):
 def apply_changes(event: PlanEvent, values: ModelValues, plan: Plan) -> None:
     """Apply the assignments of a change.
 
+    The C++ path of the native benchmark mirrors this application of a change in its own
+    code (`sbmlsim_compare.native.segments` writes the plan it executes,
+    `native/cpp/src/main.cpp`, class `Executor`, executes it); a change here changes
+    them as well, which the weekly test of the harness
+    (`tests/native/test_cpp_harness.py`) holds to bit for bit.
+
     Every value is evaluated first, with the state at the time of the change,
     then every target is set; a compartment keeps the concentration of the
     concentration species in it (PEtab v2).

@@ -43,6 +43,12 @@ from typing import Any, Final
 import numpy as np
 
 from sbmlsim_compare.records import Manifest
+from sbmlsim_compare.records.recipes import (
+    CREDIBILITY_FIT,
+    DRUG_CASES,
+    DRUG_DESCRIPTION,
+    PACKAGED,
+)
 
 #: the environment variable of a checkout of sbmlsim instead of its source in the cache
 SBMLSIM_VARIABLE: Final = "SBMLSIM_COMPARE_SBMLSIM"
@@ -67,37 +73,6 @@ SBMLSIM_SOURCE: Final = (
 PANEL_PROJECTS: Final = {
     "hctz": "examples.panels.hctz:PROJECT",
     "hctz_variants": "examples.panels.hctz_variants:PROJECT_VARIANTS",
-}
-
-#: the simulations of the packaged models of the record of the scales: the end
-#: and the changes before the initialization
-SCALES: Final = {
-    "repressilator": (100.0, {}),
-    "demo": (100.0, {}),
-    "midazolam": (24 * 60.0, {"PODOSE_mid": 10.0}),
-    "hctz": (24 * 60.0, {"PODOSE_hctz": 25.0}),
-}
-
-#: the fit of the toy credibility package, as `tests/credibility/conftest.py` fits it
-CREDIBILITY_FIT: Final[dict[str, Any]] = {
-    "project": "tests.credibility_toy:PROJECT",
-    "subset": "DECAY",
-    "repeats": 1,
-    "seed": 1,
-    "identifiability": True,
-    "profile": {"max_points": 5},
-    "fisher": False,
-    "report": True,
-    "mapping_figures": False,
-    "adopt": True,
-}
-
-#: the packaged models of sbmlsim by the names of the records
-PACKAGED: Final = {
-    "repressilator": "REPRESSILATOR_SBML",
-    "demo": "DEMO_SBML",
-    "midazolam": "MIDAZOLAM_SBML",
-    "hctz": "HCTZ_SBML",
 }
 
 #: the distributions whose versions a current result names
@@ -262,7 +237,9 @@ def _models(repository: Path) -> dict[str, Path]:
     from sbmlsim import resources
 
     sys.path.insert(0, str(repository))
-    models = {name: Path(getattr(resources, attr)) for name, attr in PACKAGED.items()}
+    models = {
+        name: Path(getattr(resources, attr)) for name, (attr, _, _) in PACKAGED.items()
+    }
     toy = importlib.import_module("tests.project_toy").PROJECT
     for variant, path in toy.variants.items():
         models[f"toy/{variant}"] = Path(path)
@@ -312,8 +289,8 @@ def _scales(repository: Path, recorded: Mapping[str, Any]) -> dict[str, Any]:
 
     sys.path.insert(0, str(repository))
     data: dict[str, Any] = {}
-    for name, (end, preinit) in SCALES.items():
-        model = AbstractModel(source=Path(getattr(resources, PACKAGED[name])))
+    for name, (attr, end, preinit) in PACKAGED.items():
+        model = AbstractModel(source=Path(getattr(resources, attr)))
         simulation = Simulation(end=end, preinit_changes=dict(preinit))
         data[name] = {
             "simulation": {"end": end, "preinit_changes": preinit},
@@ -331,8 +308,10 @@ def _scales(repository: Path, recorded: Mapping[str, Any]) -> dict[str, Any]:
         "dose_and_scan": [dose, scan],
         "no_dose": [Simulation(end=5)],
     }
+    if list(cases) != list(DRUG_CASES):
+        raise ValueError(f"The cases {list(cases)} are not {list(DRUG_CASES)}.")
     data["test_scales.DRUG"] = {
-        "simulation": recorded["test_scales.DRUG"]["simulation"],
+        "simulation": DRUG_DESCRIPTION,
         "scales": {
             "default": {
                 case: typical_scales(Simulator(n_workers=1), drug, simulations)

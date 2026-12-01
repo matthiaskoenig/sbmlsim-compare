@@ -50,8 +50,11 @@ jobs:
     # two cases of the PEtab test suite, three entries of BioModels and two
     # models of the benchmark (the complex models without pkdb_models, whose
     # repository is private) on the engine core, roadrunner and COPASI,
-    # checked against the committed baselines; AMICI runs it in its job. The corpora are downloaded once per pinned version (the key names
-    # the files which pin them) and kept in the cache of the repository
+    # checked against the committed baselines; AMICI runs it in its job. The
+    # corpora are downloaded once per pinned version (the key names the files
+    # which pin them) and kept in the cache of the repository, but for the
+    # entries of BioModels, which are committed (tests/data/corpora/biomodels),
+    # so the smoke set never asks the API of BioModels
     name: smoke (corpora)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -75,7 +78,7 @@ jobs:
       run: |
         uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core roadrunner copasi --out results
         uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core roadrunner copasi --out results
-        uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core roadrunner copasi --out results
+        SBMLSIM_COMPARE_BIOMODELS=tests/data/corpora/biomodels uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core roadrunner copasi --out results
         uv run --no-sync python -m sbmlsim_compare run complex-models --smoke --engines core roadrunner copasi --out results
     - name: Report and compare with the baselines
       run: |
@@ -130,7 +133,7 @@ jobs:
       run: |
         uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core amici --out results
         uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core amici --out results
-        uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core amici --out results
+        SBMLSIM_COMPARE_BIOMODELS=tests/data/corpora/biomodels uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core amici --out results
         uv run --no-sync python -m sbmlsim_compare baseline results --check --engines amici
 
   native:
@@ -175,7 +178,10 @@ jobs:
       working-directory: native/rust
       run: rustup toolchain install
     - name: Restore the build of the Rust path
-      uses: actions/cache@v4
+      # about 1.6 GB: a pull request restores it, only a push to develop saves
+      # it (below), as the cache of the environment
+      id: rust-cache
+      uses: actions/cache/restore@v4
       with:
         path: |
           ~/.cargo/registry
@@ -190,6 +196,15 @@ jobs:
         cargo clippy --release --locked --all-targets -- -D warnings
         cargo test --release --locked
         cargo build --release --locked
+    - name: Save the build of the Rust path
+      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && steps.rust-cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          native/rust/target
+        key: ${{ steps.rust-cache.outputs.cache-primary-key }}
     - name: Run the native benchmark
       run: |
         uv run --no-sync python -m sbmlsim_compare native tasks benchmark --out tasks \

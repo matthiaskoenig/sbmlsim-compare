@@ -254,6 +254,28 @@ def test_the_token_reaches_git_through_its_environment_and_no_error(
     assert c.redact(f"x {basic} {token} y", [basic, token]) == "x *** *** y"
 
 
+def test_a_branch_is_resolved_to_one_commit_per_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    heads = iter(["a" * 40, "b" * 40])
+    calls: list[tuple[str, ...]] = []
+
+    def ls_remote(*arguments: str, **options: Any) -> str:
+        calls.append(arguments)
+        return f"{next(heads)}\trefs/heads/develop\n"
+
+    monkeypatch.setattr(c, "_git", ls_remote)
+    monkeypatch.setenv(c.COMMIT_VARIABLE, "develop")
+    c._resolve.cache_clear()
+    try:
+        # the version, the cache and the checkout of a run: one commit while develop moves
+        assert c.version() == f"pkdb_models@{'a' * 12}"
+        assert c.commit() == c.commit() == "a" * 40
+        assert len(calls) == 1
+    finally:
+        c._resolve.cache_clear()
+
+
 def test_a_run_of_the_time_alone_compares_nothing(pkdb_models: Path) -> None:
     model = c.pkdb_models(pkdb_models)[1]
     alone = t.TimecourseModel(

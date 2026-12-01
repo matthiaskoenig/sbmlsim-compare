@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.util
 import subprocess
 import sys
 import tempfile
@@ -61,28 +62,27 @@ PACKAGES = (
     "numpy",
 )
 
+
+def _recipes() -> Any:
+    """Load the recipes the producer of sbmlsim-compare shares, by their path (standard library only)."""
+    path = (
+        Path(__file__).resolve().parents[1] / "src/sbmlsim_compare/records/recipes.py"
+    )
+    spec = importlib.util.spec_from_file_location("sbmlsim_compare_recipes", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_RECIPES = _recipes()
+
 #: the fit of the toy credibility package, as `tests/credibility/conftest.py` fits it
-CREDIBILITY_FIT = {
-    "project": "tests.credibility_toy:PROJECT",
-    "subset": "DECAY",
-    "repeats": 1,
-    "seed": 1,
-    "identifiability": True,
-    "profile": {"max_points": 5},
-    "fisher": False,
-    "report": True,
-    "mapping_figures": False,
-    "adopt": True,
-}
+CREDIBILITY_FIT = _RECIPES.CREDIBILITY_FIT
 
 #: the simulations of the packaged models of `scripts/engine_benchmark.py`, in
 #: the steps of the integrator: end and the changes before the initialization
-PACKAGED = {
-    "repressilator": ("REPRESSILATOR_SBML", 100.0, {}),
-    "demo": ("DEMO_SBML", 100.0, {}),
-    "midazolam": ("MIDAZOLAM_SBML", 24 * 60.0, {"PODOSE_mid": 10.0}),
-    "hctz": ("HCTZ_SBML", 24 * 60.0, {"PODOSE_hctz": 25.0}),
-}
+PACKAGED = _RECIPES.PACKAGED
 
 
 def _module(name: str) -> Any:
@@ -159,7 +159,7 @@ def scales(repository: Path) -> dict[str, Any]:
         "no_dose": [Simulation(end=5)],
     }
     record["test_scales.DRUG"] = {
-        "simulation": "tests/simulator/test_scales.py: the dose, the dose and its scan, no dose",
+        "simulation": _RECIPES.DRUG_DESCRIPTION,
         "scales": {
             label: {
                 case: typical_scales(make(), drug, sims) for case, sims in cases.items()

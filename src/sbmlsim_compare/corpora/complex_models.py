@@ -34,6 +34,7 @@ engine core on the curves of the panels (`timecourse.run_engines`).
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import json
 import os
@@ -94,11 +95,18 @@ def commit() -> str:
     """Get the commit of pkdb_models of a run, the pinned one unless the variable names another.
 
     A name of a branch or a tag in the variable, e.g. `develop` for the weekly
-    run on its head, is resolved to its commit.
+    run on its head, is resolved to its commit once per process, so the
+    version of a run and its checkout are one commit while the branch moves.
     """
     named = os.environ.get(COMMIT_VARIABLE) or PKDB_MODELS_COMMIT
     if re.fullmatch(r"[0-9a-f]{40}", named):
         return named
+    return _resolve(named)
+
+
+@functools.cache
+def _resolve(named: str) -> str:
+    """Get the commit of a branch or a tag of pkdb_models, once per process."""
     answer = _git("ls-remote", PKDB_MODELS_REPOSITORY, named).split()
     if not answer:
         raise ValueError(f"No commit '{named}' of {PKDB_MODELS_REPOSITORY}.")

@@ -411,10 +411,11 @@ def timecourses_of(documents: Sequence[Mapping[str, Any]]) -> dict[str, Any] | N
     Returns:
         The output shown (`FIGURE_OUTPUTS`), the columns plotted and how many
         the model has, the units the model states for the time and the
-        columns (of the first output which carries them), the scale of the time and of every column, and per
-        engine and path its points per column (`[x, y]`, integers of the
-        scales, each the difference to the integer before it, `None` for a
-        column it lacks); `None` when no measurement has an output.
+        columns (of the first output which carries them), the scale of the
+        time and of every column, and per engine and path its points per
+        column (`[x, y]`, integers of the scales, each the difference to the
+        integer before it, `None` for a column it lacks); `None` when no
+        measurement has an output.
     """
     from sbmlsim_compare.native.outputs import decode
 

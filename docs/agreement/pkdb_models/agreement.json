@@ -7,7 +7,8 @@
   "name": "complex-models",
   "versions": [
    "pkdb_models@322cebf4f271"
-  ]
+  ],
+  "benchmark": false
  },
  "criterion": {
   "kind": "scaled",
@@ -45,6 +46,7 @@
  "testsuite": {
   "version": "bbcbc80c4daec79fea301299f981746408a1742b",
   "engine": "core",
+  "engine_versions": null,
   "cases": 1789,
   "passed": 1754,
   "outcomes": {

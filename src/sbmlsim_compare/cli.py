@@ -22,7 +22,7 @@ python -m sbmlsim_compare baseline results --write
 python -m sbmlsim_compare select biomodels
 
 # the agreement report of a model package, into docs/agreement/<package>/
-python -m sbmlsim_compare report agreement pkdb_models results
+python -m sbmlsim_compare agreement pkdb_models results
 
 # the native benchmark: the tasks, the Python path and the equivalence check
 # (the Rust and the C++ path are the binaries of native/, see docs/native.md)
@@ -130,6 +130,22 @@ def _parser() -> argparse.ArgumentParser:
     )
     report.add_argument(
         "--figure", type=Path, help="the figures of the benchmark, one SVG per model"
+    )
+
+    agreement = commands.add_parser(
+        "agreement",
+        help="write the agreement report of a model package",
+        description="Write the agreement report of a model package.",
+    )
+    agreement.add_argument("package")
+    agreement.add_argument("measurements", type=Path)
+    agreement.add_argument(
+        "--out", type=Path, help="the directory, docs/agreement/<package> without"
+    )
+    agreement.add_argument(
+        "--testsuite",
+        type=Path,
+        help="the baseline of the core on the SBML Test Suite, the committed one without",
     )
 
     baseline = commands.add_parser("baseline", help="check or write the baselines")
@@ -407,28 +423,14 @@ def _records(arguments: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
-def _agreement(argv: list[str]) -> int:
+def _agreement(arguments: argparse.Namespace) -> int:
     """Write the agreement report of a package."""
     from sbmlsim_compare import agreement, measurement
 
-    parser = argparse.ArgumentParser(
-        prog="python -m sbmlsim_compare report agreement",
-        description="Write the agreement report of a model package.",
-    )
-    parser.add_argument("package")
-    parser.add_argument("measurements", type=Path)
-    parser.add_argument(
-        "--out", type=Path, help="the directory, docs/agreement/<package> without"
-    )
-    parser.add_argument(
-        "--testsuite",
-        type=Path,
-        default=agreement.TESTSUITE_BASELINE,
-        help="the baseline of the core on the SBML Test Suite",
-    )
-    arguments = parser.parse_args(argv)
     data = agreement.report(
-        measurement.read(arguments.measurements), arguments.package, arguments.testsuite
+        measurement.read(arguments.measurements),
+        arguments.package,
+        arguments.testsuite or agreement.TESTSUITE_BASELINE,
     )
     out = arguments.out or agreement.DOCS_DIRECTORY / arguments.package
     for path in agreement.write(data, out):
@@ -449,8 +451,6 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s"
     )
-    if argv[:2] == ["report", "agreement"]:
-        return _agreement(argv[2:])
     if argv[:1] == ["native"]:
         from sbmlsim_compare.native import cli as native_cli
 
@@ -460,6 +460,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run(arguments)
     if arguments.command == "report":
         return _report(arguments)
+    if arguments.command == "agreement":
+        return _agreement(arguments)
     if arguments.command == "select":
         return _select(arguments)
     if arguments.command == "records":

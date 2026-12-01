@@ -84,6 +84,8 @@ def test_a_model_without_a_task_is_listed_with_its_reason(
     assert index["skipped"] == [
         {"id": "demo", "message": "RequestMismatch: no request"}
     ]
+    # a run of some models is no run of every model of the set
+    assert index["complete"] is False
     written = json.loads(
         (tmp_path / "benchmark" / tasks.INDEX_FILE).read_text(encoding="utf-8")
     )

@@ -126,6 +126,9 @@ class Row:
         core_outcome: the agreement with the engine core of a row against
             it, `pass`, `differs` or `not_compared`.
         baseline: the outcome of the baseline of that agreement.
+        other_build: whether the native path ran another build of the engine
+            than the Python path (a Rust path on the head of develop), whose
+            timings say nothing of the Python layer.
     """
 
     corpus: str
@@ -139,6 +142,7 @@ class Row:
     timings: dict[str, float] = field(default_factory=dict)
     core_outcome: str | None = None
     baseline: str | None = None
+    other_build: bool = False
 
 
 @dataclass
@@ -149,11 +153,14 @@ class CheckResult:
         rows: the rows of every model, in the order of the models.
         compared: the comparisons of outputs which were made.
         versions: the version of every corpus of the check.
+        complete: the corpora whose tasks are every model of their set (the
+            index of the tasks says `complete`), whose baseline a run replaces.
     """
 
     rows: list[Row]
     compared: int
     versions: dict[str, str] = field(default_factory=dict)
+    complete: set[str] = field(default_factory=set)
 
     @property
     def passed(self) -> bool:
@@ -387,8 +394,7 @@ def _native_row(
         row.outcome, row.message = "not_compared", "no measurement of the Python path"
         return row, False
     code, ref_code = document["status"]["code"], reference["status"]["code"]
-    harness = ((task or {}).get("roadrunner") or {}).get("unsupported")
-    if path == "cpp" and code == m.UNSUPPORTED and harness:
+    if path == "cpp" and code == m.UNSUPPORTED and _harness_refused(document, task):
         row.outcome, row.message = "not_compared", document["status"].get("message")
         return row, False
     if code != ref_code:
@@ -411,6 +417,7 @@ def _native_row(
         "another build of the engine than the Python bindings "
         f"({document['engine']['version']} against {reference['engine']['version']})"
     )
+    row.other_build = not native
     if not native and not allow_other_build:
         # the bitwise equivalence of the two paths needs one build of the engine
         row.outcome = "differs"
@@ -427,6 +434,28 @@ def _native_row(
     elif not native:
         row.message = f"{other_build}, compared as another engine"
     return row, True
+
+
+#: the start of the message of a C++ measurement whose model roadrunner cannot
+#: load (`native/cpp/src/main.cpp`), an `unsupported` which is no refusal of
+#: the harness
+CPP_LOAD_FAILURE: Final = "roadrunner cannot load the model: "
+
+
+def _harness_refused(
+    document: Mapping[str, Any], task: Mapping[str, Any] | None
+) -> bool:
+    """Get whether the C++ harness refused a task: the reason of the task, else of the measurement.
+
+    The harness answers a task it does not execute (`roadrunner.unsupported`
+    of the task) with the status `unsupported` and that reason; without the
+    task (a check without `--tasks`) the reason of the measurement tells it,
+    every `unsupported` but a model roadrunner cannot load.
+    """
+    if task is not None and task.get("roadrunner") is not None:
+        return bool(task["roadrunner"].get("unsupported"))
+    message = str(document["status"].get("message") or "")
+    return bool(message) and not message.startswith(CPP_LOAD_FAILURE)
 
 
 def _options_problem(
@@ -575,7 +604,10 @@ def write_baselines(result: CheckResult, directory: Path) -> list[Path]:
     a native path which is `missing` or `differs` is refused. The outcomes of
     a run are merged into the baseline of its corpus at the same version, so a
     run of some models (`native tasks --models`) keeps the others and the
-    unstable list; a baseline of another version of the corpus is replaced.
+    unstable list; a baseline of another version of the corpus is replaced,
+    and so are the models of a run of every model of its set (`complete` of
+    the result), which drops a model which left the set at the same version
+    (the benchmark and the dosed simulations, whose versions are fixed).
     Every model records its outcome and its largest differences with their
     column (`differences`), from which a later run may not grow beyond
     `GROWTH` times.
@@ -615,6 +647,22 @@ def write_baselines(result: CheckResult, directory: Path) -> list[Path]:
         )
         if previous.get("version") != version:
             previous = {}
+        if corpus in result.complete:
+            # every model of the set ran: a model of the baseline which did not
+            # left the set
+            kept = set(rows)
+            previous = {
+                **previous,
+                "outcomes": {
+                    k: v for k, v in previous.get("outcomes", {}).items() if k in kept
+                },
+                "differences": {
+                    k: v
+                    for k, v in previous.get("differences", {}).items()
+                    if k in kept
+                },
+                "unstable": [k for k in previous.get("unstable", []) if k in kept],
+            }
         outcomes = dict(previous.get("outcomes", {}))
         differences = dict(previous.get("differences", {}))
         for model, row in rows.items():
@@ -692,7 +740,12 @@ def check(
         by_model[key][document["engine"]["name"], document["path"]] = document
         versions[key[0]] = document["corpus"]["version"]
     found_tasks: dict[tuple[str, str], dict[str, Any]] = {}
+    complete: set[str] = set()
     if tasks_directory is not None:
+        for index in sorted(Path(tasks_directory).glob(f"*/{tasks.INDEX_FILE}")):
+            content = json.loads(index.read_text(encoding="utf-8"))
+            if content.get("complete"):
+                complete.add(str(content["corpus"]["name"]))
         for file in tasks.task_files(tasks_directory):
             task = tasks.read_task(file)
             key = (task["corpus"]["name"], str(task["model"]["id"]))
@@ -736,7 +789,9 @@ def check(
                     known,
                 )
             )
-    return CheckResult(rows=rows, compared=compared, versions=versions)
+    return CheckResult(
+        rows=rows, compared=compared, versions=versions, complete=complete
+    )
 
 
 def record_agreements(result: CheckResult, out: Path) -> list[Path]:
@@ -860,26 +915,44 @@ def not_simulated(result: CheckResult) -> list[str]:
 
 
 def _overhead(result: CheckResult, engine: str, native: str) -> str:
-    """Get the median ratio of the timed simulation of the Python path over a native path."""
+    """Get the median ratio of the timed simulation of the Python path over a native path.
+
+    A model whose native path ran another build of the engine is left out:
+    the ratio is the cost of the Python layer on one build only.
+    """
     by_model: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
+    other = set()
     for row in result.rows:
-        if (
-            "simulate" in row.timings
-            and row.engine == engine
-            and row.against in ("-", " ".join(NATIVE_PAIRS[native]))
+        if row.engine != engine or row.against not in (
+            "-",
+            " ".join(NATIVE_PAIRS[native]),
         ):
+            continue
+        if row.path == native and row.other_build:
+            other.add((row.corpus, row.model))
+        if "simulate" in row.timings:
             by_model[row.corpus, row.model][row.path] = row.timings["simulate"]
     ratios = [
         paths["python"] / paths[native]
-        for paths in by_model.values()
-        if "python" in paths and paths.get(native)
+        for key, paths in by_model.items()
+        if key not in other and "python" in paths and paths.get(native)
     ]
+    left_out = (
+        f"; {len(other)} models of another build of the engine left out"
+        if other
+        else ""
+    )
     if not ratios:
-        return ""
+        return (
+            f"The {native} path ran another build of {engine} than the Python path "
+            "on every model, so their timings are no cost of the Python layer."
+            if other
+            else ""
+        )
     return (
         f"The timed simulation of the Python path of {engine} takes "
         f"{statistics.median(ratios):.3g} times the one of the {native} path "
-        f"(median over {len(ratios)} models)."
+        f"(median over {len(ratios)} models{left_out})."
     )
 
 

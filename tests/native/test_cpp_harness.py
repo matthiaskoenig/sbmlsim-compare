@@ -46,3 +46,21 @@ def test_the_harness_simulates_the_tasks_as_the_python_path_of_roadrunner(
     assert result.passed, check.markdown(result)
     native = [r for r in result.rows if r.against == "roadrunner python"]
     assert [r.outcome for r in native] == ["pass", "pass"]
+
+
+def test_the_harness_refuses_a_task_whose_sbml_is_another_one(tmp_path: Path) -> None:
+    binary = os.environ.get("SBMLSIM_COMPARE_CPP")
+    if not binary:
+        pytest.skip("SBMLSIM_COMPARE_CPP names no build of the C++ harness")
+    directory, out = tmp_path / "tasks", tmp_path / "results"
+    tasks.write_tasks(tasks.benchmark.CORPUS, directory, ["repressilator"])
+    (file,) = tasks.task_files(directory)
+    task = tasks.read_task(file)
+    sbml = file.parent / task["roadrunner"]["sbml"]["file"]
+    sbml.write_text(sbml.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    completed = subprocess.run(
+        [binary, "--out", str(out), str(directory)], capture_output=True, text=True
+    )
+    assert completed.returncode == 1
+    assert "the sha256 of the SBML is" in completed.stderr
+    assert list(m.read(out)) == []

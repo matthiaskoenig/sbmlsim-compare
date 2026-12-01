@@ -11,12 +11,15 @@ comparison of two outputs reads their columns and values only.
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 #: the names of the values which are not finite
 NOT_FINITE: Final[dict[str, float]] = {
@@ -69,7 +72,8 @@ def units_of(sbml: str | Path, columns: Sequence[str]) -> dict[str, str]:
     of the model, `S` the amount and `[S]` the concentration of a species, a
     parameter or a compartment its unit; a column whose unit the model does not
     state, and every column of a model sbmlsim cannot read the units of, has
-    none.
+    none, which costs only the units of the axes of a figure, so the error of
+    sbmlsim is logged as a warning with its type and message and not raised.
 
     Args:
         sbml: the SBML file or its text.
@@ -82,7 +86,14 @@ def units_of(sbml: str | Path, columns: Sequence[str]) -> dict[str, str]:
 
     try:
         info = UnitsInformation.from_sbml(sbml)
-    except Exception:  # a model without readable units shows none
+    except Exception as err:  # a model without readable units shows none
+        name = sbml if isinstance(sbml, Path) else "an SBML text"
+        logger.warning(
+            "No units of %s, sbmlsim cannot read them: %s: %s",
+            name,
+            type(err).__name__,
+            err,
+        )
         return {}
     units: dict[str, str] = {}
     for column in columns:

@@ -14,6 +14,8 @@ An engine runs plans. sbmlsim compiles a simulation or a scan against a model in
 
 The models of the three engines share the base `sbmlsim_compare.model.model_engine.EngineModel`: it reads the SBML of a model once, flattens a hierarchical model, adds the parameters of its description and derives its symbols and units, and it declares the hooks an executor needs (`initialize`, `reset`, `value`, `set_selections`, `set_integrator_settings`, `integrator_state`, `state_ids`, ...). `load_model(model, engine)` is the one place a model of an engine is created; a model of one engine is loaded again in another one from its description. The module docstrings of the executors of COPASI and AMICI list their known differences to roadrunner.
 
+COPASI imports a model without its annotations and without the package distrib (`model_copasi._importable`): the import of python-copasi 4.48 ended the process with a segmentation fault or a corrupted heap now and then for the same document when its elements carried annotations (5 of 12 imports of the model `hba1c` of pkdb_models, with the RDF of sbmlutils) and every time for the models of pkdb_models which enable distrib for the uncertainties and domains of their parameters. An annotation and an uncertainty describe a model and change no simulation, so COPASI simulates the same mathematics as the other engines; a model which still draws from a distribution in its math is refused with an `UnsupportedModelError`. The crash was not reproduced with a public model (the packaged models of sbmlsim, which carry annotations and distrib, and a minimal distrib document import every time), so it is not reported upstream yet.
+
 ## Simulations and scans
 
 `sbmlsim_compare.runner` has the two entry points:

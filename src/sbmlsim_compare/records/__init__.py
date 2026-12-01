@@ -233,7 +233,9 @@ def evaluate(
         document = current[name]
         record = manifest.record(name)
         version = core_version or _core_version(document) or installed_core()
-        same_core = version == _core_version(record)
+        recorded = _core_version(record)
+        # the native rule needs both versions: two unknown ones are not the same
+        same_core = version is not None and recorded is not None and version == recorded
         kind = manifest.rule(name)
         now = _data(document)
         if kind == "result":

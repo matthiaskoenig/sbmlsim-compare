@@ -152,6 +152,44 @@ def test_a_call_without_a_reference_of_the_core_is_held_to_roadrunner() -> None:
     assert [f.term for f in findings] == [r.SPT]
 
 
+def _array(value: list[list[float]]) -> dict[str, Any]:
+    return {"__ndarray__": value, "dtype": "float64"}
+
+
+def test_a_call_with_only_the_value_of_roadrunner_is_recorded_for_information() -> None:
+    # a call without core, tight and an error has no reference the rule names
+    jacobian = {
+        "call": "getReducedJacobian",
+        "columns": ["S", "v"],
+        "value": _array([[-1.0, 0.0], [0.5, -2.0]]),
+        "integrator": {"relative_tolerance": 1e-6, "absolute_tolerance": 1e-12},
+    }
+    far = {"call": "getReducedJacobian", "core": _array([[-9.0, 0.0], [0.5, -2.0]])}
+    calls = [_simulate(), jacobian]
+    current = [_now(_simulate()["core"]["__ndarray__"]), far]
+    assert T.evaluate("p", "tpm/x", calls, current, same_core=False, glibc=True) == []
+
+
+def test_the_magnitude_of_a_jacobian_entry_is_the_entry_and_no_state() -> None:
+    # the spt rule on a Jacobian: 10 x rtol x |entry|, not the largest of the state S
+    jacobian = {
+        "call": "getReducedJacobian",
+        "columns": ["S", "v"],
+        "core_error": "CompileError",
+        "tight_error": "CompileError",
+        "value": _array([[-1e-3, 0.0], [0.5, -2.0]]),
+        "integrator": {"relative_tolerance": 1e-6, "absolute_tolerance": 1e-12},
+    }
+    row = [[0.0, 1e6, 2.0, 0.1]]
+    big = _simulate(values=_array(row), rows=[0], core=_array(row), tight=_array(row))
+    off = _array([[-1.1e-3, 0.0], [0.5, -2.0]])
+    current = [_now(row), {"call": "getReducedJacobian", "core": off}]
+    findings = T.evaluate(
+        "p", "tpm/x", [big, jacobian], current, same_core=False, glibc=True
+    )
+    assert [f.term for f in findings] == [r.SPT]
+
+
 def test_a_core_which_fails_now_and_a_trace_which_differs_are_findings() -> None:
     calls = [{"call": "resetToOrigin", "core_settings": SETTINGS}, _simulate()]
     reset = {"call": "resetToOrigin", "core_settings": SETTINGS}

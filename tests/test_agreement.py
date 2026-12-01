@@ -85,6 +85,19 @@ def test_the_report_of_a_package_has_every_simulation_and_engine(
     }
     assert data["testsuite"]["passed"] == 2
     assert data["testsuite"]["outcomes"] == {"not_read": 1, "pass": 2}
+    assert data["testsuite"]["engine_versions"] is None
+    assert "records no version of the core" in agreement.markdown(data)
+    assert "at pkdb_models@322cebf4f271" in agreement.markdown(data)
+    assert not data["corpus"]["benchmark"]
+    # the models of the benchmark do not carry the commit of pkdb_models
+    content = json.loads(baseline.read_text(encoding="utf-8"))
+    baseline.write_text(json.dumps({**content, "engine_versions": ["0.53.0"]}))
+    benchmark = agreement.report(documents, "sbmlsim", baseline)
+    assert benchmark["corpus"]["benchmark"]
+    page = agreement.markdown(benchmark)
+    assert "pkdb_models@" not in page
+    assert "its models of the benchmark" in page
+    assert "measured with sbmlsim-core 0.53.0" in page
     runs = {run["panel"]: run for run in data["simulations"]}
     assert set(runs) == {"dose_0", "renal_0"}
     assert runs["dose_0"]["engines"]["copasi"]["max_rel"] == 1e-5
@@ -100,15 +113,24 @@ def test_the_page_its_data_and_its_figure_are_written(
     for document in documents:
         m.write(document, measurements)
     out = tmp_path / "docs" / "agreement" / "pkdb_models"
-    assert (
-        main(
-            ["report", "agreement", "pkdb_models", str(measurements), "--out", str(out)]
-        )
-        == 0
-    )
+    assert main(["agreement", "pkdb_models", str(measurements), "--out", str(out)]) == 0
     page = (out / "index.md").read_text(encoding="utf-8")
     assert "# Agreement of the models of pkdb_models" in page
     assert "| toy | male | dose_0 | pass | pass 1e-09 | differs 1e-05 |" in page
     data = json.loads((out / "agreement.json").read_text(encoding="utf-8"))
     assert data["package"] == "pkdb_models"
     assert (out / "agreement.svg").read_text(encoding="utf-8").startswith("<svg")
+
+
+def test_a_directory_of_measurements_named_agreement_is_reported(
+    documents: list[dict[str, Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # `report agreement` is the summary of the directory `agreement`
+    for document in documents:
+        m.write(document, tmp_path / "agreement")
+    monkeypatch.chdir(tmp_path)
+    assert main(["report", "agreement"]) == 0
+    assert "copasi" in capsys.readouterr().out

@@ -303,14 +303,11 @@ class RoadrunnerSBMLModel(EngineModel):
             or self.parameters
             or self.source.content is not None
         )
-        #: the SBML roadrunner compiled, the text it was given (`_loadable`):
-        #: the SBML of the model with the helpers and the markers of sbmlsim,
-        #: else the file of the model, which the C++ path of the native
-        #: benchmark loads to simulate what this model simulates
-        self.loaded_sbml: str = (
-            _loadable(sbml)
-            if from_text or self.source.path is None
-            else _loadable(Path(self.source.path))
+        #: what roadrunner compiled: the SBML of the model with the helpers
+        #: and the markers of sbmlsim, else the file of the model, see
+        #: `loaded_sbml`, which reads it only when it is asked for
+        self._loaded_source: str | Path = (
+            sbml if from_text or self.source.path is None else Path(self.source.path)
         )
         self.r: roadrunner.RoadRunner | None = (
             load_roadrunner(sbml, self.jit_optimization)
@@ -378,6 +375,17 @@ class RoadrunnerSBMLModel(EngineModel):
             **{"absolute_tolerance": AbsoluteTolerance(), **(settings or {})}
         )
 
+    @cached_property
+    def loaded_sbml(self) -> str:
+        """Get the SBML roadrunner compiled, the text it was given (`_loadable`).
+
+        The SBML of the model with the helpers and the markers of sbmlsim,
+        else the file of the model, which the C++ path of the native benchmark
+        loads to simulate what this model simulates; read when it is first
+        asked for, so a load of a model reads its file once.
+        """
+        return _loadable(self._loaded_source)
+
     @property
     def r_loaded(self) -> roadrunner.RoadRunner:
         """Get the roadrunner instance of the model.
@@ -392,6 +400,12 @@ class RoadrunnerSBMLModel(EngineModel):
     @override
     def initialize(self, assignments: Sequence[Assignment]) -> None:
         """Initialize the model with values before its initialization.
+
+        The C++ path of the native benchmark mirrors this initialization in its own code
+        (`sbmlsim_compare.native.segments` writes the plan it executes,
+        `native/cpp/src/main.cpp`, class `Executor`, executes it); a change here changes
+        them as well, which the weekly test of the harness
+        (`tests/native/test_cpp_harness.py`) holds to bit for bit.
 
         PEtab v2 sets the values of the parameter table and of the first
         conditions on the model before it is initialized, so an initial
