@@ -1,6 +1,6 @@
 # The stable API of sbmlsim (`STABLE_API` of `tests/test_api_stability.py` and the page
 # `docs/api-stability.md` of sbmlsim), one `parent:child` per step of a path, copied from
-# sbmlsim at b31b9a00452522ad320a88c2a72479fb7d86f113 by
+# sbmlsim at d9f11db165667b91f7d9770cb4ee93f901b04910 by
 # `python -m tests.test_sbmlsim_api --stable <sbmlsim checkout>`; see tests/test_sbmlsim_api.py.
 sbmlsim.cgroup:available_cpus
 sbmlsim.console:console
