@@ -1,0 +1,212 @@
+"""The Python path of the native benchmark: the engine core through sbmlsim.
+
+Every task is simulated as the Python benchmark simulates its models: the
+model of the task is built again from its model set (`tasks.MODEL_SETS`) and
+its task again, which must be the task of the file (the same sha256), so the
+Python path measures the simulation the native paths read; then the phases
+are measured with the method of the Python benchmark (the median of rounds,
+each the median of its timed calls):
+
+- `compile`: `compile_sbml` of the bindings on the SBML of the task, with the
+  options of `sbmlsim.model.model_core.compiled_model`;
+- `instantiate`: the load of the compiled module into the runtime of sbmlsim
+  (`sbmlsim.model.model_core.runtime`);
+- `load`: `load_model` of the model in the engine core, which finds it
+  compiled, as `load s` of the Python benchmark;
+- `simulate`: `Simulator.simulate` of the timed simulation, the whole path of
+  sbmlsim: the plan, the request, the simulation and the result.
+
+The measurement (`path: python`, engine `core`) carries the task and the
+output of every simulation of the task, `Simulator.simulate` of it.
+"""
+
+from __future__ import annotations
+
+import logging
+import statistics
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from sbmlsim_compare import backends, benchmark
+from sbmlsim_compare import measurement as m
+from sbmlsim_compare.native import outputs, tasks
+
+logger = logging.getLogger(__name__)
+
+
+def rounds(
+    function: Callable[[], object], *, repetitions: int, warmups: int, count: int
+) -> list[float]:
+    """Get the time of every round of a function, the method of every path.
+
+    A round is `warmups` untimed calls and the median of `repetitions` timed
+    calls, as `_turns` of the Python benchmark and `timing::rounds` of the
+    Rust path.
+
+    Returns:
+        The seconds of every round.
+    """
+    result = []
+    for _ in range(count):
+        for _ in range(warmups):
+            function()
+        times = []
+        for _ in range(repetitions):
+            start = time.perf_counter()
+            function()
+            times.append(time.perf_counter() - start)
+        result.append(statistics.median(times))
+    return result
+
+
+def _model_of(task: dict[str, Any]) -> tasks.NativeModel:
+    """Get the model of a task from its model set."""
+    chosen = tasks.model_set(task["corpus"]["name"])
+    found = [
+        model
+        for model in chosen.models([task["model"]["id"]])
+        if model.id == task["model"]["id"]
+    ]
+    if not found:
+        raise tasks.TaskError(
+            f"The model set '{chosen.corpus}' has no model '{task['model']['id']}'."
+        )
+    return found[0]
+
+
+def measure_task(path: Path) -> dict[str, Any]:
+    """Measure a task on the Python path.
+
+    Args:
+        path: the file of the task.
+
+    Returns:
+        The measurement.
+
+    Raises:
+        TaskError: for a task which is not the task of its model in the
+            installed packages, i.e. another simulation than the one the
+            Python path runs.
+    """
+    from sbmlsim.engine import import_core
+    from sbmlsim.model.model_core import runtime
+
+    task = tasks.read_task(path)
+    model = _model_of(task)
+    built = tasks.build_task(model, task["corpus"]["name"], task["corpus"]["version"])
+    if built.task["sha256"] != task["sha256"]:
+        raise tasks.TaskError(
+            f"{path}: the task of the model '{model.id}' is {built.task['sha256']} "
+            f"in this environment, not {task['sha256']}: write the tasks again."
+        )
+    config = task["measure"]
+    repetitions, warmups, count = (
+        config["repetitions"],
+        config["warmups"],
+        config["rounds"],
+    )
+
+    def timed(function: Callable[[], object], warm: int = 0) -> dict[str, Any]:
+        return m.timing(
+            rounds(function, repetitions=repetitions, warmups=warm, count=count),
+            calls=repetitions,
+            warmups=warm,
+        )
+
+    core = import_core()
+    options = task["compile"]
+    source = Path(model.source)
+    simulator = benchmark.simulator(
+        benchmark.Engine.CORE, **tasks.SETTINGS[tasks.TIMED]
+    )
+    timings: dict[str, dict[str, Any]] = {}
+    status = m.status(m.OK, outcome="ok")
+    try:
+        compiled = core.compile_sbml(
+            built.sbml, optimize=options["optimize"], jacobian=options["jacobian"]
+        )
+        timings["compile"] = timed(
+            lambda: core.compile_sbml(
+                built.sbml, optimize=options["optimize"], jacobian=options["jacobian"]
+            )
+        )
+        timings["instantiate"] = timed(
+            lambda: runtime().load(compiled.wasm, compiled.description)
+        )
+        timings["load"] = timed(
+            lambda: benchmark.load_model(source, benchmark.Engine.CORE)
+        )
+        timings["simulate"] = timed(
+            lambda: simulator.simulate(built.model, model.simulation), warmups
+        )
+    except Exception as err:  # a failure of the model is its measurement
+        code = m.UNSUPPORTED if backends.is_unsupported(err) else m.FAILED
+        status = m.status(code, f"{type(err).__name__}: {err}", code)
+    document = m.measurement(
+        corpus=task["corpus"]["name"],
+        corpus_version=task["corpus"]["version"],
+        model_id=task["model"]["id"],
+        source=task["model"]["source"],
+        sha256=task["model"]["sha256"],
+        simulation=task["simulation"],
+        engine="core",
+        path="python",
+        status=status,
+        timings=timings,
+        values={key: float(value) for key, value in config.items()},
+        tags=task["model"]["tags"],
+    )
+    document["task"] = {"file": task["file"], "sha256": task["sha256"]}
+    document["outputs"] = {
+        name: outputs.encode(simulated.columns, simulated.values)
+        for name, simulated in built.simulated.items()
+    }
+    return document
+
+
+@dataclass(frozen=True)
+class Run:
+    """The Python path of a directory of tasks.
+
+    Attributes:
+        written: the measurements written.
+        failed: the tasks which could not be measured, with the reason: a task
+            which is not the task of its model in this environment, or one
+            whose model cannot be built again.
+    """
+
+    written: list[Path]
+    failed: list[tuple[Path, str]]
+
+
+def run(directory: Path, out: Path, ids: list[str] | None = None) -> Run:
+    """Measure every task of a directory on the Python path into measurements.
+
+    A task which cannot be measured is logged and listed, and the others are
+    measured; the equivalence check reports its model as `missing`.
+
+    Args:
+        directory: the directory of the tasks.
+        out: the directory of the measurements.
+        ids: the models, every task without.
+
+    Returns:
+        The measurements written and the tasks which failed.
+    """
+    written: list[Path] = []
+    failed: list[tuple[Path, str]] = []
+    for path in tasks.task_files(directory):
+        try:
+            task_id = tasks.read_task(path)["model"]["id"]
+            if ids and task_id not in ids:
+                continue
+            document = measure_task(path)
+        except Exception as err:  # one task does not stop the others
+            logger.error("the task %s cannot be measured: %s", path, err)
+            failed.append((path, f"{type(err).__name__}: {err}"))
+            continue
+        written.append(m.write(document, out))
+    return Run(written=written, failed=failed)

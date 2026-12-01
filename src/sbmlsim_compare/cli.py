@@ -24,6 +24,12 @@ python -m sbmlsim_compare select biomodels
 # the agreement report of a model package, into docs/agreement/<package>/
 python -m sbmlsim_compare report agreement pkdb_models results
 
+# the native benchmark: the tasks, the Python path and the equivalence check
+# (the Rust and the C++ path are the binaries of native/, see docs/native.md)
+python -m sbmlsim_compare native tasks benchmark --out tasks
+python -m sbmlsim_compare native python tasks --out results
+python -m sbmlsim_compare native check results --tasks tasks
+
 # hold the records before the switch to their rules
 python -m sbmlsim_compare records check sbmlsim
 python -m sbmlsim_compare records check pkdb_models --current current/
@@ -31,8 +37,8 @@ python -m sbmlsim_compare records produce sbmlsim --out current/sbmlsim
 ```
 
 The exit code is 0, 1 for a run whose outcomes differ from the baselines
-(`baseline --check`) or a record with findings (`records check`) and 2 for a
-bad command line.
+(`baseline --check`), a record with findings (`records check`) or a native
+check which fails (`native check`) and 2 for a bad command line.
 """
 
 from __future__ import annotations
@@ -380,6 +386,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     if argv[:2] == ["report", "agreement"]:
         return _agreement(argv[2:])
+    if argv[:1] == ["native"]:
+        from sbmlsim_compare.native import cli as native_cli
+
+        return native_cli.main(argv[1:])
     arguments = _parser().parse_args(argv)
     if arguments.command == "run":
         return _run(arguments)

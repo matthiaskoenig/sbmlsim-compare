@@ -1,0 +1,7 @@
+# the toolchain of sbmlsim-core, whose crates this binary is built on: the build of
+# sbmlsim-host builds the engine for wasm32-wasip1 and its math library for
+# wasm32-unknown-unknown with the same toolchain
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-wasip1", "wasm32-unknown-unknown"]

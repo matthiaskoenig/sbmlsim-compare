@@ -1,0 +1,32 @@
+[package]
+name = "sbmlsim-compare-native"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "The native benchmark of sbmlsim-compare on the crates of sbmlsim-core: compile, instantiate and simulate the request of a task"
+
+[dependencies]
+# the crates of sbmlsim-core which its python bindings simulate with: the compiler, the
+# wasmtime host with the native engine and the contracts; the tag is the release whose
+# bindings the python path of the benchmark runs (`uv.lock`), `pin.sh` moves it
+sbmlsim-abi = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.51.1" }
+sbmlsim-compiler = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.51.1" }
+sbmlsim-host = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.51.1", features = ["native"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
+
+# the allocator of the python bindings of sbmlsim-core (`crates/python`), on the targets they
+# link it on and in the version they lock: the compiler and the load allocate on their hot
+# path, so a binary on another allocator would measure the allocator and not the python layer
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+mimalloc = "0.1.52"
+
+[dev-dependencies]
+jsonschema = { version = "0.63.2", default-features = false }
+
+
+[profile.release]
+# the lines of a stack trace of a crash of the engine, and the timing is unchanged
+debug = "line-tables-only"
