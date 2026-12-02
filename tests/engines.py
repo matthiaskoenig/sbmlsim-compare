@@ -19,15 +19,17 @@ from sbmlsim_compare.model.model_engine import EngineModel
 OTHER_ENGINES: list[Engine] = [Engine.COPASI, Engine.AMICI]
 
 #: why a test of COPASI fails with python-copasi 4.49.312, which passed with
-#: 4.48.311: an event of the model which sets a comparison of a trigger exactly
-#: to its threshold fires once too often or makes LSODA exceed its internal
-#: step limit in the walk of a run in pieces (`executor_copasi._TimeCourse._integrate`),
-#: and a trigger of the time a little after a horizon of a steady state fires
-#: twice. The tests are strict expected failures, so a release of COPASI or a
-#: change of the executor which makes them pass shows up.
+#: 4.48.311: an event of the model which sets an operand of another trigger
+#: exactly to its threshold inside an integration of COPASI, e.g. `E: X = 0`
+#: and `G: X > 0`, makes COPASI 4.49 fire `G` again and again at that time
+#: until LSODA exceeds its internal step limit. COPASI does it alone, without
+#: the executor: `tests/data/copasi_landing/reset.xml` integrated directly
+#: (`test_copasi_449_loops_on_an_event_which_lands_on_a_threshold`), where
+#: 4.48.311 missed the crossing, which the executor fired. The tests are strict
+#: expected failures, so a release of COPASI which fixes it shows up.
 COPASI_449_LANDING = (
-    "python-copasi 4.49.312: an event which sets a trigger to its threshold "
-    "fires once too often or exceeds the internal step limit of LSODA"
+    "python-copasi 4.49.312 fires an event again and again when another event "
+    "sets its trigger exactly to its threshold (internal step limit exceeded)"
 )
 
 #: the module of the extra of an engine

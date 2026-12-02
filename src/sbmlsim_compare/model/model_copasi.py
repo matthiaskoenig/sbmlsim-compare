@@ -438,6 +438,10 @@ class CopasiSBMLModel(EngineModel):
         #: COPASI, `None` without a comparison of a trigger, see
         #: `_comparison_roots`
         self._root_states: _RootStates | None = None
+        #: the roots of the comparisons of triggers which the last shift found
+        #: turned at their threshold with their turned states, see
+        #: `reset_events_found`
+        self._turned_roots: tuple[tuple[int, float], ...] = ()
         #: the values of the roots of COPASI as LSODA saw them last, at the end
         #: of the last integration or at the initialization, see
         #: `shift_comparisons`
@@ -1081,7 +1085,9 @@ class CopasiSBMLModel(EngineModel):
         integration before or at the initial values, and the state of its
         root in COPASI is the turned value), e.g. `time > 10` at the end of a
         horizon of a steady state at 10, keeps its turned value, so its event
-        does not fire again. The size of a shift is `_threshold_shift`.
+        does not fire again: python-copasi 4.49 watches a root which starts
+        at 0, so its roots are toggled back to the turned state after
+        `resetEventsFound`, see `reset_events_found`. The size of a shift is `_threshold_shift`.
         Without such a comparison of a trigger every shift is 0, the model as
         written.
 
@@ -1114,6 +1120,14 @@ class CopasiSBMLModel(EngineModel):
                 self._shifted, roots_of, at_threshold, strict=True
             )
         ]
+        # the roots of a turned comparison at its threshold keep the turned
+        # state across the next `resetEventsFound`, see `reset_events_found`
+        self._turned_roots = tuple(
+            (i, float(states[i]))
+            for indices, t in zip(roots_of, turned, strict=True)
+            if t and states is not None
+            for i in indices
+        )
         if any(
             shifted.trigger and at and not t
             for shifted, at, t in zip(self._shifted, at_threshold, turned, strict=True)
@@ -1128,6 +1142,31 @@ class CopasiSBMLModel(EngineModel):
                     )
                     self._set_shifts([(shifts[j], value)])
         self.mc.updateRootValues(False)
+
+    def reset_events_found(self, time: float) -> None:
+        """Set the states of the triggers from the current values, before an integration, keeping turned comparisons turned.
+
+        `resetEventsFound` sets the state of every root from the current
+        values, which for a comparison exactly at its threshold is its value
+        as written. A comparison of a trigger which COPASI found turned at
+        its threshold (`shift_comparisons`) keeps its turned value, so its
+        event does not fire again when its operands move on: LSODA of
+        python-copasi 4.48 did not watch a root which starts at 0, while
+        4.49 finds it leaving 0, which fired the event a second time. Its
+        roots are toggled back to the turned state.
+
+        Args:
+            time: the current time, the time of the toggles.
+        """
+        mc = self.mc
+        mc.resetEventsFound()
+        if not self._turned_roots or self._root_states is None:
+            return
+        states = self._root_states.read(mc, self._roots())
+        processors = mc.getRootProcessors()
+        for i, value in self._turned_roots:
+            if states[i] != value:
+                processors.get(i).toggle(time)
 
     def _set_shifts(self, values: Sequence[tuple[Any, float]]) -> None:
         """Set the current values of parameters of shifts, see `_set_current_values`.

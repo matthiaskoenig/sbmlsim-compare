@@ -1152,6 +1152,46 @@ LANDING = {
 }
 
 
+#: a model whose event `E` sets the trigger of `G` exactly to its threshold,
+#: see its README
+LANDING_SBML = (
+    Path(__file__).resolve().parents[1] / "data" / "copasi_landing" / "reset.xml"
+)
+
+
+def test_copasi_449_loops_on_an_event_which_lands_on_a_threshold() -> None:
+    """Pin a defect of COPASI 4.49 without the executor: an event which lands on a threshold fires another again and again.
+
+    A time course of COPASI alone, through its API, of `E: X = 0` at the time
+    1 and `G: X > 0`: python-copasi 4.48.311 missed the crossing of `G`, which
+    the executor fires (`_TimeCourse._walk`); 4.49.312 fires `G` again and
+    again at the time 1 until LSODA exceeds its internal step limit, inside
+    the integration, where the executor cannot step in.
+    """
+    dm = COPASI.CRootContainer.addDatamodel()
+    try:
+        assert dm.importSBML(str(LANDING_SBML))
+        task = dm.getTask("Time-Course")
+        task.setMethodType(COPASI.CTaskEnum.Method_deterministic)
+        problem = task.getProblem()
+        problem.setDuration(5.0)
+        problem.setStepNumber(50)
+        problem.setTimeSeriesRequested(True)
+        method = task.getMethod()
+        method.getParameter("Relative Tolerance").setDblValue(1e-10)
+        method.getParameter("Absolute Tolerance").setDblValue(1e-12)
+        integrated = task.process(True)
+        series = task.getTimeSeries()
+        names = [series.getTitle(i) for i in range(series.getNumVariables())]
+        n = series.getData(series.getRecordedSteps() - 1, names.index("Values[n]"))
+    finally:
+        COPASI.CRootContainer.removeDatamodel(dm)
+    # roadrunner fires `G` once; COPASI stops the run after fifty thousand
+    assert not integrated
+    assert n == 50000.0
+    COPASI.CCopasiMessage.clearDeque()
+
+
 @pytest.mark.parametrize("times", [[0, 1, 1.5, 3, 5], [0, 4, 5], None])
 @pytest.mark.parametrize("name", LANDING)
 def test_an_event_of_the_model_which_sets_a_threshold(
@@ -1327,7 +1367,6 @@ end
 """
 
 
-@pytest.mark.xfail(strict=True, reason=COPASI_449_LANDING)
 @pytest.mark.parametrize("times", [[0, 0.5, 1, 1.5, 2.5], None])
 @pytest.mark.parametrize(
     ("x0", "reset"),
@@ -1393,7 +1432,6 @@ def test_a_change_at_the_time_of_an_event_of_the_model_which_resets(
         assert_equal_rows(copasi, roadrunner, changes=[1.0])
 
 
-@pytest.mark.xfail(strict=True, reason=COPASI_449_LANDING)
 @pytest.mark.parametrize("times", [True, False])
 def test_two_thousand_resets_of_a_threshold(times: bool) -> None:
     """A run with 2000 events which set a trigger to its threshold, walked in pieces without recursion."""
@@ -1407,7 +1445,6 @@ def test_two_thousand_resets_of_a_threshold(times: bool) -> None:
     assert copasi.values[-1, 1:].tolist() == [2000.0, 2001.0]
 
 
-@pytest.mark.xfail(strict=True, reason=COPASI_449_LANDING)
 def test_the_walk_of_a_run_is_linear_in_its_events() -> None:
     """The integrations of the walk of a run grow with the number of its events, not with its square."""
     once = executor_copasi._TimeCourse._integrate_once

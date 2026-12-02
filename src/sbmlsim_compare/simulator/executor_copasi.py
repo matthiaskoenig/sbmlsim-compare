@@ -63,14 +63,13 @@ executor of AMICI shares.
 
 Known differences to roadrunner:
 
-- With python-copasi 4.49.312 an event of the model which sets a comparison
-  of a trigger exactly to its threshold fires once too often in the walk of a
-  run in pieces, or LSODA exceeds its internal step limit, where 4.48.311
-  agreed with roadrunner (`tests.engines.COPASI_449_LANDING`, the tests are
-  strict expected failures); so does a trigger of the time a little after a
-  horizon of a steady state. Its steps on a delayed event, which 4.48.311
-  failed (`TCRIT behind TCUR`), agree with roadrunner.
-
+- With python-copasi 4.49.312 an event of the model which sets an operand of
+  another trigger exactly to its threshold inside an integration, e.g.
+  `E: X = 0` and `G: X > 0`, makes COPASI fire `G` again and again until LSODA
+  exceeds its internal step limit, which raises; COPASI does it without the
+  executor (`tests/data/copasi_landing`), where 4.48.311 missed the crossing,
+  which the walk of the run in pieces fired. Its steps on a delayed event,
+  which 4.48.311 failed (`TCRIT behind TCUR`), agree with roadrunner.
 - roadrunner evaluates the triggers of the events when the model is
   initialized, at the time 0, also for a simulation from a negative start;
   COPASI evaluates them at the start.
@@ -643,7 +642,7 @@ class _TimeCourse:
             # read exactly and independent of the locale
             problem.setValues(" ".join(repr(float(t)) for t in grid))
             problem.setUseValues(True)
-        model.mc.resetEventsFound()
+        model.reset_events_found(start)
         problem.setDuration(_duration(start, end, past))
         dm = model.dm
         handler = COPASI.CDataHandler()
