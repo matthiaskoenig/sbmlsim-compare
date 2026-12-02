@@ -9,6 +9,9 @@ python -m sbmlsim_compare run petab-benchmark --smoke --workers 4
 # the Python benchmark of the engines on its five models
 python -m sbmlsim_compare run benchmark --out results --workers 8
 
+# download corpora into the cache once, which the jobs of a run share
+python -m sbmlsim_compare fetch sbml-testsuite biomodels
+
 # the summary of a directory of measurements, and the page of the benchmark
 python -m sbmlsim_compare report results [--out summary.md]
 python -m sbmlsim_compare report results --benchmark-page docs/benchmarks.md \\
@@ -172,6 +175,10 @@ def _parser() -> argparse.ArgumentParser:
         help="the corpus of a full run, whose baselines an engine without measurements is "
         "compared with; the corpora of the measurements without",
     )
+    fetch = commands.add_parser(
+        "fetch", help="download corpora into the cache, every model of them"
+    )
+    fetch.add_argument("corpora", nargs="+", choices=list(CORPORA))
     select = commands.add_parser(
         "select", help="select the entries of a corpus and write their list"
     )
@@ -340,6 +347,15 @@ def _baseline(arguments: argparse.Namespace) -> int:
     return 1 if differences else 0
 
 
+def _fetch(arguments: argparse.Namespace) -> int:
+    """Download corpora into the cache."""
+    from sbmlsim_compare import corpora
+
+    for name in arguments.corpora:
+        print(corpora.fetch(name))
+    return 0
+
+
 def _select(arguments: argparse.Namespace) -> int:
     """Select the entries of BioModels and write their list."""
     from sbmlsim_compare.corpora import biomodels
@@ -478,6 +494,8 @@ def main(argv: list[str] | None = None) -> int:
         return _agreement(arguments)
     if arguments.command == "select":
         return _select(arguments)
+    if arguments.command == "fetch":
+        return _fetch(arguments)
     if arguments.command == "records":
         return _records(arguments)
     if arguments.command == "publish":

@@ -40,8 +40,65 @@ env:
   SBMLSIM_BRANCH: ${{ inputs.sbmlsim-branch || 'develop' }}
 
 jobs:
+  fetch:
+    # every corpus but the complex models (a private clone with a token, which
+    # its jobs make) is downloaded once per run into one entry of the cache,
+    # which every corpus and native job restores: six jobs which downloaded
+    # the 957 entries of BioModels at once were refused by its API (HTTP 429).
+    # A download which fails halfway is saved as a partial entry, which the
+    # next run continues from
+    name: fetch
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up uv and python
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        cache-suffix: corpora-base
+    - name: Resolve the newest versions
+      # the versions of the corpus jobs, whose sbmlsim converts the PEtab
+      # benchmark collection into the cache
+      run: |
+        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_BRANCH}"
+        uv lock --upgrade
+        uv sync --extra dev
+    - name: The key of the corpora
+      id: key
+      run: echo "key=corpora-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels*.json') }}" >> "$GITHUB_OUTPUT"
+    - name: Restore the corpora
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.cache/sbmlsim-compare
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.key }}-partial-
+    - name: Download the corpora
+      id: download
+      run: uv run --no-sync python -m sbmlsim_compare fetch sbml-testsuite petab-testsuite petab-benchmark biomodels
+    - name: Save the corpora
+      if: ${{ steps.download.outcome == 'success' && steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.cache/sbmlsim-compare
+        key: ${{ steps.key.outputs.key }}
+    - name: Save the partial download
+      if: ${{ always() && steps.download.outcome == 'failure' }}
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.cache/sbmlsim-compare
+        key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}
+
   corpus:
     name: ${{ matrix.corpus }} (${{ matrix.name }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
+    needs: fetch
+    # also after a fetch which failed: a job downloads what the cache lacks
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     # a full run of AMICI on the SBML Test Suite compiles about 1100 models
     # from cold, about an hour on four cores of a workstation; the AMICI rows
@@ -54,38 +111,77 @@ jobs:
         name: [core roadrunner copasi, amici]
         exclude:
           # AMICI compiles every entry of BioModels from cold, about 3 hours on
-          # eight workers of a workstation: four shards of a quarter each
+          # eight workers of a workstation: eight shards of an eighth each, with
+          # two workers each (`workers`), since four workers compiling AMICI
+          # models exhausted the memory of a hosted runner (16 GB), which was
+          # shut down
           - corpus: biomodels
             name: amici
         include:
           - corpus: biomodels
             name: amici
-            shard: 1/4
+            shard: 1/8
             part: 1
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
+            workers: 2
           - corpus: biomodels
             name: amici
-            shard: 2/4
+            shard: 2/8
             part: 2
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
+            workers: 2
           - corpus: biomodels
             name: amici
-            shard: 3/4
+            shard: 3/8
             part: 3
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
+            workers: 2
           - corpus: biomodels
             name: amici
-            shard: 4/4
+            shard: 4/8
             part: 4
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
+            workers: 2
+          - corpus: biomodels
+            name: amici
+            shard: 5/8
+            part: 5
+            engines: core amici
+            checked: amici
+            extras: --extra dev --extra amici
+            workers: 2
+          - corpus: biomodels
+            name: amici
+            shard: 6/8
+            part: 6
+            engines: core amici
+            checked: amici
+            extras: --extra dev --extra amici
+            workers: 2
+          - corpus: biomodels
+            name: amici
+            shard: 7/8
+            part: 7
+            engines: core amici
+            checked: amici
+            extras: --extra dev --extra amici
+            workers: 2
+          - corpus: biomodels
+            name: amici
+            shard: 8/8
+            part: 8
+            engines: core amici
+            checked: amici
+            extras: --extra dev --extra amici
+            workers: 2
           # the core runs in both rows, every other engine is compared with
           # its result in the same process; its baseline is checked in the
           # first row only (`checked`)
@@ -117,13 +213,15 @@ jobs:
         uv lock --upgrade
         uv sync ${{ matrix.extras }}
     - name: Restore the corpora
-      uses: actions/cache@v4
+      # the download of the job `fetch`, which no job saves again
+      uses: actions/cache/restore@v4
       with:
         path: ~/.cache/sbmlsim-compare
-        key: corpora-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'base' }}-${{ hashFiles('src/sbmlsim_compare/corpora/*.py') }}
+        key: ${{ needs.fetch.outputs.key || 'corpora-none' }}
+        restore-keys: ${{ needs.fetch.outputs.key || 'corpora-none' }}-partial-
     - name: Restore the compiled models of AMICI
       if: ${{ matrix.name == 'amici' }}
-      uses: actions/cache@v4
+      uses: actions/cache/restore@v4
       with:
         path: ~/.cache/sbmlsim/amici
         # a shard keeps the models it compiles in an entry of its own, named by
@@ -139,6 +237,7 @@ jobs:
         SBMLSIM_COMPARE_GITHUB_TOKEN: ${{ matrix.corpus == 'complex-models' && secrets.PKDB_MODELS_TOKEN || '' }}
         SBMLSIM_COMPARE_PKDB_MODELS_COMMIT: ${{ matrix.corpus == 'complex-models' && 'develop' || '' }}
         SHARD: ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
+        WORKERS: ${{ matrix.workers || 4 }}
       # word splitting of the engines is intended; a model gets at most half
       # an hour, a hung one is a failed measurement and not a hung job
       run: |
@@ -147,7 +246,21 @@ jobs:
         if [ -n "$SBMLSIM_COMPARE_GITHUB_TOKEN" ]; then
           echo "::add-mask::$(printf 'x-access-token:%s' "$SBMLSIM_COMPARE_GITHUB_TOKEN" | base64 -w0)"
         fi
-        uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers 4 --timeout 1800 $SHARD --timecourses --out results
+        mkdir -p results
+        if [ "${{ matrix.name }}" = amici ]; then
+          # the memory of the runner every minute, which a runner shut down for
+          # want of memory leaves in the artifact
+          (while true; do echo "$(date -u +%T) $(free -m | awk '/^Mem:/ {print "used " $3 " MB, available " $7 " MB"}')"; sleep 60; done) > results/memory.txt &
+        fi
+        uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers "$WORKERS" --timeout 1800 $SHARD --timecourses --out results
+    - name: Save the compiled models of AMICI
+      # also for a job which failed, e.g. on a difference of its baselines, so
+      # the next run does not compile them again
+      if: ${{ always() && matrix.name == 'amici' }}
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.cache/sbmlsim/amici
+        key: amici-models-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
     - name: Report and compare with the baselines
       # bash with pipefail: a difference of the baselines fails the run
       shell: bash
@@ -184,7 +297,7 @@ jobs:
         if-no-files-found: ignore
 
   shards:
-    # the shards of AMICI on BioModels check their own parts; together they
+    # the eight shards of AMICI on BioModels check their own parts; together they
     # measure every entry of the baseline, also one a shard lost (`--full`),
     # also after a shard which failed, whose missing entries this job names
     name: biomodels (amici, every shard)
@@ -213,6 +326,8 @@ jobs:
 
   native:
     name: native (${{ matrix.corpus }})
+    needs: fetch
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -308,10 +423,12 @@ jobs:
         SBMLSIM_COMPARE_CPP: ${{ github.workspace }}/native/cpp/build/sbmlsim-compare-cpp
       run: uv run --no-sync pytest -n 0 tests/native/test_cpp_harness.py
     - name: Restore the corpora
-      uses: actions/cache@v4
+      # the download of the job `fetch`
+      uses: actions/cache/restore@v4
       with:
         path: ~/.cache/sbmlsim-compare
-        key: native-corpora-${{ matrix.corpus }}-${{ hashFiles('src/sbmlsim_compare/corpora/*.py') }}
+        key: ${{ needs.fetch.outputs.key || 'corpora-none' }}
+        restore-keys: ${{ needs.fetch.outputs.key || 'corpora-none' }}-partial-
     - name: Run the native benchmark
       env:
         CORPUS: ${{ matrix.corpus }}
@@ -331,6 +448,8 @@ jobs:
       # also after a path which failed, whose models the check names
       if: ${{ !cancelled() }}
       run: |
+        # the directory of the results is missing when every path failed
+        mkdir -p results
         # the Rust path is the head of develop of sbmlsim-core, another build
         # than the bindings: it is compared as another engine, and says so
         uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \

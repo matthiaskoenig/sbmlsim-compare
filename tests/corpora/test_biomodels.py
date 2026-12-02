@@ -300,3 +300,106 @@ def test_a_shard_runs_every_nth_entry(
     with pytest.raises(SystemExit) as raised:
         main(["run", "biomodels", "--shard", "4/3"])
     assert raised.value.code == 2
+
+
+def _fake_downloads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
+    """Download the entries of the smoke set from the fixtures, recording each."""
+    import shutil
+
+    monkeypatch.delenv(b.PATH_VARIABLE, raising=False)
+    monkeypatch.setenv("SBMLSIM_COMPARE_CACHE", str(tmp_path / "cache"))
+    downloaded: list[str] = []
+
+    def download(entry: dict[str, Any], directory: Path) -> None:
+        if directory.is_dir():
+            return
+        downloaded.append(entry["id"])
+        shutil.copytree(FIXTURES / entry["id"], directory)
+
+    monkeypatch.setattr(b, "_download_entry", download)
+    return downloaded
+
+
+def test_a_shard_downloads_only_its_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sbmlsim_compare import corpora
+
+    downloaded = _fake_downloads(monkeypatch, tmp_path)
+    corpora.run(
+        "biomodels",
+        tmp_path / "results",
+        engines=["core"],
+        smoke=True,
+        shard=(2, 3),
+    )
+    assert downloaded == ["BIOMD0000000010"]
+    assert [d["model"]["id"] for d in m.read(tmp_path / "results")] == [
+        "BIOMD0000000010"
+    ]
+
+
+def test_the_corpus_is_fetched_once_for_every_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sbmlsim_compare.cli import main
+
+    downloaded = _fake_downloads(monkeypatch, tmp_path)
+    monkeypatch.setattr(b, "read_selection", _smoke_selection)
+    assert main(["fetch", "biomodels"]) == 0
+    assert downloaded == list(b.SMOKE)
+    # a second fetch, e.g. of a job which restored the cache, downloads nothing
+    assert main(["fetch", "biomodels"]) == 0
+    assert downloaded == list(b.SMOKE)
+
+
+def _smoke_selection(path: Path | None = None) -> dict[str, Any]:
+    """The committed list with only the entries of the smoke set usable."""
+    listing = json.loads(b.selection_path().read_text(encoding="utf-8"))
+    listing["entries"] = [e for e in listing["entries"] if e["id"] in b.SMOKE]
+    return listing
+
+
+def test_too_many_requests_are_retried_after_the_time_the_api_asks_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import email.message
+    import io
+    import urllib.error
+    import urllib.request
+
+    answers = [(429, "7"), (429, "Wed, 02 Dec 2026 12:00:30 GMT"), (429, None)]
+    slept: list[float] = []
+
+    class Response:
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b"content"
+
+    def urlopen(request: Any, timeout: float) -> Response:
+        if answers:
+            code, retry_after = answers.pop(0)
+            headers = email.message.Message()
+            if retry_after:
+                headers["Retry-After"] = retry_after
+            raise urllib.error.HTTPError(
+                request.full_url, code, "", headers, io.BytesIO(b"")
+            )
+        return Response()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(b.time, "sleep", slept.append)
+    monkeypatch.setattr(b, "_now", lambda: 1796212800.0)  # 2026-12-02 12:00:00 UTC
+    assert b._request("https://www.ebi.ac.uk/biomodels/x") == b"content"
+    # the seconds of the API, the seconds until its date, then the backoff
+    assert slept == [7.0, 30.0, b.BACKOFF * 4]
+
+
+def test_a_rate_limit_is_retried_for_minutes_and_not_seconds() -> None:
+    waits = [min(b.BACKOFF * 2**k, b.MAX_BACKOFF) for k in range(b.TRIES - 1)]
+    assert sum(waits) >= 15 * 60

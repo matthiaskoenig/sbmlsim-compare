@@ -332,13 +332,48 @@ def parse_sedml(text: str, sbml_file: str, sbml: str = "") -> dict[str, Any]:
 
 
 #: the tries of a request which the API answers with too many requests or an
-#: error of the server, and the seconds before the first retry, doubled
-TRIES: Final = 6
+#: error of the server, the seconds before the first retry, doubled, and the
+#: most seconds of one wait; the API limits the rate of every client of a run,
+#: which waits for minutes and not seconds
+TRIES: Final = 10
 BACKOFF: Final = 5.0
+MAX_BACKOFF: Final = 300.0
+
+
+def _now() -> float:
+    """Get the seconds since the epoch, which the tests fix."""
+    return time.time()
+
+
+def retry_after(value: str | None, now: float | None = None) -> float | None:
+    """Get the seconds of a `Retry-After` header, its seconds or its HTTP date.
+
+    Returns:
+        The seconds to wait, at most `MAX_BACKOFF`, `None` without a header
+        or for one which is neither.
+    """
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        return min(float(value), MAX_BACKOFF)
+    import email.utils
+
+    try:
+        date = email.utils.parsedate_to_datetime(value)
+    except TypeError, ValueError:
+        return None
+    seconds = date.timestamp() - (_now() if now is None else now)
+    return min(max(seconds, 0.0), MAX_BACKOFF)
 
 
 def _request(url: str, accept: str | None = None) -> bytes:
-    """Get the content of a URL, retried while the API asks to wait or fails."""
+    """Get the content of a URL, retried while the API asks to wait or fails.
+
+    An answer of too many requests (429) or of an error of the server waits
+    for the time of its `Retry-After`, else for the backoff, doubled after
+    every try up to `MAX_BACKOFF`.
+    """
     import urllib.error
 
     headers = {"User-Agent": "sbmlsim-compare"}
@@ -353,11 +388,12 @@ def _request(url: str, accept: str | None = None) -> bytes:
         except urllib.error.HTTPError as err:
             if err.code not in (429, 500, 502, 503, 504) or attempt == TRIES - 1:
                 raise
-            wait = err.headers.get("Retry-After") if err.headers else None
-            seconds = float(wait) if wait and wait.isdigit() else delay
+            asked = retry_after(err.headers.get("Retry-After") if err.headers else None)
+            err.close()
+            seconds = asked if asked is not None else delay
             logger.info("%s answered %s, retried in %g s", url, err.code, seconds)
             time.sleep(seconds)
-            delay *= 2
+            delay = min(delay * 2, MAX_BACKOFF)
     raise AssertionError("unreachable")
 
 
@@ -706,10 +742,24 @@ def entries(
     """
     listing = listing or read_selection()
     usable = {e["id"]: e for e in listing["entries"] if e["status"] == USABLE}
+    wanted = entry_ids(ids, listing)
+    download(root, wanted, listing)
+    for entry in wanted:
+        yield model_of(usable[entry], root)
+
+
+def entry_ids(
+    ids: Sequence[str] | None = None, listing: Mapping[str, Any] | None = None
+) -> list[str]:
+    """Get the ids of the usable entries in the order of `entries`, without a download.
+
+    Raises:
+        ValueError: for an id which is no usable entry of the list.
+    """
+    listing = listing or read_selection()
+    usable = {e["id"] for e in listing["entries"] if e["status"] == USABLE}
     wanted = list(ids) if ids else sorted(usable)
     unknown = [i for i in wanted if i not in usable]
     if unknown:
         raise ValueError(f"No usable entries of BioModels: {', '.join(unknown)}")
-    download(root, wanted, listing)
-    for entry in wanted:
-        yield model_of(usable[entry], root)
+    return wanted
