@@ -474,16 +474,16 @@ wheels = [
 
 [[package]]
 name = "libroadrunner"
-version = "2.12.0.dev742"
+version = "2.12.0.dev757"
 source = { registry = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/" }
 dependencies = [
     { name = "numpy" },
 ]
 wheels = [
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev742/libroadrunner-2.12.0.dev742-cp310-abi3-macosx_15_0_arm64.whl", hash = "sha256:4c1752a4fd8bacabae6e7969006a6e14f0ddef147e476bca81dd9505c90e549d" },
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev742/libroadrunner-2.12.0.dev742-cp310-abi3-macosx_15_0_x86_64.whl", hash = "sha256:70699451c7dc1a5dc0db3393e0d3432137d65b2726282dea820d209b308fbd82" },
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev742/libroadrunner-2.12.0.dev742-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:2ba51662f3489a21974396bdce2bddc06b6f00af5c87294b49f21812ffde1ddf" },
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev742/libroadrunner-2.12.0.dev742-cp310-abi3-win_amd64.whl", hash = "sha256:4c7552d07fbc22a315ab8deaf831fe888dd52436e0d14bc41ffc29d4b637e392" },
+    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_arm64.whl", hash = "sha256:08db9a8878d27e9027c6f94c24805019f2611bc1f481580c80b90d7023cd2723" },
+    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-macosx_15_0_x86_64.whl", hash = "sha256:3570075c695c0b9d1341e3221fd234438a1b40034e72be92b349425c18e24671" },
+    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:37853281860219e1fb2910a203c9fc7e0bf7f6c5d9e49074bc5bc6ed72cca574" },
+    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev757/libroadrunner-2.12.0.dev757-cp310-abi3-win_amd64.whl", hash = "sha256:e4b31c7ef6ad2e14f13fdbf708f1a768cacbe88138faee4161c14dc3ed88cb56" },
 ]
 
 [[package]]
@@ -1253,24 +1253,24 @@ wheels = [
 
 [[package]]
 name = "python-copasi"
-version = "4.48.311"
+version = "4.49.312"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a3/83/0e48b606ad0b12b819d5da2bc05ae4ef69b92cdafbe5619037efaf976416/python_copasi-4.48.311.tar.gz", hash = "sha256:e330ab178e0e7cf7213bf2036ab9c0979c96d87a997c3ce79e60cc51e6c5b4f2", size = 43308011, upload-time = "2026-10-23T07:04:44.933Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3f/02/22903067a323fadf751fe20eab8a919092c66b357f5e511fbcd79ab041b7/python_copasi-4.49.312.tar.gz", hash = "sha256:bd29ebab2151822460c27a9dc4a169ec401d5544b9cac50b0ece1fc632e358e1", size = 43464507, upload-time = "2026-12-02T08:08:18.996Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/af/9d/b2d49a57cfd769e1753f6c3b6e95a92273f647527db5e330095482e677d4/python_copasi-4.48.311-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:45154d67dd5860d4e90740c6a21bbc532bc864ba151f2dc8e6304578af86f993", size = 8680752, upload-time = "2026-10-23T07:04:18.323Z" },
-    { url = "https://files.pythonhosted.org/packages/b6/69/312b1625d7f96bf77e9e10c652fd03684a20480563d798e9330e9fadf8e6/python_copasi-4.48.311-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:85fc9261b0681ba4483b1063bbd9537e183f7c3a499feaf27aff315ca66a2bc2", size = 8122671, upload-time = "2026-10-23T07:04:20.413Z" },
-    { url = "https://files.pythonhosted.org/packages/b8/9e/0ad80dce6eb39924164ab6e2d6865ccc68455f8f91f3babfe1438684d4f3/python_copasi-4.48.311-cp314-cp314-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:dfba32664f8dc33ae027021dc0df0d0ac112612dd02cbd53145f3e8ff2d024dc", size = 11783870, upload-time = "2026-10-23T07:04:22.391Z" },
-    { url = "https://files.pythonhosted.org/packages/82/be/cd9ec3ff5f524f786e4059affb18f57cb8b4aa68b63f89383f0d15c3c815/python_copasi-4.48.311-cp314-cp314-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9aef943cdfaaa7e3403cf62e79c6a43cd27060072a805af2de4f42a57c2cd2ec", size = 13126255, upload-time = "2026-10-23T07:04:24.54Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/38/cbd3e5187b6aa1eeb1f340e98878d9be94abfd8ececb6cbfb7d0b6583adc/python_copasi-4.48.311-cp314-cp314-pyemscripten_2026_0_wasm32.whl", hash = "sha256:9ac6d2189d90b5358ef18401c4a0f5777c977223e7a9d82b628d2c2a6b42986a", size = 5806822, upload-time = "2026-10-23T07:04:26.787Z" },
-    { url = "https://files.pythonhosted.org/packages/31/2a/c52ff85b726a2383a88ad68379150edbda743962b3fc3e8362a0da21e4c9/python_copasi-4.48.311-cp314-cp314-win_amd64.whl", hash = "sha256:a45ace45c3def2953e5f6bcfdf6013e3db9ca7834c2a04ae0c35c0604cfb155f", size = 7324375, upload-time = "2026-10-23T07:04:28.26Z" },
-    { url = "https://files.pythonhosted.org/packages/0f/e5/a465328b0e1aede3d65f8d05a491ab92e0339c8bfd4c1cc6293b6ba9c454/python_copasi-4.48.311-cp314-cp314-win_arm64.whl", hash = "sha256:ee0542c2c86ba579f557ed9f9eefb64138d6c9083e7927a99a9d76b1b29ab940", size = 7104425, upload-time = "2026-10-23T07:04:29.835Z" },
-    { url = "https://files.pythonhosted.org/packages/3a/6c/65a7b49d4414074e0ad07b923925b29d78a1b8b59daced26751e3bb27c56/python_copasi-4.48.311-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:53fc1f372a675699ce102d154c7d23a901b1442336b8f216343a7ecc5732127f", size = 8680751, upload-time = "2026-10-23T07:04:31.491Z" },
-    { url = "https://files.pythonhosted.org/packages/9c/c2/838e28af16e979b2aeda1737418361672266a16b5e5424c6fe85fe0918e2/python_copasi-4.48.311-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:c25671a39d9b40808d1883dffd95853b852d92b5b2fc474aae67cef18a681ce1", size = 8122703, upload-time = "2026-10-23T07:04:33.426Z" },
-    { url = "https://files.pythonhosted.org/packages/03/24/1e0477dbb242b93de3414aa5b6e47645fdab3bb25768081e99e6d13d4b90/python_copasi-4.48.311-cp315-cp315-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d9a602a90a451ccb8e7fd4eb5e17641f1de51cb8106bab1f1e7b454164fe18c4", size = 11783714, upload-time = "2026-10-23T07:04:35.185Z" },
-    { url = "https://files.pythonhosted.org/packages/01/62/08f40645d106b56b30c255fc544d69f4ddceae185a6825234bea82a3e8f8/python_copasi-4.48.311-cp315-cp315-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f510b782d35fc076cccd2f071a19cc919bc10b045e04db57188bc4cf2d4ba0d2", size = 13126191, upload-time = "2026-10-23T07:04:37.504Z" },
-    { url = "https://files.pythonhosted.org/packages/d5/b9/afc7ef0b39938b6b8c5e91157eb32a0ea0e233188432e5a86b5de2c59a42/python_copasi-4.48.311-cp315-cp315-pyemscripten_2026_5_wasm32.whl", hash = "sha256:eb48e6d7a9019a36174735ae1a3fe0edbe1b45eb6065adab5fcffc1c675d33fb", size = 5805764, upload-time = "2026-10-23T07:04:39.267Z" },
-    { url = "https://files.pythonhosted.org/packages/0a/b5/b5be6be4248353e0d4f6e0a826775fa5a2b5d750e876ba61bd1b6f9437aa/python_copasi-4.48.311-cp315-cp315-win_amd64.whl", hash = "sha256:d78df68a4f35a719e6f1e59266c2da3035c3a04bc19e8b6fb2cac1c7fcb9beed", size = 7323222, upload-time = "2026-10-23T07:04:40.712Z" },
-    { url = "https://files.pythonhosted.org/packages/1d/21/608fb35fa9e4690cb3bebd891402a23c46b11e8e03e9e8ccacd9309749c3/python_copasi-4.48.311-cp315-cp315-win_arm64.whl", hash = "sha256:c0fe1e3ff30c5f999df31188216992274f56cb29d1069c81f99e93524b61cc65", size = 7104967, upload-time = "2026-10-23T07:04:42.277Z" },
+    { url = "https://files.pythonhosted.org/packages/64/d7/c7150a2bd6e442968b0b2a63de35e51a963b78c23a46346156dad34736db/python_copasi-4.49.312-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:f8faf740dc7d2175169f0d36942af671539ea21916f5c92de2675b37f0bf33b3", size = 8986285, upload-time = "2026-12-02T08:07:53.995Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/16/e34372acdc88dabeb60e2401441e9ee4f25144189120f0264f00cb702caf/python_copasi-4.49.312-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:42115369d0b055b252084dcaf6f240dc55742c0dad5417e9393584f4436fcf04", size = 8192498, upload-time = "2026-12-02T08:07:55.672Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/bb/d367f88caae346f8e5e674ae43f1c6031d905ff0d125a66b867fa68fb91b/python_copasi-4.49.312-cp314-cp314-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c2d466d4a8a563bd05c84ceab0b5b046bbb04fc15373eaec2ed3e3664d257f2b", size = 11946767, upload-time = "2026-12-02T08:07:57.649Z" },
+    { url = "https://files.pythonhosted.org/packages/97/c0/f9f57d33291753c9ab33e9965258327a6d014b5d4550eeebeb93302eea91/python_copasi-4.49.312-cp314-cp314-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:01ca9e3589827d7bebc40659c043281b9b168ee2edba31da2cbde72217d5ccd0", size = 13295499, upload-time = "2026-12-02T08:07:59.708Z" },
+    { url = "https://files.pythonhosted.org/packages/31/c7/c02fef255c3213e0e28caa38c2e6893b5c5f185758e4599a6bf6e2940b17/python_copasi-4.49.312-cp314-cp314-pyemscripten_2026_0_wasm32.whl", hash = "sha256:45e8fdf0233b3c3e84582f58c777aa5f5752c05ed98df0d2ac8b37b0434d67ce", size = 5837982, upload-time = "2026-12-02T08:08:01.556Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/b0/092c4b31a05b5e636589499342c359611232a8a0637a19222de0b6f053a4/python_copasi-4.49.312-cp314-cp314-win_amd64.whl", hash = "sha256:f3452c1b5357c05f2d78e490507360f9b47e6ccb4bc40566b0c10d83130cf46f", size = 7018204, upload-time = "2026-12-02T08:08:03.025Z" },
+    { url = "https://files.pythonhosted.org/packages/46/ed/df2db8d5078a98b010ee08cf4563906a3691e8692da5e8279bd79c722371/python_copasi-4.49.312-cp314-cp314-win_arm64.whl", hash = "sha256:1b989e99911e55f38cb423d317e3abe9e472f54a67aa096cd59684da07a29cb1", size = 6755209, upload-time = "2026-12-02T08:08:04.428Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/38/81cda30c2679cad239f4021b39d64d26db6c069c2281db4e23be9059c3ac/python_copasi-4.49.312-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:d47117c2a1e6899dcebf9dbb79588775b686e0d1b3c70d66b08d565e8e10c6d4", size = 8986267, upload-time = "2026-12-02T08:08:06.486Z" },
+    { url = "https://files.pythonhosted.org/packages/14/93/e2b88033cedf59e32e5e408d652a585a24856d54bf0e822fbdb2d24b7d53/python_copasi-4.49.312-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:96f742aaa8643862630015b92bac05e4eec38dcdc61322c28e4f43212a6219ee", size = 8192503, upload-time = "2026-12-02T08:08:08.158Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/d2/4481838fe2339891e939094f69dd87143e29e92f2852b9dff6ff1fea9f94/python_copasi-4.49.312-cp315-cp315-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:3fe1d4303bd02411b7fd3f37868e73aabbcf7d14c80875a18adba7bac671bf71", size = 11946736, upload-time = "2026-12-02T08:08:09.721Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/dc/7d6968ce2ec1dc5a04c9f2302551235ccdac817274092083840a0bce1bea/python_copasi-4.49.312-cp315-cp315-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:445c2dcce13799d01d0720308a19baa67a892774c46042cd1620bcfafd4a9339", size = 13295317, upload-time = "2026-12-02T08:08:11.748Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/d4/4df022fa745955e72520e44f00c1f8a4912b1793d7f9c9a05bdd79299cc6/python_copasi-4.49.312-cp315-cp315-pyemscripten_2026_5_wasm32.whl", hash = "sha256:3f3b4d2dba65fe6a7ce7a169559de914b04198e240abc76c540db5a1c7c883b1", size = 5837000, upload-time = "2026-12-02T08:08:13.543Z" },
+    { url = "https://files.pythonhosted.org/packages/94/74/b7692216a3d4d0f002bcfa3f534f09f90ceceba41ee0e4c7936b69b71748/python_copasi-4.49.312-cp315-cp315-win_amd64.whl", hash = "sha256:546832d9338dcdfde554aa20bafc9a79c81efeedd69d11a8c5fa9131fee3c4d0", size = 7018404, upload-time = "2026-12-02T08:08:14.923Z" },
+    { url = "https://files.pythonhosted.org/packages/28/1c/2e89e17f8751d79b8493b1bb1aa40200fe3c32cd8bdfb40c2681fb506932/python_copasi-4.49.312-cp315-cp315-win_arm64.whl", hash = "sha256:88255222612baacf2932eb6cda056f5ecb200000eab555f9581ac45a21ef5f5a", size = 6755690, upload-time = "2026-12-02T08:08:16.454Z" },
 ]
 
 [[package]]
@@ -1593,7 +1593,7 @@ requires-dist = [
     { name = "amici", marker = "extra == 'amici'", specifier = ">=1.2.0" },
     { name = "antimony", marker = "extra == 'dev'", specifier = ">=3.1.3" },
     { name = "jsonschema", specifier = ">=4.25.1" },
-    { name = "libroadrunner", specifier = ">=2.12.0.dev714", index = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/" },
+    { name = "libroadrunner", specifier = ">=2.12.0.dev757", index = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/" },
     { name = "mkdocstrings-python", marker = "extra == 'dev'", specifier = ">=2.0.9" },
     { name = "ninja", marker = "extra == 'amici'" },
     { name = "numpy", specifier = ">=2.5.3" },
@@ -1604,8 +1604,8 @@ requires-dist = [
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.6.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.1.1" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.8.0" },
-    { name = "python-copasi", marker = "extra == 'copasi'", specifier = ">=4.48.311" },
-    { name = "python-copasi", marker = "extra == 'dev'", specifier = ">=4.48.311" },
+    { name = "python-copasi", marker = "extra == 'copasi'", specifier = ">=4.49.312" },
+    { name = "python-copasi", marker = "extra == 'dev'", specifier = ">=4.49.312" },
     { name = "python-libsbml", specifier = ">=5.21.2" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.4" },

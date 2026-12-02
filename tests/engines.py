@@ -18,6 +18,18 @@ from sbmlsim_compare.model.model_engine import EngineModel
 #: the engines besides roadrunner, by their names
 OTHER_ENGINES: list[Engine] = [Engine.COPASI, Engine.AMICI]
 
+#: why a test of COPASI fails with python-copasi 4.49.312, which passed with
+#: 4.48.311: an event of the model which sets a comparison of a trigger exactly
+#: to its threshold fires once too often or makes LSODA exceed its internal
+#: step limit in the walk of a run in pieces (`executor_copasi._TimeCourse._integrate`),
+#: and a trigger of the time a little after a horizon of a steady state fires
+#: twice. The tests are strict expected failures, so a release of COPASI or a
+#: change of the executor which makes them pass shows up.
+COPASI_449_LANDING = (
+    "python-copasi 4.49.312: an event which sets a trigger to its threshold "
+    "fires once too often or exceeds the internal step limit of LSODA"
+)
+
 #: the module of the extra of an engine
 _MODULES: dict[Engine, str] = {
     Engine.COPASI: "COPASI",

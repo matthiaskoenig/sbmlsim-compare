@@ -77,7 +77,7 @@ def roadrunner_requirement() -> str | None:
     """Get the requirement of libroadrunner of the package.
 
     The requirement of the metadata of the installed sbmlsim-compare, e.g.
-    `libroadrunner>=2.12.0.dev714`, so the requirement of `pyproject.toml` is
+    `libroadrunner>=2.12.0.dev757`, so the requirement of `pyproject.toml` is
     the only place the build is named.
 
     :return: the requirement, `None` when the metadata of sbmlsim-compare or the
@@ -119,7 +119,7 @@ def roadrunner_problem(installed: str | None, requirement: str) -> str | None:
     :param installed: the version of the installed libroadrunner, `None` when
         it is not installed
     :param requirement: the requirement of the package, e.g.
-        `libroadrunner>=2.12.0.dev714`
+        `libroadrunner>=2.12.0.dev757`
     :return: the message which names the install, `None` when the installed
         version satisfies the requirement
     """

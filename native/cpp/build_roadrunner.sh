@@ -18,8 +18,8 @@
 # compiler.
 set -euo pipefail
 
-#: the commit of the build 2.12.0.dev742 of the develop branch (BuildRoadRunner run 742)
-ROADRUNNER_COMMIT=f35126ec5e8b94828d710af1e82e04895d29c761
+#: the commit of the build 2.12.0.dev757 of the develop branch (BuildRoadRunner run 757)
+ROADRUNNER_COMMIT=edc2a7bb292cdf1879a542a613813718ce3eeb73
 REPOSITORY=https://github.com/sys-bio/roadrunner
 
 commit=$ROADRUNNER_COMMIT ws=
