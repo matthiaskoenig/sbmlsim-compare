@@ -403,3 +403,27 @@ def test_too_many_requests_are_retried_after_the_time_the_api_asks_for(
 def test_a_rate_limit_is_retried_for_minutes_and_not_seconds() -> None:
     waits = [min(b.BACKOFF * 2**k, b.MAX_BACKOFF) for k in range(b.TRIES - 1)]
     assert sum(waits) >= 15 * 60
+
+
+def test_the_engines_of_an_entry_which_finished_are_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import copy
+
+    monkeypatch.setenv(b.PATH_VARIABLE, str(FIXTURES))
+    model = next(iter(b.entries(b.fetch(), ["BIOMD0000000012"])))
+    reported: list[list[dict]] = []
+    documents = t.run_engines(
+        model,
+        ["core", "roadrunner"],
+        b.CORPUS,
+        b.version(),
+        timecourses=True,
+        finished=lambda done: reported.append(copy.deepcopy(list(done))),
+    )
+    assert [[d["engine"]["name"] for d in r] for r in reported][:2] == [
+        ["core"],
+        ["core", "roadrunner"],
+    ]
+    assert "outputs" in reported[0][0]
+    assert reported[-1] == documents

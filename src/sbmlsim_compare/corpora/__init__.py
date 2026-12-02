@@ -21,6 +21,9 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
+import pickle
+import tempfile
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Sequence
@@ -47,9 +50,11 @@ class Corpus:
         version: its pinned version.
         fetch: gets the directory of the corpus, downloading it once.
         items: gets the models of the directory, a selection of ids or all.
-        run_item: runs a model on engines into measurements, the last argument
-            whether the measurements carry their time courses (a corpus
-            without time courses, the PEtab suites, records none).
+        run_item: runs a model on engines into measurements, the fourth
+            argument whether the measurements carry their time courses (a
+            corpus without time courses, the PEtab suites, records none), the
+            fifth called with the measurements of the engines which finished
+            after every engine (`spool_writer`), or `None`.
         key: the id of a model.
         failed: the measurements of a model which did not answer, e.g.
             within its time limit, one per engine.
@@ -63,7 +68,7 @@ class Corpus:
     version: str
     fetch: Callable[[], Path]
     items: Callable[[Path, Sequence[str] | None], Iterable[Any]]
-    run_item: Callable[[Any, Sequence[str], Path, bool], list[dict[str, Any]]]
+    run_item: Callable[..., list[dict[str, Any]]]
     key: Callable[[Any], str]
     failed: Callable[[Any, Sequence[str], Path, str], list[dict[str, Any]]]
     smoke: tuple[str, ...]
@@ -78,8 +83,8 @@ def _sbml_testsuite() -> Corpus:
         version=s.SUITE_COMMIT,
         fetch=s.fetch,
         items=lambda root, ids: s.cases(root, ids),
-        run_item=lambda case, engines, root, timecourses: s.run_engines(
-            case, engines, root, timecourses=timecourses
+        run_item=lambda case, engines, root, timecourses, finished=None: s.run_engines(
+            case, engines, root, timecourses=timecourses, finished=finished
         ),
         key=lambda case: case.cid,
         failed=lambda case, engines, root, message: s.failed_documents(
@@ -97,8 +102,8 @@ def _petab_testsuite() -> Corpus:
         version=p.PETAB_SUITE_COMMIT,
         fetch=p.fetch_testsuite,
         items=lambda root, ids: p.testsuite_problems(root, ids),
-        run_item=lambda problem, engines, root, timecourses: p.run_engines(
-            problem, engines
+        run_item=lambda problem, engines, root, timecourses, finished=None: (
+            p.run_engines(problem, engines, finished=finished)
         ),
         key=lambda problem: problem.pid,
         failed=lambda problem, engines, root, message: p.failed_documents(
@@ -116,8 +121,8 @@ def _petab_benchmark() -> Corpus:
         version=p.BENCHMARK_COMMIT,
         fetch=p.fetch_benchmark,
         items=lambda root, ids: p.benchmark_problems(root, ids),
-        run_item=lambda problem, engines, root, timecourses: p.run_engines(
-            problem, engines
+        run_item=lambda problem, engines, root, timecourses, finished=None: (
+            p.run_engines(problem, engines, finished=finished)
         ),
         key=lambda problem: problem.pid,
         failed=lambda problem, engines, root, message: p.failed_documents(
@@ -137,8 +142,13 @@ def _biomodels() -> Corpus:
         version=version,
         fetch=b.fetch,
         items=lambda root, ids: b.entries(root, ids),
-        run_item=lambda model, engines, root, timecourses: t.run_engines(
-            model, engines, b.CORPUS, version, timecourses=timecourses
+        run_item=lambda model, engines, root, timecourses, finished=None: t.run_engines(
+            model,
+            engines,
+            b.CORPUS,
+            version,
+            timecourses=timecourses,
+            finished=finished,
         ),
         key=lambda model: model.key,
         failed=lambda model, engines, root, message: t.failed_documents(
@@ -159,8 +169,13 @@ def _complex_models() -> Corpus:
         version=version,
         fetch=c.fetch,
         items=lambda root, ids: c.models(root, ids),
-        run_item=lambda model, engines, root, timecourses: t.run_engines(
-            model, engines, c.CORPUS, version, timecourses=timecourses
+        run_item=lambda model, engines, root, timecourses, finished=None: t.run_engines(
+            model,
+            engines,
+            c.CORPUS,
+            version,
+            timecourses=timecourses,
+            finished=finished,
         ),
         key=lambda model: model.key,
         failed=lambda model, engines, root, message: t.failed_documents(
@@ -206,15 +221,48 @@ def fetch(name: str) -> Path:
     return root
 
 
+def spool_writer(
+    spool: Path | None,
+) -> Callable[[Sequence[dict[str, Any]]], None]:
+    """Get the function which keeps the measurements of the engines which finished in a spool.
+
+    A worker of a pooled run writes the measurements of a model after every
+    engine into its spool file, which replaces the one before, so a model
+    which then hangs or ends its worker keeps the measurements of the engines
+    which answered (`_run_pooled`). Without a spool the function does nothing.
+    """
+
+    def finished(documents: Sequence[dict[str, Any]]) -> None:
+        if spool is None:
+            return
+        staging = spool.with_name(f".{spool.name}.{os.getpid()}")
+        staging.write_bytes(pickle.dumps(list(documents)))
+        staging.replace(spool)
+
+    return finished
+
+
+def _spooled(spool: Path | None) -> list[dict[str, Any]]:
+    """Read the measurements of the engines which finished from a spool, none without one."""
+    if spool is None or not spool.is_file():
+        return []
+    try:
+        return list(pickle.loads(spool.read_bytes()))
+    except Exception:  # a spool which cannot be read keeps nothing
+        logger.warning("The spool %s cannot be read.", spool)
+        return []
+
+
 def _run_one(
     name: str,
     item: Any,
     engines: Sequence[str],
     root: Path,
+    spool: Path | None = None,
     timecourses: bool = False,
 ) -> list[dict[str, Any]]:
     """Run one model of a corpus on engines, in a worker of the pool."""
-    return corpus(name).run_item(item, engines, root, timecourses)
+    return corpus(name).run_item(item, engines, root, timecourses, spool_writer(spool))
 
 
 def run(
@@ -287,7 +335,7 @@ def run(
 
     if timeout is None and (workers <= 1 or len(items) <= 1):
         for item in items:
-            keep(item, _run_one(name, item, chosen, root, timecourses))
+            keep(item, _run_one(name, item, chosen, root, timecourses=timecourses))
         return written
     _run_pooled(
         selected,
@@ -304,7 +352,7 @@ def run(
 
 def _run_pooled(
     selected: Corpus,
-    function: Callable[[Any, Sequence[str], Path], list[dict[str, Any]]],
+    function: Callable[[Any, Sequence[str], Path, Path | None], list[dict[str, Any]]],
     items: list[Any],
     engines: list[str],
     root: Path,
@@ -316,18 +364,23 @@ def _run_pooled(
 
     A model is submitted when a worker is free, so its time runs from its
     submission. A model which does not answer within its time limit is a
-    failed measurement of every engine (`TIME_LIMIT`); the pool is stopped and
-    the models it was running besides are run again in a new one, once. When
-    a worker ends (a crash of an engine, the memory of the process), every
+    failed measurement (`TIME_LIMIT`) of the engine it hung on and of the
+    engines after it; the engines which answered before keep their
+    measurements, which the worker writes into the spool of the model after
+    every engine (`spool_writer`), so a hang of COPASI does not erase the
+    measurements of the core and roadrunner. The pool is stopped and the
+    models it was running besides are run again in a new one, once. When a
+    worker ends (a crash of an engine, the memory of the process), every
     model of the pool fails at once and which one ended it is unknown, so
     every model the pool was running is run again alone, one after the other
     in a pool of its own: the model which ends its worker alone is the failed
-    measurement, the others are measured. One hung or crashing model costs
-    its own measurement and not the run.
+    measurement of the engine it ended on, the others are measured. One hung
+    or crashing model costs its own measurement and not the run.
 
     Args:
         selected: the corpus.
-        function: runs a model on engines in a worker, picklable.
+        function: runs a model on engines in a worker, the last argument the
+            spool file of the model, picklable.
         items: the models.
         engines: the engines.
         root: the directory of the corpus.
@@ -335,74 +388,112 @@ def _run_pooled(
         timeout: the seconds a model may take, `None` without a limit.
         keep: called with every model and its measurements.
     """
+    with tempfile.TemporaryDirectory(prefix="sbmlsim-compare-spool-") as directory:
+        _run_spooled(
+            selected,
+            function,
+            items,
+            engines,
+            root,
+            workers,
+            timeout,
+            keep,
+            Path(directory),
+        )
+
+
+def _run_spooled(
+    selected: Corpus,
+    function: Callable[[Any, Sequence[str], Path, Path | None], list[dict[str, Any]]],
+    items: list[Any],
+    engines: list[str],
+    root: Path,
+    workers: int,
+    timeout: float | None,
+    keep: Callable[[Any, list[dict[str, Any]]], None],
+    spools: Path,
+) -> None:
+    """Run the models in a pool with the spool files of their engines in a directory, see `_run_pooled`."""
     from concurrent.futures import FIRST_COMPLETED, wait
 
     from sbmlsim import parallel
 
-    queue: deque[tuple[Any, int]] = deque((item, 0) for item in items)
+    #: a model by its position, whose spool file is named by it
+    queue: deque[tuple[int, int]] = deque((index, 0) for index in range(len(items)))
     #: the models of a pool whose worker ended, each run again alone
-    alone: deque[Any] = deque()
+    alone: deque[int] = deque()
     #: by its future: the model, its tries, the time of its submission and
     #: whether it runs alone
-    running: dict[Any, tuple[Any, int, float, bool]] = {}
+    running: dict[Any, tuple[int, int, float, bool]] = {}
     executor = parallel.pool(workers)
 
-    def failed(item: Any, message: str) -> None:
-        keep(item, selected.failed(item, engines, root, message[:300]))
+    def spool(index: int) -> Path:
+        return spools / f"{index}.pickle"
+
+    def submit(index: int) -> Any:
+        spool(index).unlink(missing_ok=True)
+        return executor.submit(function, items[index], engines, root, spool(index))
+
+    def failed(index: int, message: str) -> None:
+        item = items[index]
+        answered = _spooled(spool(index))
+        done = {d["engine"]["name"] for d in answered}
+        remaining = [e for e in engines if e not in done]
+        if answered and remaining:
+            message = f"{message} on {remaining[0]}"
+        keep(item, [*answered, *selected.failed(item, remaining, root, message[:300])])
 
     try:
         while queue or running or alone:
             if alone:
                 if not running:
-                    item = alone.popleft()
-                    future = executor.submit(function, item, engines, root)
-                    running[future] = (item, 1, time.monotonic(), True)
+                    index = alone.popleft()
+                    running[submit(index)] = (index, 1, time.monotonic(), True)
             else:
                 while queue and len(running) < workers:
-                    item, tries = queue.popleft()
-                    future = executor.submit(function, item, engines, root)
-                    running[future] = (item, tries, time.monotonic(), False)
+                    index, tries = queue.popleft()
+                    running[submit(index)] = (index, tries, time.monotonic(), False)
             done, _ = wait(list(running), timeout=1.0, return_when=FIRST_COMPLETED)
-            broken: list[tuple[Any, bool, BaseException]] = []
+            broken: list[tuple[int, bool, BaseException]] = []
             for future in done:
-                item, _tries, _started, solo = running.pop(future)
+                index, _tries, _started, solo = running.pop(future)
                 try:
-                    keep(item, future.result())
+                    keep(items[index], future.result())
                 except Exception as err:  # the worker of the model ended
-                    broken.append((item, solo, err))
+                    broken.append((index, solo, err))
             now = time.monotonic()
             expired = [
                 future
-                for future, (_item, _tries, started, _solo) in running.items()
+                for future, (_index, _tries, started, _solo) in running.items()
                 if timeout is not None and now - started > timeout
             ]
             for future in expired:
-                item, _tries, _started, _solo = running.pop(future)
+                index, _tries, _started, _solo = running.pop(future)
                 message = (
                     f"the model did not answer within its time limit of {timeout:g} s"
                 )
-                logger.warning("'%s': %s", selected.key(item), message)
-                failed(item, message)
+                logger.warning("'%s': %s", selected.key(items[index]), message)
+                failed(index, message)
             if not (expired or broken):
                 continue
             parallel.stop(executor)
-            for item, solo, err in broken:
+            for index, solo, err in broken:
                 if solo or (len(broken) == 1 and not running):
                     # alone in its pool, the model ended its worker
                     failed(
-                        item,
+                        index,
                         f"the worker of the model ended: {type(err).__name__}: {err}",
                     )
                 else:
-                    alone.append(item)
-            for item, tries, _started, _solo in running.values():
+                    alone.append(index)
+            for index, tries, _started, _solo in running.values():
                 if broken:
-                    alone.append(item)
+                    alone.append(index)
                 elif tries == 0:
                     # the others of a pool stopped for a time limit run again
-                    queue.appendleft((item, tries + 1))
+                    queue.appendleft((index, tries + 1))
                 else:
-                    failed(item, "the pool of the model was stopped twice")
+                    failed(index, "the pool of the model was stopped twice")
             running.clear()
             executor = parallel.pool(workers)
     except BaseException:

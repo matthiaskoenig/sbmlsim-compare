@@ -41,7 +41,7 @@ import math
 import time
 import warnings
 from collections import defaultdict, deque
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -905,8 +905,19 @@ def failed_documents(
     ]
 
 
-def run_engines(problem: Problem, engines: Sequence[str]) -> list[dict[str, Any]]:
-    """Run a problem on engines, the engine core first so the others are compared with it."""
+def run_engines(
+    problem: Problem,
+    engines: Sequence[str],
+    finished: Callable[[Sequence[dict[str, Any]]], None] | None = None,
+) -> list[dict[str, Any]]:
+    """Run a problem on engines, the engine core first so the others are compared with it.
+
+    Args:
+        problem: the problem.
+        engines: the engines, in the order of `backends.ENGINES`.
+        finished: called with the measurements of the engines which finished
+            after every engine, see `corpora.spool_writer`.
+    """
     core: Evaluation | None = None
     documents = []
     for engine in engines:
@@ -914,4 +925,6 @@ def run_engines(problem: Problem, engines: Sequence[str]) -> list[dict[str, Any]
         if engine == backends.CORE:
             core = evaluation
         documents.append(document)
+        if finished is not None:
+            finished(documents)
     return documents

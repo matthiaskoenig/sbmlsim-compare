@@ -34,8 +34,9 @@ the ones where the engines differ most first and `TIMECOURSE_COLUMNS` at most
 
 from __future__ import annotations
 
+import copy
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
@@ -322,6 +323,7 @@ def run_engines(
     corpus: str,
     version: str,
     timecourses: bool = False,
+    finished: Callable[[Sequence[dict[str, Any]]], None] | None = None,
 ) -> list[dict[str, Any]]:
     """Run the simulations of a model on engines, the engine core first.
 
@@ -332,6 +334,9 @@ def run_engines(
         version: its version.
         timecourses: record the time course of every simulated run in its
             measurement (`record_timecourses`).
+        finished: called with the measurements of the engines which finished
+            after every engine, with their time courses, see
+            `corpora.spool_writer`.
 
     Returns:
         A measurement per run and engine.
@@ -344,7 +349,10 @@ def run_engines(
     pending: dict[
         str, list[tuple[dict[str, Any], Mapping[str, np.ndarray] | None]]
     ] = {}
-    for engine in engines:
+    for position, engine in enumerate(engines):
+        if finished is not None and position:
+            # the engines before this one finished
+            finished(_with_timecourses(documents, pending, model.source, timecourses))
 
         def document(
             run: TimecourseRun,
@@ -460,10 +468,42 @@ def run_engines(
                     columns=columns,
                 )
             )
+    if finished is not None and engines:
+        finished(_with_timecourses(documents, pending, model.source, timecourses))
     if timecourses:
         for measured in pending.values():
             record_timecourses(measured, model.source)
     return documents
+
+
+def _with_timecourses(
+    documents: Sequence[dict[str, Any]],
+    pending: Mapping[
+        str, Sequence[tuple[dict[str, Any], Mapping[str, np.ndarray] | None]]
+    ],
+    source: str | Path,
+    timecourses: bool,
+) -> list[dict[str, Any]]:
+    """Get copies of measurements with their time courses, the measurements left as they are.
+
+    Args:
+        documents: the measurements of the engines which finished.
+        pending: the measurements of every run with their columns.
+        source: the SBML of the model.
+        timecourses: record the time courses.
+    """
+    copies = {id(d): copy.deepcopy(d) for d in documents}
+    if timecourses:
+        for measured in pending.values():
+            record_timecourses(
+                [
+                    (copies[id(d)], columns)
+                    for d, columns in measured
+                    if id(d) in copies
+                ],
+                source,
+            )
+    return [copies[id(d)] for d in documents]
 
 
 def failed_documents(
