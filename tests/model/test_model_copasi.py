@@ -678,3 +678,48 @@ def test_copasi_imports_a_model_without_its_annotations_and_uncertainties() -> N
     )
     with pytest.raises(UnsupportedModelError, match="draws from a distribution"):
         _importable(drawn, "decay")
+
+
+#: the cases of the SBML Test Suite whose kinetic functions broke the import
+#: of the last one in the same process, see its README
+FUNCTIONS = Path(__file__).resolve().parents[1] / "data" / "copasi_functions"
+
+
+def _user_functions() -> list[str]:
+    """Get the names of the functions of COPASI which are not built in."""
+    functions = COPASI.CRootContainer.getFunctionList().loadedFunctions()
+    return sorted(
+        functions.get(k).getObjectName()
+        for k in range(functions.size())
+        if not functions.get(k).isReadOnly()
+    )
+
+
+def test_a_closed_model_leaves_no_function_of_its_import() -> None:
+    gc.collect()
+    before = _user_functions()
+    model = CopasiSBMLModel(source=FUNCTIONS / "00100-sbml-l3v2.xml")
+    assert "Function for reaction1" in _user_functions()
+    model.close()
+    assert _user_functions() == before
+    # and a model which is garbage collected
+    model = CopasiSBMLModel(source=FUNCTIONS / "00100-sbml-l3v2.xml")
+    del model
+    gc.collect()
+    assert _user_functions() == before
+
+
+def test_a_model_loads_whatever_models_were_loaded_before() -> None:
+    for case in ["00096", "00100", "00104", "00108"]:
+        CopasiSBMLModel(source=FUNCTIONS / f"{case}-sbml-l3v2.xml").close()
+    model = CopasiSBMLModel(source=FUNCTIONS / "00224-sbml-l3v2.xml")
+    assert model.value("S1") > 0
+
+
+def test_the_functions_of_a_model_outlive_the_close_of_another() -> None:
+    kept = CopasiSBMLModel(source=FUNCTIONS / "00100-sbml-l3v2.xml")
+    CopasiSBMLModel(source=FUNCTIONS / "00224-sbml-l3v2.xml").close()
+    # the function of the model which is still open is in use and kept
+    assert "Function for reaction1" in _user_functions()
+    assert kept.value("S1") > 0
+    kept.close()

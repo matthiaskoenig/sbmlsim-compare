@@ -136,3 +136,27 @@ def test_a_case_records_its_time_course_on_request(corpora: Path) -> None:
         assert sorted(output["columns"][1:]) == sorted(case.variables)
         assert len(output["values"]) == case.steps + 1
         assert output["values"][0][0] == 0.0
+
+
+def test_the_engines_which_finished_are_reported_after_every_engine(
+    corpora: Path,
+) -> None:
+    import copy
+
+    root = s.fetch()
+    [case] = s.cases(root, ["00001"])
+    reported: list[list[dict]] = []
+    documents = s.run_engines(
+        case,
+        ["core", "roadrunner"],
+        root,
+        timecourses=True,
+        finished=lambda done: reported.append(copy.deepcopy(list(done))),
+    )
+    assert [[d["engine"]["name"] for d in r] for r in reported] == [
+        ["core"],
+        ["core", "roadrunner"],
+    ]
+    # with its time course, as the measurement of a whole run
+    assert "outputs" in reported[0][0]
+    assert reported[-1] == documents

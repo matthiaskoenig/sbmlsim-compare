@@ -32,10 +32,11 @@ The outcome of a case is the status of sbmlsim's runner: `pass`, `tolerance`,
 
 from __future__ import annotations
 
+import copy
 import logging
 import re
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
@@ -595,6 +596,7 @@ def run_engines(
     root: Path,
     commit: str = SUITE_COMMIT,
     timecourses: bool = False,
+    finished: Callable[[Sequence[dict[str, Any]]], None] | None = None,
 ) -> list[dict[str, Any]]:
     """Run a case on engines, the engine core first so the others are compared with it.
 
@@ -605,17 +607,38 @@ def run_engines(
         commit: the commit of the suite.
         timecourses: record the time course of every simulated case in its
             measurement (`timecourse.record_timecourses`).
+        finished: called with the measurements of the engines which finished
+            after every engine, with their time courses, see
+            `corpora.spool_writer`.
 
     Returns:
         The measurements, one per engine.
     """
     core: dict[str, np.ndarray] | None = None
-    runs = []
+    runs: list[CaseRun] = []
     for engine in engines:
         run = run_case(case, engine, root, core=core, commit=commit)
         if engine == backends.CORE:
             core = run.columns
         runs.append(run)
+        if finished is not None:
+            finished(_documents(case, runs, timecourses, copied=True))
+    return _documents(case, runs, timecourses)
+
+
+def _documents(
+    case: Case, runs: Sequence[CaseRun], timecourses: bool, copied: bool = False
+) -> list[dict[str, Any]]:
+    """Get the measurements of the runs of a case, with their time courses.
+
+    Args:
+        case: the case.
+        runs: its runs, one per engine.
+        timecourses: record the time courses in the measurements.
+        copied: record them in copies of the measurements, which leaves the
+            measurements of the runs as they are.
+    """
+    documents = [copy.deepcopy(r.document) if copied else r.document for r in runs]
     if timecourses:
         from sbmlsim_compare.corpora.timecourse import record_timecourses
 
@@ -623,13 +646,13 @@ def run_engines(
         record_timecourses(
             [
                 (
-                    run.document,
+                    document,
                     None
                     if run.columns is None or run.time is None
                     else {"time": run.time, **run.columns},
                 )
-                for run in runs
+                for document, run in zip(documents, runs, strict=True)
             ],
             sbml,
         )
-    return [run.document for run in runs]
+    return documents

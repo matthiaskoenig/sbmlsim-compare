@@ -1680,8 +1680,20 @@ def _conversion_factor_inputs(
 
 
 def _remove_datamodel(dm: COPASI.CDataModel) -> None:
-    """Remove a data model from the root container of COPASI."""
+    """Remove a data model from the root container of COPASI, and the functions of its import.
+
+    An import of SBML adds the kinetic laws and the function definitions of a
+    model to the global function list of COPASI (`Function for reaction1`),
+    which outlives its data model. A later import of another model with a
+    function of the same name gets a renamed copy (`Function for
+    reaction1_1`), which COPASI 4.49 may fail to compile, so the outcome of a
+    model depended on the models its process loaded before it. The user
+    defined functions which no data model uses any more are removed with the
+    data model; the functions of a model which is still open are in use and
+    kept.
+    """
     COPASI.CRootContainer.removeDatamodel(dm)
+    COPASI.CRootContainer.getFunctionList().purgeUnusedUserDefinedFunctions()
 
 
 def _differs(a: float, b: float) -> bool:

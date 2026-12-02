@@ -1,0 +1,3 @@
+# The kinetic functions of COPASI across models
+
+The level 3 version 2 encodings of the cases `00096`, `00100`, `00104`, `00108` and `00224` of the semantic SBML Test Suite at bbcbc80c4daec79fea301299f981746408a1742b. An import of a model into COPASI adds its kinetic laws as functions to the global function list of COPASI (`Function for reaction1`), which outlived the data model of the model. Imported one after the other into one process of python-copasi 4.49.312, the first four left functions which made the import of `00224` fail with "Compile error in function 'Function for reaction1_1'", so the outcome of a case depended on the models its worker ran before it. `tests/model/test_model_copasi.py` imports them in this order.

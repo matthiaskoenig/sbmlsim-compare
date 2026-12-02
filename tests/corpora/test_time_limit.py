@@ -13,10 +13,11 @@ def _corpus() -> Corpus:
         version="1",
         fetch=lambda: Path("."),
         items=lambda root, ids: [],
-        run_item=lambda item, engines, root, timecourses: [],
+        run_item=lambda item, engines, root, timecourses, finished=None: [],
         key=str,
         failed=lambda item, engines, root, message: [
-            {"model": item, "engine": engine, "failed": message} for engine in engines
+            {"model": item, "engine": {"name": engine}, "failed": message}
+            for engine in engines
         ],
         smoke=(),
     )
@@ -53,7 +54,7 @@ def test_a_model_which_ends_its_worker_is_failed_and_the_others_run() -> None:
     )
     assert set(kept) == {"a", "crash", "b"}
     assert kept["crash"][0]["failed"].startswith("the worker of the model ended")
-    assert [d["engine"] for d in kept["b"]] == ["core", "roadrunner"]
+    assert [d["engine"]["name"] for d in kept["b"]] == ["core", "roadrunner"]
     assert "failed" not in kept["b"][0]
 
 
@@ -75,3 +76,45 @@ def test_a_model_which_ends_the_worker_of_a_pool_is_found_alone() -> None:
     assert all(
         "failed" not in kept[item][0] for item in ("wait1", "wait2", "wait3", "d")
     )
+
+
+def test_the_engines_which_finished_before_a_hang_keep_their_measurements() -> None:
+    # COPASI hung on a model: the core and roadrunner had answered, and keep
+    # their measurements; only COPASI is past its time limit
+    kept: dict[str, list[dict[str, Any]]] = {}
+    _run_pooled(
+        _corpus(),
+        run,
+        ["a", "hang-copasi", "b"],
+        ["core", "roadrunner", "copasi"],
+        Path("."),
+        2,
+        3.0,
+        lambda item, documents: kept.__setitem__(item, documents),
+    )
+    assert set(kept) == {"a", "hang-copasi", "b"}
+    hung = kept["hang-copasi"]
+    assert [d["engine"]["name"] for d in hung] == ["core", "roadrunner", "copasi"]
+    assert "failed" not in hung[0] and "failed" not in hung[1]
+    assert "time limit of 3 s on copasi" in hung[2]["failed"]
+
+
+def test_an_engine_which_ends_its_worker_keeps_the_ones_before() -> None:
+    kept: dict[str, list[dict[str, Any]]] = {}
+    _run_pooled(
+        _corpus(),
+        run,
+        ["crash-roadrunner", "b"],
+        ["core", "roadrunner", "copasi"],
+        Path("."),
+        1,
+        None,
+        lambda item, documents: kept.__setitem__(item, documents),
+    )
+    crashed = kept["crash-roadrunner"]
+    assert [d["engine"]["name"] for d in crashed] == ["core", "roadrunner", "copasi"]
+    assert "failed" not in crashed[0]
+    assert crashed[1]["failed"].startswith("the worker of the model ended")
+    assert "on roadrunner" in crashed[1]["failed"]
+    assert "failed" in crashed[2]
+    assert all("failed" not in d for d in kept["b"])
