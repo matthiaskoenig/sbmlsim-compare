@@ -117,6 +117,9 @@ test("the phases, labels, numbers and results as the page writes them", () => {
   assert.equal(formatSeconds(2.5e-5), "25 µs");
   assert.equal(resultStyle("pass").tone, "good");
   assert.notEqual(resultStyle("differs").symbol, resultStyle("pass").symbol);
+  // a known difference listed unstable is not told by colour alone either
+  assert.equal(resultStyle("unstable").tone, "warning");
+  assert.notEqual(resultStyle("unstable").symbol, resultStyle("differs").symbol);
 });
 
 test("a time course decodes from its scale", () => {

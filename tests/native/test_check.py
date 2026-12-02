@@ -540,3 +540,56 @@ def test_a_check_of_no_results_reports_nothing_compared(
     assert "nothing was compared" in capsys.readouterr().out
     assert json.loads((results / "native.json").read_text(encoding="utf-8"))
     assert "nothing was compared" in (results / "native.md").read_text(encoding="utf-8")
+
+
+def test_a_comparison_of_two_paths_listed_unstable_is_no_finding(
+    documents: Documents, tmp_path: Path
+) -> None:
+    # the C++ path of roadrunner moved one bit away from its Python path, as on
+    # perfusion since libroadrunner 2.12.0.dev757
+    columns, values = outputs.decode(
+        documents["roadrunner", "cpp"]["outputs"][tasks.TIMED]
+    )
+    values[50, 1] = float(np.nextafter(values[50, 1], 2 * values[50, 1]))
+    documents["roadrunner", "cpp"]["outputs"][tasks.TIMED] = outputs.encode(
+        columns, values
+    )
+    shutil.copytree(BASELINES, tmp_path / "baselines")
+    file = tmp_path / "baselines" / "benchmark" / "roadrunner-cpp.json"
+    assert not _check(documents, baselines=tmp_path / "baselines").passed
+    content = json.loads(file.read_text(encoding="utf-8"))
+    reason = "the C++ path links another OpenBLAS than the wheel, see #20"
+    content["native_unstable"] = {"repressilator": {"reason": reason}}
+    file.write_text(json.dumps(content), encoding="utf-8")
+    result = _check(documents, baselines=tmp_path / "baselines")
+    assert result.passed, check.markdown(result)
+    row = _row(result, "cpp")
+    assert row.outcome == "unstable"
+    assert "'timed' differs" in _message(row) and reason in _message(row)
+    assert "unstable 1" in check.markdown(result)
+    # the measurement says so, and the published result is `unstable`
+    for document in documents.values():
+        m.write(document, tmp_path / "results")
+    check.record_agreements(result, tmp_path / "results")
+    [cpp] = [
+        d
+        for d in m.read(tmp_path / "results")
+        if (d["engine"]["name"], d["path"]) == ("roadrunner", "cpp")
+    ]
+    assert cpp["agreement"]["python"]["passed"] is False
+    assert cpp["agreement"]["python"]["unstable"] == reason
+    from sbmlsim_compare import publish
+
+    assert publish.result_of(cpp) == "unstable"
+    # the list is kept when the baseline is written again
+    check.write_baselines(result, tmp_path / "baselines")
+    written = json.loads(file.read_text(encoding="utf-8"))
+    assert written["native_unstable"] == {"repressilator": {"reason": reason}}
+    # the Rust path is not listed: one bit of it is still a finding
+    other = copy.deepcopy(documents)
+    columns, values = outputs.decode(other["core", "rust"]["outputs"][tasks.TIMED])
+    values[50, 1] = float(np.nextafter(values[50, 1], 2 * values[50, 1]))
+    other["core", "rust"]["outputs"][tasks.TIMED] = outputs.encode(columns, values)
+    assert _row(_check(other, baselines=tmp_path / "baselines"), "rust").outcome == (
+        "differs"
+    )
