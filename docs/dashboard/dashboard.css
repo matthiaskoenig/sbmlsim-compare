@@ -245,6 +245,8 @@ h2,
   font-weight: 400;
   font-size: 14px;
   margin-left: 6px;
+  /* a count or a criterion such as "(scaled, rel. 2.7e-7, abs. 1e-12)" is not broken inside a number */
+  white-space: nowrap;
 }
 
 .run {
@@ -471,7 +473,8 @@ input:disabled,
   text-align: left;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
-  vertical-align: top;
+  /* the first lines of the cells of a row on one baseline, whatever the size of their text */
+  vertical-align: baseline;
 }
 
 .table tbody tr:last-child td {
@@ -503,6 +506,10 @@ input:disabled,
 .table td.count-cell {
   font-family: var(--sans);
   font-size: 13px;
+}
+
+.table td.count-cell .count {
+  font-size: inherit;
 }
 
 .table td.message-short {
@@ -886,6 +893,7 @@ input:disabled,
 .facts div {
   display: flex;
   gap: 6px;
+  min-width: 0;
 }
 
 .facts dt {
@@ -894,9 +902,12 @@ input:disabled,
 
 .facts dd {
   margin: 0;
+  min-width: 0;
   font-family: var(--mono);
   font-size: 12px;
   line-height: 19px;
+  /* a path of a file has no break of its own and would widen the page of a phone */
+  overflow-wrap: anywhere;
 }
 
 .foot {
