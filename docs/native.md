@@ -83,7 +83,7 @@ A finding (`missing`, `differs`, `changed`) fails the check (exit code 1), and s
 
 ## The builds
 
-**Rust.** `native/rust` is a Cargo package on the crates `sbmlsim-abi`, `sbmlsim-compiler` and `sbmlsim-host` (with the feature `native`) of sbmlsim-core, pinned by the tag of the release whose bindings the Python path runs (`uv.lock`), v0.55.0, with the toolchain of sbmlsim-core (`rust-toolchain.toml`). The build of `sbmlsim-host` builds the engine for `wasm32-wasip1`, which needs the [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (34.0, as sbmlsim-core's continuous integration), in `native/rust/target/wasm-build`:
+**Rust.** `native/rust` is a Cargo package on the crates `sbmlsim-abi`, `sbmlsim-compiler` and `sbmlsim-host` (with the feature `native`) of sbmlsim-core, pinned by the tag of the release whose bindings the Python path runs (`uv.lock`), v0.63.0, with the toolchain of sbmlsim-core (`rust-toolchain.toml`). The build of `sbmlsim-host` builds the engine for `wasm32-wasip1`, which needs the [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (34.0, as sbmlsim-core's continuous integration), in `native/rust/target/wasm-build`:
 
 ```bash
 export WASI_SDK_PATH=$HOME/tools/wasi-sdk-34.0-x86_64-linux
