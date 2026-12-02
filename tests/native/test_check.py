@@ -525,3 +525,18 @@ def test_the_units_of_a_model_sbmlsim_cannot_read_are_none_and_logged(
     with caplog.at_level("WARNING", logger="sbmlsim_compare.native.outputs"):
         assert outputs.units_of(sbml, ["time", "T"]) == {}
     assert "sbmlsim cannot read them" in caplog.text
+
+
+def test_a_check_of_no_results_reports_nothing_compared(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from sbmlsim_compare.native import cli
+
+    # every path failed before it wrote a measurement: the directory of the
+    # results does not exist, and the JSON of the check goes into it
+    results = tmp_path / "results"
+    arguments = ["check", str(results), "--json", str(results / "native.json")]
+    assert cli.main([*arguments, "--out", str(results / "native.md")]) == 1
+    assert "nothing was compared" in capsys.readouterr().out
+    assert json.loads((results / "native.json").read_text(encoding="utf-8"))
+    assert "nothing was compared" in (results / "native.md").read_text(encoding="utf-8")

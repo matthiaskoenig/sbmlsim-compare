@@ -54,6 +54,9 @@ class Corpus:
         failed: the measurements of a model which did not answer, e.g.
             within its time limit, one per engine.
         smoke: the ids of the smoke set.
+        ids: gets the ids of the models of a selection in the order of
+            `items`, without downloading them, so a shard downloads only its
+            own models; `None` for a corpus which is downloaded as a whole.
     """
 
     name: str
@@ -64,6 +67,7 @@ class Corpus:
     key: Callable[[Any], str]
     failed: Callable[[Any, Sequence[str], Path, str], list[dict[str, Any]]]
     smoke: tuple[str, ...]
+    ids: Callable[[Sequence[str] | None], list[str]] | None = None
 
 
 def _sbml_testsuite() -> Corpus:
@@ -141,6 +145,7 @@ def _biomodels() -> Corpus:
             model, engines, b.CORPUS, version, message, TIME_LIMIT
         ),
         smoke=b.SMOKE,
+        ids=b.entry_ids,
     )
 
 
@@ -186,6 +191,19 @@ def corpus(name: str) -> Corpus:
             f"Unknown corpus '{name}', the corpora are: {', '.join(CORPORA)}"
         )
     return CORPORA[name]()
+
+
+def fetch(name: str) -> Path:
+    """Download every model of a corpus into its cache, once, and get its directory.
+
+    The jobs of a run restore the cache of one download instead of each
+    downloading the corpus (BioModels limits the rate of its API).
+    """
+    selected = corpus(name)
+    root = selected.fetch()
+    for _ in selected.items(root, None):
+        pass
+    return root
 
 
 def _run_one(
@@ -248,12 +266,17 @@ def run(
     wanted = list(ids or [])
     if smoke:
         wanted.extend(selected.smoke)
-    items = list(selected.items(root, wanted or None))
     if shard is not None:
         k, n = shard
         if not 1 <= k <= n:
             raise ValueError(f"The shard {k}/{n} is none of the {n} shards.")
-        items = items[k - 1 :: n]
+        if selected.ids is not None:
+            # the ids of the shard first, so it downloads only its models
+            items = list(selected.items(root, selected.ids(wanted or None)[k - 1 :: n]))
+        else:
+            items = list(selected.items(root, wanted or None))[k - 1 :: n]
+    else:
+        items = list(selected.items(root, wanted or None))
     written: list[Path] = []
 
     def keep(item: Any, documents: list[dict[str, Any]]) -> None:

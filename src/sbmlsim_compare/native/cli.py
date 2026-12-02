@@ -132,9 +132,13 @@ def main(argv: list[str]) -> int:
         native_check.record_agreements(result, arguments.measurements)
     table = native_check.markdown(result)
     print(table, end="")
+    # the directory of the results is missing when every path failed before
+    # it wrote one, which is a check of nothing compared and not a crash
     if arguments.out:
+        arguments.out.parent.mkdir(parents=True, exist_ok=True)
         arguments.out.write_text(table, encoding="utf-8")
     if arguments.json:
+        arguments.json.parent.mkdir(parents=True, exist_ok=True)
         arguments.json.write_text(native_check.to_json(result) + "\n", encoding="utf-8")
     if arguments.write_baselines:
         try:
