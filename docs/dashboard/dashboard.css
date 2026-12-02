@@ -658,6 +658,30 @@ input:disabled,
   vertical-align: -1px;
 }
 
+/* the other results of a row of the overview: on a wide screen they wrap
+   within their cell, a result and its count never apart, so a row with many
+   kinds of results does not run out of its table; on a narrow one the table
+   scrolls sideways as every table does, and its rows stay one line high */
+.result-counts {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px 10px;
+}
+
+.result-count {
+  white-space: nowrap;
+}
+
+@media (min-width: 900px) {
+  .table td.others {
+    white-space: normal;
+  }
+
+  .result-counts {
+    flex-wrap: wrap;
+  }
+}
+
 .badge {
   display: inline-flex;
   align-items: center;

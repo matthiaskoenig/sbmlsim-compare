@@ -353,6 +353,25 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     assert.deepEqual(headings, ["Corpus runs", "Native benchmark"]);
   });
 
+  test("many other results of a row of the overview wrap within its table at 1440 px", async () => {
+    // the copasi row of a full run has ten kinds of results, which ran out of the table
+    await browser.view(1440, "light");
+    await browser.open(base);
+    await browser.until("document.querySelectorAll('#overview td.others').length > 1", "the overview");
+    const fits = await browser.evaluate(`(() => {
+      const cell = document.querySelector("#overview td.others");
+      const kinds = ["not_read", "differs", "simulation_error", "tolerance", "repeat", "time_limit", "no_reference", "not_converted", "error", "unstable", "not_compared", "unsupported"];
+      cell.innerHTML = '<div class="result-counts">' + kinds.map((k) => '<span class="result-count"><span class="badge tone-warning"><span class="symbol">~</span>' + k.replaceAll("_", " ") + '</span> 1234</span>').join("") + "</div>";
+      const wrap = cell.closest(".table-wrap");
+      const counts = [...cell.querySelectorAll(".result-count")];
+      return { fits: wrap.scrollWidth <= wrap.clientWidth, apart: counts.some((c) => c.getClientRects().length > 1), lines: new Set(counts.map((c) => Math.round(c.getBoundingClientRect().top))).size };
+    })()`);
+    assert.equal(fits.fits, true);
+    assert.equal(fits.apart, false);
+    assert.ok(fits.lines > 1);
+    assert.deepEqual(browser.errors, []);
+  });
+
   for (const width of [1440, 390]) {
     test(`the history at ${width} px draws the runs and lists every series`, async () => {
       browser.errors.length = 0;

@@ -126,13 +126,48 @@ SUMMARY_COLUMNS: Final[tuple[str, ...]] = (
 #: the agreements of a measurement in the order of the columns
 AGREEMENTS: Final[tuple[str, ...]] = ("core", "reference", "python")
 
-#: what every run says of its timings
-TIMINGS_NOTE: Final = (
-    "The timings are provisional: they are measured on the shared runners of "
-    "GitHub Actions, which are neither idle nor pinned, one model after the "
-    "other in a pool of four processes; the measurement of an idle machine "
-    "comes with the release 0.1.0 of the package."
-)
+#: the runners of `measurement.runner`, as the note of the timings names them
+RUNNERS: Final[dict[str, str]] = {
+    "github-hosted": "the shared runners of GitHub Actions",
+    "github-self-hosted": "self-hosted runners of GitHub Actions",
+    "local": "a local machine",
+}
+
+
+def timings_note_of(machines: Sequence[Mapping[str, Any]]) -> str:
+    """Get what a run says of its timings: the runners of its measurements.
+
+    Args:
+        machines: the machines of the measurements of the run, as `run.json`
+            lists them; a machine which names no runner (a native path, a
+            measurement written before the runner was recorded) is left out
+            when another names one.
+
+    Returns:
+        The note, which names the runners with their CPUs.
+    """
+    cpus: dict[str, set[int]] = defaultdict(set)
+    for machine in machines:
+        if machine.get("runner"):
+            cpus[str(machine["runner"])].add(int(machine.get("cpus") or 0))
+    if not cpus:
+        where = "machines whose measurements do not name the runner"
+    else:
+        named = []
+        for runner, counts in sorted(cpus.items()):
+            known = sorted(c for c in counts if c)
+            text = RUNNERS.get(runner, runner)
+            if known:
+                text += f" ({' or '.join(str(c) for c in known)} CPUs)"
+            named.append(text)
+        where = " and ".join(named)
+    return (
+        f"The timings are provisional: they are measured on {where}, not idle "
+        "and not pinned, one model after the other in a pool of processes; the "
+        "measurement of an idle machine comes with the release 0.1.0 of the "
+        "package."
+    )
+
 
 #: what a dataset says of itself, by its id
 DATASET_NOTES: Final[dict[str, str]] = {
@@ -639,8 +674,8 @@ def publish(
         commit: the commit of sbmlsim-compare the run measured with.
         run_url: the page of the workflow run.
         trigger: what started the run, e.g. `schedule` or `workflow_dispatch`.
-        timings_note: what the run says of its timings beside `TIMINGS_NOTE`,
-            e.g. that its machine was loaded.
+        timings_note: what the run says of its timings beside the note of
+            its runners (`timings_note_of`), e.g. that its machine was loaded.
         created: the time of the publication, now without.
 
     Returns:
@@ -692,6 +727,10 @@ def publish(
             }
         )
     total = sum(s["summary"] + s["models"] for s in sizes.values())
+    machines = [
+        {**json.loads(machine), "measurements": count}
+        for machine, count in found.machines.most_common()
+    ]
     content: dict[str, Any] = {
         "contract": RUN_CONTRACT,
         "id": run_id,
@@ -708,10 +747,7 @@ def publish(
         ],
         "packages": {name: sorted(v) for name, v in sorted(found.packages.items())},
         "python": sorted(found.pythons),
-        "machines": [
-            {**json.loads(machine), "measurements": count}
-            for machine, count in found.machines.most_common()
-        ],
+        "machines": machines,
         "datasets": datasets,
         "duplicates": found.duplicates,
         "unreadable": found.unreadable,
@@ -719,7 +755,7 @@ def publish(
             "tolerance": float(_thinning().THIN_TOLERANCE),
             "resolution": RESOLUTION,
         },
-        "notes": {"timings": TIMINGS_NOTE, "run": timings_note},
+        "notes": {"timings": timings_note_of(machines), "run": timings_note},
         "bytes": total,
     }
     _write_json(directory / "run.json", content)
