@@ -17,6 +17,7 @@ import {
   formatSeconds,
   historyRows,
   historySpec,
+  indexProblems,
   KIND_LABELS,
   kindOf,
   overview,
@@ -26,6 +27,7 @@ import {
   resultStyle,
   resultText,
   rowsOf,
+  runProblems,
   sortDatasets,
   sortRows,
   stateToSearch,
@@ -181,7 +183,11 @@ function redrawFigures() {
 const data = {
   index: null,
   runs: [],
+  // the run shown, set by `selectRun` once its run.json was read and checked; every render
+  // waits for it, so nothing reads a run before one is shown
   run: null,
+  // the id of a run the URL names which the index does not list, shown with a note
+  unknownRun: null,
   summaries: new Map(),
   rows: [],
 };
@@ -270,9 +276,15 @@ function renderRunMeta() {
 }
 
 function renderNotes() {
+  if (!data.run) return;
   const notes = [`<p class="note"><strong>Timings.</strong> ${escape(data.run.notes.timings)}</p>`];
   if (data.run.notes.run) {
     notes.push(`<p class="note important"><strong>This run.</strong> ${escape(data.run.notes.run)}</p>`);
+  }
+  if (data.unknownRun) {
+    notes.push(
+      `<p class="note important"><strong>Run.</strong> The run <code>${escape(data.unknownRun)}</code> of the link is not published; the latest run is shown.</p>`,
+    );
   }
   if (data.indexEntry && data.indexEntry.models === false) {
     notes.push(
@@ -541,6 +553,7 @@ function renderHistory() {
 }
 
 async function renderResults() {
+  if (!data.run) return;
   disposeFigures();
   const all = data.rows;
   const filtered = filterRows(all, state);
@@ -682,6 +695,8 @@ async function renderDetail() {
 
 async function render() {
   syncControls();
+  // before a run is shown (none published, or it could not be read) the panel keeps its message
+  if (!data.run) return;
   const detail = Boolean(state.model);
   $("#detail").hidden = !detail;
   $("#results").hidden = detail;
@@ -696,25 +711,44 @@ async function render() {
   await renderResults();
 }
 
+/** The number of the latest call of `selectRun`, so a run read after a newer choice is dropped. */
+let selecting = 0;
+
+/**
+ * Reads, checks and shows a run of the index, the latest for an id the index does not list.
+ *
+ * @returns {Promise<boolean>} whether the run is shown, false when a newer call overtook this one
+ */
 async function selectRun(id) {
+  const ticket = ++selecting;
   const entry = data.runs.find((r) => r.id === id) ?? data.runs[0];
+  const unknownRun = id && entry.id !== id ? id : null;
+  const url = new URL(`runs/${entry.id}/run.json`, RESULTS);
+  const run = await fetchJson(url);
+  if (ticket !== selecting) return false;
+  if (!run) throw new Error(`the run ${entry.id} is in the index, but its ${url.pathname} is not published`);
+  const problems = runProblems(run);
+  if (problems.length) throw new Error(`the run ${entry.id} (${url.pathname}) is not of the shape the dashboard reads: ${problems.join("; ")}`);
+  if (run.id !== entry.id) throw new Error(`${url.pathname} is the run ${run.id}, not ${entry.id}`);
+  // the notes of the datasets come with their summaries
+  const notes = new Map();
+  await Promise.all(
+    run.datasets.map(async (d) => {
+      const s = await fetchJson(new URL(`runs/${run.id}/summary/${d.id}.json`, RESULTS));
+      if (s?.note) notes.set(d.id, s.note);
+      if (s) data.summaries.set(`${run.id}/${d.id}`, Promise.resolve(rowsOf(s)));
+    }),
+  );
+  if (ticket !== selecting) return false;
   data.indexEntry = entry;
-  const run = await fetchJson(new URL(`runs/${entry.id}/run.json`, RESULTS));
-  if (!run) throw new Error(`the run ${entry.id} is not published`);
+  data.unknownRun = unknownRun;
   data.run = run;
-  data.notes = new Map();
+  data.notes = notes;
   state.run = entry.id === data.runs[0].id ? null : entry.id;
   renderRuns();
   renderRunMeta();
   renderCorpusOptions();
-  // the notes of the datasets come with their summaries
-  await Promise.all(
-    run.datasets.map(async (d) => {
-      const s = await fetchJson(new URL(`runs/${run.id}/summary/${d.id}.json`, RESULTS));
-      if (s?.note) data.notes.set(d.id, s.note);
-      if (s) data.summaries.set(`${run.id}/${d.id}`, Promise.resolve(rowsOf(s)));
-    }),
-  );
+  return true;
 }
 
 function update(changes, push = false) {
@@ -723,9 +757,22 @@ function update(changes, push = false) {
   render().catch(fail);
 }
 
+/** The run controls without a run: none to choose and no versions to show. */
+function showNoRun() {
+  $("#run").innerHTML = "<option>No run</option>";
+  $("#run").disabled = true;
+  $("#versions").hidden = true;
+}
+
 function fail(error) {
   console.error(error);
   document.body.dataset.loaded = "";
+  if (data.run) {
+    // the run shown stays chosen, also when another one could not be read
+    $("#run").value = data.run.id;
+  } else {
+    showNoRun();
+  }
   $("#panel").innerHTML = `<p class="empty">The results could not be read: ${escape(error.message)}</p>`;
 }
 
@@ -738,9 +785,8 @@ function bind() {
     redrawFigures();
     if (!state.model) renderResults();
   });
-  $("#run").addEventListener("change", async (event) => {
-    await selectRun(event.target.value);
-    update({ run: state.run, page: 1, model: null }, true);
+  $("#run").addEventListener("change", (event) => {
+    selectRun(event.target.value).then((shown) => shown && update({ run: state.run, page: 1, model: null }, true), fail);
   });
   for (const [id, name] of [
     ["#f-corpus", "corpus"],
@@ -790,7 +836,7 @@ function bind() {
     const run = event.target.closest("[data-run]");
     if (run && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
-      selectRun(run.dataset.run).then(() => update({ run: state.run, page: 1 }, true), fail);
+      selectRun(run.dataset.run).then((shown) => shown && update({ run: state.run, page: 1 }, true), fail);
       return;
     }
     const link = event.target.closest(".model-link");
@@ -808,10 +854,16 @@ function bind() {
     }
   });
   window.addEventListener("popstate", () => {
-    const next = parseState(location.search);
-    const runChanged = (next.run ?? data.runs[0].id) !== data.run.id;
-    state = next;
-    (runChanged ? selectRun(state.run ?? data.runs[0].id) : Promise.resolve()).then(() => render()).catch(fail);
+    state = parseState(location.search);
+    if (!data.run) {
+      // nothing published or the run could not be read: only the controls follow the URL
+      syncControls();
+      return;
+    }
+    const runChanged = (state.run ?? data.runs[0].id) !== data.run.id;
+    (runChanged ? selectRun(state.run ?? data.runs[0].id) : Promise.resolve(true))
+      .then((shown) => shown && render())
+      .catch(fail);
   });
 }
 
@@ -819,9 +871,14 @@ async function main() {
   showTheme();
   bind();
   try {
-    const index = await fetchJson(new URL("index.json", RESULTS));
-    if (!index || !index.runs?.length) {
-      $("#run").innerHTML = "<option>No run</option>";
+    const url = new URL("index.json", RESULTS);
+    const index = await fetchJson(url);
+    const problems = index ? indexProblems(index) : [];
+    if (problems.length) {
+      throw new Error(`the index of the published runs (${url.pathname}) is not of the shape the dashboard reads: ${problems.join("; ")}`);
+    }
+    if (!index || !index.runs.length) {
+      showNoRun();
       $("#run-meta").textContent = "No results have been published yet: the first scheduled run of the corpora publishes them.";
       $("#panel").innerHTML = '<p class="empty">No results yet.</p>';
       document.body.dataset.loaded = "";
@@ -829,7 +886,7 @@ async function main() {
     }
     data.index = index;
     data.runs = [...index.runs].sort((a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id));
-    await selectRun(state.run ?? data.runs[0].id);
+    if (!(await selectRun(state.run ?? data.runs[0].id))) return;
     renderNotes();
     document.body.dataset.loaded = "";
     enableControls(true);

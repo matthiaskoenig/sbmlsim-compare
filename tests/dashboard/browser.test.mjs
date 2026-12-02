@@ -15,7 +15,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve } from "node:path";
@@ -33,6 +33,38 @@ function fileOf(pathname) {
   return null;
 }
 
+const FIXTURE = join(ROOT, "tests/data/published");
+const fixture = (path) => JSON.parse(readFileSync(join(FIXTURE, path), "utf8"));
+const LATEST = fixture("index.json").runs.at(-1).id;
+
+/**
+ * Published results the dashboard has to cope with, served from memory at
+ * `/<variant>/results/` beside the dashboard at `/<variant>/dashboard/`: a path to its JSON,
+ * `null` for a 404, `undefined` for the file of the fixture.
+ */
+const VARIANTS = {
+  // nothing published yet, the state before the first scheduled run
+  empty: () => null,
+  // the index lists a run whose run.json is not published
+  unpublished: (path) => (path === `runs/${LATEST}/run.json` ? null : undefined),
+  // a run.json of a shape the dashboard does not read
+  unreadable: (path) => {
+    if (path !== `runs/${LATEST}/run.json`) return undefined;
+    const { notes, datasets, ...run } = fixture(path);
+    return run;
+  },
+};
+
+/** The body of a path of a variant: JSON text, `null` for a 404, `undefined` for the file. */
+function variantOf(pathname) {
+  const found = pathname.match(/^\/([a-z]+)(\/.*)$/);
+  if (!found || !(found[1] in VARIANTS)) return { path: pathname };
+  const [, name, path] = found;
+  if (!path.startsWith("/results/")) return { path };
+  const value = VARIANTS[name](path.slice("/results/".length));
+  return value === undefined ? { path } : { path, body: value === null ? null : JSON.stringify(value) };
+}
+
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
@@ -45,7 +77,13 @@ const TYPES = {
 function serve() {
   const server = createServer((request, response) => {
     const url = new URL(request.url, "http://localhost");
-    let file = fileOf(url.pathname);
+    const variant = variantOf(url.pathname);
+    if (variant.body !== undefined) {
+      if (variant.body === null) response.writeHead(404).end();
+      else response.writeHead(200, { "content-type": TYPES[".json"] }).end(variant.body);
+      return;
+    }
+    let file = fileOf(variant.path);
     if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
     if (!file || !existsSync(file)) {
       response.writeHead(404).end();
@@ -213,8 +251,11 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
         await browser.page("Page.addScriptToEvaluateOnNewDocument", {
           source: `document.addEventListener("DOMContentLoaded", () => {
             const rect = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
-            const watch = () => { if ("loaded" in document.body.dataset) { window.__first = { filters: rect("#filters"), tabs: rect(".tabs"), run: rect("#run") }; } else requestAnimationFrame(watch); };
-            watch();
+            // at the change of the attribute: \`loaded\` and \`ready\` may come within one frame
+            const record = () => { window.__first ??= { filters: rect("#filters"), tabs: rect(".tabs"), run: rect("#run") }; };
+            if ("loaded" in document.body.dataset) record();
+            else new MutationObserver((changes, observer) => { if ("loaded" in document.body.dataset) { record(); observer.disconnect(); } })
+              .observe(document.body, { attributes: true, attributeFilter: ["data-loaded"] });
           });`,
         });
         await browser.open(base);
@@ -224,7 +265,8 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
           return { scroll: document.documentElement.scrollWidth, inner: innerWidth, first: window.__first, now: { filters: rect("#filters"), tabs: rect(".tabs"), run: rect("#run") },
             background: getComputedStyle(document.body).backgroundColor, overview: document.querySelectorAll("#overview tbody tr").length };
         })()`);
-        assert.ok(layout.scroll <= layout.inner, `the page scrolls sideways: ${layout.scroll} > ${layout.inner}`);
+        // the width set and not innerWidth, which a phone widens to fit what overflows
+        assert.ok(layout.scroll <= width && layout.inner === width, `the page scrolls sideways: ${layout.scroll} > ${width}`);
         assert.deepEqual(layout.now, layout.first, "a control moved while the data loaded");
         assert.ok(layout.overview >= 6, "the overview has a row per engine and path");
         const dark = layout.background === "rgb(15, 16, 18)";
@@ -275,7 +317,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
           width: document.querySelector("#model-figure svg").getBoundingClientRect().width,
           box: document.querySelector("#model-figure").clientWidth };
       })()`);
-      assert.ok(figure.scroll <= figure.inner, `the page scrolls sideways: ${figure.scroll}`);
+      assert.ok(figure.scroll <= width && figure.inner === width, `the page scrolls sideways: ${figure.scroll} > ${width}`);
       assert.deepEqual(figure.legend, ["core/python", "core/rust", "roadrunner/python", "roadrunner/cpp"]);
       assert.ok(figure.buttons, "every legend entry is a button of the keyboard");
       assert.ok(figure.width <= figure.box, "the figure fits its box");
@@ -322,9 +364,90 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
         scroll: document.documentElement.scrollWidth, inner: innerWidth })`);
       assert.ok(found.plots >= 5);
       assert.ok(found.series >= 20);
-      assert.ok(found.scroll <= found.inner);
+      assert.ok(found.scroll <= width && found.inner === width, `the page scrolls sideways: ${found.scroll} > ${width}`);
       if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
       assert.deepEqual(browser.errors, []);
     });
   }
+  /** Opens the dashboard of a variant and waits until it settled, with or without results. */
+  async function openVariant(variant, search = "") {
+    await browser.page("Page.navigate", { url: `${base.replace("/dashboard/", `/${variant}/dashboard/`)}${search}` });
+    await browser.until(
+      `location.pathname.startsWith("/${variant}/") && document.readyState === "complete" && "loaded" in document.body.dataset`,
+      `the dashboard of ${variant}`,
+    );
+  }
+
+  const panelText = () => browser.evaluate(`document.querySelector("#panel").textContent.trim()`);
+
+  /** The run controls without a run: no run to choose and no empty versions to open. */
+  async function assertNoRun() {
+    const run = await browser.evaluate(`({ text: document.querySelector("#run").textContent, disabled: document.querySelector("#run").disabled,
+      versions: document.querySelector("#versions").hidden })`);
+    assert.deepEqual(run, { text: "No run", disabled: true, versions: true });
+  }
+
+  test("without published results every view keeps saying so", async () => {
+    browser.errors.length = 0;
+    await browser.view(1440, "light");
+    await openVariant("empty");
+    assert.equal(await panelText(), "No results yet.");
+    await assertNoRun();
+    // the tabs, the theme of the system and the history of the browser render nothing to read
+    for (const tab of ["timings", "history", "agreement"]) {
+      await browser.evaluate(`document.querySelector("#tab-${tab}").click()`);
+      await browser.until(`location.search ${tab === "agreement" ? "=== ''" : `.includes("tab=${tab}")`}`, `the tab ${tab}`);
+      assert.equal(await panelText(), "No results yet.");
+      assert.equal(await browser.evaluate(`document.querySelector("#tab-${tab}").getAttribute("aria-selected")`), "true");
+    }
+    // the link which skips to the results is an entry of the history, whose back is a popstate
+    await browser.evaluate(`document.querySelector('a[href="#main"]').click()`);
+    await browser.until(`location.hash === "#main"`, "the skip link");
+    await browser.view(1440, "dark");
+    await browser.evaluate("history.back()");
+    await browser.until(`location.hash === "" && location.pathname.startsWith("/empty/")`, "the back of the skip link");
+    await new Promise((done) => setTimeout(done, 100));
+    assert.equal(await panelText(), "No results yet.");
+    assert.deepEqual(browser.errors, []);
+  });
+
+  test("a run of the index which is not published is named", async () => {
+    browser.errors.length = 0;
+    await browser.view(1440, "light");
+    await openVariant("unpublished");
+    await browser.until(`document.querySelector("#panel").textContent.includes("could not be read")`, "the message");
+    const text = await panelText();
+    assert.match(text, new RegExp(`the run ${LATEST} is in the index, but its /unpublished/results/runs/${LATEST}/run.json is not published`));
+    assert.doesNotMatch(text, /null|undefined|property/);
+    await browser.evaluate(`document.querySelector("#tab-timings").click()`);
+    await browser.until(`location.search.includes("tab=timings")`, "the tab");
+    assert.equal(await panelText(), text, "a tab keeps the message");
+    assert.ok(browser.errors.length === 1 && browser.errors[0].includes("is not published"), browser.errors.join("\n"));
+  });
+
+  test("a run of another shape names the fields the dashboard misses", async () => {
+    browser.errors.length = 0;
+    await browser.view(1440, "light");
+    await openVariant("unreadable");
+    await browser.until(`document.querySelector("#panel").textContent.includes("could not be read")`, "the message");
+    const text = await panelText();
+    assert.match(text, /is not of the shape the dashboard reads: datasets is missing; notes\.timings is missing; notes\.run is missing$/);
+    await assertNoRun();
+    await browser.evaluate(`document.querySelector("#tab-history").click()`);
+    await browser.until(`location.search.includes("tab=history")`, "the tab");
+    assert.equal(await panelText(), text, "a tab keeps the message");
+    assert.equal(browser.errors.length, 1, browser.errors.join("\n"));
+  });
+
+  test("a link to a run which is not published shows the latest run with a note", async () => {
+    browser.errors.length = 0;
+    await browser.view(1440, "light");
+    await browser.open(`${base}?run=2020-01-01-gone`);
+    await browser.until("document.querySelectorAll('#table tbody tr').length > 1", "the table");
+    const note = await browser.evaluate(`document.querySelector("#notes").textContent`);
+    assert.match(note, /The run 2020-01-01-gone of the link is not published; the latest run is shown\./);
+    assert.equal(await browser.evaluate("document.querySelector('#run').value"), LATEST);
+    assert.doesNotMatch(await browser.evaluate("location.search"), /run=/);
+    assert.deepEqual(browser.errors, []);
+  });
 });

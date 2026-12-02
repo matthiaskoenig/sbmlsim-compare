@@ -16,12 +16,14 @@ import {
   formatSeconds,
   historyRows,
   historySpec,
+  indexProblems,
   overview,
   pageOf,
   parseState,
   phasesOf,
   resultStyle,
   rowsOf,
+  runProblems,
   sortDatasets,
   sortRows,
   stateToSearch,
@@ -170,4 +172,32 @@ test("the history lists every series at every run", () => {
   const last = historyRows(index, { ...DEFAULT_STATE, engine: "copasi" }, 1);
   assert.equal(last.runs.length, 1);
   assert.ok(last.rows.every((r) => r.engine === "copasi"));
+});
+
+test("the published index and runs of the fixture have no problems", () => {
+  assert.deepEqual(indexProblems(index), []);
+  for (const entry of index.runs) assert.deepEqual(runProblems(read(`runs/${entry.id}/run.json`)), [], entry.id);
+});
+
+test("a run the dashboard cannot read names every field it misses", () => {
+  const { notes, datasets, ...partial } = run;
+  assert.deepEqual(runProblems(partial), ["datasets is missing", "notes.timings is missing", "notes.run is missing"]);
+  assert.deepEqual(runProblems({ ...run, notes: { timings: 1, run: null } }), ["notes.timings is number, not string"]);
+  assert.deepEqual(runProblems({ ...run, datasets: [{ id: "biomodels" }] }), [
+    "datasets[0].version is missing",
+    "datasets[0].models is missing",
+  ]);
+  assert.deepEqual(runProblems({ ...run, contract: "comparerun/2" }), ["it is no comparerun/1 but comparerun/2"]);
+  assert.deepEqual(runProblems(null), ["it is null, not an object"]);
+  assert.deepEqual(runProblems([]), ["it is array, not an object"]);
+});
+
+test("an index the dashboard cannot read names what it misses", () => {
+  assert.deepEqual(indexProblems({ contract: "compareindex/1" }), ["runs is missing"]);
+  assert.deepEqual(indexProblems({ contract: "compareindex/1", runs: [{ id: "a" }, 3] }), [
+    "runs[0].created is missing",
+    "runs[1] is number, not object",
+  ]);
+  assert.deepEqual(indexProblems({ runs: [] }), ["it is no compareindex/1 but has no contract"]);
+  assert.deepEqual(indexProblems({ contract: "compareindex/1", runs: [] }), []);
 });

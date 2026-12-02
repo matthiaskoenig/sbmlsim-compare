@@ -108,6 +108,106 @@ export function rowsOf(summary) {
   });
 }
 
+/** The type of a value as the problems of a published file name it. */
+function typeOf(value) {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
+}
+
+/** The problems of the fields of an object: a field missing or not of its type. */
+function fieldProblems(object, fields, prefix = "") {
+  const problems = [];
+  for (const [path, type] of fields) {
+    const value = path.split(".").reduce((o, name) => (o !== null && typeof o === "object" ? o[name] : undefined), object);
+    if (value === undefined) problems.push(`${prefix}${path} is missing`);
+    else if (!type.split("|").includes(typeOf(value))) {
+      problems.push(`${prefix}${path} is ${typeOf(value)}, not ${type.replaceAll("|", " or ")}`);
+    }
+  }
+  return problems;
+}
+
+/** The contract of the index of the published runs, `index.json`. */
+export const INDEX_CONTRACT = "compareindex/1";
+
+/** The contract of a published run, `runs/<id>/run.json`. */
+export const RUN_CONTRACT = "comparerun/1";
+
+/**
+ * What the dashboard cannot read in the index of the published runs: nothing for an index it
+ * reads, else a sentence per problem which names the field.
+ *
+ * @param {unknown} index the parsed `index.json`
+ * @returns {string[]} the problems
+ */
+export function indexProblems(index) {
+  if (typeOf(index) !== "object") return [`it is ${typeOf(index)}, not an object`];
+  if (index.contract !== INDEX_CONTRACT) return [`it is no ${INDEX_CONTRACT} but ${index.contract ?? "has no contract"}`];
+  if (!Array.isArray(index.runs)) return [`runs is ${index.runs === undefined ? "missing" : `${typeOf(index.runs)}, not array`}`];
+  return index.runs.flatMap((run, k) =>
+    typeOf(run) === "object"
+      ? fieldProblems(
+          run,
+          [
+            ["id", "string"],
+            ["created", "string"],
+          ],
+          `runs[${k}].`,
+        )
+      : [`runs[${k}] is ${typeOf(run)}, not object`],
+  );
+}
+
+/** The fields of a run (`comparerun/1`) which the dashboard reads, with their types. */
+const RUN_FIELDS = [
+  ["id", "string"],
+  ["created", "string"],
+  ["measured.first", "string"],
+  ["measured.last", "string"],
+  ["engines", "array"],
+  ["packages", "object"],
+  ["python", "array"],
+  ["machines", "array"],
+  ["datasets", "array"],
+  ["thinning.tolerance", "number"],
+  ["thinning.resolution", "number"],
+  ["notes.timings", "string"],
+  ["notes.run", "string|null"],
+  ["bytes", "number"],
+];
+
+/**
+ * What the dashboard cannot read in a published run: nothing for a run it reads, else a sentence
+ * per problem which names the field.
+ *
+ * @param {unknown} run the parsed `run.json`
+ * @returns {string[]} the problems
+ */
+export function runProblems(run) {
+  if (typeOf(run) !== "object") return [`it is ${typeOf(run)}, not an object`];
+  if (run.contract !== RUN_CONTRACT) return [`it is no ${RUN_CONTRACT} but ${run.contract ?? "has no contract"}`];
+  const problems = fieldProblems(run, RUN_FIELDS);
+  if (Array.isArray(run.datasets)) {
+    run.datasets.forEach((dataset, k) => {
+      problems.push(
+        ...(typeOf(dataset) === "object"
+          ? fieldProblems(
+              dataset,
+              [
+                ["id", "string"],
+                ["version", "string"],
+                ["models", "number"],
+              ],
+              `datasets[${k}].`,
+            )
+          : [`datasets[${k}] is ${typeOf(dataset)}, not object`]),
+      );
+    });
+  }
+  return problems;
+}
+
 /** The phases of rows, in the order of `PHASES`, others after them by name. */
 export function phasesOf(rows) {
   const found = new Set();
