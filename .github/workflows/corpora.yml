@@ -25,7 +25,7 @@ on:
       sbmlsim-branch:
         description: the branch of sbmlsim the run follows
         required: false
-        default: feat/engine-removal
+        default: develop
 
 permissions:
   contents: read
@@ -35,9 +35,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # the branch of sbmlsim without engines until it is released as 0.61.0,
-  # then `develop`
-  SBMLSIM_BRANCH: ${{ inputs.sbmlsim-branch || 'feat/engine-removal' }}
+  # sbmlsim without engines is released (0.61.0 and later) and its branch
+  # `feat/engine-removal` is gone: the runs follow `develop`
+  SBMLSIM_BRANCH: ${{ inputs.sbmlsim-branch || 'develop' }}
 
 jobs:
   corpus:
