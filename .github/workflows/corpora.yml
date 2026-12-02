@@ -171,7 +171,7 @@ jobs:
           uv run --no-sync python -m sbmlsim_compare baseline results --check --engines $CHECKED | tee results/differences.txt
         else
           # every model of the corpus, also one the run lost (`--full`)
-          uv run --no-sync python -m sbmlsim_compare baseline results --check --full --engines $CHECKED | tee results/differences.txt
+          uv run --no-sync python -m sbmlsim_compare baseline results --check --full --corpus "$CORPUS" --engines $CHECKED | tee results/differences.txt
         fi
     - name: Upload the measurements
       if: ${{ always() }}
@@ -207,7 +207,9 @@ jobs:
         pattern: measurements-biomodels-amici-*
         path: shards
     - name: Compare every entry with the baseline
-      run: uv run --no-sync python -m sbmlsim_compare baseline shards --check --full --engines amici
+      # `--corpus`: shards which measured nothing of AMICI fail the check, and
+      # are not an empty and green one
+      run: uv run --no-sync python -m sbmlsim_compare baseline shards --check --full --corpus biomodels --engines amici
 
   native:
     name: native (${{ matrix.corpus }})

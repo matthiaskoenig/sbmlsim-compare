@@ -67,3 +67,34 @@ def test_an_unknown_corpus_is_a_bad_command_line() -> None:
     with pytest.raises(SystemExit) as raised:
         main(["run", "unknown-corpus"])
     assert raised.value.code == 2
+
+
+def test_a_full_check_of_an_engine_without_measurements_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # the shards of AMICI on BioModels all failed: their artifacts hold no
+    # measurement of AMICI, which is no green check
+    saved = tmp_path / "baselines" / "biomodels"
+    saved.mkdir(parents=True)
+    (saved / "amici.json").write_text(
+        '{"corpus": "biomodels", "version": "v1", "engine": "amici", '
+        '"n_models": 1, "n_passed": 1, "outcomes": {"BIOMD1": "pass"}}',
+        encoding="utf-8",
+    )
+    (tmp_path / "shards").mkdir()
+    arguments = [
+        "baseline",
+        str(tmp_path / "shards"),
+        "--baselines",
+        str(tmp_path / "baselines"),
+        "--check",
+        "--full",
+        "--engines",
+        "amici",
+    ]
+    assert main([*arguments, "--corpus", "biomodels"]) == 1
+    out = capsys.readouterr().out
+    assert "biomodels amici BIOMD1: not measured, the baseline pass" in out
+    # without the corpus an empty run compares nothing, which fails as well
+    assert main(arguments) == 1
+    assert "nothing was measured" in capsys.readouterr().out

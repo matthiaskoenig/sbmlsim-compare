@@ -167,6 +167,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="the run is of another version of the corpus: compare the models the baseline has",
     )
+    baseline.add_argument(
+        "--corpus",
+        help="the corpus of a full run, whose baselines an engine without measurements is "
+        "compared with; the corpora of the measurements without",
+    )
     select = commands.add_parser(
         "select", help="select the entries of a corpus and write their list"
     )
@@ -319,7 +324,16 @@ def _baseline(arguments: argparse.Namespace) -> int:
             print(path)
         return 0
     differences = baselines.differences(
-        documents, arguments.baselines, arguments.full, arguments.any_version
+        [
+            d
+            for d in documents
+            if not arguments.corpus or d["corpus"]["name"] == arguments.corpus
+        ],
+        arguments.baselines,
+        arguments.full,
+        arguments.any_version,
+        corpus=arguments.corpus,
+        engines=arguments.engines,
     )
     for line in differences:
         print(line)

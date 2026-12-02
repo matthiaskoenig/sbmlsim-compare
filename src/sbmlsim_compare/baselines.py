@@ -143,6 +143,8 @@ def differences(
     directory: Path,
     full: bool = False,
     any_version: bool = False,
+    corpus: str | None = None,
+    engines: Iterable[str] | None = None,
 ) -> list[str]:
     """Get every outcome of measurements which differs from its baseline.
 
@@ -159,13 +161,23 @@ def differences(
             baseline, e.g. the head of a repository of models: the outcomes
             of the models the baseline has are compared and a model it does
             not have is no difference.
+        corpus: the corpus of a full run, which names the baselines a run
+            without measurements is compared with; the corpora of the
+            measurements without.
+        engines: the engines of a full run: an engine with a baseline of the
+            corpus but no measurement is a difference for every model of its
+            baseline; every engine with a baseline of the corpus without.
 
     Returns:
         A line per difference, empty when every outcome is the one of its
         baseline.
     """
+    documents = list(documents)
     lines = []
-    for (corpus, version, engine), outcomes in sorted(group(documents).items()):
+    groups = group(documents)
+    if full:
+        lines.extend(_unmeasured(groups, directory, corpus, engines))
+    for (corpus, version, engine), outcomes in sorted(groups.items()):
         previous = read(directory, corpus, engine)
         if previous is None:
             lines.append(f"{corpus} {engine}: no baseline")
@@ -193,5 +205,46 @@ def differences(
                 f"{corpus} {engine} {model_id}: not measured, the baseline {value}"
                 for model_id, value in sorted(expected.items())
                 if model_id not in outcomes
+            )
+    return lines
+
+
+def _unmeasured(
+    groups: Mapping[tuple[str, str, str], Mapping[str, str]],
+    directory: Path,
+    corpus: str | None,
+    engines: Iterable[str] | None,
+) -> list[str]:
+    """Get the differences of the engines of a full run which measured nothing.
+
+    An engine which has a baseline of the corpus but not one measurement, e.g.
+    after every shard of its run failed, has measured none of the models of
+    its baseline; a check which only looked at the measurements would pass.
+    """
+    corpora = {corpus} if corpus else {key[0] for key in groups}
+    if not corpora:
+        return ["nothing was measured"]
+    measured = {(key[0], key[2]) for key in groups}
+    lines = []
+    for name in sorted(corpora):
+        if engines is None:
+            folder = Path(directory) / name
+            names = sorted(p.stem for p in folder.glob("*.json"))
+        else:
+            names = sorted(set(engines))
+        for engine in names:
+            if (name, engine) in measured:
+                continue
+            previous = read(directory, name, engine)
+            if previous is None:
+                continue
+            expected = previous.get("outcomes", {})
+            lines.append(
+                f"{name} {engine}: not measured, the baseline has "
+                f"{len(expected)} models"
+            )
+            lines.extend(
+                f"{name} {engine} {model_id}: not measured, the baseline {value}"
+                for model_id, value in sorted(expected.items())
             )
     return lines

@@ -128,3 +128,50 @@ def test_a_run_of_another_version_compares_the_models_of_the_baseline(
     assert baselines.differences(run, tmp_path, any_version=True) == [
         "sbml-testsuite core b: differs, the baseline pass"
     ]
+
+
+def test_a_full_run_without_measurements_of_an_engine_is_a_difference(
+    tmp_path: Path,
+) -> None:
+    baselines.write(
+        [
+            _document("00001", "pass"),
+            _document("00001", "pass", engine="amici"),
+            _document("00002", "tolerance", engine="amici"),
+        ],
+        tmp_path,
+    )
+    # the core measured, AMICI not at all: every model of its baseline is
+    # not measured, not silently skipped
+    run = [_document("00001", "pass")]
+    assert baselines.differences(run, tmp_path) == []
+    assert baselines.differences(
+        run, tmp_path, full=True, engines=["core", "amici"]
+    ) == [
+        "sbml-testsuite amici: not measured, the baseline has 2 models",
+        "sbml-testsuite amici 00001: not measured, the baseline pass",
+        "sbml-testsuite amici 00002: not measured, the baseline tolerance",
+    ]
+    # without the engines named, every engine of a baseline of the corpus
+    assert baselines.differences(run, tmp_path, full=True)[0] == (
+        "sbml-testsuite amici: not measured, the baseline has 2 models"
+    )
+
+
+def test_a_full_check_of_an_empty_run_is_a_difference(tmp_path: Path) -> None:
+    baselines.write([_document("00001", "pass", engine="amici")], tmp_path)
+    assert baselines.differences(
+        [], tmp_path, full=True, corpus="sbml-testsuite", engines=["amici"]
+    ) == [
+        "sbml-testsuite amici: not measured, the baseline has 1 models",
+        "sbml-testsuite amici 00001: not measured, the baseline pass",
+    ]
+    # nothing measured and no corpus named: nothing can be compared
+    assert baselines.differences([], tmp_path, full=True) == ["nothing was measured"]
+    # an engine without a baseline of the corpus expects nothing
+    assert (
+        baselines.differences(
+            [], tmp_path, full=True, corpus="sbml-testsuite", engines=["copasi"]
+        )
+        == []
+    )
