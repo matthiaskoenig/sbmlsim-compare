@@ -65,7 +65,7 @@ dependencies = [
 	"pint>=0.26.1",
 	# the non-compartmental analysis of a PK observable of a scan
 	# (`sbmlsim_compare.simulator.pk`), imported when one is compiled
-	"pkpdutils>=2.0.1",
+	"pkpdutils>=2.0.2",
 ]
 
 [project.optional-dependencies]
