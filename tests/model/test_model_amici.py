@@ -4,6 +4,8 @@ import importlib
 import logging
 import math
 import os
+import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -28,6 +30,7 @@ from sbmlsim_compare.model import RoadrunnerSBMLModel, load_model, model_amici
 from sbmlsim_compare.model.model_amici import (
     AMICI_ATOL_FACTOR,
     CACHE_ENV,
+    COMPILE_FLAGS,
     FIRED_PREFIX,
     FIRST_PREFIX,
     SWITCH_PREFIX,
@@ -35,6 +38,7 @@ from sbmlsim_compare.model.model_amici import (
     AmiciSBMLModel,
     amici_sbml,
     cache_key,
+    compile_flags,
     compiled_dir,
     using_cache,
     vector_array,
@@ -828,6 +832,62 @@ def test_the_cache_reuses_a_compiled_model(
     # another model is compiled
     with pytest.raises(AssertionError, match="compiled again"):
         AmiciSBMLModel(source=sbml(CACHED.format(k=0.5)))
+
+
+def test_a_model_is_compiled_without_contraction(cached: tuple[Path, str, str]) -> None:
+    """Every source of a model is compiled with `COMPILE_FLAGS`, see there."""
+    root, key, _ = cached
+    ninja = (root / key / "build_model_ext" / "build.ninja").read_text()
+    flags = [line for line in ninja.splitlines() if line.strip().startswith("FLAGS =")]
+    assert flags
+    assert all(COMPILE_FLAGS in line for line in flags)
+
+
+@pytest.mark.skipif(
+    platform.machine() != "x86_64" or shutil.which("objdump") is None,
+    reason="the instructions are read with objdump on x86-64",
+)
+def test_a_compiled_model_has_no_fused_multiply_add(
+    cached: tuple[Path, str, str],
+) -> None:
+    """The extension of a model, AMICI and SUNDIALS linked in, has no fused multiply-add.
+
+    Neither the compilation of the model nor the build of AMICI contracts
+    one (`COMPILE_FLAGS`, `tool.uv.extra-build-variables`), also where the
+    compiler targets x86-64-v3, as the gcc of a hosted runner of GitHub.
+    """
+    root, key, _ = cached
+    (extension,) = (root / key).glob("*/_*.so")
+    code = subprocess.run(
+        ["objdump", "-d", str(extension)], capture_output=True, text=True, check=True
+    ).stdout
+    fused = re.findall(r"\bv?fn?m(?:add|sub)\d{3}[sp][sd]\b", code)
+    assert fused == []
+
+
+def test_the_flags_of_the_environment_follow_the_pinned_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("CFLAGS", raising=False)
+    monkeypatch.delenv("CXXFLAGS", raising=False)
+    assert compile_flags() == {"CFLAGS": COMPILE_FLAGS, "CXXFLAGS": COMPILE_FLAGS}
+    key = cache_key("<sbml/>")
+    monkeypatch.setenv("CXXFLAGS", "-O2")
+    assert compile_flags()["CXXFLAGS"] == f"{COMPILE_FLAGS} -O2"
+    # a model compiled with other flags is another model of the cache
+    assert cache_key("<sbml/>") != key
+
+
+def test_the_flags_are_set_during_a_compilation_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("CFLAGS", raising=False)
+    monkeypatch.setenv("CXXFLAGS", "-O2")
+    with model_amici._compiler_flags():
+        assert os.environ["CFLAGS"] == COMPILE_FLAGS
+        assert os.environ["CXXFLAGS"] == f"{COMPILE_FLAGS} -O2"
+    assert "CFLAGS" not in os.environ
+    assert os.environ["CXXFLAGS"] == "-O2"
 
 
 def test_a_compilation_which_did_not_end_is_removed(

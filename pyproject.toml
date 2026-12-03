@@ -156,6 +156,15 @@ error-on-warning = true
 # of the editable install, which `importlib.metadata` reads
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/sbmlsim_compare/__init__.py" }]
 
+[tool.uv.extra-build-variables]
+# AMICI is built from source, its library (CVODES, the dense solvers, the
+# vectors of SUNDIALS) without a fused multiply-add which the compiler would
+# contract, as every model it compiles (`model_amici.COMPILE_FLAGS`): the gcc
+# of a hosted runner of GitHub targets x86-64-v3 and contracts by default, which
+# moved the numbers of AMICI away from the ones of a machine whose compiler
+# targets x86-64. uv builds the package again when they change
+amici = { CFLAGS = "-ffp-contract=off", CXXFLAGS = "-ffp-contract=off" }
+
 [tool.uv.sources]
 # the builds of the branch `develop` of libroadrunner, a package index of their
 # wheels (matthiaskoenig/roadrunner-wheels, versions `<version>.dev<run>`);

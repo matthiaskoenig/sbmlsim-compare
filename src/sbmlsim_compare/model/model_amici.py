@@ -161,8 +161,22 @@ _CACHE: ContextVar[Path | None] = ContextVar("sbmlsim_amici_cache", default=None
 
 #: the version of the way sbmlsim compiles a model with AMICI, part of the key
 #: of the cache: a change of the options or of the files of a compiled model
-#: raises it
-CACHE_FORMAT = 3
+#: raises it (4: the models are compiled with `COMPILE_FLAGS`)
+CACHE_FORMAT = 4
+
+#: the flags of the compiler with which a model is compiled, before the flags
+#: of `CFLAGS` and `CXXFLAGS` of the environment, see `compile_flags`: no fused
+#: multiply-add contracted from a multiplication and an addition, which GCC and
+#: Clang do by default (`-ffp-contract=fast` of GNU C and C++, `on` of Clang)
+#: where the target has one. The compiler of a hosted runner of GitHub (gcc 15
+#: of Ubuntu 26.04, the architecture variant amd64v3) targets x86-64-v3, which
+#: has it, so AMICI computed other numbers there than on a machine whose
+#: compiler targets x86-64: the difference to the core of BIOMD0000000820 was
+#: 2.5e-8 on every runner and 2.7e-7 on an Ubuntu 24.04 workstation, of
+#: BIOMD0000000466 5.1e-7 and 1.3e-7. Without the contraction the numbers are
+#: the same bitwise on both, whatever the CPU. `pyproject.toml` builds AMICI
+#: itself with the flag as well (`tool.uv.extra-build-variables`)
+COMPILE_FLAGS = "-ffp-contract=off"
 
 #: the options of AMICI's compilation of a model: no observables (the values
 #: are the states and the expressions; AMICI 1.2 fails to build an event
@@ -1771,8 +1785,8 @@ def cache_key(sbml: str) -> str:
     """Get the key of a compiled model in the cache.
 
     The SHA-256 of the SBML AMICI compiles, the version of AMICI, the
-    version and the implementation of python, the machine, the options of the
-    compilation and `CACHE_FORMAT`.
+    version and the implementation of python, the machine, the options and
+    the flags of the compilation (`compile_flags`) and `CACHE_FORMAT`.
 
     Args:
         sbml: the SBML AMICI compiles, see `amici_sbml`.
@@ -1789,6 +1803,7 @@ def cache_key(sbml: str) -> str:
         sys.implementation.cache_tag or "",
         platform.machine(),
         repr(sorted(IMPORT_OPTIONS.items())),
+        repr(compile_flags()),
         str(CACHE_FORMAT),
     ):
         digest.update(part.encode("utf-8"))
@@ -1892,6 +1907,7 @@ def _compile(sbml: str, key: str, target: Path, label: str) -> None:
         with (
             _COMPILE_LOCK,
             _build_tools_on_path(),
+            _compiler_flags(),
             _quiet(),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -1970,6 +1986,36 @@ def _build_tools_on_path() -> Generator[None]:
             del os.environ["PATH"]
         else:
             os.environ["PATH"] = before
+
+
+def compile_flags() -> dict[str, str]:
+    """Get the flags of the compilation of a model, by the variable of the environment.
+
+    `CFLAGS` and `CXXFLAGS`: `COMPILE_FLAGS` and then the value of the
+    variable in the environment, if any, so a flag of the environment
+    overrides one of `COMPILE_FLAGS`. The CMake of AMICI reads them when it
+    configures the directory of the build, which every compilation creates.
+    """
+    return {
+        name: " ".join(f for f in (COMPILE_FLAGS, os.environ.get(name, "")) if f)
+        for name in ("CFLAGS", "CXXFLAGS")
+    }
+
+
+@contextlib.contextmanager
+def _compiler_flags() -> Generator[None]:
+    """Set the flags of the compilation of a model during it, see `compile_flags`."""
+    flags = compile_flags()
+    before = {name: os.environ.get(name) for name in flags}
+    os.environ.update(flags)
+    try:
+        yield
+    finally:
+        for name, value in before.items():
+            if value is None:
+                del os.environ[name]
+            else:
+                os.environ[name] = value
 
 
 @contextlib.contextmanager
