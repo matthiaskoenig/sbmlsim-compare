@@ -13,6 +13,12 @@ task, by the native rule:
   compiles, with its settings of CVODE, so the two run the same simulation on
   the same build of libroadrunner (the weekly run builds the commit of the
   wheel it installed, `native roadrunner-commit`).
+- the C++ path of AMICI (`amici`, `cpp`) with the Python path of AMICI in
+  sbmlsim-compare (`amici`, `python`), on its output `timed`, every call the
+  Python path made into AMICI in the timed simulation (`amici_path`): the
+  harness links the library of the model the extension of the Python path
+  links, whose sha256 both record as `engine.options`, and replays the calls.
+  AMICI is an extra, so its paths are checked when `engines` names it.
 
 The native rule: every value bit for bit equal where both ran on glibc, and
 within a relative 1e-7 of the reference elsewhere (`NATIVE_RTOL`, the rule of
@@ -79,18 +85,27 @@ from sbmlsim_compare.native import outputs, tasks
 #: run on glibc (macOS, windows), the rule of the tests of sbmlsim-core
 NATIVE_RTOL: Final = 1e-7
 
-#: the paths a run can measure, by name: the engine of the native path
+#: the paths a run can measure, by name: the engine of the native path, the
+#: first of the engines of a path which has several (`NATIVE_PAIRS`)
 PATH_ENGINES: Final[dict[str, str]] = {
     "python": "core",
     "rust": "core",
     "cpp": "roadrunner",
 }
 
-#: the pairs of a native path and the Python path of its engine
-NATIVE_PAIRS: Final[dict[str, tuple[str, str]]] = {
-    "rust": ("core", "python"),
-    "cpp": ("roadrunner", "python"),
+#: the pairs of a native path of an engine and the Python path of the engine
+NATIVE_PAIRS: Final[dict[tuple[str, str], tuple[str, str]]] = {
+    ("core", "rust"): ("core", "python"),
+    ("roadrunner", "cpp"): ("roadrunner", "python"),
+    ("amici", "cpp"): ("amici", "python"),
 }
+
+#: the engines whose native paths a check reads without a choice: AMICI is
+#: an extra, which a run measures when it is asked to (`engines`)
+DEFAULT_ENGINES: Final = ("core", "roadrunner")
+
+#: the engines which have a native path
+NATIVE_ENGINES: Final = tuple(dict.fromkeys(engine for engine, _ in NATIVE_PAIRS))
 
 #: the outcomes which fail the check
 FAILING: Final = ("missing", "differs", "changed")
@@ -123,8 +138,8 @@ class Row:
         model: the id of the model.
         path: the path.
         engine: the engine of the path.
-        against: the reference, `core python`, `roadrunner python`, or `-`
-            for a reference itself.
+        against: the reference, `core python`, `roadrunner python`,
+            `amici python`, or `-` for a reference itself.
         outcome: `pass`, `differs`, `missing`, `not_compared`, `changed`
             (another agreement with the core than the baseline's), `new`
             (an agreement with the core of a model without a baseline) or
@@ -377,6 +392,7 @@ def _reference_row(
 def _native_row(
     reference: Mapping[str, Any] | None,
     document: Mapping[str, Any] | None,
+    engine: str,
     path: str,
     corpus: str,
     model: str,
@@ -392,8 +408,7 @@ def _native_row(
     A difference of the outputs of a model the baseline lists as unstable
     (`unstable`, its reason) is `unstable`.
     """
-    engine = PATH_ENGINES[path]
-    against = " ".join(NATIVE_PAIRS[path])
+    against = " ".join(NATIVE_PAIRS[engine, path])
     if document is None:
         return Row(
             corpus, model, path, engine, against, "missing", "no measurement"
@@ -407,7 +422,11 @@ def _native_row(
         row.outcome, row.message = "not_compared", "no measurement of the Python path"
         return row, False
     code, ref_code = document["status"]["code"], reference["status"]["code"]
-    if path == "cpp" and code == m.UNSUPPORTED and _harness_refused(document, task):
+    if (
+        path == "cpp"
+        and code == m.UNSUPPORTED
+        and _harness_refused(document, task, engine)
+    ):
         row.outcome, row.message = "not_compared", document["status"].get("message")
         return row, False
     if code != ref_code:
@@ -459,15 +478,21 @@ CPP_LOAD_FAILURE: Final = "roadrunner cannot load the model: "
 
 
 def _harness_refused(
-    document: Mapping[str, Any], task: Mapping[str, Any] | None
+    document: Mapping[str, Any], task: Mapping[str, Any] | None, engine: str
 ) -> bool:
-    """Get whether the C++ harness refused a task: the reason of the task, else of the measurement.
+    """Get whether a C++ harness refused a task: the reason of the task, else of the measurement.
 
-    The harness answers a task it does not execute (`roadrunner.unsupported`
-    of the task) with the status `unsupported` and that reason; without the
-    task (a check without `--tasks`) the reason of the measurement tells it,
-    every `unsupported` but a model roadrunner cannot load.
+    The harness of roadrunner answers a task it does not execute
+    (`roadrunner.unsupported` of the task) with the status `unsupported` and
+    that reason; without the task (a check without `--tasks`) the reason of
+    the measurement tells it, every `unsupported` but a model roadrunner
+    cannot load. The C++ path of AMICI refuses a task the Python path of
+    AMICI did not simulate, which has no replay (`amici_path.NO_REPLAY`).
     """
+    if engine == "amici":
+        from sbmlsim_compare.native.amici_path import NO_REPLAY
+
+        return document["status"].get("message") == NO_REPLAY
     if task is not None and task.get("roadrunner") is not None:
         return bool(task["roadrunner"].get("unsupported"))
     message = str(document["status"].get("message") or "")
@@ -727,6 +752,7 @@ def check(
     tasks_directory: Path | None = None,
     baselines: Path = BASELINES,
     allow_other_build: bool = False,
+    engines: Sequence[str] = DEFAULT_ENGINES,
 ) -> CheckResult:
     """Check that the paths of every model measured the same simulation, see the module.
 
@@ -742,6 +768,7 @@ def check(
             than the bindings by the scaled criterion, saying so, instead of
             reporting it as a difference (the weekly run on the head of
             develop of sbmlsim-core).
+        engines: the engines whose native paths of `paths` are checked.
 
     Returns:
         The check.
@@ -757,6 +784,7 @@ def check(
         tasks_directory,
         baselines,
         allow_other_build,
+        engines,
     )
 
 
@@ -766,6 +794,7 @@ def check_directory(
     tasks_directory: Path | None = None,
     baselines: Path = BASELINES,
     allow_other_build: bool = False,
+    engines: Sequence[str] = DEFAULT_ENGINES,
 ) -> CheckResult:
     """Check the measurements of a directory model by model, see `check`.
 
@@ -776,7 +805,12 @@ def check_directory(
     runner. The result is the one of `check` of all of them.
     """
     return _check_models(
-        m.read_by_model(out), paths, tasks_directory, baselines, allow_other_build
+        m.read_by_model(out),
+        paths,
+        tasks_directory,
+        baselines,
+        allow_other_build,
+        engines,
     )
 
 
@@ -791,6 +825,7 @@ def _check_models(
     tasks_directory: Path | None,
     baselines: Path,
     allow_other_build: bool,
+    engines: Sequence[str] = DEFAULT_ENGINES,
 ) -> CheckResult:
     """Check the measurements of models, given the ones of a model at a time, see `check`."""
     versions: dict[str, str] = {}
@@ -806,7 +841,11 @@ def _check_models(
             key = (task["corpus"]["name"], str(task["model"]["id"]))
             found_tasks[key] = _task_summary(task)
             versions.setdefault(key[0], task["corpus"]["version"])
-    natives = [p for p in NATIVE_PAIRS if p in paths]
+    natives = [
+        (engine, path)
+        for engine, path in NATIVE_PAIRS
+        if path in paths and engine in engines
+    ]
     known: dict[str, dict[str, Any]] = {}
     looked: set[str] = set()
     rows: list[Row] = []
@@ -822,27 +861,32 @@ def _check_models(
             known.update(read_baselines(baselines, {corpus}))
         task = found_tasks.get((corpus, model))
         task_sha = None if task is None else task["sha256"]
-        for engine in dict.fromkeys(NATIVE_PAIRS[p][0] for p in ["rust", *natives]):
+        # the Python path of every engine of a native path checked, and the
+        # one of the core, the reference of every engine, when it is checked
+        for engine in dict.fromkeys(
+            [*(["core"] if "core" in engines else []), *(e for e, _ in natives)]
+        ):
             rows.append(
                 _reference_row(
                     found.get((engine, "python")), engine, corpus, model, task_sha
                 )
             )
-        for path in natives:
-            reference = found.get(NATIVE_PAIRS[path])
+        for engine, path in natives:
+            reference = found.get(NATIVE_PAIRS[engine, path])
             row, was_compared = _native_row(
                 reference,
-                found.get((PATH_ENGINES[path], path)),
+                found.get((engine, path)),
+                engine,
                 path,
                 corpus,
                 model,
                 task if task is not None else {"sha256": None},
                 allow_other_build,
-                _native_unstable(known.get(corpus), path, model),
+                _native_unstable(known.get(corpus), engine, path, model),
             )
             rows.append(row)
             compared += int(was_compared)
-        if "cpp" in natives:
+        if BASELINE_PATH in natives:
             rows.append(
                 _core_row(
                     found.get(("core", "python")),
@@ -880,10 +924,10 @@ def _check_models(
 
 
 def _native_unstable(
-    baseline: Mapping[str, Any] | None, path: str, model: str
+    baseline: Mapping[str, Any] | None, engine: str, path: str, model: str
 ) -> str | None:
     """Get the reason a baseline lists the comparison of a native path of a model as unstable, `None` without one."""
-    if baseline is None or path != BASELINE_PATH[1]:
+    if baseline is None or (engine, path) != BASELINE_PATH:
         return None
     entry = baseline.get("native_unstable", {}).get(model)
     if entry is None:
@@ -906,8 +950,10 @@ def record_agreements(result: CheckResult, out: Path) -> list[Path]:
     Returns:
         The measurements written.
     """
-    by_key: dict[tuple[str, str, str, str], Row] = {
-        (r.corpus, r.model, r.path, r.against): r for r in result.rows if r.agreement
+    by_key: dict[tuple[str, str, str, str, str], Row] = {
+        (r.corpus, r.model, r.engine, r.path, r.against): r
+        for r in result.rows
+        if r.agreement
     }
     written = []
     # one measurement at a time: the files are listed first, since every one
@@ -916,14 +962,9 @@ def record_agreements(result: CheckResult, out: Path) -> list[Path]:
         document = m.load_measurement(file)
         if document is None or "task" not in document or document["path"] == "python":
             continue
-        key = (
-            document["corpus"]["name"],
-            str(document["model"]["id"]),
-            document["path"],
-        )
-        native = by_key.get(
-            (*key, " ".join(NATIVE_PAIRS.get(document["path"], ("", ""))))
-        )
+        engine_path = (document["engine"]["name"], document["path"])
+        key = (document["corpus"]["name"], str(document["model"]["id"]), *engine_path)
+        native = by_key.get((*key, " ".join(NATIVE_PAIRS.get(engine_path, ("", "")))))
         core = by_key.get((*key, "core python"))
         if native is None and core is None:
             continue
@@ -987,7 +1028,7 @@ def markdown(result: CheckResult) -> str:
     if result.compared == 0:
         verdict += " (nothing was compared)"
     lines += [f"{verdict}: {result.compared} comparisons, {summary}."]
-    for engine, native in (("core", "rust"), ("roadrunner", "cpp")):
+    for engine, native in NATIVE_PAIRS:
         overhead = _overhead(result, engine, native)
         if overhead:
             lines += ["", overhead]
@@ -1001,10 +1042,10 @@ def not_simulated(result: CheckResult) -> list[str]:
     for row in result.rows:
         if row.against == "-" or (row.path, row.against) == ("cpp", "core python"):
             continue
-        totals[row.corpus, row.path] += 1
+        totals[row.corpus, f"{row.engine} {row.path}"] += 1
         if row.outcome == "not_compared":
             reason = (row.message or "").split(":")[0]
-            counts[row.corpus, row.path][reason] += 1
+            counts[row.corpus, f"{row.engine} {row.path}"][reason] += 1
     lines = []
     for (corpus, path), total in sorted(totals.items()):
         found = counts.get((corpus, path))
@@ -1029,7 +1070,7 @@ def _overhead(result: CheckResult, engine: str, native: str) -> str:
     for row in result.rows:
         if row.engine != engine or row.against not in (
             "-",
-            " ".join(NATIVE_PAIRS[native]),
+            " ".join(NATIVE_PAIRS[engine, native]),
         ):
             continue
         if row.path == native and row.other_build:

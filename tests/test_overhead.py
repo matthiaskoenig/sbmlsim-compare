@@ -1,0 +1,147 @@
+"""The overhead of the Python bindings: the native paths against the Python paths of the engines."""
+
+import math
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from sbmlsim_compare import overhead
+
+#: the medians of the phases of the paths of two models, in seconds
+TIMES: dict[tuple[str, str, str], dict[str, float]] = {
+    ("demo", "core", "python"): {"load": 0.02, "simulate": 4e-4},
+    ("demo", "core", "rust"): {"instantiate": 1e-4, "simulate": 1e-4},
+    ("demo", "roadrunner", "python"): {"load": 0.03, "simulate": 8e-4},
+    ("demo", "roadrunner", "cpp"): {"load": 0.003, "simulate": 2e-4},
+    ("demo", "amici", "python"): {"load": 0.05, "simulate": 5e-3},
+    ("demo", "amici", "cpp"): {"load": 2e-5, "simulate": 2.5e-3},
+    ("hctz", "core", "python"): {"load": 0.01, "simulate": 1e-3},
+    ("hctz", "core", "rust"): {"instantiate": 2e-4, "simulate": 8e-4},
+    ("hctz", "roadrunner", "python"): {"load": 0.04, "simulate": 2e-3},
+    ("hctz", "roadrunner", "cpp"): {"load": 0.01, "simulate": 1e-3},
+}
+
+
+def _document(
+    model: str, engine: str, path: str, proven: bool = True
+) -> dict[str, Any]:
+    agreement = None
+    if path != "python":
+        agreement = {"passed": proven, "criterion": {"kind": "native"}}
+    return {
+        "corpus": {"name": "benchmark"},
+        "model": {"id": model},
+        "engine": {"name": engine},
+        "path": path,
+        "status": {"code": "ok"},
+        "task": {"file": f"benchmark/{model}/task.json", "sha256": "0"},
+        "timings": {
+            phase: {"median": value}
+            for phase, value in TIMES[model, engine, path].items()
+        },
+        "agreement": {"core": None, "python": agreement},
+    }
+
+
+def _documents(**unproven: str) -> list[dict[str, Any]]:
+    return [
+        _document(model, engine, path, proven=unproven.get(model) != engine)
+        for model, engine, path in TIMES
+    ]
+
+
+def test_the_overhead_of_a_pair_is_its_python_over_its_native_time() -> None:
+    found = overhead.pairs(_documents())
+    assert [(p.model, p.engine, p.native_path) for p in found] == [
+        ("demo", "core", "rust"),
+        ("demo", "roadrunner", "cpp"),
+        ("demo", "amici", "cpp"),
+        ("hctz", "core", "rust"),
+        ("hctz", "roadrunner", "cpp"),
+    ]
+    core = found[0]
+    # the load of the core is `load_model` against the instantiation of the module
+    assert core.times("load") == (1e-4, 0.02)
+    assert core.ratio("load") == pytest.approx(200.0)
+    assert core.ratio("simulate") == pytest.approx(4.0)
+    assert core.difference("simulate") == pytest.approx(3e-4)
+
+
+def test_the_means_are_geometric_over_the_ratios_and_medians_of_the_differences() -> (
+    None
+):
+    averaged = overhead.means(overhead.pairs(_documents()))
+    core = averaged["core", "simulate"]
+    assert core.ratio == pytest.approx(math.sqrt(4.0 * 1.25))
+    assert core.difference == pytest.approx((3e-4 + 2e-4) / 2)
+    assert core.models == 2
+    assert averaged["amici", "simulate"].models == 1
+
+
+def test_a_pair_which_is_not_proven_is_left_out() -> None:
+    found = overhead.pairs(_documents(hctz="roadrunner"))
+    assert not next(
+        p for p in found if (p.model, p.engine) == ("hctz", "roadrunner")
+    ).proven
+    averaged = overhead.means(found)
+    assert averaged["roadrunner", "simulate"].models == 1
+    assert averaged["roadrunner", "simulate"].ratio == pytest.approx(4.0)
+    assert (
+        "not proven, and left out of the means: hctz (roadrunner)"
+        in overhead.markdown(found)
+    )
+
+
+def test_every_path_is_relative_to_sbmlsim_core_native() -> None:
+    found = overhead.pairs(_documents())
+    relative = overhead.relative_to_core(found, "simulate")
+    assert relative["demo", "core", "rust"] == 1.0
+    assert relative["demo", "core", "python"] == pytest.approx(4.0)
+    assert relative["demo", "amici", "cpp"] == pytest.approx(25.0)
+    assert relative["hctz", "roadrunner", "python"] == pytest.approx(2.5)
+    means = overhead.relative_means(found, "simulate")
+    assert means["core", "rust"].ratio == 1.0
+    assert means["roadrunner", "cpp"].ratio == pytest.approx(math.sqrt(2.0 * 1.25))
+    # a model without a proven native time of the core has no ratio
+    without = overhead.pairs(_documents(hctz="core"))
+    assert not any(
+        key[0] == "hctz" for key in overhead.relative_to_core(without, "simulate")
+    )
+
+
+def test_the_page_gets_the_tables_between_its_markers(tmp_path: Path) -> None:
+    page = tmp_path / "benchmarks.md"
+    page.write_text(f"# Benchmarks\n\n{overhead.START}\nold\n{overhead.END}\n\nafter\n")
+    overhead.write_page(overhead.pairs(_documents()), page)
+    text = page.read_text()
+    assert "old" not in text
+    assert text.endswith(f"{overhead.END}\n\nafter\n")
+    assert (
+        "| demo | sbmlsim-core | Rust | 0.1 | 20 | 200 | 19.9 | 0.1 | 0.4 | 4 | 0.3 |"
+        in text
+    )
+    assert (
+        "| **mean of 2** | sbmlsim-core | Rust |  |  | 100 | 14.8 |  |  | 2.24 | 0.25 |"
+        in text
+    )
+    assert "| **geometric mean of 2** | sbmlsim-core | Rust | 1 | 1 |" in text
+    with pytest.raises(ValueError, match="no markers"):
+        overhead.write_page([], tmp_path / "other.md") if (
+            tmp_path / "other.md"
+        ).write_text("x") else None
+
+
+def test_the_figures_are_drawn_from_the_pairs(tmp_path: Path) -> None:
+    written = overhead.figures(overhead.pairs(_documents()), tmp_path / "native.svg")
+    assert written == [tmp_path / "native.svg", tmp_path / "native-means.svg"]
+    for path in written:
+        assert path.read_text(encoding="utf-8").lstrip().startswith("<svg")
+    with pytest.raises(ValueError, match="No pair"):
+        overhead.figures(overhead.pairs([]), tmp_path / "none.svg")
+
+
+def test_the_page_of_the_benchmark_has_the_markers_of_the_native_paths() -> None:
+    page = Path(__file__).resolve().parents[1] / "docs" / "benchmarks.md"
+    text = page.read_text(encoding="utf-8")
+    assert text.index(overhead.START) < text.index(overhead.END)

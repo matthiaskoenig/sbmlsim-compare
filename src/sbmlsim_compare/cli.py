@@ -14,6 +14,8 @@ python -m sbmlsim_compare fetch sbml-testsuite biomodels
 
 # the summary of a directory of measurements, and the page of the benchmark
 python -m sbmlsim_compare report results [--out summary.md]
+python -m sbmlsim_compare report results --native-page docs/benchmarks.md \\
+    --native-figure docs/images/benchmarks/native.svg
 python -m sbmlsim_compare report results --benchmark-page docs/benchmarks.md \\
     --figure docs/images/benchmarks/engines.svg
 
@@ -135,6 +137,16 @@ def _parser() -> argparse.ArgumentParser:
         "--figure",
         type=Path,
         help="the figures of the benchmark, one SVG per model and one of the geometric means",
+    )
+    report.add_argument(
+        "--native-page",
+        type=Path,
+        help="regenerate the tables of the native paths and the Python bindings of the page of the benchmark",
+    )
+    report.add_argument(
+        "--native-figure",
+        type=Path,
+        help="the figures of the native paths and the Python bindings, the times and the means",
     )
 
     agreement = commands.add_parser(
@@ -315,6 +327,14 @@ def _report(arguments: argparse.Namespace) -> int:
             benchmark.write_page(result, arguments.benchmark_page)
         if arguments.figure:
             benchmark.figure(result, arguments.figure)
+    if arguments.native_page or arguments.native_figure:
+        from sbmlsim_compare import overhead
+
+        found = overhead.pairs(documents)
+        if arguments.native_page:
+            overhead.write_page(found, arguments.native_page)
+        if arguments.native_figure:
+            overhead.figures(found, arguments.native_figure)
     return 0
 
 

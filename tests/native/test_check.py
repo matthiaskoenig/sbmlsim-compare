@@ -61,7 +61,8 @@ def _check(documents: Documents, **arguments: Any) -> check.CheckResult:
 
 
 def _row(result: check.CheckResult, path: str, against: str | None = None) -> check.Row:
-    wanted = against or " ".join(check.NATIVE_PAIRS[path])
+    engine = check.PATH_ENGINES[path]
+    wanted = against or " ".join(check.NATIVE_PAIRS[engine, path])
     return next(
         row
         for row in result.rows
@@ -266,7 +267,7 @@ def test_a_task_the_harness_does_not_execute_is_not_compared_and_counted(
     )
     assert result.passed, check.markdown(result)
     assert _row(result, "cpp").outcome == "not_compared"
-    assert "The cpp path did not simulate 1 of the 1 tasks of benchmark" in (
+    assert "The roadrunner cpp path did not simulate 1 of the 1 tasks of benchmark" in (
         check.markdown(result)
     )
 

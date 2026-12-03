@@ -1,4 +1,4 @@
-"""The Python path of the native benchmark: the engine core through sbmlsim.
+"""The Python path of the native benchmark: the engine core through sbmlsim, roadrunner and AMICI through sbmlsim-compare.
 
 Every task is simulated as the Python benchmark simulates its models: the
 model of the task is built again from its model set (`tasks.MODEL_SETS`) and
@@ -17,7 +17,10 @@ each the median of its timed calls):
   sbmlsim: the plan, the request, the simulation and the result.
 
 The measurement (`path: python`, engine `core`) carries the task and the
-output of every simulation of the task, `Simulator.simulate` of it.
+output of every simulation of the task, `Simulator.simulate` of it. The
+Python path of roadrunner, the reference of the C++ path of libroadrunner,
+and of AMICI, the reference of the C++ path of AMICI (`amici_path`), are
+measured on the same task.
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ from typing import Any
 
 from sbmlsim_compare import backends, benchmark
 from sbmlsim_compare import measurement as m
-from sbmlsim_compare.native import outputs, tasks
+from sbmlsim_compare.native import amici_path, outputs, tasks
 
 logger = logging.getLogger(__name__)
 
@@ -77,14 +80,19 @@ def _model_of(task: dict[str, Any]) -> tasks.NativeModel:
     return found[0]
 
 
-def measure_task(path: Path) -> list[dict[str, Any]]:
-    """Measure a task on the Python path, of the engine core and of roadrunner.
+def measure_task(path: Path) -> tuple[list[dict[str, Any]], str | None]:
+    """Measure a task on the Python path, of the engine core, of roadrunner and of AMICI.
+
+    The Python path of AMICI records the replay of its timed simulation,
+    which the C++ path of AMICI runs (`amici_path`); without AMICI installed
+    its measurement is `unsupported`.
 
     Args:
         path: the file of the task.
 
     Returns:
-        The measurements, of the engine core and of roadrunner.
+        The measurements, of the engine core, of roadrunner and of AMICI, and
+        the replay of AMICI, `None` without one.
 
     Raises:
         TaskError: for a task which is not the task of its model in the
@@ -169,7 +177,12 @@ def measure_task(path: Path) -> list[dict[str, Any]]:
         )
         for name, simulated in built.simulated.items()
     }
-    return [document, _roadrunner_document(task, model, built.roadrunner, timed)]
+    amici, replay = amici_path.measure_python(task, model, timed)
+    return [
+        document,
+        _roadrunner_document(task, model, built.roadrunner, timed),
+        amici,
+    ], replay
 
 
 def _roadrunner_document(
@@ -271,10 +284,15 @@ def run(directory: Path, out: Path, ids: list[str] | None = None) -> Run:
             task_id = tasks.read_task(path)["model"]["id"]
             if ids and task_id not in ids:
                 continue
-            documents = measure_task(path)
+            documents, replay = measure_task(path)
         except Exception as err:  # one task does not stop the others
             logger.error("the task %s cannot be measured: %s", path, err)
             failed.append((path, f"{type(err).__name__}: {err}"))
             continue
         written += [m.write(document, out) for document in documents]
+        file = amici_path.replay_file(documents[0]["corpus"]["name"], task_id, out)
+        if replay is None:
+            file.unlink(missing_ok=True)
+        else:
+            file.write_text(replay, encoding="utf-8")
     return Run(written=written, failed=failed)

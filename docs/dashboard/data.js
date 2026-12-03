@@ -244,10 +244,11 @@ export const DEFAULT_STATE = Object.freeze({
 export const TABS = ["agreement", "timings", "history"];
 
 /**
- * The scales of the timings: the seconds of a measurement, or its time relative to the time of
- * sbmlsim-core on the same model and phase (`relativeTimes`).
+ * The scales of the timings: the seconds of a measurement, its time relative to the time of
+ * sbmlsim-core on the same model and phase (`relativeTime`), or the overhead of the Python
+ * bindings of its engine, its Python path over its native path (`overheadRatio`).
  */
-export const TIMING_SCALES = ["seconds", "relative"];
+export const TIMING_SCALES = ["seconds", "relative", "overhead"];
 
 /**
  * The state of a view read from the query of its URL; an unknown value is the default.
@@ -709,8 +710,8 @@ function seriesOrder(a, b) {
 /** The engine and path every time relative to sbmlsim-core is taken against. */
 export const REFERENCE = { engine: "core", path: "python" };
 
-/** The label of the line at 1 of a plot of times relative to sbmlsim-core. */
-export const REFERENCE_LABEL = "sbmlsim-core = 1";
+/** The label of the line at 1 of a plot of times relative to sbmlsim-core through python. */
+export const REFERENCE_LABEL = "sbmlsim-core (Python) = 1";
 
 /** The label of the y axis of a plot of times relative to sbmlsim-core. */
 export const RELATIVE_LABEL = "time relative to sbmlsim-core";
@@ -769,6 +770,67 @@ export function geometricMean(values) {
   return Math.exp(values.reduce((sum, v) => sum + Math.log(v), 0) / values.length);
 }
 
+/** The native path of every engine which has one, which its Python path is compared with. */
+export const NATIVE_PATHS = { core: "rust", roadrunner: "cpp", amici: "cpp" };
+
+/** The label of the y axis of a plot of the overhead of the Python bindings. */
+export const OVERHEAD_LABEL = "Python ÷ native";
+
+/** The label of the line at 1 of a plot of the overhead of the Python bindings. */
+export const NO_OVERHEAD_LABEL = "no overhead = 1";
+
+/**
+ * The phase of the native path of an engine which a phase of its Python path is compared with:
+ * the load of sbmlsim-core through python (`load_model`, which finds the model compiled) is the
+ * instantiation of the compiled module on its Rust path, every other phase is itself.
+ */
+export function nativePhase(engine, phase) {
+  return engine === "core" && phase === "load" ? "instantiate" : phase;
+}
+
+/**
+ * The times of the native paths of a phase by model and engine (`NATIVE_PATHS`, `nativePhase`).
+ *
+ * @param {object[]} rows the rows, every engine and path whatever the filters
+ * @param {string} phase the phase of the Python path, e.g. `load`
+ * @returns {Map<string, number>} the time of the native path by dataset, model and engine
+ */
+export function nativeTimes(rows, phase) {
+  const times = new Map();
+  for (const row of rows) {
+    if (NATIVE_PATHS[row.engine] !== row.path) continue;
+    const t = row[`t:${nativePhase(row.engine, phase)}`];
+    if (t > 0 && Number.isFinite(t)) times.set(`${modelKey(row)}\u0000${row.engine}`, t);
+  }
+  return times;
+}
+
+/**
+ * The overhead of the Python bindings of a row of a Python path: its time over the time of the
+ * native path of its engine on the same model (`nativeTimes`), `null` for a native row, an engine
+ * without a native path or without either time.
+ *
+ * @param {object} row a row
+ * @param {string} phase the phase
+ * @param {Map<string, number>} natives the times of the native paths
+ * @returns {number|null} `t(python) / t(native)`
+ */
+export function overheadRatio(row, phase, natives) {
+  if (row.path !== "python" || !NATIVE_PATHS[row.engine]) return null;
+  const t = row[`t:${phase}`];
+  const native = natives.get(`${modelKey(row)}\u0000${row.engine}`);
+  if (!(t > 0) || !Number.isFinite(t) || native == null) return null;
+  return t / native;
+}
+
+/** The phases of the rows which have an overhead of the Python bindings on some row. */
+export function overheadPhases(rows) {
+  return phasesOf(rows).filter((phase) => {
+    const natives = nativeTimes(rows, phase);
+    return rows.some((row) => overheadRatio(row, phase, natives) != null);
+  });
+}
+
 /**
  * The phases of the rows whose times are compared with sbmlsim-core: the phases both the core
  * through python and another engine or path have a time of, e.g. not the runtime of the core.
@@ -797,6 +859,9 @@ export function relativePhases(rows) {
  *   uncored: number, uncoredRows: number, means: {engine: string, path: string, group: string, mean: number, models: number}[]}}
  */
 export function timingPoints(rows, phase, reference = null) {
+  // a ratio of a row: relative to the times of the core of a map, or of a function
+  const ratioOf =
+    typeof reference === "function" ? reference : reference ? (row) => relativeTime(row, phase, reference) : null;
   const series = new Map();
   const missing = new Map();
   const uncored = new Set();
@@ -818,7 +883,7 @@ export function timingPoints(rows, phase, reference = null) {
       unsized += 1;
       continue;
     }
-    const y = reference ? relativeTime(row, phase, reference) : seconds;
+    const y = ratioOf ? ratioOf(row) : seconds;
     if (y == null) {
       uncored.add(row.model);
       uncoredRows += 1;
@@ -886,13 +951,17 @@ function timingMarker(engine, path, theme, width) {
  * @returns {{id: string, phase: string, title: string, scale: string, data: object}[]} the plots
  */
 export function timingPlots(rows, scale = "seconds", all = rows) {
-  return TIMING_PHASES.filter(({ phase }) => rows.some((row) => row[`t:${phase}`] != null)).map(({ phase, title }) => ({
-    id: `timing-${phase}`,
-    phase,
-    title,
-    scale,
-    data: timingPoints(rows, phase, scale === "relative" ? referenceTimes(all, phase) : null),
-  }));
+  // the overhead of the bindings is a ratio of the Python path of an engine with a native path
+  const shown = scale === "overhead" ? rows.filter((row) => row.path === "python" && NATIVE_PATHS[row.engine]) : rows;
+  return TIMING_PHASES.filter(({ phase }) => shown.some((row) => row[`t:${phase}`] != null)).map(({ phase, title }) => {
+    let reference = null;
+    if (scale === "relative") reference = referenceTimes(all, phase);
+    if (scale === "overhead") {
+      const natives = nativeTimes(all, phase);
+      reference = (row) => overheadRatio(row, phase, natives);
+    }
+    return { id: `timing-${phase}`, phase, title, scale, data: timingPoints(shown, phase, reference) };
+  });
 }
 
 /**
@@ -908,13 +977,14 @@ export function timingPlots(rows, scale = "seconds", all = rows) {
 export function timingSpec(plot, width, theme = "light") {
   const { series, drawn } = plot.data;
   if (!drawn) return null;
-  const relative = plot.scale === "relative";
+  const overhead = plot.scale === "overhead";
+  const relative = plot.scale === "relative" || overhead;
   const rule = relative
     ? [
         {
           id: `${plot.id}/reference`,
           kind: "rule",
-          label: REFERENCE_LABEL,
+          label: overhead ? NO_OVERHEAD_LABEL : REFERENCE_LABEL,
           legend: "reference",
           axis: "y",
           orientation: "horizontal",
@@ -939,7 +1009,7 @@ export function timingSpec(plot, width, theme = "light") {
         legend_order: [...series.map((s) => s.group), ...(relative ? ["reference"] : [])],
         x: { label: SIZE_LABEL, scale: "log", max_decades: 12 },
         y: relative
-          ? { label: `${plot.phase}, ${RELATIVE_LABEL}`, scale: "log", max_decades: 12 }
+          ? { label: `${plot.phase}, ${overhead ? OVERHEAD_LABEL : RELATIVE_LABEL}`, scale: "log", max_decades: 12 }
           : { label: plot.phase, unit: "s", scale: "log", max_decades: 12 },
         // the line at 1 beneath the points, the engine core last, so it is drawn on top
         elements: [...rule, ...[...series].reverse().map((s) => ({
