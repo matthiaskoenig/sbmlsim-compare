@@ -55,6 +55,12 @@ TOLERANCES: Final[dict[str, float]] = {
 
 PASS: Final = "pass"
 DIFFERS: Final = "differs"
+#: the outcome of AMICI whose difference to the core lies within the band
+#: around the criterion (`measurement.in_marginal_band`), which its verdict
+#: crosses with the CPU it compiles the model for
+MARGINAL: Final = "marginal"
+#: the engines whose agreement within the band is `MARGINAL`
+MARGINAL_ENGINES: Final = ("amici",)
 NO_REFERENCE: Final = "no_reference"
 NOT_READ: Final = "not_read"
 SIMULATION_ERROR: Final = "simulation_error"
@@ -462,7 +468,7 @@ def run_engines(
             documents.append(
                 document(
                     run,
-                    m.status(m.OK, outcome=PASS if agreement["passed"] else DIFFERS),
+                    _status_of(agreement_outcome(engine, agreement), agreement),
                     timings,
                     agreement,
                     columns=columns,
@@ -474,6 +480,34 @@ def run_engines(
         for measured in pending.values():
             record_timecourses(measured, model.source)
     return documents
+
+
+def agreement_outcome(engine: str, agreement: dict[str, Any]) -> str:
+    """Get the outcome of the agreement of an engine with the core: pass, differs or marginal.
+
+    The agreement of an engine of `MARGINAL_ENGINES` within the band around
+    its relative criterion is `MARGINAL`, and its criterion names the band
+    (`band`); beyond the band, and for every other engine, the criterion
+    decides as before, so a difference beyond the band is never hidden.
+    """
+    if engine in MARGINAL_ENGINES and m.in_marginal_band(agreement):
+        agreement["criterion"]["band"] = m.MARGINAL_FACTOR
+        return MARGINAL
+    return PASS if agreement["passed"] else DIFFERS
+
+
+def _status_of(outcome: str, agreement: Mapping[str, Any]) -> dict[str, Any]:
+    """Get the status of a simulated run of an outcome of its agreement with the core."""
+    if outcome != MARGINAL:
+        return m.status(m.OK, outcome=outcome)
+    criterion = agreement["criterion"]
+    return m.status(
+        m.OK,
+        f"the difference to the core, max. rel. {agreement['max_rel']:.3g}, lies within "
+        f"a factor {criterion['band']:g} of the criterion {criterion['relative']:g}, "
+        "where the verdict of AMICI depends on the CPU it compiles the model for",
+        outcome,
+    )
 
 
 def _with_timecourses(
