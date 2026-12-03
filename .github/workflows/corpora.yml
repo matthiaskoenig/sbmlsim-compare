@@ -225,9 +225,11 @@ jobs:
       with:
         path: ~/.cache/sbmlsim/amici
         # a shard keeps the models it compiles in an entry of its own, named by
-        # its part and not by its place in the matrix, which an edit moves
-        key: amici-models-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
-        restore-keys: amici-models-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-
+        # its part and not by its place in the matrix, which an edit moves; the
+        # number is `model_amici.CACHE_FORMAT`, so the models of an older format,
+        # which are never loaded again, are not restored with the new ones
+        key: amici-models-4-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
+        restore-keys: amici-models-4-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-
     - name: Run the corpus
       env:
         CORPUS: ${{ matrix.corpus }}
@@ -273,7 +275,7 @@ jobs:
       uses: actions/cache/save@v4
       with:
         path: ~/.cache/sbmlsim/amici
-        key: amici-models-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
+        key: amici-models-4-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
     - name: Report and compare with the baselines
       # bash with pipefail: a difference of the baselines fails the run
       shell: bash
