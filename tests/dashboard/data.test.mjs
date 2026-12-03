@@ -8,6 +8,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  BENCHMARK_RUN,
+  defaultRun,
+  runOf,
   DEFAULT_STATE,
   NATIVE_PATHS,
   NO_OVERHEAD_LABEL,
@@ -436,4 +439,20 @@ test("the scale of the timings is kept in the URL", () => {
   assert.equal(stateToSearch(state), "?tab=timings&timing=relative");
   assert.deepEqual(parseState("?tab=timings&timing=relative"), state);
   assert.equal(parseState("?timing=minutes").timing, "seconds");
+});
+
+test("a view shows the latest run of the corpora unless a link names a run of the benchmark", () => {
+  const runs = [
+    { id: "2026-12-05-3", kind: "benchmark" },
+    { id: "2026-12-04-2", kind: "corpora" },
+    { id: "2026-12-01-1" },
+  ];
+  assert.equal(defaultRun(runs).id, "2026-12-04-2");
+  assert.equal(runOf(runs, null).id, "2026-12-04-2");
+  assert.equal(runOf(runs, BENCHMARK_RUN).id, "2026-12-05-3");
+  assert.equal(runOf(runs, "2026-12-01-1").id, "2026-12-01-1");
+  assert.equal(runOf(runs, "unknown").id, "2026-12-04-2");
+  // only runs of the benchmark, or none of it
+  assert.equal(defaultRun([runs[0]]).id, "2026-12-05-3");
+  assert.equal(runOf(runs.slice(1), BENCHMARK_RUN).id, "2026-12-04-2");
 });

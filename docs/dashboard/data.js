@@ -243,6 +243,34 @@ export const DEFAULT_STATE = Object.freeze({
 /** The tabs of the results. */
 export const TABS = ["agreement", "timings", "history"];
 
+/** The id of a link to the latest run of the speed benchmarks, e.g. `?run=benchmark`. */
+export const BENCHMARK_RUN = "benchmark";
+
+/**
+ * The run a view shows without a choice: the latest run of the corpora, since a run of the speed
+ * benchmarks (`kind: benchmark`, the benchmark machine) measures five models only; the latest run
+ * of any kind when there is no run of the corpora.
+ *
+ * @param {object[]} runs the runs of the index, the latest first
+ * @returns {object|undefined} the run
+ */
+export function defaultRun(runs) {
+  return runs.find((run) => run.kind !== "benchmark") ?? runs[0];
+}
+
+/**
+ * The run of an id of a link: the run of the index of that id, the latest run of the speed
+ * benchmarks for `BENCHMARK_RUN`, else the default run (`defaultRun`).
+ *
+ * @param {object[]} runs the runs of the index, the latest first
+ * @param {string|null} id the id of the link
+ * @returns {object|undefined} the run
+ */
+export function runOf(runs, id) {
+  if (id === BENCHMARK_RUN) return runs.find((run) => run.kind === "benchmark") ?? defaultRun(runs);
+  return runs.find((run) => run.id === id) ?? defaultRun(runs);
+}
+
 /**
  * The scales of the timings: the seconds of a measurement, its time relative to the time of
  * sbmlsim-core on the same model and phase (`relativeTime`), or the overhead of the Python

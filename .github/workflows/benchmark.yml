@@ -1,0 +1,134 @@
+name: benchmark
+
+# The speed benchmarks on the fixed machine of the benchmark (docs/benchmarks.md, The run), weekly
+# and on demand, never for a pull request: the engine benchmark and the native benchmark of its
+# five models, on the newest release of every engine and the head of a branch of sbmlsim, with
+# the native paths (Rust, the C++ of roadrunner and of AMICI) built on the builds the Python paths
+# run, pinned to a set of CPUs of the machine after waiting for them to be quiet
+# (scripts/benchmark/run.sh). Its job `measure` runs on the self-hosted runner of the machine,
+# whose hook admits only a job of this workflow of develop started by its schedule or by hand
+# (scripts/benchmark/runner/job-started.sh), and gets a token which reads the repository only;
+# the measurements are published from a hosted runner as a run of the kind `benchmark` of the
+# branch `results`, which the dashboard reads, and the documentation is deployed again.
+
+on:
+  schedule:
+    - cron: "23 1 * * 6"
+  workflow_dispatch:
+    inputs:
+      sbmlsim-branch:
+        description: the branch of sbmlsim the run follows
+        required: false
+        default: develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    name: measure (hu-gpu)
+    # the runner refuses every other job as well, this keeps them from being queued for it
+    if: ${{ github.ref == 'refs/heads/develop' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: [self-hosted, hu-gpu-benchmark]
+    # the wait for a quiet machine is at most six hours, the measurement about two
+    timeout-minutes: 600
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Measure
+      env:
+        SBMLSIM_BRANCH: ${{ inputs.sbmlsim-branch || 'develop' }}
+      run: scripts/benchmark/run.sh results
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: |
+        if [ -f results/native.md ]; then cat results/native.md >> "$GITHUB_STEP_SUMMARY"; fi
+        if [ -f results/conditions.json ]; then { echo '```json'; cat results/conditions.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
+    - name: Upload the measurements
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: measurements-benchmark
+        path: results
+        if-no-files-found: ignore
+
+  publish:
+    name: publish
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # one publication of the branch `results` at a time, with the one of the corpora
+    concurrency:
+      group: results
+      cancel-in-progress: false
+    permissions:
+      # the commit of the branch `results`
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up uv and python
+      uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        sync: --extra dev
+    - name: Download the measurements
+      uses: actions/download-artifact@v8
+      with:
+        name: measurements-benchmark
+        path: artifacts
+    - name: Check out the published results
+      # the token of the job reaches git through the configuration of this
+      # checkout (persist-credentials), never on a command line
+      uses: actions/checkout@v7
+      with:
+        path: published
+        persist-credentials: true
+        fetch-depth: 0
+    - name: Publish the run
+      env:
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        TRIGGER: ${{ github.event_name }}
+      run: |
+        set -o pipefail
+        cd published
+        if git ls-remote --exit-code --heads origin results > /dev/null; then
+          git fetch --depth=1 origin results
+          git checkout --quiet -B results FETCH_HEAD
+          lease="--force-with-lease=results:$(git rev-parse HEAD)"
+        else
+          git checkout --quiet --orphan results
+          git rm -r --quiet --force .
+          lease="--force"
+        fi
+        git clean -fdxq
+        cd ..
+        uv run --no-sync python -m sbmlsim_compare publish artifacts/benchmark artifacts/native \
+          --out published --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA" --kind benchmark \
+          --run-url "$RUN_URL" --trigger "$TRIGGER" | tee published.txt
+        { echo '## Published results'; echo; echo '```'; cat published.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        cd published
+        git checkout --quiet --orphan next
+        git add --all
+        git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          commit --quiet -m "Results of the run $GITHUB_RUN_ID of the benchmark"
+        git push --quiet $lease origin next:results
+
+  pages:
+    name: pages
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml

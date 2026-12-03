@@ -448,3 +448,43 @@ def test_the_note_of_the_timings_names_the_runner_of_the_measurements(
         "both",
     )
     assert "GitHub Actions" in both and "a local machine" in both
+
+
+def test_a_run_of_the_benchmark_is_published_as_its_kind_and_pinned(
+    tmp_path: Path,
+) -> None:
+    documents = []
+    for k, document in enumerate(_corpus_run()):
+        machine = _on(document, "github-self-hosted", 256)["environment"]["machine"]
+        machine["affinity"] = "120-127"
+        # the load of every measurement is its own, the machine is one
+        machine["load"] = 3.0 + k
+        documents.append(document)
+    published = publish.publish(
+        [_write(documents, tmp_path / "in")],
+        tmp_path / "published",
+        "77",
+        created=_created(29),
+        kind="benchmark",
+    )
+    run = json.loads((published.directory / "run.json").read_text())
+    assert run["kind"] == "benchmark"
+    assert len(run["machines"]) == 1
+    assert "load" not in run["machines"][0]
+    assert "pinned to the CPUs 120-127" in run["notes"]["timings"]
+    index = json.loads((tmp_path / "published" / "index.json").read_text())
+    assert index["runs"][-1]["kind"] == "benchmark"
+    # a run of the corpora is its kind too, and a kind is one of the kinds
+    corpora = publish.publish(
+        [_write(_corpus_run(), tmp_path / "corpora")],
+        tmp_path / "published",
+        "78",
+        created=_created(30),
+    )
+    assert json.loads((corpora.directory / "run.json").read_text())["kind"] == "corpora"
+    assert (
+        "provisional"
+        in json.loads((corpora.directory / "run.json").read_text())["notes"]["timings"]
+    )
+    with pytest.raises(ValueError, match="Unknown kind"):
+        publish.publish([tmp_path / "in"], tmp_path / "published", "79", kind="other")

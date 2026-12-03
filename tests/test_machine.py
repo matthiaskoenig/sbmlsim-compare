@@ -1,0 +1,196 @@
+"""The machine of the speed benchmarks: its CPUs, the wait for it to be quiet, the conditions."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from sbmlsim_compare import machine
+from sbmlsim_compare import measurement as m
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_a_list_of_cpus_is_read_and_written_in_the_format_of_the_kernel() -> None:
+    assert machine.parse_cpus("0-3,8,10-11") == [0, 1, 2, 3, 8, 10, 11]
+    assert machine.parse_cpus("120-127\n") == list(range(120, 128))
+    assert machine.format_cpus([11, 0, 1, 2, 3, 8, 10]) == "0-3,8,10-11"
+    assert machine.format_cpus([5]) == "5"
+    for wrong in ("", "3-1", "a"):
+        with pytest.raises(ValueError):
+            machine.parse_cpus(wrong)
+
+
+def test_the_siblings_of_a_cpu_are_the_threads_of_its_core(tmp_path: Path) -> None:
+    for cpu, listed in ((120, "120,248"), (121, "121,249")):
+        topology = tmp_path / f"cpu{cpu}" / "topology"
+        topology.mkdir(parents=True)
+        (topology / "thread_siblings_list").write_text(listed + "\n")
+    assert machine.siblings([120, 121], tmp_path) == [120, 121, 248, 249]
+    # a CPU the system does not describe is itself
+    assert machine.siblings([7], tmp_path) == [7]
+
+
+def test_the_busy_share_is_read_from_two_readings_of_proc_stat() -> None:
+    before = machine.cpu_times(
+        "cpu  10 0 10 100 0 0 0 0 0 0\n"
+        "cpu0 10 0 0 90 0 0 0 0 0 0\n"
+        "cpu1 0 0 10 10 0 0 0 0 0 0\nintr 1 2\n"
+    )
+    after = machine.cpu_times(
+        "cpu0 10 0 0 190 0 0 0 0 0 0\ncpu1 40 0 10 40 30 0 0 0 0 0\n"
+    )
+    assert before[0] == (10, 100)
+    assert machine.busy_share(before, after, [0]) == 0.0
+    # iowait is idle: cpu1 was busy 40 of 100 ticks
+    assert machine.busy_share(before, after, [1]) == pytest.approx(40 / 100)
+    assert machine.busy_share(before, after, [0, 1]) == pytest.approx(40 / 200)
+    assert machine.busy_share(before, after, [5]) == 0.0
+
+
+def test_the_wait_ends_when_the_machine_is_quiet_or_its_time_is_up() -> None:
+    looks = iter(
+        [machine.Look(0.5, 40.0), machine.Look(0.01, 50.0), machine.Look(0.01, 3.0)]
+    )
+    now = [0.0]
+
+    def pause(seconds: float) -> None:
+        now[0] += seconds
+
+    logged: list[str] = []
+    quiet, seen = machine.wait_quiet(
+        [120],
+        max_load=32,
+        timeout=3600,
+        look=lambda: next(looks),
+        pause=pause,
+        clock=lambda: now[0],
+        log=logged.append,
+    )
+    assert quiet and len(seen) == 3
+    assert "50.0% busy" in logged[0] and "load 50.0" in logged[1]
+    quiet, seen = machine.wait_quiet(
+        [120],
+        max_load=1,
+        timeout=150,
+        look=lambda: machine.Look(0.9, 9.0),
+        pause=pause,
+        clock=lambda: now[0],
+        log=logged.append,
+    )
+    assert not quiet and len(seen) == 4
+
+
+def test_the_conditions_name_the_cpus_and_the_load(tmp_path: Path) -> None:
+    out = tmp_path / "conditions.json"
+    assert machine.main(["conditions", "--cpus", "0", "--out", str(out)]) == 0
+    found = json.loads(out.read_text())
+    assert (found["cpus"], found["quiet"], found["looks"]) == ("0", True, [])
+    assert len(found["load"]) == 3
+    assert "0" in found["siblings"].split(",")[0]
+
+
+def test_a_measurement_records_the_cpus_of_its_process_and_the_load() -> None:
+    machine_of = m.environment()["machine"]
+    if hasattr(os, "sched_getaffinity"):
+        assert machine.parse_cpus(machine_of["affinity"]) == sorted(
+            os.sched_getaffinity(0)
+        )
+    assert machine_of["load"] >= 0
+    document = m.measurement(
+        corpus="example",
+        corpus_version="1",
+        model_id="decay",
+        source="decay.xml",
+        sha256=None,
+        simulation={"kind": "timecourse"},
+        engine="core",
+        status=m.status(m.OK),
+    )
+    m.validate(document)
+
+
+#: the hook of the runner of the benchmark machine
+HOOK = ROOT / "scripts" / "benchmark" / "runner" / "job-started.sh"
+
+#: the environment of a job the hook admits
+ADMITTED = {
+    "GITHUB_REPOSITORY": "matthiaskoenig/sbmlsim-compare",
+    "GITHUB_REF": "refs/heads/develop",
+    "GITHUB_WORKFLOW_REF": "matthiaskoenig/sbmlsim-compare/.github/workflows/benchmark.yml@refs/heads/develop",
+    "GITHUB_EVENT_NAME": "schedule",
+}
+
+
+def _hook(**changes: str) -> subprocess.CompletedProcess[str]:
+    env = {"PATH": os.environ["PATH"], **ADMITTED, **changes}
+    return subprocess.run(["bash", str(HOOK)], env=env, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
+def test_the_hook_of_the_runner_admits_the_benchmark_of_develop(event: str) -> None:
+    assert _hook(GITHUB_EVENT_NAME=event).returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"GITHUB_EVENT_NAME": "pull_request"}, "the event is 'pull_request'"),
+        ({"GITHUB_EVENT_NAME": "pull_request_target"}, "the event"),
+        ({"GITHUB_EVENT_NAME": "push"}, "the event is 'push'"),
+        ({"GITHUB_REF": "refs/pull/7/merge"}, "the ref"),
+        ({"GITHUB_REPOSITORY": "someone/sbmlsim-compare"}, "the repository"),
+        (
+            {
+                "GITHUB_WORKFLOW_REF": "matthiaskoenig/sbmlsim-compare/.github/workflows/ci.yml@refs/heads/develop"
+            },
+            "the workflow",
+        ),
+        ({"GITHUB_EVENT_NAME": ""}, "the event"),
+    ],
+)
+def test_the_hook_of_the_runner_refuses_every_other_job(
+    changes: dict[str, str], reason: str
+) -> None:
+    refused = _hook(**changes)
+    assert refused.returncode == 1
+    assert reason in refused.stderr
+
+
+def _workflow(name: str) -> dict:
+    return yaml.safe_load(
+        (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+    )
+
+
+def test_the_benchmark_runs_on_the_machine_for_its_schedule_and_by_hand_only() -> None:
+    workflow = _workflow("benchmark.yml")
+    # `on` is read as True by YAML 1.1
+    triggers = workflow[True]
+    assert set(triggers) == {"schedule", "workflow_dispatch"}
+    assert workflow["permissions"] == {"contents": "read"}
+    measure = workflow["jobs"]["measure"]
+    assert measure["runs-on"] == ["self-hosted", "hu-gpu-benchmark"]
+    assert "refs/heads/develop" in measure["if"] and "pull_request" not in measure["if"]
+    assert "permissions" not in measure
+    assert measure["steps"][0]["with"]["persist-credentials"] is False
+    publish = workflow["jobs"]["publish"]
+    assert publish["runs-on"] == "ubuntu-latest"
+    assert publish["permissions"] == {"contents": "write"}
+    assert "--kind benchmark" in publish["steps"][-1]["run"]
+    # no other workflow runs on the machine
+    for other in (ROOT / ".github" / "workflows").glob("*.yml"):
+        if other.name != "benchmark.yml":
+            assert "hu-gpu-benchmark" not in other.read_text(encoding="utf-8"), (
+                other.name
+            )
+            assert "self-hosted" not in other.read_text(encoding="utf-8"), other.name
+
+
+def test_the_publications_of_the_results_take_turns() -> None:
+    benchmark = _workflow("benchmark.yml")["jobs"]["publish"]["concurrency"]
+    corpora = _workflow("corpora.yml")["jobs"]["publish"]["concurrency"]
+    assert benchmark == corpora == {"group": "results", "cancel-in-progress": False}

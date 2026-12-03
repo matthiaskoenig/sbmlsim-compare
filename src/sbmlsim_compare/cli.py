@@ -234,6 +234,12 @@ def _parser() -> argparse.ArgumentParser:
         "--timings-note",
         help="what the run says of its timings, e.g. that its machine was loaded",
     )
+    publish.add_argument(
+        "--kind",
+        choices=["corpora", "benchmark"],
+        default="corpora",
+        help="the kind of the run: the corpora, or the speed benchmarks of the benchmark machine",
+    )
 
     records = commands.add_parser(
         "records", help="hold the records before the switch to their rules"
@@ -421,6 +427,7 @@ def _publish(arguments: argparse.Namespace) -> int:
         run_url=arguments.run_url,
         trigger=arguments.trigger,
         timings_note=arguments.timings_note,
+        kind=arguments.kind,
     )
     run = published.run
     print(f"{published.directory}: {publish.size_text(run['bytes'])}")

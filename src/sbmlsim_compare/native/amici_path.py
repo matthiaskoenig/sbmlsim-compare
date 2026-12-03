@@ -40,6 +40,7 @@ output of the harness beside it (`.result`), removed once it is read.
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import logging
 import os
@@ -429,7 +430,9 @@ def build_harness(
     Raises:
         subprocess.CalledProcessError: if CMake fails.
     """
-    build = build_root / model_directory.name
+    source = source or harness_source()
+    # a build per model, the source of the harness and the installed AMICI
+    build = build_root / f"{model_directory.name}-{_build_key(source)}"
     executable = build / HARNESS
     if executable.is_file():
         return executable
@@ -443,7 +446,7 @@ def build_harness(
         [
             cmake,
             "-S",
-            str(source or harness_source()),
+            str(source),
             "-B",
             str(build),
             "-DCMAKE_BUILD_TYPE=Release",
@@ -463,6 +466,18 @@ def build_harness(
         env=env,
     )
     return executable
+
+
+def _build_key(source: Path) -> str:
+    """Get the key of a build of the harness: the sha256 of its source and the version and place of AMICI, 12 digits."""
+    digest = hashlib.sha256()
+    for file in sorted(
+        p for p in source.rglob("*") if p.is_file() and "build" not in p.parts
+    ):
+        digest.update(file.relative_to(source).as_posix().encode())
+        digest.update(file.read_bytes())
+    digest.update(f"{m.version_of('amici')} {amici_cmake_dir()}".encode())
+    return digest.hexdigest()[:12]
 
 
 def library_options(model_directory: Path) -> dict[str, str]:
@@ -608,7 +623,11 @@ def read_notes(text: str) -> Notes:
 
 
 def run_cpp(
-    directory: Path, out: Path, build_root: Path, ids: Sequence[str] | None = None
+    directory: Path,
+    out: Path,
+    build_root: Path,
+    ids: Sequence[str] | None = None,
+    build_only: bool = False,
 ) -> list[Path]:
     """Measure every task of a directory on the C++ path of AMICI into measurements.
 
@@ -617,14 +636,22 @@ def run_cpp(
         out: the directory of the measurements.
         build_root: the directory of the builds of the harness.
         ids: the models, every task without.
+        build_only: build the harness of every task which has a replay and
+            measure nothing, e.g. before a run pinned to a few CPUs.
 
     Returns:
-        The measurements written.
+        The measurements written, or the harnesses built.
     """
     written = []
     for path in tasks.task_files(directory):
         task = tasks.read_task(path)
         if ids and task["model"]["id"] not in ids:
+            continue
+        if build_only:
+            replay = replay_file(task["corpus"]["name"], str(task["model"]["id"]), out)
+            if replay.is_file():
+                notes = read_notes(replay.read_text(encoding="utf-8"))
+                written.append(build_harness(notes.model, build_root))
             continue
         written.append(m.write(measure_cpp(path, out, build_root), out))
     return written
