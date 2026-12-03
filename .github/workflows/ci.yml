@@ -177,18 +177,29 @@ jobs:
       # the channel and the targets of native/rust/rust-toolchain.toml
       working-directory: native/rust
       run: rustup toolchain install
-    - name: Restore the build of the Rust path
-      # about 1.6 GB: a pull request restores it, only a push to develop saves
-      # it (below), as the cache of the environment
-      id: rust-cache
+    - name: Restore the sources of the crates
+      # the registry and the git checkouts of cargo, which any older entry
+      # serves, since cargo takes what the lock names from them
+      id: cargo-cache
       uses: actions/cache/restore@v4
       with:
         path: |
           ~/.cargo/registry
           ~/.cargo/git
-          native/rust/target
-        key: native-rust-${{ hashFiles('native/rust/Cargo.lock', 'native/rust/rust-toolchain.toml') }}
-        restore-keys: native-rust-
+        key: native-cargo-${{ hashFiles('native/rust/Cargo.lock') }}
+        restore-keys: native-cargo-
+    - name: Restore the build of the Rust path
+      # about 1.6 GB: a pull request restores it, only a push to develop saves
+      # it (below). Only an entry of the same lock (the commit of sbmlsim-core),
+      # toolchain, build script and wasi-sdk is restored: the engine which the
+      # build script of sbmlsim-host builds for wasm32 into the target is not
+      # rebuilt for another revision of the core, and a stale target of another
+      # one failed the build (corpora run 47086764993)
+      id: rust-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: native/rust/target
+        key: native-rust-target-${{ env.WASI_SDK_VERSION }}-${{ hashFiles('native/rust/Cargo.lock', 'native/rust/Cargo.toml', 'native/rust/rust-toolchain.toml', 'native/rust/build.rs') }}
     - name: Lint, test and build the Rust path
       working-directory: native/rust
       run: |
@@ -196,14 +207,19 @@ jobs:
         cargo clippy --release --locked --all-targets -- -D warnings
         cargo test --release --locked
         cargo build --release --locked
-    - name: Save the build of the Rust path
-      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && steps.rust-cache.outputs.cache-hit != 'true' }}
+    - name: Save the sources of the crates
+      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && steps.cargo-cache.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@v4
       with:
         path: |
           ~/.cargo/registry
           ~/.cargo/git
-          native/rust/target
+        key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+    - name: Save the build of the Rust path
+      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && steps.rust-cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: native/rust/target
         key: ${{ steps.rust-cache.outputs.cache-primary-key }}
     - name: Run the native benchmark
       run: |

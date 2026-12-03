@@ -41,9 +41,13 @@ dependencies = [
 	# are compared with; the package builds on its stable names only
 	# (`sbmlsim_api.txt`, `docs/public-api.md`), and the refresh of the complex
 	# models reads the panels of their releases (`ns/panel/2`)
-	"sbmlsim>=0.67.0",
+	"sbmlsim>=0.68.0",
 	# the planner and the engine core the other engines are compared with
-	"sbmlsim-core>=0.66.1",
+	"sbmlsim-core>=0.67.0",
+	# the SBML of the models, through sbmlsim; a floor of its own, so the lock
+	# takes the latest release of the library (our libraries are always at
+	# their latest release)
+	"sbmlutils>=0.20.0",
 	# the validation of the measurement JSON against its JSON Schema
 	# (`sbmlsim_compare.measurement`)
 	"jsonschema>=4.25.1",
@@ -59,7 +63,7 @@ dependencies = [
 	# the comparison of the installed libroadrunner with this requirement at
 	# `import sbmlsim_compare` (`sbmlsim_compare.engine.check_roadrunner`)
 	"packaging>=25.0",
-	"python-libsbml>=5.21.2",
+	"python-libsbml>=5.22.0",
 	"numpy>=2.5.3",
 	"pandas>=3.0.6",
 	"xarray>=2026.9.0",

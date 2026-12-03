@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T01:16:07+00:00",
+ "created": "2026-12-03T12:21:15+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -158,33 +158,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.228257105,
+   "median": 0.28111541,
    "rounds": [
-    0.228257105
+    0.28111541
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.012262292000000001,
+   "median": 0.0161610445,
    "rounds": [
-    0.0121978615,
-    0.012262292000000001,
-    0.012257591,
-    0.012270871499999999,
-    0.0122796015
+    0.015738264499999998,
+    0.0161610445,
+    0.01664121,
+    0.016170085,
+    0.015794764000000003
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.002179192,
+   "median": 0.0022090685,
    "rounds": [
-    0.0021836720000000002,
-    0.0021760770000000002,
-    0.0021784025,
-    0.002179332,
-    0.002179192
+    0.0022090685,
+    0.0022201735000000004,
+    0.0022092235,
+    0.002205853,
+    0.002200598
    ],
    "calls": 20,
    "warmups": 3
@@ -2346,7 +2346,17 @@
    "architecture": "x86_64",
    "processor": "x86_64",
    "cpus": 256,
-   "libc": "glibc"
+   "libc": "glibc",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   }
   },
   "packages": {
    "libroadrunner": "2.12.0",
@@ -2359,12 +2369,6 @@
     "vcs": "git",
     "commit": "edc2a7bb292cdf1879a542a613813718ce3eeb73",
     "requested_revision": "edc2a7bb292cdf1879a542a613813718ce3eeb73"
-   },
-   "sbmlsim-compare-native": {
-    "kind": "directory",
-    "editable": false,
-    "commit": "1d71240599378129ec0be71a0779327114569159",
-    "dirty": false
    }
   }
  }

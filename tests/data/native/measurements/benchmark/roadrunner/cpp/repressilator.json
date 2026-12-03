@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T01:16:06+00:00",
+ "created": "2026-12-03T12:21:12+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,33 +139,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.04246068,
+   "median": 0.060102332,
    "rounds": [
-    0.04246068
+    0.060102332
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.0049806795,
+   "median": 0.005916444,
    "rounds": [
-    0.0049674595,
-    0.0049674295,
-    0.0049806795,
-    0.0049878145,
-    0.005001605
+    0.005635978,
+    0.006133284,
+    0.005858379,
+    0.006080944,
+    0.005916444
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0011583259999999999,
+   "median": 0.001163557,
    "rounds": [
-    0.0011556265,
-    0.0011583259999999999,
-    0.001159651,
-    0.001157461,
-    0.0011597209999999998
+    0.001163557,
+    0.0011635970000000002,
+    0.001168487,
+    0.001159767,
+    0.001158112
    ],
    "calls": 20,
    "warmups": 3
@@ -9203,7 +9203,17 @@
    "architecture": "x86_64",
    "processor": "x86_64",
    "cpus": 256,
-   "libc": "glibc"
+   "libc": "glibc",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   }
   },
   "packages": {
    "libroadrunner": "2.12.0",
@@ -9216,12 +9226,6 @@
     "vcs": "git",
     "commit": "edc2a7bb292cdf1879a542a613813718ce3eeb73",
     "requested_revision": "edc2a7bb292cdf1879a542a613813718ce3eeb73"
-   },
-   "sbmlsim-compare-native": {
-    "kind": "directory",
-    "editable": false,
-    "commit": "1d71240599378129ec0be71a0779327114569159",
-    "dirty": false
    }
   }
  }

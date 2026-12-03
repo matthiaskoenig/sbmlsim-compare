@@ -25,9 +25,9 @@ within a relative 1e-7 of the reference elsewhere (`NATIVE_RTOL`, the rule of
 the tests of sbmlsim-core, whose native engine takes the `pow` of the C
 library). A Rust path of another build of the engine than the bindings of
 the Python path differs: the pin of the crates is the locked release of the
-bindings (`tests/native/test_pin.py`); only `allow_other_build` (the weekly
-run on the head of develop of sbmlsim-core) compares it by the scaled
-criterion, and its row says so. A native path must have compiled the model
+bindings (`tests/native/test_pin.py`); only `allow_other_build` (a Rust
+path built on another revision by hand, `native/rust/pin.sh develop`)
+compares it by the scaled criterion, and its row says so. A native path must have compiled the model
 with the options of its Python path (`engine.options`, the optimization level
 of the JIT of roadrunner, which is also the level of the task).
 
@@ -152,7 +152,7 @@ class Row:
             it, `pass`, `differs` or `not_compared`.
         baseline: the outcome of the baseline of that agreement.
         other_build: whether the native path ran another build of the engine
-            than the Python path (a Rust path on the head of develop), whose
+            than the Python path (a Rust path built on another revision), whose
             timings say nothing of the Python layer.
     """
 
@@ -404,7 +404,7 @@ def _native_row(
 
     A Rust path of another build of the engine than the bindings of the
     Python path differs, unless `allow_other_build` compares it as another
-    engine by the scaled criterion (the weekly run on the head of develop).
+    engine by the scaled criterion (a Rust path built on another revision).
     A difference of the outputs of a model the baseline lists as unstable
     (`unstable`, its reason) is `unstable`.
     """
