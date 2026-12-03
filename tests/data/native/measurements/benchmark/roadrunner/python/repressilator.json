@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T01:15:55+00:00",
+ "created": "2026-12-03T12:20:58+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -8,7 +8,14 @@
  "model": {
   "id": "repressilator",
   "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/repressilator.xml",
-  "sha256": "958a538646151a91b1105b54418d6c20d1e25590e236ab9f1e45752ef105caa9"
+  "sha256": "958a538646151a91b1105b54418d6c20d1e25590e236ab9f1e45752ef105caa9",
+  "size": {
+   "species": 6,
+   "parameters": 16,
+   "compartments": 1,
+   "reactions": 12,
+   "events": 0
+  }
  },
  "simulation": {
   "kind": "timecourse",
@@ -139,25 +146,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.025821364019066095,
+   "median": 0.05135002359747887,
    "rounds": [
-    0.025821364019066095,
-    0.025868069380521774,
-    0.025877168867737055,
-    0.025796384550631046,
-    0.025767164770513773
+    0.053327301517128944,
+    0.04796416452154517,
+    0.04864092916250229,
+    0.05135002359747887,
+    0.052044388838112354
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0016497215256094933,
+   "median": 0.0019010133109986782,
    "rounds": [
-    0.0016467110253870487,
-    0.001649961806833744,
-    0.0016501708887517452,
-    0.0016497215256094933,
-    0.0016472917050123215
+    0.0019222134724259377,
+    0.00187577772885561,
+    0.0019420422613620758,
+    0.0019010133109986782,
+    0.0018418878316879272
    ],
    "calls": 20,
    "warmups": 3
@@ -176,17 +183,29 @@
    "processor": "x86_64",
    "cpus": 256,
    "libc": "glibc",
-   "runner": "local"
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "0-255",
+   "load": 106.67
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.60.1",
-   "sbmlsim-core": "0.66.1",
+   "sbmlsim": "0.68.0",
+   "sbmlsim-core": "0.67.0",
    "libroadrunner": "2.12.0.dev757",
    "python-copasi": "4.49.312",
    "amici": null,
-   "python-libsbml": "5.21.2",
-   "sbmlutils": "0.19.1",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.20.0",
    "petab": "0.10.0",
    "numpy": "2.5.5",
    "scipy": "1.18.1",
@@ -196,16 +215,7 @@
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
-    "editable": true,
-    "commit": "1d71240599378129ec0be71a0779327114569159",
-    "dirty": true
-   },
-   "sbmlsim": {
-    "kind": "vcs",
-    "url": "https://github.com/matthiaskoenig/sbmlsim",
-    "vcs": "git",
-    "commit": "1d88e5d4a08730bd8910d2b932c0e4c73b459261",
-    "requested_revision": "1d88e5d4a08730bd8910d2b932c0e4c73b459261"
+    "editable": true
    }
   }
  },

@@ -32,14 +32,24 @@
   "name": "dosing",
   "version": "1"
  },
- "created": "2026-12-03T01:16:05+00:00",
+ "created": "2026-12-03T12:21:12+00:00",
  "engine": {
   "name": "core",
-  "version": "0.66.1 (git 2d401344)"
+  "version": "0.67.0 (git b1e34460)"
  },
  "environment": {
   "machine": {
    "architecture": "x86_64",
+   "cpu": {
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ],
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "vendor": "AuthenticAMD"
+   },
    "cpus": 256,
    "libc": "glibc",
    "processor": "x86_64",
@@ -48,20 +58,14 @@
   },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.66.1"
+   "sbmlsim-core": "0.67.0"
   },
   "python": null,
   "sources": {
-   "sbmlsim-compare-native": {
-    "commit": "1d71240599378129ec0be71a0779327114569159",
-    "dirty": false,
-    "editable": false,
-    "kind": "directory"
-   },
    "sbmlsim-core": {
-    "commit": "2d401344f2ca0660d445cb43d62a91b170fbdef5",
+    "commit": "b1e344606fa3f5c6e6a685409bcba25bad75c108",
     "kind": "vcs",
-    "requested_revision": "v0.66.1",
+    "requested_revision": "v0.67.0",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -2329,45 +2333,45 @@
  "timings": {
   "compile": {
    "calls": 20,
-   "median": 0.009675178999999999,
+   "median": 0.0145097875,
    "rounds": [
-    0.009682849,
-    0.0096724495,
-    0.009674414,
-    0.009675178999999999,
-    0.0096828745
+    0.0128902495,
+    0.014414851499999999,
+    0.015001318,
+    0.014660663,
+    0.0145097875
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 0.00036566050000000003,
+   "median": 0.000532526,
    "rounds": [
-    0.00038475550000000003,
-    0.0003736605,
-    0.000363786,
-    0.0003628905,
-    0.00036566050000000003
+    0.000532526,
+    0.000522406,
+    0.000520061,
+    0.0006476559999999999,
+    0.0006246509999999999
    ],
    "warmups": 0
   },
   "runtime": {
    "calls": 1,
-   "median": 1.697436758,
+   "median": 2.1536007010000002,
    "rounds": [
-    1.697436758
+    2.1536007010000002
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.0016641315,
+   "median": 0.001678233,
    "rounds": [
-    0.0016617565,
-    0.001665061,
-    0.0016641315,
-    0.001662277,
-    0.0016643019999999999
+    0.0016789075,
+    0.0016740424999999999,
+    0.0016767175,
+    0.001678598,
+    0.001678233
    ],
    "warmups": 3
   }

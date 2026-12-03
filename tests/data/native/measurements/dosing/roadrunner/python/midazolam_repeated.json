@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T01:16:01+00:00",
+ "created": "2026-12-03T12:21:07+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -11,7 +11,14 @@
   "sha256": "0f441a94147c0cb06f8c2819ff25554666ee4dd7419e9e19fc79934773e91531",
   "tags": [
    "model:midazolam"
-  ]
+  ],
+  "size": {
+   "species": 32,
+   "parameters": 132,
+   "compartments": 25,
+   "reactions": 46,
+   "events": 0
+  }
  },
  "simulation": {
   "kind": "timecourse",
@@ -158,25 +165,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.0283466512337327,
+   "median": 0.040034936275333166,
    "rounds": [
-    0.028319361619651318,
-    0.028371810913085938,
-    0.0283466512337327,
-    0.02834700234234333,
-    0.028317196294665337
+    0.040034936275333166,
+    0.04066195758059621,
+    0.04054373735561967,
+    0.03795864246785641,
+    0.039659345522522926
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0033070826902985573,
+   "median": 0.0045855119824409485,
    "rounds": [
-    0.0033162483014166355,
-    0.0033049630001187325,
-    0.0033107325434684753,
-    0.003304538782685995,
-    0.0033070826902985573
+    0.0051827626302838326,
+    0.004361932165920734,
+    0.0045855119824409485,
+    0.004104936495423317,
+    0.004681826569139957
    ],
    "calls": 20,
    "warmups": 3
@@ -195,17 +202,29 @@
    "processor": "x86_64",
    "cpus": 256,
    "libc": "glibc",
-   "runner": "local"
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "0-255",
+   "load": 106.14
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.60.1",
-   "sbmlsim-core": "0.66.1",
+   "sbmlsim": "0.68.0",
+   "sbmlsim-core": "0.67.0",
    "libroadrunner": "2.12.0.dev757",
    "python-copasi": "4.49.312",
    "amici": null,
-   "python-libsbml": "5.21.2",
-   "sbmlutils": "0.19.1",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.20.0",
    "petab": "0.10.0",
    "numpy": "2.5.5",
    "scipy": "1.18.1",
@@ -215,16 +234,7 @@
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
-    "editable": true,
-    "commit": "1d71240599378129ec0be71a0779327114569159",
-    "dirty": true
-   },
-   "sbmlsim": {
-    "kind": "vcs",
-    "url": "https://github.com/matthiaskoenig/sbmlsim",
-    "vcs": "git",
-    "commit": "1d88e5d4a08730bd8910d2b932c0e4c73b459261",
-    "requested_revision": "1d88e5d4a08730bd8910d2b932c0e4c73b459261"
+    "editable": true
    }
   }
  },
