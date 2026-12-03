@@ -43,7 +43,7 @@ dependencies = [
 	# its stable names only (`sbmlsim_api.txt`, `docs/public-api.md`)
 	"sbmlsim>=0.60.1",
 	# the planner and the engine core the other engines are compared with
-	"sbmlsim-core>=0.66.0",
+	"sbmlsim-core>=0.66.1",
 	# the validation of the measurement JSON against its JSON Schema
 	# (`sbmlsim_compare.measurement`)
 	"jsonschema>=4.25.1",
