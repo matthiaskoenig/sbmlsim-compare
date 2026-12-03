@@ -861,8 +861,10 @@ def _check_models(
             known.update(read_baselines(baselines, {corpus}))
         task = found_tasks.get((corpus, model))
         task_sha = None if task is None else task["sha256"]
+        # the Python path of every engine of a native path checked, and the
+        # one of the core, the reference of every engine, when it is checked
         for engine in dict.fromkeys(
-            NATIVE_PAIRS[p][0] for p in [("core", "rust"), *natives]
+            [*(["core"] if "core" in engines else []), *(e for e, _ in natives)]
         ):
             rows.append(
                 _reference_row(
