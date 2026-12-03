@@ -74,7 +74,7 @@ cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
     -DROADRUNNER_INSTALL_PREFIX="$workspace/install" -DLLVM_INSTALL_PREFIX="$workspace/llvm"
 cmake --build native/cpp/build --parallel
 
-step "the tasks of the native benchmark, and the models AMICI compiles, before the wait"
+step "the tasks of the native benchmark, before the wait"
 rm -rf "$out/tasks" "$out/native" "$out/benchmark"
 uv run --no-sync python -m sbmlsim_compare native tasks benchmark --out "$out/tasks"
 
