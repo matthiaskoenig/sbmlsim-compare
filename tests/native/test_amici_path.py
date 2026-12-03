@@ -222,7 +222,12 @@ def test_the_cpp_path_of_amici_is_its_python_path_bit_for_bit(tmp_path: Path) ->
     build = Path(os.environ.get("SBMLSIM_COMPARE_AMICI_BUILD", tmp_path / "build"))
     amici_path.run_cpp(directory, out, build, ["repressilator"])
     documents = [d for d in m.read(out) if d["engine"]["name"] == "amici"]
-    result = check.check(documents, paths=["python", "cpp"], engines=["amici"])
+    result = check.check(
+        documents,
+        paths=["python", "cpp"],
+        tasks_directory=directory,
+        engines=["amici"],
+    )
     assert result.passed, check.markdown(result)
     cpp = json.loads(
         m.file_of(next(d for d in documents if d["path"] == "cpp"), out).read_text()
