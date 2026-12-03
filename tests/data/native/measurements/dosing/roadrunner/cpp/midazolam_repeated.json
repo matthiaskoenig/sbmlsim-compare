@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-01T03:17:55+00:00",
+ "created": "2026-12-03T01:16:07+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -145,7 +145,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git f35126ec)",
+  "version": "2.12.0 (git edc2a7bb)",
   "options": {
    "jit_optimization": "O2"
   }
@@ -158,33 +158,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.318527065,
+   "median": 0.228257105,
    "rounds": [
-    0.318527065
+    0.228257105
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.040710510500000005,
+   "median": 0.012262292000000001,
    "rounds": [
-    0.011335537,
-    0.009937238000000001,
-    0.0501752865,
-    0.040710510500000005,
-    0.041733669
+    0.0121978615,
+    0.012262292000000001,
+    0.012257591,
+    0.012270871499999999,
+    0.0122796015
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.002463115,
+   "median": 0.002179192,
    "rounds": [
-    0.0023578575000000003,
-    0.002620996,
-    0.0029336035,
-    0.0024066705000000002,
-    0.002463115
+    0.0021836720000000002,
+    0.0021760770000000002,
+    0.0021784025,
+    0.002179332,
+    0.002179192
    ],
    "calls": 20,
    "warmups": 3
@@ -2342,10 +2342,10 @@
   "python": null,
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20,
+   "cpus": 256,
    "libc": "glibc"
   },
   "packages": {
@@ -2357,13 +2357,13 @@
     "kind": "vcs",
     "url": "https://github.com/sys-bio/roadrunner",
     "vcs": "git",
-    "commit": "f35126ec5e8b94828d710af1e82e04895d29c761",
-    "requested_revision": "f35126ec5e8b94828d710af1e82e04895d29c761"
+    "commit": "edc2a7bb292cdf1879a542a613813718ce3eeb73",
+    "requested_revision": "edc2a7bb292cdf1879a542a613813718ce3eeb73"
    },
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "60ec6927e2b16e3f01f957c3889d79aa7b5bd792",
+    "commit": "1d71240599378129ec0be71a0779327114569159",
     "dirty": false
    }
   }
