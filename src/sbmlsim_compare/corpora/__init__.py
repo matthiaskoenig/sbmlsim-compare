@@ -6,7 +6,7 @@
 | `petab-testsuite` | the commit sbmlsim pins | the cases of the models, PEtab v2 and v1 converted | the solution of a case |
 | `petab-benchmark` | the commit sbmlsim pins | the problems of the benchmark collection | its simulations and the log-likelihood of AMICI |
 | `biomodels` | the hash of the committed list of entries | the SED-ML time course of every usable curated entry | the engine core |
-| `complex-models` | the commit of pkdb_models | the models of the benchmark and the panels of every variant of pkdb_models | the engine core |
+| `complex-models` | the hash of the manifests of the committed models | the models of the benchmark and the panels of every variant of the committed models of pkdb_models | the engine core |
 
 A corpus (`Corpus`) is fetched into its cache once (`fetch`), lists its
 models (`items`), runs one model on engines (`run_item`, the engine core

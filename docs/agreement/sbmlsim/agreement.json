@@ -1,12 +1,12 @@
 {
  "schema": "agreement/1",
  "package": "sbmlsim",
- "created": "2026-11-30T23:55:22Z",
+ "created": "2026-12-03T08:03:53Z",
  "url": "https://matthiaskoenig.github.io/sbmlsim-compare/agreement/sbmlsim/",
  "corpus": {
   "name": "complex-models",
   "versions": [
-   "pkdb_models@322cebf4f271"
+   "67d043165c10"
   ],
   "benchmark": true
  },
@@ -24,28 +24,30 @@
    "1.2.0"
   ],
   "copasi": [
-   "4.48.311"
+   "4.49.312"
   ],
   "core": [
-   "0.51.0"
+   "0.66.1"
   ],
   "roadrunner": [
-   "2.12.0.dev742"
+   "2.12.0.dev757"
   ],
   "sbmlsim": [
-   "0.59.1 (git b31b9a00)"
+   "0.67.1 (git faa45d27)"
   ],
   "sbmlsim-compare": [
-   "0.1.0.dev0 (git 12733489)"
+   "0.1.0.dev0 (git 88b97277)"
   ],
   "sbmlsim-core": [
-   "0.51.0"
+   "0.66.1"
   ]
  },
  "testsuite": {
   "version": "bbcbc80c4daec79fea301299f981746408a1742b",
   "engine": "core",
-  "engine_versions": null,
+  "engine_versions": [
+   "0.66.1"
+  ],
   "cases": 1789,
   "passed": 1754,
   "outcomes": {
@@ -56,12 +58,16 @@
  },
  "engines": {
   "core": {
+   "engine": "core",
+   "path": "python",
    "simulations": 5,
    "outcomes": {
     "pass": 5
    }
   },
   "roadrunner": {
+   "engine": "roadrunner",
+   "path": "python",
    "simulations": 5,
    "outcomes": {
     "differs": 1,
@@ -69,6 +75,8 @@
    }
   },
   "copasi": {
+   "engine": "copasi",
+   "path": "python",
    "simulations": 5,
    "outcomes": {
     "differs": 1,
@@ -76,10 +84,13 @@
    }
   },
   "amici": {
+   "engine": "amici",
+   "path": "python",
    "simulations": 5,
    "outcomes": {
     "differs": 1,
-    "pass": 4
+    "marginal": 1,
+    "pass": 3
    }
   }
  },
@@ -178,8 +189,8 @@
    "engines": {
     "amici": {
      "code": "ok",
-     "outcome": "pass",
-     "message": null,
+     "outcome": "marginal",
+     "message": "the difference to the core, max. rel. 2.56e-07, lies within a factor 3 of the criterion 2.7e-07, where the verdict of AMICI depends on the CPU it compiles the model for",
      "max_rel": 2.5607249138515867e-07,
      "max_abs": 0.0,
      "passed": true
@@ -230,7 +241,7 @@
      "code": "ok",
      "outcome": "differs",
      "message": null,
-     "max_rel": 0.005739303874247222,
+     "max_rel": 0.007808281367708213,
      "max_abs": 0.0,
      "passed": false
     },

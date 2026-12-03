@@ -1,7 +1,7 @@
 {
  "schema": "nativebaseline/1",
  "corpus": "complex-models",
- "version": "pkdb_models@322cebf4f271",
+ "version": "67d043165c10",
  "engine": "roadrunner",
  "path": "cpp",
  "against": {
@@ -15,65 +15,15 @@
   "relative": 2.7e-07
  },
  "growth": 10.0,
- "n_models": 56,
- "n_passed": 46,
+ "n_models": 6,
+ "n_passed": 6,
  "outcomes": {
   "benchmark/hctz": "pass",
   "benchmark/midazolam": "pass",
-  "pkdb_models/acetaminophen/acetaminophen_body_flat": "pass",
-  "pkdb_models/albuterol/albuterol_body_flat": "pass",
-  "pkdb_models/aliskiren/aliskiren_body_flat": "pass",
-  "pkdb_models/apixaban/apixaban_body_female_flat": "pass",
-  "pkdb_models/apixaban/apixaban_body_flat": "pass",
-  "pkdb_models/atorvastatin/atorvastatin_body_flat": "pass",
-  "pkdb_models/caffeine/caffeine_body_flat": "pass",
-  "pkdb_models/canagliflozin/canagliflozin_body_flat": "pass",
-  "pkdb_models/captopril/captopril_body_flat": "pass",
-  "pkdb_models/chlorzoxazone/chlorzoxazone_body_flat": "pass",
-  "pkdb_models/codeine/codeine_body_flat": "pass",
-  "pkdb_models/creatinine/creatinine_body_female_flat": "pass",
-  "pkdb_models/creatinine/creatinine_body_flat": "pass",
-  "pkdb_models/dapagliflozin/dapagliflozin_body_flat": "pass",
-  "pkdb_models/dextromethorphan/dextromethorphan_body_flat": "pass",
-  "pkdb_models/diazepam/diazepam_body_flat": "pass",
-  "pkdb_models/dulaglutide/dulaglutide_body": "pass",
-  "pkdb_models/edoxaban/edoxaban_body_flat": "pass",
-  "pkdb_models/empagliflozin/empagliflozin_body_flat": "pass",
-  "pkdb_models/enalapril/enalapril_body_flat": "differs",
-  "pkdb_models/ethinylestradiol/ee_lng_body_flat": "differs",
-  "pkdb_models/gdeobdtpa/gdeobdtpa_body_female_flat": "pass",
-  "pkdb_models/gdeobdtpa/gdeobdtpa_body_flat": "pass",
-  "pkdb_models/glimepiride/glimepiride_body_flat": "pass",
-  "pkdb_models/glucose/glucose_body_flat": "pass",
   "pkdb_models/hctz/hctz_body_flat": "pass",
+  "pkdb_models/icg/icg_body": "pass",
   "pkdb_models/icg/icg_body_flat": "pass",
-  "pkdb_models/inulin/inulin_body_female_flat": "pass",
-  "pkdb_models/inulin/inulin_body_flat": "pass",
-  "pkdb_models/lenvatinib/lenvatinib_body_female_flat": "differs",
-  "pkdb_models/lenvatinib/lenvatinib_body_flat": "differs",
-  "pkdb_models/limax/limax_body_flat": "pass",
-  "pkdb_models/liraglutide/liraglutide_body_flat": "differs",
-  "pkdb_models/lisinopril/lisinopril_body_flat": "differs",
-  "pkdb_models/lixisenatide/lixisenatide_body_flat": "differs",
-  "pkdb_models/losartan/losartan_body_flat": "pass",
-  "pkdb_models/metoprolol/metoprolol_body_flat": "pass",
-  "pkdb_models/midazolam/midazolam_body_flat": "pass",
-  "pkdb_models/montelukast/montelukast_body_flat": "pass",
-  "pkdb_models/morphine/morphine_body_flat": "pass",
-  "pkdb_models/omeprazole/omeprazole_body_flat": "pass",
-  "pkdb_models/pravastatin/pravastatin_body_pravastatin_flat": "differs",
-  "pkdb_models/pvldrugs/pvldrugs_body_flat": "pass",
-  "pkdb_models/ramipril/ramipril_body_flat": "differs",
-  "pkdb_models/rapamycin/rapamycin_body_flat": "pass",
-  "pkdb_models/regorafenib/regorafenib_body_flat": "pass",
-  "pkdb_models/rivaroxaban/rivaroxaban_body_flat": "pass",
-  "pkdb_models/semaglutide/semaglutide_body_flat": "pass",
-  "pkdb_models/simvastatin/simvastatin_body_flat": "pass",
-  "pkdb_models/sorafenib/sorafenib_body_flat": "pass",
-  "pkdb_models/talinolol/talinolol_body_flat": "pass",
-  "pkdb_models/tirzepatide/tirzepatide_body_flat": "differs",
-  "pkdb_models/torasemide/torasemide_body_female_flat": "pass",
-  "pkdb_models/torasemide/torasemide_body_flat": "pass"
+  "pkdb_models/rapamycin/rapamycin_body_flat": "pass"
  },
  "differences": {
   "benchmark/hctz": {
@@ -86,275 +36,25 @@
    "max_abs": 0.0,
    "worst": "transport_sp_mid"
   },
-  "pkdb_models/acetaminophen/acetaminophen_body_flat": {
-   "max_rel": 3.40967720168326e-11,
-   "max_abs": 0.0,
-   "worst": "transport_re_apapcys"
-  },
-  "pkdb_models/albuterol/albuterol_body_flat": {
-   "max_rel": 1.914843029205158e-10,
-   "max_abs": 0.0,
-   "worst": "K_change"
-  },
-  "pkdb_models/aliskiren/aliskiren_body_flat": {
-   "max_rel": 7.118692191194324e-12,
-   "max_abs": 0.0,
-   "worst": "ald_change"
-  },
-  "pkdb_models/apixaban/apixaban_body_female_flat": {
-   "max_rel": 4.573080951604761e-12,
-   "max_abs": 0.0,
-   "worst": "LI__J_is_api_m1"
-  },
-  "pkdb_models/apixaban/apixaban_body_flat": {
-   "max_rel": 6.531139953889953e-12,
-   "max_abs": 0.0,
-   "worst": "[GU__Clumen_rec_api_m1]"
-  },
-  "pkdb_models/atorvastatin/atorvastatin_body_flat": {
-   "max_rel": 2.4822586244750857e-11,
-   "max_abs": 0.0,
-   "worst": "transport_lu_Hyd4AtoLac"
-  },
-  "pkdb_models/caffeine/caffeine_body_flat": {
-   "max_rel": 3.197113548314044e-09,
-   "max_abs": 0.0,
-   "worst": "MRplasma_pxcaf"
-  },
-  "pkdb_models/canagliflozin/canagliflozin_body_flat": {
-   "max_rel": 6.464074927183304e-11,
-   "max_abs": 0.0,
-   "worst": "KI__GLCEX"
-  },
-  "pkdb_models/captopril/captopril_body_flat": {
-   "max_rel": 3.0964989980176313e-11,
-   "max_abs": 0.0,
-   "worst": "GU__cap_int_3"
-  },
-  "pkdb_models/chlorzoxazone/chlorzoxazone_body_flat": {
-   "max_rel": 3.4424758502762356e-12,
-   "max_abs": 0.0,
-   "worst": "LI__CZX6OHEX"
-  },
-  "pkdb_models/codeine/codeine_body_flat": {
-   "max_rel": 2.0892910597938788e-10,
-   "max_abs": 0.0,
-   "worst": "Cre_m3g"
-  },
-  "pkdb_models/creatinine/creatinine_body_female_flat": {
-   "max_rel": 2.988745442050343e-13,
-   "max_abs": 0.0,
-   "worst": "GU__J_tr_rec_crtn"
-  },
-  "pkdb_models/creatinine/creatinine_body_flat": {
-   "max_rel": 2.342479667898088e-12,
-   "max_abs": 0.0,
-   "worst": "GU__J_abs_rec_crtn"
-  },
-  "pkdb_models/dapagliflozin/dapagliflozin_body_flat": {
-   "max_rel": 7.101752150266525e-11,
-   "max_abs": 0.0,
-   "worst": "Cre_deep_dap"
-  },
-  "pkdb_models/dextromethorphan/dextromethorphan_body_flat": {
-   "max_rel": 1.6960258602561607e-11,
-   "max_abs": 0.0,
-   "worst": "transport_ki_mm"
-  },
-  "pkdb_models/diazepam/diazepam_body_flat": {
-   "max_rel": 1.1845070219992583e-10,
-   "max_abs": 0.0,
-   "worst": "transport_sp_oxaz"
-  },
-  "pkdb_models/dulaglutide/dulaglutide_body": {
-   "max_rel": 1.3951680188027826e-07,
-   "max_abs": 0.0,
-   "worst": "transport_ki_dul"
-  },
-  "pkdb_models/edoxaban/edoxaban_body_flat": {
-   "max_rel": 7.490300614546353e-12,
-   "max_abs": 0.0,
-   "worst": "LI__M4EX"
-  },
-  "pkdb_models/empagliflozin/empagliflozin_body_flat": {
-   "max_rel": 4.649294654339594e-09,
-   "max_abs": 0.0,
-   "worst": "KI__UGE"
-  },
-  "pkdb_models/enalapril/enalapril_body_flat": {
-   "max_rel": 0.0010006472424345836,
-   "max_abs": 0.0,
-   "worst": "EATACE"
-  },
-  "pkdb_models/ethinylestradiol/ee_lng_body_flat": {
-   "max_rel": 0.00011830784276566195,
-   "max_abs": 0.0,
-   "worst": "transport_lu_ee"
-  },
-  "pkdb_models/gdeobdtpa/gdeobdtpa_body_female_flat": {
-   "max_rel": 3.095734497178848e-11,
-   "max_abs": 0.0,
-   "worst": "LI__J_is_ged"
-  },
-  "pkdb_models/gdeobdtpa/gdeobdtpa_body_flat": {
-   "max_rel": 2.002490728089341e-11,
-   "max_abs": 0.0,
-   "worst": "LI__J_is_ged"
-  },
-  "pkdb_models/glimepiride/glimepiride_body_flat": {
-   "max_rel": 1.9985155026459758e-11,
-   "max_abs": 0.0,
-   "worst": "GU__J_tr_rec_gli"
-  },
-  "pkdb_models/glucose/glucose_body_flat": {
-   "max_rel": 1.9321684138606e-09,
-   "max_abs": 0.0,
-   "worst": "BR__LACEX"
-  },
   "pkdb_models/hctz/hctz_body_flat": {
    "max_rel": 1.3588484124619207e-12,
    "max_abs": 0.0,
    "worst": "KI__J_is_hctz"
   },
+  "pkdb_models/icg/icg_body": {
+   "max_rel": 3.895065871606242e-10,
+   "max_abs": 0.0,
+   "worst": "ER_icg"
+  },
   "pkdb_models/icg/icg_body_flat": {
-   "max_rel": 1.4920095714825782e-10,
+   "max_rel": 3.895065871606242e-10,
    "max_abs": 0.0,
-   "worst": "LI__ICGLI2CA"
-  },
-  "pkdb_models/inulin/inulin_body_female_flat": {
-   "max_rel": 5.481213952743468e-12,
-   "max_abs": 0.0,
-   "worst": "AD__Cslow_inu"
-  },
-  "pkdb_models/inulin/inulin_body_flat": {
-   "max_rel": 1.220122096031091e-12,
-   "max_abs": 0.0,
-   "worst": "AD__Cslow_inu"
-  },
-  "pkdb_models/lenvatinib/lenvatinib_body_female_flat": {
-   "max_rel": 6.6610031937806e-06,
-   "max_abs": 0.0,
-   "worst": "GU__age_dis_lvn"
-  },
-  "pkdb_models/lenvatinib/lenvatinib_body_flat": {
-   "max_rel": 4.7277789070538684e-06,
-   "max_abs": 0.0,
-   "worst": "GU__age_dis_lvn"
-  },
-  "pkdb_models/limax/limax_body_flat": {
-   "max_rel": 5.039493633886459e-12,
-   "max_abs": 0.0,
-   "worst": "Abic2_co2c13"
-  },
-  "pkdb_models/liraglutide/liraglutide_body_flat": {
-   "max_rel": 5.452105746552184e-07,
-   "max_abs": 0.0,
-   "worst": "Flow_re_ve_lir"
-  },
-  "pkdb_models/lisinopril/lisinopril_body_flat": {
-   "max_rel": 0.001109910189350399,
-   "max_abs": 0.0,
-   "worst": "SBP_change"
-  },
-  "pkdb_models/lixisenatide/lixisenatide_body_flat": {
-   "max_rel": 2.5031601039552633,
-   "max_abs": 0.0,
-   "worst": "FPGC"
-  },
-  "pkdb_models/losartan/losartan_body_flat": {
-   "max_rel": 1.8914460609771353e-07,
-   "max_abs": 0.0,
-   "worst": "mr_e3174_los_plasma"
-  },
-  "pkdb_models/metoprolol/metoprolol_body_flat": {
-   "max_rel": 1.3430252313162968e-11,
-   "max_abs": 0.0,
-   "worst": "HRred"
-  },
-  "pkdb_models/midazolam/midazolam_body_flat": {
-   "max_rel": 6.062934574052373e-11,
-   "max_abs": 0.0,
-   "worst": "[Cre_deep_mid]"
-  },
-  "pkdb_models/montelukast/montelukast_body_flat": {
-   "max_rel": 4.978327536682206e-11,
-   "max_abs": 0.0,
-   "worst": "Cre_mon"
-  },
-  "pkdb_models/morphine/morphine_body_flat": {
-   "max_rel": 1.9041521625437702e-10,
-   "max_abs": 0.0,
-   "worst": "Cre_mor"
-  },
-  "pkdb_models/omeprazole/omeprazole_body_flat": {
-   "max_rel": 8.335879124214481e-12,
-   "max_abs": 7.941077285705521e-25,
-   "worst": "GU__OMEOTHEXC"
-  },
-  "pkdb_models/pravastatin/pravastatin_body_pravastatin_flat": {
-   "max_rel": 3.930882535805374e-07,
-   "max_abs": 0.0,
-   "worst": "transport_lu_pra"
-  },
-  "pkdb_models/pvldrugs/pvldrugs_body_flat": {
-   "max_rel": 8.679157471574984e-11,
-   "max_abs": 0.0,
-   "worst": "[Cgu_mid]"
-  },
-  "pkdb_models/ramipril/ramipril_body_flat": {
-   "max_rel": 0.0010186932873214303,
-   "max_abs": 0.0,
-   "worst": "RATACE"
+   "worst": "ER_icg"
   },
   "pkdb_models/rapamycin/rapamycin_body_flat": {
-   "max_rel": 2.7631436693465606e-12,
+   "max_rel": 4.307983278168621e-12,
    "max_abs": 0.0,
    "worst": "LI__J_is_rap_m"
-  },
-  "pkdb_models/regorafenib/regorafenib_body_flat": {
-   "max_rel": 4.1696062052108046e-11,
-   "max_abs": 0.0,
-   "worst": "GU__MOXFEC5"
-  },
-  "pkdb_models/rivaroxaban/rivaroxaban_body_flat": {
-   "max_rel": 4.878669225964302e-09,
-   "max_abs": 0.0,
-   "worst": "transport_re_riv"
-  },
-  "pkdb_models/semaglutide/semaglutide_body_flat": {
-   "max_rel": 1.703633181361058e-11,
-   "max_abs": 0.0,
-   "worst": "GU__sem_stomach"
-  },
-  "pkdb_models/simvastatin/simvastatin_body_flat": {
-   "max_rel": 3.354326326047377e-11,
-   "max_abs": 0.0,
-   "worst": "LI__TURNOVER_LDLR"
-  },
-  "pkdb_models/sorafenib/sorafenib_body_flat": {
-   "max_rel": 2.3695313800600658e-11,
-   "max_abs": 0.0,
-   "worst": "GU__M2EXC"
-  },
-  "pkdb_models/talinolol/talinolol_body_flat": {
-   "max_rel": 3.6783399957205726e-08,
-   "max_abs": 0.0,
-   "worst": "GU__TALUPTAKE_ileum_2"
-  },
-  "pkdb_models/tirzepatide/tirzepatide_body_flat": {
-   "max_rel": 3.16476789457103e-05,
-   "max_abs": 0.0,
-   "worst": "transport_lu_tm"
-  },
-  "pkdb_models/torasemide/torasemide_body_female_flat": {
-   "max_rel": 1.3644053986075894e-11,
-   "max_abs": 0.0,
-   "worst": "GU__J_tr_sig_tor"
-  },
-  "pkdb_models/torasemide/torasemide_body_flat": {
-   "max_rel": 3.964581020812095e-11,
-   "max_abs": 0.0,
-   "worst": "[GU__Clumen_sig_tor]"
   }
  },
  "unstable": []
