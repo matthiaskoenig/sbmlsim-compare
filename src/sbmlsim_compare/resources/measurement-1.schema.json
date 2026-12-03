@@ -134,7 +134,18 @@
             "processor": {"type": "string"},
             "cpus": {"type": "integer", "minimum": 1},
             "libc": {"type": ["string", "null"], "description": "the C library the process runs on, e.g. glibc, whose functions (pow) a native engine takes: values of two native builds are bitwise equal on glibc only"},
-            "runner": {"enum": ["github-hosted", "github-self-hosted", "local"], "description": "the runner the process ran on: a shared runner of GitHub Actions, a runner of GitHub Actions on a machine of its own, or a machine outside of GitHub Actions; absent for a native path and a measurement written before it was recorded"}
+            "runner": {"enum": ["github-hosted", "github-self-hosted", "local"], "description": "the runner the process ran on: a shared runner of GitHub Actions, a runner of GitHub Actions on a machine of its own, or a machine outside of GitHub Actions; absent for a native path and a measurement written before it was recorded"},
+            "cpu": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["vendor", "model", "features"],
+              "description": "the CPU, which a library may pick its kernels by (OpenBLAS, the JIT of roadrunner): the vendor and the model name of /proc/cpuinfo and its vector extensions of CPU_FEATURES (sse4_2, avx, avx2, fma, avx512f, ...); absent in a measurement written before it was recorded",
+              "properties": {
+                "vendor": {"type": ["string", "null"]},
+                "model": {"type": ["string", "null"]},
+                "features": {"type": "array", "items": {"type": "string"}}
+              }
+            }
           }
         },
         "packages": {"type": "object", "additionalProperties": {"type": ["string", "null"]}, "description": "the version of every package by its distribution, null when it is not installed"},

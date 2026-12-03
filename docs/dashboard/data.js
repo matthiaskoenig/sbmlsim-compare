@@ -658,3 +658,17 @@ export function historySpec(index, state, width, theme = "light") {
     plots,
   };
 }
+
+/**
+ * The CPU of a machine of a run: its model name with its widest vector extension (avx512, avx2,
+ * avx), which a library may pick its kernels by; the processor of a machine recorded before the CPU.
+ */
+export function cpuText(machine) {
+  const cpu = machine.cpu;
+  if (!cpu || !cpu.model) return machine.processor ?? "";
+  const features = cpu.features ?? [];
+  const widest = features.some((f) => f.startsWith("avx512"))
+    ? "avx512"
+    : ["avx2", "avx"].find((f) => features.includes(f));
+  return widest ? `${cpu.model} (${widest})` : cpu.model;
+}

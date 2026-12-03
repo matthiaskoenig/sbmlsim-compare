@@ -9,6 +9,7 @@ import {
   DEFAULT_STATE,
   ENGINE_MARKERS,
   TABS,
+  cpuText,
   datasetLabel,
   engineColor,
   filterRows,
@@ -264,7 +265,7 @@ function renderRunMeta() {
   const machines = run.machines
     .map(
       (m) =>
-        `<dt>${escape(m.system)} ${escape(m.architecture)}</dt><dd>${escape(m.processor)}, ${m.cpus} CPUs, ${escape(m.libc ?? "")} ${escape(m.release ?? "")} (${m.measurements} measurements)</dd>`,
+        `<dt>${escape(m.system)} ${escape(m.architecture)}</dt><dd>${escape(cpuText(m))}, ${m.cpus} CPUs, ${escape(m.libc ?? "")} ${escape(m.release ?? "")} (${m.measurements} measurements)</dd>`,
     )
     .join("");
   $("#versions-body").innerHTML = `
