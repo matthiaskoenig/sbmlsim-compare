@@ -22,6 +22,7 @@ import {
   parseState,
   phasesOf,
   resultStyle,
+  cpuText,
   rowsOf,
   runProblems,
   sortDatasets,
@@ -203,4 +204,13 @@ test("an index the dashboard cannot read names what it misses", () => {
   ]);
   assert.deepEqual(indexProblems({ runs: [] }), ["it is no compareindex/1 but has no contract"]);
   assert.deepEqual(indexProblems({ contract: "compareindex/1", runs: [] }), []);
+});
+
+test("a machine names its CPU with its widest vector extension", () => {
+  const intel = { processor: "x86_64", cpu: { vendor: "GenuineIntel", model: "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz", features: ["avx", "avx2", "fma", "avx512f"] } };
+  assert.equal(cpuText(intel), "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz (avx512)");
+  const amd = { processor: "x86_64", cpu: { vendor: "AuthenticAMD", model: "AMD EPYC 7763 64-Core Processor", features: ["avx", "avx2"] } };
+  assert.equal(cpuText(amd), "AMD EPYC 7763 64-Core Processor (avx2)");
+  // a machine recorded before the CPU
+  assert.equal(cpuText({ processor: "x86_64" }), "x86_64");
 });

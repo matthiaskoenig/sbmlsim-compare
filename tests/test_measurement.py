@@ -264,3 +264,44 @@ def test_a_measurement_names_the_runner_it_ran_on(
     for name, value in variables.items():
         monkeypatch.setenv(name, value)
     assert m.runner() == runner
+
+
+CPUINFO = """processor\t: 0
+vendor_id\t: GenuineIntel
+model name\t: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+flags\t\t: fpu vme sse4_2 avx avx2 fma avx512f avx512dq avx512bw avx512vl avx512_vnni
+
+processor\t: 1
+vendor_id\t: GenuineIntel
+model name\t: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+flags\t\t: fpu vme sse4_2 avx avx2 fma avx512f avx512dq avx512bw avx512vl avx512_vnni
+"""
+
+
+def test_the_cpu_is_read_from_cpuinfo() -> None:
+    assert m.cpu_of_cpuinfo(CPUINFO) == {
+        "vendor": "GenuineIntel",
+        "model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+        "features": [
+            "sse4_2",
+            "avx",
+            "avx2",
+            "fma",
+            "avx512f",
+            "avx512dq",
+            "avx512bw",
+            "avx512vl",
+            "avx512_vnni",
+        ],
+    }
+    amd = CPUINFO.replace("GenuineIntel", "AuthenticAMD").replace(
+        "avx512f avx512dq avx512bw avx512vl avx512_vnni", ""
+    )
+    assert m.cpu_of_cpuinfo(amd)["features"] == ["sse4_2", "avx", "avx2", "fma"]
+    assert m.cpu_of_cpuinfo("") == {"vendor": None, "model": None, "features": []}
+
+
+def test_a_measurement_records_the_cpu_of_its_machine() -> None:
+    cpu = m.environment()["machine"]["cpu"]
+    assert set(cpu) == {"vendor", "model", "features"}
+    m.validate(_document())

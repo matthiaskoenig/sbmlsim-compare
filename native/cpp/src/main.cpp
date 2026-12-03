@@ -130,6 +130,50 @@ std::string roadrunner_version() {
     return rr::getVersionStr(rr::VERSIONSTR_BASIC);
 }
 
+// the vector extensions of a CPU a measurement records, `CPU_FEATURES` of
+// `sbmlsim_compare.measurement`
+const std::vector<std::string> CPU_FEATURES = {
+    "sse4_2", "avx", "avx2", "fma", "avx512f", "avx512dq", "avx512bw", "avx512vl",
+    "avx512_vnni", "avx512_bf16", "avx512_fp16", "amx_tile"};
+
+// The CPU of /proc/cpuinfo: the vendor, the model name and the features of CPU_FEATURES of
+// its first processor, as the Python path records it.
+json cpu() {
+    std::ifstream file("/proc/cpuinfo");
+    std::map<std::string, std::string> fields;
+    std::string line;
+    while (std::getline(file, line)) {
+        if (line.find_first_not_of(" \t") == std::string::npos) {
+            if (!fields.empty()) break;
+            continue;
+        }
+        const auto colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        auto trim = [](std::string text) {
+            const auto first = text.find_first_not_of(" \t");
+            if (first == std::string::npos) return std::string();
+            const auto last = text.find_last_not_of(" \t");
+            return text.substr(first, last - first + 1);
+        };
+        fields.emplace(trim(line.substr(0, colon)), trim(line.substr(colon + 1)));
+    }
+    auto text_of = [&](const std::string& key) -> json {
+        const auto found = fields.find(key);
+        if (found == fields.end() || found->second.empty()) return nullptr;
+        return found->second;
+    };
+    std::istringstream flags(fields.count("flags") ? fields["flags"] : std::string());
+    std::vector<std::string> present;
+    for (std::string flag; flags >> flag;) present.push_back(flag);
+    json features = json::array();
+    for (const auto& feature : CPU_FEATURES) {
+        if (std::find(present.begin(), present.end(), feature) != present.end()) {
+            features.push_back(feature);
+        }
+    }
+    return json{{"vendor", text_of("vendor_id")}, {"model", text_of("model name")}, {"features", features}};
+}
+
 json machine() {
     utsname names{};
     uname(&names);
@@ -143,7 +187,8 @@ json machine() {
                 {"architecture", std::string(names.machine)},
                 {"processor", std::string(names.machine)},
                 {"cpus", std::max(1u, std::thread::hardware_concurrency())},
-                {"libc", libc}};
+                {"libc", libc},
+                {"cpu", cpu()}};
 }
 
 json environment() {

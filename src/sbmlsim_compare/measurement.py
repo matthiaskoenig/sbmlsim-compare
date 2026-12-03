@@ -235,6 +235,51 @@ def runner() -> str:
     return "github-hosted"
 
 
+#: the features of a CPU a measurement records, in this order: the vector
+#: extensions whose kernels a library may pick at run time (OpenBLAS, the JIT
+#: of roadrunner), so two runs on different CPUs tell why their bits differ
+CPU_FEATURES: tuple[str, ...] = (
+    "sse4_2",
+    "avx",
+    "avx2",
+    "fma",
+    "avx512f",
+    "avx512dq",
+    "avx512bw",
+    "avx512vl",
+    "avx512_vnni",
+    "avx512_bf16",
+    "avx512_fp16",
+    "amx_tile",
+)
+
+
+def cpu_of_cpuinfo(text: str) -> dict[str, Any]:
+    """Get the CPU of the text of `/proc/cpuinfo`: its vendor, model and features of `CPU_FEATURES`."""
+    fields: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.strip():
+            if fields:
+                break  # the first processor tells the CPU
+            continue
+        key, _, value = line.partition(":")
+        fields.setdefault(key.strip(), value.strip())
+    flags = set(fields.get("flags", "").split())
+    return {
+        "vendor": fields.get("vendor_id") or None,
+        "model": fields.get("model name") or None,
+        "features": [f for f in CPU_FEATURES if f in flags],
+    }
+
+
+def cpu() -> dict[str, Any]:
+    """Get the CPU of this machine, see `cpu_of_cpuinfo`; on a system without `/proc/cpuinfo` the processor of python."""
+    try:
+        return cpu_of_cpuinfo(Path("/proc/cpuinfo").read_text(encoding="utf-8"))
+    except OSError:
+        return {"vendor": None, "model": platform.processor() or None, "features": []}
+
+
 @functools.cache
 def _environment() -> str:
     """Get the environment of this process as JSON (cached, it does not change)."""
@@ -249,6 +294,7 @@ def _environment() -> str:
                 "cpus": os.cpu_count() or 1,
                 "libc": platform.libc_ver()[0] or None,
                 "runner": runner(),
+                "cpu": cpu(),
             },
             "packages": {name: version_of(name) for name in PACKAGES},
             "sources": {

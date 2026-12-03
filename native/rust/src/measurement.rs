@@ -210,6 +210,64 @@ fn machine() -> Value {
         "processor": std::env::consts::ARCH,
         "cpus": cpus,
         "libc": libc,
+        "cpu": cpu_of_cpuinfo(&fs::read_to_string("/proc/cpuinfo").unwrap_or_default()),
+    })
+}
+
+/// The vector extensions of a CPU a measurement records, `CPU_FEATURES` of
+/// `sbmlsim_compare.measurement`.
+const CPU_FEATURES: [&str; 12] = [
+    "sse4_2",
+    "avx",
+    "avx2",
+    "fma",
+    "avx512f",
+    "avx512dq",
+    "avx512bw",
+    "avx512vl",
+    "avx512_vnni",
+    "avx512_bf16",
+    "avx512_fp16",
+    "amx_tile",
+];
+
+/// The CPU of the text of `/proc/cpuinfo`: the vendor, the model name and the
+/// features of `CPU_FEATURES` of its first processor, as the Python path
+/// records it.
+fn cpu_of_cpuinfo(text: &str) -> Value {
+    let mut fields: Map<String, Value> = Map::new();
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            if !fields.is_empty() {
+                break;
+            }
+            continue;
+        }
+        if let Some((key, value)) = line.split_once(':') {
+            fields
+                .entry(key.trim().to_string())
+                .or_insert_with(|| Value::from(value.trim()));
+        }
+    }
+    let text_of = |key: &str| match fields.get(key).and_then(Value::as_str) {
+        Some(value) if !value.is_empty() => Value::from(value),
+        _ => Value::Null,
+    };
+    let flags: Vec<&str> = fields
+        .get("flags")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect();
+    let features: Vec<&str> = CPU_FEATURES
+        .iter()
+        .copied()
+        .filter(|feature| flags.contains(feature))
+        .collect();
+    json!({
+        "vendor": text_of("vendor_id"),
+        "model": text_of("model name"),
+        "features": features,
     })
 }
 
@@ -349,6 +407,26 @@ mod tests {
         assert_eq!(median(&[3.0, 1.0, 2.0]), 2.0);
         assert_eq!(median(&[4.0, 1.0, 2.0, 3.0]), 2.5);
         assert!(median(&[]).is_nan());
+    }
+
+    #[test]
+    fn the_cpu_is_read_from_cpuinfo() {
+        let text = "processor\t: 0\nvendor_id\t: GenuineIntel\n\
+            model name\t: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz\n\
+            flags\t\t: fpu sse4_2 avx avx2 fma avx512f avx512bw\n\n\
+            processor\t: 1\nvendor_id\t: other\n";
+        assert_eq!(
+            cpu_of_cpuinfo(text),
+            json!({
+                "vendor": "GenuineIntel",
+                "model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+                "features": ["sse4_2", "avx", "avx2", "fma", "avx512f", "avx512bw"],
+            })
+        );
+        assert_eq!(
+            cpu_of_cpuinfo(""),
+            json!({"vendor": null, "model": null, "features": []})
+        );
     }
 
     #[test]
