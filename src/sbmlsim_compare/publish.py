@@ -34,8 +34,10 @@ keeps its `run.json` and its summaries, which every run keeps for good.
 
 The result of a measurement is the outcome of its corpus, the word of its
 baseline (`pass`, `differs`, `not_read`, ...); the native benchmark records
-none, so a measurement of it is `pass` when every agreement it carries passed
-and `differs` otherwise.
+none, so a measurement of it is `pass` when every agreement it carries passed,
+`unstable` when an agreement which failed is listed as unstable by its
+baseline (`agreement.<name>.unstable`, the reason, which is its message), and
+`differs` otherwise.
 """
 
 from __future__ import annotations
@@ -165,7 +167,24 @@ def result_of(document: Mapping[str, Any]) -> str:
     if status["code"] != m.OK:
         return str(status.get("outcome") or status["code"])
     agreements = [a for a in document["agreement"].values() if a]
-    return "pass" if all(a["passed"] for a in agreements) else "differs"
+    if all(a["passed"] for a in agreements):
+        return "pass"
+    if any(not a["passed"] and a.get("unstable") for a in agreements):
+        return "unstable"
+    return "differs"
+
+
+def message_of(document: Mapping[str, Any]) -> str | None:
+    """Get the message of a measurement: of its status, else why an agreement is unstable."""
+    message = document["status"].get("message")
+    if message:
+        return str(message)
+    reasons = [
+        f"{name} unstable: {a['unstable']}"
+        for name, a in document.get("agreement", {}).items()
+        if a and not a["passed"] and a.get("unstable")
+    ]
+    return "; ".join(reasons) or None
 
 
 def _number(value: Any) -> float | None:
@@ -240,7 +259,7 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
         "path": document["path"],
         "code": status["code"],
         "result": result_of(document),
-        "message": status.get("message"),
+        "message": message_of(document),
     }
     for name in AGREEMENTS:
         agreement = document["agreement"].get(name)

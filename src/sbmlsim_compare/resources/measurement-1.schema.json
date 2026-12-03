@@ -190,7 +190,8 @@
             "relative": {"type": ["number", "null"]}
           }
         },
-        "passed": {"type": "boolean"}
+        "passed": {"type": "boolean"},
+        "unstable": {"type": "string", "description": "why a failed agreement is known and no finding: a comparison of two paths which its baseline lists as unstable (`native_unstable` of a baseline of the native benchmark), with the issue which tracks it"}
       }
     }
   }

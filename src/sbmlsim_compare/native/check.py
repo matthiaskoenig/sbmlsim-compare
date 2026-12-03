@@ -45,6 +45,14 @@ or a difference grown beyond `GROWTH` times its record is a finding
 (`changed`). A baseline is never written from a check with a difference of
 two paths, and a run is merged into the baseline of its corpus.
 
+A comparison of the C++ path with the Python path of roadrunner which is known
+to differ for a reason outside this package, e.g. two builds of one commit of
+libroadrunner linked against different builds of OpenBLAS, is listed by hand
+in `native_unstable` of the baseline of its corpus, by model with its reason
+(and the issue which tracks it). Such a difference is `unstable` and no
+finding: the row, the measurement (`agreement.python.unstable`) and the
+published result carry the reason, so it is shown and not hidden.
+
 A finding fails the check (`CheckResult.passed`), and so does a run in which
 nothing was compared. The agreements are written into the measurements
 (`record_agreements`): `agreement.python` with the Python path of the same
@@ -118,8 +126,10 @@ class Row:
         against: the reference, `core python`, `roadrunner python`, or `-`
             for a reference itself.
         outcome: `pass`, `differs`, `missing`, `not_compared`, `changed`
-            (another agreement with the core than the baseline's) or `new`
-            (an agreement with the core of a model without a baseline).
+            (another agreement with the core than the baseline's), `new`
+            (an agreement with the core of a model without a baseline) or
+            `unstable` (a difference of two paths which the baseline lists
+            in `native_unstable`, with its reason).
         message: what differs, or why it was not compared.
         agreement: the agreement with the reference, `None` without one.
         timings: the medians of the phases in seconds.
@@ -372,12 +382,15 @@ def _native_row(
     model: str,
     task: Mapping[str, Any] | None,
     allow_other_build: bool = False,
+    unstable: str | None = None,
 ) -> tuple[Row, bool]:
     """Check a native path against the Python path of its engine; the row and whether outputs were compared.
 
     A Rust path of another build of the engine than the bindings of the
     Python path differs, unless `allow_other_build` compares it as another
     engine by the scaled criterion (the weekly run on the head of develop).
+    A difference of the outputs of a model the baseline lists as unstable
+    (`unstable`, its reason) is `unstable`.
     """
     engine = PATH_ENGINES[path]
     against = " ".join(NATIVE_PAIRS[path])
@@ -429,7 +442,10 @@ def _native_row(
     names = sorted(reference.get("outputs", {})) if native else [tasks.AGREEMENT]
     agreement, problem = _compare_outputs(reference, document, names, native)
     row.agreement = agreement
-    if problem:
+    if problem and unstable is not None:
+        row.outcome = "unstable"
+        row.message = f"{problem}; unstable in the baseline: {unstable}"
+    elif problem:
         row.outcome, row.message = "differs", problem
     elif not native:
         row.message = f"{other_build}, compared as another engine"
@@ -697,6 +713,8 @@ def write_baselines(result: CheckResult, directory: Path) -> list[Path]:
             "differences": dict(sorted(differences.items())),
             "unstable": sorted(previous.get("unstable", [])),
         }
+        if previous.get("native_unstable"):
+            content["native_unstable"] = previous["native_unstable"]
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
         written.append(file)
@@ -776,6 +794,7 @@ def check(
                 model,
                 task if task is not None else {"sha256": None},
                 allow_other_build,
+                _native_unstable(known.get(corpus), path, model),
             )
             rows.append(row)
             compared += int(was_compared)
@@ -792,6 +811,19 @@ def check(
     return CheckResult(
         rows=rows, compared=compared, versions=versions, complete=complete
     )
+
+
+def _native_unstable(
+    baseline: Mapping[str, Any] | None, path: str, model: str
+) -> str | None:
+    """Get the reason a baseline lists the comparison of a native path of a model as unstable, `None` without one."""
+    if baseline is None or path != BASELINE_PATH[1]:
+        return None
+    entry = baseline.get("native_unstable", {}).get(model)
+    if entry is None:
+        return None
+    reason = str(entry.get("reason") or "no reason given")
+    return f"{reason} ({entry['issue']})" if entry.get("issue") else reason
 
 
 def record_agreements(result: CheckResult, out: Path) -> list[Path]:
@@ -828,6 +860,9 @@ def record_agreements(result: CheckResult, out: Path) -> list[Path]:
             continue
         if native is not None:
             document["agreement"]["python"] = dict(native.agreement or {})
+            if native.outcome == "unstable":
+                reason = str(native.message).partition("unstable in the baseline: ")[2]
+                document["agreement"]["python"]["unstable"] = reason
             if document["path"] == "rust":
                 document["agreement"]["core"] = dict(native.agreement or {})
         if core is not None:

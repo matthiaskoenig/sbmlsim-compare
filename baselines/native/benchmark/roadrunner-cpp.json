@@ -51,5 +51,11 @@
    "worst": "PY"
   }
  },
- "unstable": []
+ "unstable": [],
+ "native_unstable": {
+  "perfusion": {
+   "reason": "the C++ path differs from the Python path of roadrunner by up to rel. 2.1e-4 (abs. 3.4e-7) since libroadrunner 2.12.0.dev757 (edc2a7bb), bitwise at dev742; both run one commit, but dev757 replaced CLAPACK by OpenBLAS and the wheel links its own static OpenBLAS while the C++ path links the prebuilt dependencies v2.4.1, so a LAPACK call of the simulation (the structural analysis or a factorization of the Jacobian of the 919 states) likely rounds differently; unverified",
+   "issue": "https://github.com/matthiaskoenig/sbmlsim-compare/issues/20"
+  }
+ }
 }

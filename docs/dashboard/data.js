@@ -64,6 +64,8 @@ export function resultStyle(result) {
     case "tolerance":
     case "repeat":
       return { symbol: "≠", tone: "warning" };
+    case "unstable":
+      return { symbol: "~", tone: "warning" };
     case "time_limit":
       return { symbol: "⧗", tone: "serious" };
     case "not_read":
