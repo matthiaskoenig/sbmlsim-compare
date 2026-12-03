@@ -522,11 +522,14 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
         const figures = [...document.querySelectorAll(".timing-figure")];
         return { scroll: document.documentElement.scrollWidth, inner: innerWidth,
           rule: figures.every((f) => f.querySelector("svg").textContent.includes("no overhead = 1")),
+          // every scale of the control is shown whole, also on a phone
+          cut: [...document.querySelectorAll(".segment")].filter((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > document.querySelector(".segmented").getBoundingClientRect().right + 1).map((b) => b.textContent),
           notes: document.querySelector(".timing-notes").textContent,
           columns: [...document.querySelectorAll("#table thead th")].map((th) => th.textContent) };
       })()`);
       assert.ok(found.scroll <= width && found.inner === width, `the page scrolls sideways: ${found.scroll} > ${width}`);
       assert.ok(found.rule, "every plot has its line at 1");
+      assert.deepEqual(found.cut, [], "a scale of the control is cut off");
       assert.match(found.notes, /Geometric mean of Python ÷ native over the models, and the median of Python − native: core \d/);
       assert.ok(found.columns.includes("simulate Python ÷ native"), found.columns.join(", "));
       if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);

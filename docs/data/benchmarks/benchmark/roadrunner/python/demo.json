@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-11-30T17:50:47+00:00",
+ "created": "2026-12-03T12:53:23+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -8,7 +8,14 @@
  "model": {
   "id": "demo",
   "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/Koenig_demo_14.xml",
-  "sha256": "09099750302a4d0e580bc2640dd88da0d9eeccfe2139a40fc4f984b9722f00d6"
+  "sha256": "09099750302a4d0e580bc2640dd88da0d9eeccfe2139a40fc4f984b9722f00d6",
+  "size": {
+   "species": 6,
+   "parameters": 13,
+   "compartments": 3,
+   "reactions": 7,
+   "events": 0
+  }
  },
  "simulation": {
   "kind": "timecourse",
@@ -24,7 +31,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0.dev742"
+  "version": "2.12.0.dev757"
  },
  "path": "python",
  "status": {
@@ -34,54 +41,54 @@
  },
  "timings": {
   "load": {
-   "median": 0.02481132949469611,
+   "median": 0.018877878319472075,
    "rounds": [
-    0.024899694515625015,
-    0.02481132949469611,
-    0.025273841514717788,
-    0.023466568993171677,
-    0.02476197699434124
+    0.018877878319472075,
+    0.018843383062630892,
+    0.018837583251297474,
+    0.018880102783441544,
+    0.018886313308030367
    ],
    "calls": 20
   },
   "simulate": {
-   "median": 0.0007660890114493668,
+   "median": 0.0007444466464221478,
    "rounds": [
-    0.0007992709870450199,
-    0.0007327200146391988,
-    0.0007660890114493668,
-    0.0007755234837532043,
-    0.0007513839809689671
+    0.0007469914853572845,
+    0.0007450464181602001,
+    0.0007444466464221478,
+    0.0007428014650940895,
+    0.0007435409352183342
    ],
    "calls": 20,
    "warmups": 3
   },
   "scan_serial": {
-   "median": 0.31797738798195496,
+   "median": 0.48618632461875677,
    "rounds": [
-    0.33409128902712837,
-    0.32520696002757177,
-    0.31797738798195496,
-    0.31628154299687594,
-    0.3127529580378905
+    0.48618632461875677,
+    0.48735180776566267,
+    0.48748383671045303,
+    0.4836597219109535,
+    0.4846796225756407
    ],
    "calls": 1
   },
   "scan_parallel": {
-   "median": 0.10044465202372521,
+   "median": 0.08657180890440941,
    "rounds": [
-    0.08950015698792413,
-    0.15043338300893083,
-    0.10044465202372521,
-    0.1028441779781133,
-    0.09205156698590145
+    0.08992718439549208,
+    0.09031523484736681,
+    0.08657180890440941,
+    0.08596931770443916,
+    0.08647734858095646
    ],
    "calls": 1
   },
   "first_compile": {
-   "median": 0.054580314026679844,
+   "median": 0.057524005882442,
    "rounds": [
-    0.054580314026679844
+    0.057524005882442
    ],
    "calls": 1
   }
@@ -105,39 +112,53 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "120-127",
+   "load": 3.77
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.59.1",
-   "sbmlsim-core": "0.51.0",
-   "libroadrunner": "2.12.0.dev742",
-   "python-copasi": "4.48.311",
+   "sbmlsim": "0.68.0",
+   "sbmlsim-core": "0.67.0",
+   "libroadrunner": "2.12.0.dev757",
+   "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "python-libsbml": "5.21.2",
-   "sbmlutils": "0.19.1",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.20.0",
    "petab": "0.10.0",
    "numpy": "2.5.5",
    "scipy": "1.18.1",
-   "pandas": "3.1.1",
-   "xarray": "2026.9.0"
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
   },
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "0bf048de5ff4dfcc07b1ef99d88e8280b6d8aefd",
+    "commit": "52deebfa1ebc75c027da65961d19f5f75d06367f",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "b31b9a00452522ad320a88c2a72479fb7d86f113",
-    "requested_revision": "b31b9a00452522ad320a88c2a72479fb7d86f113"
+    "commit": "e06930f3f271d803fbe0bd38a6fb173e2fa47824",
+    "requested_revision": "develop"
    }
   }
  },

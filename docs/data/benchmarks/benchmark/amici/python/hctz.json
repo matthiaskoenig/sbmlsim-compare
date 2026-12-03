@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-11-30T18:00:52+00:00",
+ "created": "2026-12-03T13:02:37+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -8,7 +8,14 @@
  "model": {
   "id": "hctz",
   "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/hctz_body_flat.xml",
-  "sha256": "e47e40b60ff28f8d3a12b0b99d09482ed3cba8e239dcb5cd9cc14cadae48f82c"
+  "sha256": "e47e40b60ff28f8d3a12b0b99d09482ed3cba8e239dcb5cd9cc14cadae48f82c",
+  "size": {
+   "species": 23,
+   "parameters": 88,
+   "compartments": 28,
+   "reactions": 31,
+   "events": 0
+  }
  },
  "simulation": {
   "kind": "timecourse",
@@ -34,54 +41,54 @@
  },
  "timings": {
   "load": {
-   "median": 0.05338933249004185,
+   "median": 0.05626421421766281,
    "rounds": [
-    0.06034543801797554,
-    0.05338933249004185,
-    0.05460608302382752,
-    0.053276752529200166,
-    0.051979902520542964
+    0.0554307228885591,
+    0.055904333014041185,
+    0.05626421421766281,
+    0.05660028429701924,
+    0.056998294312506914
    ],
    "calls": 20
   },
   "simulate": {
-   "median": 0.013249222509330139,
+   "median": 0.014140409883111715,
    "rounds": [
-    0.013249222509330139,
-    0.013144722499419004,
-    0.013518936495529488,
-    0.01317902750452049,
-    0.014321092021418735
+    0.014124646317213774,
+    0.014109136071056128,
+    0.014206961262971163,
+    0.014140409883111715,
+    0.01422494137659669
    ],
    "calls": 20,
    "warmups": 3
   },
   "scan_serial": {
-   "median": 13.939860865008086,
+   "median": 13.535665995441377,
    "rounds": [
-    16.486085987009574,
-    13.939860865008086,
-    14.538204373966437,
-    12.993246921047103,
-    13.428584947017953
+    13.535665995441377,
+    13.539126506075263,
+    13.52364502940327,
+    13.534223983064294,
+    13.54398096818477
    ],
    "calls": 1
   },
   "scan_parallel": {
-   "median": 3.1774170919670723,
+   "median": 2.253329765982926,
    "rounds": [
-    3.1774170919670723,
-    3.4955371730029583,
-    3.1774192999582738,
-    2.5918724209768698,
-    2.6013924540020525
+    2.253329765982926,
+    2.2174674617126584,
+    2.243179237470031,
+    2.2967980364337564,
+    2.2878355365246534
    ],
    "calls": 1
   },
   "first_compile": {
-   "median": 0.0529813909670338,
+   "median": 0.05352159962058067,
    "rounds": [
-    0.0529813909670338
+    0.05352159962058067
    ],
    "calls": 1
   }
@@ -105,39 +112,53 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "120-127",
+   "load": 3.61
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.59.1",
-   "sbmlsim-core": "0.51.0",
-   "libroadrunner": "2.12.0.dev742",
-   "python-copasi": "4.48.311",
+   "sbmlsim": "0.68.0",
+   "sbmlsim-core": "0.67.0",
+   "libroadrunner": "2.12.0.dev757",
+   "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "python-libsbml": "5.21.2",
-   "sbmlutils": "0.19.1",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.20.0",
    "petab": "0.10.0",
    "numpy": "2.5.5",
    "scipy": "1.18.1",
-   "pandas": "3.1.1",
-   "xarray": "2026.9.0"
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
   },
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "0bf048de5ff4dfcc07b1ef99d88e8280b6d8aefd",
+    "commit": "52deebfa1ebc75c027da65961d19f5f75d06367f",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "b31b9a00452522ad320a88c2a72479fb7d86f113",
-    "requested_revision": "b31b9a00452522ad320a88c2a72479fb7d86f113"
+    "commit": "e06930f3f271d803fbe0bd38a6fb173e2fa47824",
+    "requested_revision": "develop"
    }
   }
  },

@@ -1,0 +1,248 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-12-03T13:57:17+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "perfusion",
+  "source": "benchmarks/models/machine_perfusion_liver_flat.xml",
+  "sha256": "e5c2df74949f8937f431b13b61d2bc73d535a4d8827dfdd36cef37a4723eb841"
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 60.0,
+  "steps": 100,
+  "times": [
+   0.0,
+   0.6,
+   1.2,
+   1.7999999999999998,
+   2.4,
+   3.0,
+   3.5999999999999996,
+   4.2,
+   4.8,
+   5.3999999999999995,
+   6.0,
+   6.6,
+   7.199999999999999,
+   7.8,
+   8.4,
+   9.0,
+   9.6,
+   10.2,
+   10.799999999999999,
+   11.4,
+   12.0,
+   12.6,
+   13.2,
+   13.799999999999999,
+   14.399999999999999,
+   15.0,
+   15.6,
+   16.2,
+   16.8,
+   17.4,
+   18.0,
+   18.599999999999998,
+   19.2,
+   19.8,
+   20.4,
+   21.0,
+   21.599999999999998,
+   22.2,
+   22.8,
+   23.4,
+   24.0,
+   24.599999999999998,
+   25.2,
+   25.8,
+   26.4,
+   27.0,
+   27.599999999999998,
+   28.2,
+   28.799999999999997,
+   29.4,
+   30.0,
+   30.599999999999998,
+   31.2,
+   31.799999999999997,
+   32.4,
+   33.0,
+   33.6,
+   34.199999999999996,
+   34.8,
+   35.4,
+   36.0,
+   36.6,
+   37.199999999999996,
+   37.8,
+   38.4,
+   39.0,
+   39.6,
+   40.199999999999996,
+   40.8,
+   41.4,
+   42.0,
+   42.6,
+   43.199999999999996,
+   43.8,
+   44.4,
+   45.0,
+   45.6,
+   46.199999999999996,
+   46.8,
+   47.4,
+   48.0,
+   48.6,
+   49.199999999999996,
+   49.8,
+   50.4,
+   51.0,
+   51.6,
+   52.199999999999996,
+   52.8,
+   53.4,
+   54.0,
+   54.6,
+   55.199999999999996,
+   55.8,
+   56.4,
+   57.0,
+   57.599999999999994,
+   58.199999999999996,
+   58.8,
+   59.4,
+   60.0
+  ],
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": []
+ },
+ "engine": {
+  "name": "roadrunner",
+  "version": "2.12.0 (git edc2a7bb)",
+  "options": {
+   "jit_optimization": "O2"
+  }
+ },
+ "path": "cpp",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "first_compile": {
+   "median": 3.23458952,
+   "rounds": [
+    3.23458952
+   ],
+   "calls": 1,
+   "warmups": 0
+  },
+  "load": {
+   "median": 0.477007022,
+   "rounds": [
+    0.48853527,
+    0.477007022,
+    0.475291117
+   ],
+   "calls": 3,
+   "warmups": 0
+  },
+  "simulate": {
+   "median": 0.124520541,
+   "rounds": [
+    0.124520541,
+    0.12478774,
+    0.124485181
+   ],
+   "calls": 3,
+   "warmups": 1
+  }
+ },
+ "agreement": {
+  "core": {
+   "max_abs": 0.0,
+   "max_rel": 7.489442736330267e-06,
+   "worst": "BUF_out",
+   "compared": 333199,
+   "missing": [],
+   "criterion": {
+    "kind": "scaled",
+    "absolute": 1e-12,
+    "relative": 2.7e-07
+   },
+   "passed": false
+  },
+  "reference": null,
+  "python": {
+   "max_abs": 0.0,
+   "max_rel": 0.0,
+   "worst": null,
+   "compared": 333199,
+   "missing": [],
+   "criterion": {
+    "kind": "native",
+    "absolute": 0.0,
+    "relative": 0.0
+   },
+   "passed": true
+  }
+ },
+ "values": {
+  "repetitions": 3,
+  "warmups": 1,
+  "rounds": 3
+ },
+ "task": {
+  "file": "benchmark/perfusion/task.json",
+  "sha256": "5e9ef100c101af29b7804a65e6249f7bbf0437ae306a61892ee6a088dec9f151"
+ },
+ "environment": {
+  "python": null,
+  "machine": {
+   "system": "Linux",
+   "release": "6.8.0-139-generic",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 256,
+   "libc": "glibc",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   }
+  },
+  "packages": {
+   "libroadrunner": "2.12.0",
+   "sbmlsim-compare-native": "0.1.0"
+  },
+  "sources": {
+   "libroadrunner": {
+    "kind": "vcs",
+    "url": "https://github.com/sys-bio/roadrunner",
+    "vcs": "git",
+    "commit": "edc2a7bb292cdf1879a542a613813718ce3eeb73",
+    "requested_revision": "edc2a7bb292cdf1879a542a613813718ce3eeb73"
+   },
+   "sbmlsim-compare-native": {
+    "kind": "directory",
+    "editable": false,
+    "commit": "52deebfa1ebc75c027da65961d19f5f75d06367f",
+    "dirty": true
+   }
+  }
+ }
+}
