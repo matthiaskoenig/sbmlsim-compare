@@ -442,6 +442,9 @@ class CopasiSBMLModel(EngineModel):
         #: turned at their threshold with their turned states, see
         #: `reset_events_found`
         self._turned_roots: tuple[tuple[int, float], ...] = ()
+        #: whether no integration ran since the initial values were applied,
+        #: see `reset_events_found`
+        self._at_initial_values = False
         #: the values of the roots of COPASI as LSODA saw them last, at the end
         #: of the last integration or at the initialization, see
         #: `shift_comparisons`
@@ -832,6 +835,7 @@ class CopasiSBMLModel(EngineModel):
         mc = self.mc
         mc.applyInitialValues()
         _update_current_values(mc)
+        self._at_initial_values = True
         if self._shifted and self._roots_of is None:
             # once per compilation, its probes set the states of the roots,
             # which applying the initial values sets again
@@ -1161,6 +1165,13 @@ class CopasiSBMLModel(EngineModel):
         mc = self.mc
         mc.resetEventsFound()
         if not self._turned_roots or self._root_states is None:
+            return
+        initial, self._at_initial_values = self._at_initial_values, False
+        if initial and self.pending_event_time() <= time:
+            # the first integration from the initial values, whose events
+            # COPASI queued there and executes at its start: COPASI keeps the
+            # states of their roots itself, and a toggle gives an output row
+            # of its own (BIOMD0000000339, `time > 0` at 0)
             return
         states = self._root_states.read(mc, self._roots())
         processors = mc.getRootProcessors()

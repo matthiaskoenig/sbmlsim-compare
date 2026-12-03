@@ -33,6 +33,18 @@ COPASI_449_LANDING = (
     "tests/data/copasi_landing/reset.xml"
 )
 
+#: why a trigger of the time at a horizon of a steady state fires twice with
+#: python-copasi 4.49.312: COPASI queues its event at the horizon and executes
+#: it at the start of the first integration, and LSODA 4.49 finds the root of
+#: its comparison, exactly 0 there, when it leaves 0; the executor keeps a
+#: turned comparison turned after later starts
+#: (`CopasiSBMLModel.reset_events_found`) but not at this one, where toggling
+#: its root makes COPASI give an output row of its own (BIOMD0000000339).
+COPASI_449_FIRST_START = (
+    "COPASI 4.49 finds the root of a comparison queued at the first start when "
+    "it leaves 0 and fires its event again (upstream behaviour)"
+)
+
 #: the module of the extra of an engine
 _MODULES: dict[Engine, str] = {
     Engine.COPASI: "COPASI",
