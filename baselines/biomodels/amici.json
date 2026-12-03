@@ -2,8 +2,11 @@
  "corpus": "biomodels",
  "version": "86f70fb31890",
  "engine": "amici",
+ "engine_versions": [
+  "1.2.0"
+ ],
  "n_models": 957,
- "n_passed": 611,
+ "n_passed": 612,
  "outcomes": {
   "BIOMD0000000001": "differs",
   "BIOMD0000000002": "differs",
@@ -78,7 +81,7 @@
   "BIOMD0000000072": "pass",
   "BIOMD0000000073": "pass",
   "BIOMD0000000074": "pass",
-  "BIOMD0000000075": "not_read",
+  "BIOMD0000000075": "pass",
   "BIOMD0000000076": "pass",
   "BIOMD0000000077": "pass",
   "BIOMD0000000078": "not_read",
@@ -354,7 +357,7 @@
   "BIOMD0000000350": "not_read",
   "BIOMD0000000351": "pass",
   "BIOMD0000000352": "pass",
-  "BIOMD0000000353": "not_read",
+  "BIOMD0000000353": "differs",
   "BIOMD0000000354": "pass",
   "BIOMD0000000355": "pass",
   "BIOMD0000000356": "differs",
