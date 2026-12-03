@@ -27,9 +27,13 @@ What that leaves of a cell: a cell is the median of its rounds, each round the m
 
 ## The figures
 
-A figure per model, a panel per measure and a row per engine, on a logarithmic axis of its own. The dot of an engine is the median of its rounds, the same number the tables below carry, so a figure is the shape of a comparison and the tables are its digits. A dot and not a bar, because a bar on a logarithmic axis encodes its length as the logarithm of its value, and the engine of every row is named beside it, so a mark is never told apart by its colour alone. The colours are the palette of the site (`sbmlsim_compare.palette`, the light values of the [dashboard](dashboard/)), so one engine is one colour on every page: each has a contrast of at least 3:1 against the white of the figure, and the four stay apart under deuteranopia, protanopia and tritanopia.
+The first figure is the one aggregate of the page: the time of every engine relative to sbmlsim-core, `time(engine) / time(sbmlsim-core)` on the same model and measure, averaged over the five models with the geometric mean, which is the mean of ratios (an engine at half the time of sbmlsim-core on one model and at twice it on another is at 1, and the arithmetic mean, 1.25, would make each engine slower than the other). sbmlsim-core is exactly 1, on the dashed line, and a dot right of it is that many times slower.
 
-The models have a figure each and not a panel each of one figure, because they are five orders of magnitude apart and are not comparable with each other anyway: each is its own simulation over its own number of points, which the first table of the next section says of every model. The panels of a figure do not share their axis either, for the same reason within a model: a scan of 1000 points and one simulation are three orders apart.
+![The geometric mean over the five models of the time of every engine relative to sbmlsim-core](images/benchmarks/engines-geomean.svg)
+
+Then a figure per model, a panel per measure and a row per engine, on a logarithmic axis of its own. The upper row of panels is the time of a cell in seconds or milliseconds, the lower row the same cell relative to sbmlsim-core on the same model and measure, with sbmlsim-core at 1 on the dashed line. The dot of an engine is the median of its rounds, the same number the tables below carry, so a figure is the shape of a comparison and the tables are its digits. A dot and not a bar, because a bar on a logarithmic axis encodes its length as the logarithm of its value, and the engine of every row is named beside it, so a mark is never told apart by its colour alone. The colours are the palette of the site (`sbmlsim_compare.palette`, the light values of the [dashboard](dashboard/)), so one engine is one colour on every page, and sbmlsim-core draws its own benchmark with the same colours: each has a contrast of at least 3:1 against the white of the figure, and the four stay apart under deuteranopia, protanopia and tritanopia.
+
+The models have a figure each and not a panel each of one figure, because their times are five orders of magnitude apart and are not comparable with each other: each is its own simulation over its own number of points, which the first table of the next section says of every model. The panels of a figure do not share their axis either, for the same reason within a model: a scan of 1000 points and one simulation are three orders apart. The ratios are comparable across models, which is why only they are averaged.
 
 ### repressilator
 
@@ -125,7 +129,7 @@ The liver of a machine perfusion, the large model.
 | perfusion | copasi | 6.04e+04 | 390 | 87.3 |
 | perfusion | amici | 1.2e+03 | 7.84 | 3.32 |
 
-### Against sbmlsim-core
+### Relative to sbmlsim-core
 
 | model | engine | load | one simulation | a serial scan | a parallel scan |
 |---|---|---:|---:|---:|---:|
@@ -149,6 +153,10 @@ The liver of a machine perfusion, the large model.
 | perfusion | roadrunner | 7.04 | 1.55 | 1.59 | 1.34 |
 | perfusion | copasi | 31.1 | 916 | 832 | 457 |
 | perfusion | amici | 6.35 | 18.2 | 16.7 | 17.4 |
+| **geometric mean of 5** | sbmlsim-core | 1 | 1 | 1 | 1 |
+| **geometric mean of 5** | roadrunner | 2.53 | 1.69 | 2.26 | 1.47 |
+| **geometric mean of 5** | copasi | 8.92 | 17 | 28.2 | 15.7 |
+| **geometric mean of 5** | amici | 3.03 | 9.56 | 15.6 | 9.21 |
 
 ### The agreement with sbmlsim-core
 
@@ -178,7 +186,7 @@ The liver of a machine perfusion, the large model.
 Measured with python 3.14.10, sbmlsim-compare 0.1.0.dev0 (git 0bf048de with changes), sbmlsim 0.59.1 (git b31b9a00), sbmlsim-core 0.51.0, libroadrunner 2.12.0.dev742, python-copasi 4.48.311, amici 1.2.0: every cell is the median of its rounds, a round the median of its timed calls after its warm ups, and the engines take turns within a model, so a change of the load of the machine which outlasts their turns reaches every engine of a comparison alike, and one which is shorter than a phase of the run can still move a single cell. The run measured 20 simulations after 3 warm ups in 5 rounds and scanned 1000 points unless the model above says otherwise, and the parallel scans ran on 8 workers.
 
 - A cell is the median of the rounds of its model, each round the median of its timed calls: a round which was slow because the machine was doing something else moves a mean and not a median, which is why the tables report medians and no deviation.
-- The table against the engine core is the median of an engine divided by the median of the engine core on the same model and measure, so the engine core is 1, a number above it is that many times its time and a number below it is a cell it loses. The ratios are what carries from one machine to another; the seconds of the tables above belong to this one.
+- The table relative to sbmlsim-core is the median of an engine divided by the median of sbmlsim-core on the same model and measure, so sbmlsim-core is exactly 1, a number above it is that many times its time and a number below it is a cell it loses. The rows `geometric mean` are the geometric mean of those ratios over the models, the mean of ratios, which does not depend on which side is the reference (a number in brackets is the models of a mean over fewer of them). The ratios are what carries from one machine to another; the seconds of the tables above belong to this one.
 - `load s` is `load_model` with the model already compiled, `first compile s` the first load of that model in this process, the one which compiles it (the LLJIT of roadrunner, the module of sbmlsim-core); the runtime of sbmlsim-core is created once per process, so only the first model of a run pays it in this column. AMICI is loaded from a cache which was warmed before the measurement, so its compilation from cold, minutes per model, is not measured, and COPASI, which compiles the model on every load, has the same measurement twice.
 - `compile s` and `instantiate s` are the compilation of the SBML into the module of sbmlsim-core and its instantiation in the runtime, which `load s` of the other engines does not break out. They are no part of `load s` of the core either, which finds the module compiled (the engine keeps it per SBML and process), and they are part of its `first compile s`.
 - `simulate ms` is one `Simulator.simulate` at the defaults of `Simulator`, i.e. the tolerances a run has and not the tighter ones of the agreement below, which is measured in simulations of its own: every speed of this table is the speed of a run as a user gets it. `scan serial s` and `scan parallel s` are that simulation over the points of the scan on one worker and on the workers of the parallel scan below.
@@ -194,6 +202,7 @@ Measured with python 3.14.10, sbmlsim-compare 0.1.0.dev0 (git 0bf048de with chan
 
 The run was made on a desktop which other jobs shared (a load of 3 to 10 of other processes on the 20 hardware threads), so the seconds are slower than on an idle machine, e.g. one simulation of the repressilator in sbmlsim-core 1.02 ms here and 0.563 ms in the earlier measurement of this page on an idle one; the ratios against sbmlsim-core, which compare medians taken in the same turns, are the part to read.
 
+- **Over the models.** The geometric mean over the five models of the time relative to sbmlsim-core is 1.69 for roadrunner, 9.56 for AMICI and 17 for COPASI for one simulation, 2.26, 15.6 and 28.2 for a serial scan and 1.47, 9.21 and 15.7 for a parallel scan; sbmlsim-core is 1 in every measure. Loading an already compiled model is 2.53 for roadrunner, 3.03 for AMICI and 8.92 for COPASI.
 - **Loading a model.** sbmlsim-core loads an already compiled model fastest everywhere: HCTZ in 0.0117 s against 0.0492 s for roadrunner, 0.0534 s for AMICI and 0.177 s for COPASI, which compiles the model on every load, and the large model in 0.173 s against 1.10 s for AMICI, 1.22 s for roadrunner and 5.36 s for COPASI. The first load of the large model, the one which compiles it, takes 2.97 s in roadrunner and 3.37 s in sbmlsim-core; AMICI's 1.16 s is the import of a model compiled into its cache before the run.
 - **One simulation.** sbmlsim-core leads every model, by 1.5 to 1.9 times against roadrunner: the repressilator 1.02 ms against 1.52 ms, `demo` 0.394 ms against 0.766 ms, midazolam 1.98 ms against 3.60 ms, HCTZ 1.30 ms against 2.22 ms and the large model 65.9 ms against 102 ms. COPASI and AMICI take 2.3 to 15 times sbmlsim-core on the packaged models; on the large model AMICI takes 18 times and COPASI, whose LSODA factorizes a dense matrix of 919 states, 60 s, 916 times.
 - **A serial scan.** sbmlsim-core runs the 1000 points of `demo` in 0.0515 s against roadrunner's 0.318 s, six times less, HCTZ in 0.908 s against 1.87 s and the 8 points of the large model in 0.469 s against 0.746 s: a serial scan of roadrunner runs point by point through python, while sbmlsim-core hands the points to the engine as batches.

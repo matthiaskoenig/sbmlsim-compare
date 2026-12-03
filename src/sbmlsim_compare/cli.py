@@ -132,7 +132,9 @@ def _parser() -> argparse.ArgumentParser:
         help="regenerate the tables of the page of the benchmark",
     )
     report.add_argument(
-        "--figure", type=Path, help="the figures of the benchmark, one SVG per model"
+        "--figure",
+        type=Path,
+        help="the figures of the benchmark, one SVG per model and one of the geometric means",
     )
 
     agreement = commands.add_parser(

@@ -685,7 +685,7 @@ def test_the_ratios_are_taken_against_sbmlsim_core() -> None:
     """Every speed of an engine is also given as its ratio to sbmlsim-core."""
     rows = {
         cells["engine"]: cells
-        for cells in _table(markdown(_handmade()), "Against sbmlsim-core")
+        for cells in _table(markdown(_handmade()), "Relative to sbmlsim-core")
     }
     assert rows["sbmlsim-core"]["one simulation"] == "1"
     # roadrunner simulates in 0.00357 s against sbmlsim-core's 0.00289 s

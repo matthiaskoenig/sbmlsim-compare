@@ -239,10 +239,17 @@ export const DEFAULT_STATE = Object.freeze({
   dir: "asc",
   page: 1,
   model: null,
+  timing: "seconds",
 });
 
 /** The tabs of the results. */
 export const TABS = ["agreement", "timings", "history"];
+
+/**
+ * The scales of the timings: the seconds of a measurement, or its time relative to the time of
+ * sbmlsim-core on the same model and phase (`relativeTimes`).
+ */
+export const TIMING_SCALES = ["seconds", "relative"];
 
 /**
  * The state of a view read from the query of its URL; an unknown value is the default.
@@ -261,6 +268,8 @@ export function parseState(search) {
   if (state.path && !PATHS.includes(state.path)) state.path = "";
   const tab = params.get("tab");
   if (TABS.includes(tab)) state.tab = tab;
+  const timing = params.get("timing");
+  if (TIMING_SCALES.includes(timing)) state.timing = timing;
   if (params.get("dir") === "desc") state.dir = "desc";
   const page = Number.parseInt(params.get("page") ?? "", 10);
   if (Number.isFinite(page) && page > 1) state.page = page;
@@ -280,7 +289,7 @@ export function parseState(search) {
  */
 export function stateToSearch(state) {
   const params = new URLSearchParams();
-  for (const name of ["run", "corpus", "engine", "path", "status", "q", "tab", "sort", "dir"]) {
+  for (const name of ["run", "corpus", "engine", "path", "status", "q", "tab", "timing", "sort", "dir"]) {
     const value = state[name];
     if (value != null && value !== "" && value !== DEFAULT_STATE[name]) params.set(name, value);
   }
@@ -699,25 +708,107 @@ function seriesOrder(a, b) {
   return ENGINES.indexOf(a.engine) - ENGINES.indexOf(b.engine) || PATHS.indexOf(a.path) - PATHS.indexOf(b.path);
 }
 
+/** The engine and path every time relative to sbmlsim-core is taken against. */
+export const REFERENCE = { engine: "core", path: "python" };
+
+/** The label of the line at 1 of a plot of times relative to sbmlsim-core. */
+export const REFERENCE_LABEL = "sbmlsim-core = 1";
+
+/** The label of the y axis of a plot of times relative to sbmlsim-core. */
+export const RELATIVE_LABEL = "time relative to sbmlsim-core";
+
+/** The key of a model of a dataset. */
+function modelKey(row) {
+  return `${row.dataset}\u0000${row.model}`;
+}
+
+/**
+ * The times of sbmlsim-core (`REFERENCE`) of a phase by model: the time of the engine core
+ * through python on every model of the rows which has a positive one.
+ *
+ * @param {object[]} rows the rows, of any datasets; every engine, not only the filtered ones
+ * @param {string} phase the phase, e.g. `simulate`
+ * @returns {Map<string, number>} the time of the core by dataset and model
+ */
+export function referenceTimes(rows, phase) {
+  const times = new Map();
+  for (const row of rows) {
+    if (row.engine !== REFERENCE.engine || row.path !== REFERENCE.path) continue;
+    const t = row[`t:${phase}`];
+    if (t > 0 && Number.isFinite(t)) times.set(modelKey(row), t);
+  }
+  return times;
+}
+
+/**
+ * The time of a row relative to the time of sbmlsim-core on the same model and phase:
+ * `t(row) / t(sbmlsim-core)`, exactly 1 for the core itself, `null` without either time.
+ *
+ * @param {object} row a row
+ * @param {string} phase the phase
+ * @param {Map<string, number>} reference the times of the core (`referenceTimes`)
+ * @returns {number|null} the ratio
+ */
+export function relativeTime(row, phase, reference) {
+  const t = row[`t:${phase}`];
+  const core = reference.get(modelKey(row));
+  if (!(t > 0) || !Number.isFinite(t) || core == null) return null;
+  return t / core;
+}
+
+/**
+ * The geometric mean of ratios, the mean ratios are averaged with: half the time of the core on
+ * one model and twice it on another is 1, where the arithmetic mean, 1.25, would make each side
+ * slower than the other.
+ *
+ * @param {number[]} values the ratios, every one positive and finite
+ * @returns {number|null} `exp(mean(log(values)))`, exactly 1 for ratios which are all 1, `null`
+ *   for no ratio
+ */
+export function geometricMean(values) {
+  if (!values.length) return null;
+  if (!values.every((v) => v > 0 && Number.isFinite(v))) throw new RangeError(`no positive ratios: ${values}`);
+  return Math.exp(values.reduce((sum, v) => sum + Math.log(v), 0) / values.length);
+}
+
+/**
+ * The phases of the rows whose times are compared with sbmlsim-core: the phases both the core
+ * through python and another engine or path have a time of, e.g. not the runtime of the core.
+ */
+export function relativePhases(rows) {
+  const isReference = (row) => row.engine === REFERENCE.engine && row.path === REFERENCE.path;
+  return phasesOf(rows).filter(
+    (phase) =>
+      rows.some((row) => row[`t:${phase}`] != null && isReference(row)) &&
+      rows.some((row) => row[`t:${phase}`] != null && !isReference(row)),
+  );
+}
+
 /**
  * The points of a timing plot: per engine and path the rows which have a time of the phase and
  * a size, and the rows which are not drawn, counted by engine and path with their results, so a
- * failed or timed-out run is never mixed in silently.
+ * failed or timed-out run is never mixed in silently. With the times of sbmlsim-core
+ * (`referenceTimes`) a point is the time relative to the core on its model, and a model without
+ * a time of the core is not drawn and counted (`uncored`, its models; `uncoredRows`, its rows).
  *
  * @param {object[]} rows the rows of one dataset (`rowsOf`)
  * @param {string} phase the phase, e.g. `simulate`
- * @returns {{series: {engine: string, path: string, group: string, points: {x: number, y: number, row: object}[]}[],
- *   missing: {engine: string, path: string, count: number, results: Object<string, number>}[], unsized: number, drawn: number}}
+ * @param {Map<string, number>|null} [reference] the times of the core, `null` for seconds
+ * @returns {{series: {engine: string, path: string, group: string, points: {x: number, y: number, seconds: number, row: object}[]}[],
+ *   missing: {engine: string, path: string, count: number, results: Object<string, number>}[], unsized: number, drawn: number,
+ *   uncored: number, uncoredRows: number, means: {engine: string, path: string, group: string, mean: number, models: number}[]}}
  */
-export function timingPoints(rows, phase) {
+export function timingPoints(rows, phase, reference = null) {
   const series = new Map();
   const missing = new Map();
+  const uncored = new Set();
+  let uncoredRows = 0;
   let unsized = 0;
   let drawn = 0;
   for (const row of rows) {
     const group = `${row.engine}/${row.path}`;
-    const y = row[`t:${phase}`];
-    if (y == null || !(y > 0)) {
+    const seconds = row[`t:${phase}`];
+    if (seconds == null || !(seconds > 0)) {
       if (!missing.has(group)) missing.set(group, { engine: row.engine, path: row.path, count: 0, results: {} });
       const entry = missing.get(group);
       entry.count += 1;
@@ -729,15 +820,33 @@ export function timingPoints(rows, phase) {
       unsized += 1;
       continue;
     }
+    const y = reference ? relativeTime(row, phase, reference) : seconds;
+    if (y == null) {
+      uncored.add(row.model);
+      uncoredRows += 1;
+      continue;
+    }
     if (!series.has(group)) series.set(group, { engine: row.engine, path: row.path, group, points: [] });
-    series.get(group).points.push({ x, y, row });
+    series.get(group).points.push({ x, y, seconds, row });
     drawn += 1;
   }
+  const sorted = [...series.values()].sort(seriesOrder);
   return {
-    series: [...series.values()].sort(seriesOrder),
+    series: sorted,
     missing: [...missing.values()].sort(seriesOrder),
     unsized,
     drawn,
+    uncored: uncored.size,
+    uncoredRows,
+    means: reference
+      ? sorted.map((s) => ({
+          engine: s.engine,
+          path: s.path,
+          group: s.group,
+          mean: geometricMean(s.points.map((p) => p.y)),
+          models: s.points.length,
+        }))
+      : [],
   };
 }
 
@@ -770,17 +879,21 @@ function timingMarker(engine, path, theme, width) {
 
 /**
  * The timing plots of the rows of one dataset: a plot per phase of `TIMING_PHASES` the rows
- * have a time of, each with its points (`timingPoints`).
+ * have a time of, each with its points (`timingPoints`), in seconds or relative to sbmlsim-core.
  *
  * @param {object[]} rows the rows of one dataset
- * @returns {{id: string, phase: string, title: string, data: object}[]} the plots
+ * @param {"seconds"|"relative"} [scale] the scale of the times
+ * @param {object[]} [all] the rows the times of sbmlsim-core are read from, every row of the
+ *   dataset whatever the filters, so a filter of an engine keeps its times relative to the core
+ * @returns {{id: string, phase: string, title: string, scale: string, data: object}[]} the plots
  */
-export function timingPlots(rows) {
+export function timingPlots(rows, scale = "seconds", all = rows) {
   return TIMING_PHASES.filter(({ phase }) => rows.some((row) => row[`t:${phase}`] != null)).map(({ phase, title }) => ({
     id: `timing-${phase}`,
     phase,
     title,
-    data: timingPoints(rows, phase),
+    scale,
+    data: timingPoints(rows, phase, scale === "relative" ? referenceTimes(all, phase) : null),
   }));
 }
 
@@ -797,6 +910,22 @@ export function timingPlots(rows) {
 export function timingSpec(plot, width, theme = "light") {
   const { series, drawn } = plot.data;
   if (!drawn) return null;
+  const relative = plot.scale === "relative";
+  const rule = relative
+    ? [
+        {
+          id: `${plot.id}/reference`,
+          kind: "rule",
+          label: REFERENCE_LABEL,
+          legend: "reference",
+          axis: "y",
+          orientation: "horizontal",
+          value: 1,
+          style: { color: theme === "dark" ? "#a3a9b2" : "#555b65", opacity: 1, line: { type: "dashed", width: 1.25 } },
+          z: -1,
+        },
+      ]
+    : [];
   return {
     contract: "figure/1",
     width: Math.max(240, Math.floor(width)),
@@ -809,11 +938,13 @@ export function timingSpec(plot, width, theme = "light") {
         row: 0,
         column: 0,
         title: plot.title,
-        legend_order: series.map((s) => s.group),
+        legend_order: [...series.map((s) => s.group), ...(relative ? ["reference"] : [])],
         x: { label: SIZE_LABEL, scale: "log", max_decades: 12 },
-        y: { label: plot.phase, unit: "s", scale: "log", max_decades: 12 },
-        // the engine core last, so it is drawn on top
-        elements: [...series].reverse().map((s) => ({
+        y: relative
+          ? { label: `${plot.phase}, ${RELATIVE_LABEL}`, scale: "log", max_decades: 12 }
+          : { label: plot.phase, unit: "s", scale: "log", max_decades: 12 },
+        // the line at 1 beneath the points, the engine core last, so it is drawn on top
+        elements: [...rule, ...[...series].reverse().map((s) => ({
           id: `${plot.id}/${s.group}`,
           kind: "curve",
           label: lineLabel(s.engine, s.path),
@@ -826,7 +957,7 @@ export function timingSpec(plot, width, theme = "light") {
             line: { type: "none" },
             marker: timingMarker(s.engine, s.path, theme, width),
           },
-        })),
+        }))],
       },
     ],
   };

@@ -111,8 +111,10 @@ tens of seconds in some engines.
 The tables are narrow and the rows of every one of them are the same in the
 same order (`markdown`): what every model was measured with, the loads, the
 simulation and the scans, the ratio of every engine to sbmlsim-core, the
-agreement, and the cells which were not measured. `--figure` draws the speeds of them, a panel per model and
-measure, the dot of an engine its median (`figure`).
+agreement, and the cells which were not measured. `--figure` draws the speeds of them, a figure per model
+with a panel per measure, the dot of an engine its median and below it the
+same median relative to sbmlsim-core, and a figure of the geometric mean over
+the models of the times relative to sbmlsim-core (`figure`).
 
 **The workers of a parallel scan are not the same thing in every engine**, so
 the legend of the tables says what they are: python processes
@@ -170,6 +172,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import math
 import statistics
 import sys
 import time
@@ -1082,31 +1085,120 @@ RATIO_MEASURES: Final[tuple[tuple[str, str], ...]] = (
 )
 
 
-def _ratio(value: Measurement | None, reference: Measurement | None) -> str:
-    """Render the ratio of a measurement to the one of sbmlsim-core.
+def relative(value: Measurement | None, reference: Measurement | None) -> float | None:
+    """The time of an engine relative to the time of sbmlsim-core.
 
     Args:
         value: the measurement of the engine, `None` where it was not measured.
-        reference: the measurement of sbmlsim-core, `None` where the core
-            was not measured or its median is 0.
+        reference: the measurement of sbmlsim-core on the same model and
+            measure, `None` where the core was not measured.
+
+    Returns:
+        The median of the engine divided by the median of the core, exactly 1
+        for the core itself, `None` where either side is missing or the
+        median of the core is not positive.
+    """
+    if value is None or reference is None or not reference.median > 0:
+        return None
+    return value.median / reference.median
+
+
+def geometric_mean(values: Sequence[float]) -> float:
+    """The geometric mean of ratios, the mean which ratios are averaged with.
+
+    The arithmetic mean of ratios does not survive swapping the reference: an
+    engine which takes half the time of the core on one model and twice it on
+    another has an arithmetic mean of 1.25 against the core, and the core has
+    1.25 against it as well, so each would be slower than the other. The
+    geometric mean is 1 both ways, so it is the mean a time relative to
+    sbmlsim-core is averaged over the models with.
+
+    Args:
+        values: the ratios, every one positive and finite.
+
+    Returns:
+        `exp(mean(log(values)))`, exactly 1 for ratios which are all 1.
+
+    Raises:
+        ValueError: for no ratio or a ratio which is not positive and finite.
+    """
+    if not values:
+        raise ValueError("A geometric mean needs at least one value.")
+    if not all(math.isfinite(v) and v > 0 for v in values):
+        raise ValueError(f"A geometric mean takes positive values, not {values}.")
+    return math.exp(math.fsum(math.log(v) for v in values) / len(values))
+
+
+@dataclass(frozen=True)
+class RelativeMean:
+    """The geometric mean over the models of the times relative to sbmlsim-core.
+
+    Attributes:
+        value: the geometric mean of the ratios.
+        models: the models it was taken over, the ones where both the engine
+            and sbmlsim-core were measured, in the order of the measurement.
+    """
+
+    value: float
+    models: tuple[str, ...]
+
+
+def relative_means(result: BenchmarkResult, field: str) -> dict[Engine, RelativeMean]:
+    """The geometric mean over the models of the time of every engine relative to the core.
+
+    A model enters the mean of an engine when both the engine and
+    sbmlsim-core were measured on it, so a model without a time of the core
+    is left out of every mean and a model an engine was not measured on is
+    left out of the mean of that engine; the models of a mean are kept with
+    it, so a mean over fewer models says so.
+
+    Args:
+        result: the measurement.
+        field: the timed field of a row, e.g. `simulate_s`.
+
+    Returns:
+        The mean of every engine which has a ratio on any model, in the order
+        of the rows; sbmlsim-core itself is exactly 1.
+    """
+    ratios: dict[Engine, list[tuple[str, float]]] = {}
+    for (name, engine), row in result.rows.items():
+        reference = result.rows.get((name, REFERENCE_RATIO))
+        if reference is None:
+            continue
+        ratio = relative(getattr(row, field), getattr(reference, field))
+        if ratio is not None:
+            ratios.setdefault(engine, []).append((name, ratio))
+    return {
+        engine: RelativeMean(
+            value=geometric_mean([r for _name, r in pairs]),
+            models=tuple(name for name, _r in pairs),
+        )
+        for engine, pairs in ratios.items()
+    }
+
+
+def _ratio(value: float | None) -> str:
+    """Render a time relative to sbmlsim-core.
+
+    Args:
+        value: the ratio, `None` where either side was not measured.
 
     Returns:
         The ratio with three significant digits, `1` for the core itself and
-        an empty cell where either side is missing.
+        an empty cell for a ratio which is missing.
     """
-    if value is None or reference is None or not reference.median:
-        return ""
-    return f"{value.median / reference.median:.3g}"
+    return "" if value is None else f"{value:.3g}"
 
 
 def _ratio_table(result: BenchmarkResult) -> list[str]:
-    """Render every measure of every engine as its ratio to sbmlsim-core.
+    """Render every measure of every engine relative to sbmlsim-core.
 
     The time of an engine divided by the time of sbmlsim-core on the same
     model and measure, so the core is 1, a number above it is that many times
     the time of the core and a number below it is a cell the core loses. The
     ratios are what carries over from one machine to another, which the
-    seconds of the tables above do not.
+    seconds of the tables above do not. The rows after the models are the
+    geometric mean of every engine over the models, `relative_means`.
 
     Args:
         result: the measurement.
@@ -1128,15 +1220,32 @@ def _ratio_table(result: BenchmarkResult) -> list[str]:
                 name,
                 engine_label(engine),
                 *(
-                    _ratio(getattr(row, field), getattr(reference, field))
+                    _ratio(relative(getattr(row, field), getattr(reference, field)))
                     for field, _column in RATIO_MEASURES
                 ),
             ]
         )
     if not rows:
         return []
+    means = {field: relative_means(result, field) for field, _column in RATIO_MEASURES}
+    models = len({name for name, engine in result.rows if engine is REFERENCE_RATIO})
+    if models > 1:
+        engines = list(dict.fromkeys(engine for _name, engine in result.rows))
+        for engine in engines:
+            cells = []
+            for field, _column in RATIO_MEASURES:
+                mean = means[field].get(engine)
+                if mean is None:
+                    cells.append("")
+                elif len(mean.models) == models:
+                    cells.append(_ratio(mean.value))
+                else:
+                    cells.append(f"{_ratio(mean.value)} ({len(mean.models)})")
+            rows.append(
+                [f"**geometric mean of {models}**", engine_label(engine), *cells]
+            )
     return [
-        f"### Against {engine_label(REFERENCE_RATIO)}",
+        f"### Relative to {engine_label(REFERENCE_RATIO)}",
         "",
         *_table(header, aligned, rows),
     ]
@@ -1225,27 +1334,58 @@ def figure_paths(path: Path, models: Sequence[str]) -> list[Path]:
     return [path.with_name(f"{path.stem}-{model}.svg") for model in models]
 
 
+def mean_figure_path(path: Path) -> Path:
+    """Get the file of the figure of the geometric means over the models.
+
+    Args:
+        path: the file `--figure` names, whose stem the file shares.
+
+    Returns:
+        The SVG file `<stem>-geomean.svg` beside the figures of the models.
+    """
+    return path.with_name(f"{path.stem}-geomean.svg")
+
+
+#: the label of the axis of a time relative to sbmlsim-core
+RELATIVE_LABEL: Final[str] = "time relative to sbmlsim-core, logarithmic"
+
+#: the label of the line at 1 of a time relative to sbmlsim-core
+REFERENCE_LABEL: Final[str] = "sbmlsim-core = 1"
+
+#: the colour of the line at 1, the secondary ink of the figures
+REFERENCE_COLOUR: Final[str] = "#52514e"
+
+
 def figure(result: BenchmarkResult, path: Path) -> None:
-    """Write the figures which compare the engines, one per model.
+    """Write the figures which compare the engines, one per model and one of the means.
 
     A model gets a figure of its own, since the models of this benchmark are
     five orders of magnitude apart and are not comparable with each other
     anyway: each is its own simulation over its own number of points. Within
     a figure a plot is a measure and a row is an engine, on a logarithmic
     axis of its own, so the engines of a model are read against each other,
-    which is what the figure is for.
+    which is what the figure is for. Its upper row of plots is the time of a
+    measure and its lower row that time relative to sbmlsim-core on the same
+    model and measure (`relative`), with a line at 1 where the core is; a
+    model without a time of the core has the upper row alone. With two or
+    more models measured in the core, a figure of the geometric mean of the
+    relative times over the models (`relative_means`, `mean_figure_path`)
+    follows, the one aggregate of the page, since a ratio carries from one
+    model to another where a time does not.
 
     The dot of an engine is the median of its rounds, a `Measurement` keeps
     no spread, see the section The run of `docs/benchmarks.md`. A dot and not
     a bar, since a bar on a logarithmic axis encodes its length as the
-    logarithm of its value; the engine of every row is named on the axis, so the identity of a mark is never its colour alone, and
-    the numbers are the tables of `markdown`. The figures are drawn by the
-    renderer of sbmlsim-core and written as SVG, `figure_paths`.
+    logarithm of its value; the engine of every row is named on the axis, so
+    the identity of a mark is never its colour alone, and the numbers are the
+    tables of `markdown`. The figures are drawn by the renderer of
+    sbmlsim-core and written as SVG, `figure_paths`.
 
     Args:
         result: the measurement.
         path: the file `--figure` names; the files of the models are named
-            after its stem, see `figure_paths`, and its directory is created.
+            after its stem, see `figure_paths` and `mean_figure_path`, and its
+            directory is created.
 
     Raises:
         ValueError: for a measurement without a cell which was measured.
@@ -1266,6 +1406,80 @@ def figure(result: BenchmarkResult, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     for model, target in zip(models, figure_paths(path, models), strict=True):
         _model_figure(result, model, engines, measures).save(target, dpi=FIGURE_DPI)
+    measured = [name for name in models if (name, REFERENCE_RATIO) in result.rows]
+    if len(measured) > 1:
+        _mean_figure(result, measured, engines, measures).save(
+            mean_figure_path(path), dpi=FIGURE_DPI
+        )
+
+
+def _engine_axis(names: Sequence[str]) -> ChartAxis:
+    """The axis of the engines of a plot, the first one on top.
+
+    Args:
+        names: the labels of the engines.
+
+    Returns:
+        A category axis whose labels are left to the row of the engine.
+    """
+    return ChartAxis(
+        scale="category", categories=list(names), reverse=True, label_visible=False
+    )
+
+
+def _relative_axis(values: Sequence[float]) -> ChartAxis:
+    """The logarithmic axis of times relative to sbmlsim-core.
+
+    Args:
+        values: the ratios of the plot, which the axis spans with 1.
+
+    Returns:
+        The axis, from a little below the smallest ratio or 1 to a little
+        above the largest ratio or 1, so the line at 1 is always inside.
+    """
+    return ChartAxis(
+        label=RELATIVE_LABEL,
+        scale="log",
+        grid=True,
+        min=min(1.0, *values) / 1.5,
+        max=max(1.0, *values) * 1.5,
+    )
+
+
+def _reference_rule(plot: Any) -> None:
+    """Draw the line at 1 of a plot of times relative to sbmlsim-core.
+
+    Args:
+        plot: the plot, a `ChartPlot`.
+    """
+    plot.rule(
+        1.0,
+        orientation="vertical",
+        width=1.25,
+        line="dashed",
+        label=REFERENCE_LABEL,
+        legend="reference",
+        color=REFERENCE_COLOUR,
+        z=-1,
+    )
+
+
+def _dot(plot: Any, value: float, engine: Engine) -> None:
+    """Draw the dot of an engine in its row.
+
+    Args:
+        plot: the plot, a `ChartPlot`.
+        value: the value of the dot.
+        engine: the engine, which names the row and colours the dot.
+    """
+    plot.curve(
+        [value],
+        [engine_label(engine)],
+        line="none",
+        marker="circle",
+        size=8,
+        color=ENGINE_COLOURS[engine],
+    )
 
 
 def _model_figure(
@@ -1283,15 +1497,31 @@ def _model_figure(
         measures: the measures, a plot each.
 
     Returns:
-        The chart, a plot per measure.
+        The chart, a plot per measure, the times in the upper row and the
+        times relative to sbmlsim-core in the lower one where the core was
+        measured on the model.
     """
     configuration = result.configurations.get(model)
     points = f", {configuration.points} points" if configuration else ""
+    reference = result.rows.get((model, REFERENCE_RATIO))
+    rows = 1 if reference is None else 2
+    plot_height = 120 + 34 * len(engines)
     chart = Chart(
         width=100 + 300 * len(measures),
-        height=170 + 34 * len(engines),
-        title=f"{model}{points}: the median of the rounds of a cell",
+        height=50 + plot_height * rows + (40 if rows == 2 else 0),
+        title=(
+            f"{model}{points}: the median of the rounds of a cell"
+            if rows == 1
+            else f"{model}{points}: the median of a cell and relative to sbmlsim-core"
+        ),
+        rows=rows,
         columns=len(measures),
+        hspace=0.5,
+        legends=(
+            None
+            if rows == 1
+            else [{"groups": ["reference"], "position": "bottom", "frame": False}]
+        ),
     )
     names = [engine_label(engine) for engine in engines]
     for column, measure in enumerate(measures):
@@ -1300,28 +1530,89 @@ def _model_figure(
             column,
             title=measure.title,
             x=ChartAxis(label=f"{measure.unit}, logarithmic", scale="log", grid=True),
-            y=ChartAxis(
-                scale="category",
-                categories=names,
-                reverse=True,
-                label_visible=False,
-            ),
+            y=_engine_axis(names),
             legend=False,
         )
         for engine in engines:
             value = getattr(
                 result.rows.get((model, engine), BenchmarkRow()), measure.field
             )
-            if value is None:
-                continue
-            plot.curve(
-                [value.scaled(measure.factor).median],
-                [engine_label(engine)],
-                line="none",
-                marker="circle",
-                size=8,
-                color=ENGINE_COLOURS[engine],
+            if value is not None:
+                _dot(plot, value.scaled(measure.factor).median, engine)
+        if reference is None:
+            continue
+        ratios = {
+            engine: relative(
+                getattr(
+                    result.rows.get((model, engine), BenchmarkRow()), measure.field
+                ),
+                getattr(reference, measure.field),
             )
+            for engine in engines
+        }
+        shown = [r for r in ratios.values() if r is not None]
+        plot = chart.plot(
+            1,
+            column,
+            title=measure.title,
+            x=_relative_axis(shown),
+            y=_engine_axis(names),
+            # the line at 1 goes into the legend of the figure, the dots into none
+            legend=True,
+        )
+        _reference_rule(plot)
+        for engine, ratio in ratios.items():
+            if ratio is not None:
+                _dot(plot, ratio, engine)
+    return chart
+
+
+def _mean_figure(
+    result: BenchmarkResult,
+    models: Sequence[str],
+    engines: Sequence[Engine],
+    measures: Sequence[_Measure],
+) -> Chart:
+    """Draw the figure of the geometric means over the models.
+
+    Args:
+        result: the measurement.
+        models: the models with a time of sbmlsim-core, which the means are
+            taken over.
+        engines: the engines in the order of the rows, the first one on top.
+        measures: the measures, a plot each.
+
+    Returns:
+        The chart, a plot per measure of the geometric mean of the time of
+        every engine relative to sbmlsim-core over the models (`relative_means`).
+    """
+    chart = Chart(
+        width=100 + 300 * len(measures),
+        height=90 + 120 + 34 * len(engines),
+        title=(
+            f"The geometric mean over the {len(models)} models of the time "
+            "relative to sbmlsim-core"
+        ),
+        columns=len(measures),
+        legends=[{"groups": ["reference"], "position": "bottom", "frame": False}],
+    )
+    names = [engine_label(engine) for engine in engines]
+    for column, measure in enumerate(measures):
+        means = relative_means(result, measure.field)
+        plot = chart.plot(
+            0,
+            column,
+            title=measure.title,
+            x=_relative_axis([mean.value for mean in means.values()]),
+            y=_engine_axis(names),
+            # the line at 1 goes into the legend of the figure, the dots into none
+            legend=True,
+        )
+        _reference_rule(plot)
+        for engine in engines:
+            mean = means.get(engine)
+            if mean is not None:
+                _dot(plot, mean.value, engine)
     return chart
 
 
@@ -2364,13 +2655,16 @@ def _legend(result: BenchmarkResult) -> list[str]:
         "median of its timed calls: a round which was slow because the "
         "machine was doing something else moves a mean and not a median, "
         "which is why the tables report medians and no deviation.",
-        f"- The table against the engine {REFERENCE_RATIO.value} is the "
-        f"median of an engine divided by the median of the engine "
-        f"{REFERENCE_RATIO.value} on the same model and measure, so the "
-        f"engine {REFERENCE_RATIO.value} is 1, a number above it is that "
-        "many times its time and a number below it is a cell it loses. The "
-        "ratios are what carries from one machine to another; the seconds "
-        "of the tables above belong to this one.",
+        f"- The table relative to {engine_label(REFERENCE_RATIO)} is the "
+        f"median of an engine divided by the median of "
+        f"{engine_label(REFERENCE_RATIO)} on the same model and measure, so "
+        f"{engine_label(REFERENCE_RATIO)} is exactly 1, a number above it is "
+        "that many times its time and a number below it is a cell it loses. "
+        "The rows `geometric mean` are the geometric mean of those ratios "
+        "over the models, the mean of ratios, which does not depend on which "
+        "side is the reference (a number in brackets is the models of a mean "
+        "over fewer of them). The ratios are what carries from one machine to "
+        "another; the seconds of the tables above belong to this one.",
         "- `load s` is `load_model` with the model already compiled, "
         "`first compile s` the first load of that model in this process, "
         "the one which compiles it (the LLJIT of roadrunner, the module of "
