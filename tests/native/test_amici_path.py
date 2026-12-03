@@ -214,9 +214,10 @@ def test_a_replay_of_another_task_is_refused(tmp_path: Path) -> None:
 )
 def test_the_cpp_path_of_amici_is_its_python_path_bit_for_bit(tmp_path: Path) -> None:
     # the task of the repressilator on both paths: the harness built against
-    # the model of the Python path replays its calls, bit for bit
+    # the model of the Python path replays its calls, bit for bit; the task is
+    # written in this environment, so the test runs on any version of sbmlsim
     directory = tmp_path / "tasks"
-    shutil.copytree(DATA / "tasks" / "benchmark", directory / "benchmark")
+    tasks.write_tasks("benchmark", directory, ["repressilator"])
     out = tmp_path / "results"
     python_path.run(directory, out, ["repressilator"])
     build = Path(os.environ.get("SBMLSIM_COMPARE_AMICI_BUILD", tmp_path / "build"))
