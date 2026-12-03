@@ -53,8 +53,9 @@ dependencies = [
 	# roadrunner relies on fixes of libroadrunner which are not released yet
 	# (roadrunner #1381, #1382, #1383, #1384, #1420, #1430, #1445, #1446, #1460),
 	# the benchmark on its sparse linear solver KLU (#1450); a direct dependency
-	# so that the source of the index applies to it (`tool.uv.sources`)
-	"libroadrunner>=2.12.0.dev714",
+	# so that the source of the index applies to it (`tool.uv.sources`); the
+	# floor is the build the baselines of the corpora were written with
+	"libroadrunner>=2.12.0.dev757",
 	# the comparison of the installed libroadrunner with this requirement at
 	# `import sbmlsim_compare` (`sbmlsim_compare.engine.check_roadrunner`)
 	"packaging>=25.0",
@@ -71,7 +72,8 @@ dependencies = [
 [project.optional-dependencies]
 # COPASI as an engine of the comparison, see sbmlsim_compare.engine
 copasi = [
-	"python-copasi>=4.48.311",
+	# the release the baselines of the corpora were written with
+	"python-copasi>=4.49.312",
 ]
 # AMICI as an engine of the comparison, built from source on installation (a
 # C++ compiler, a BLAS library and the headers of HDF5 from the system, CMake

@@ -34,6 +34,7 @@ from sbmlsim_compare.model import RoadrunnerSBMLModel, model_copasi  # noqa: E40
 from sbmlsim_compare.model.model_copasi import COPASI_ATOL_FACTOR, CopasiSBMLModel  # noqa: E402
 from sbmlsim_compare.simulator import Simulator, executor_copasi  # noqa: E402
 from sbmlsim_compare.simulator.executor import SteadyStateError, execute, segment_stop  # noqa: E402
+from tests.engines import COPASI_449_LANDING  # noqa: E402
 from tests.simulator import engine_comparison  # noqa: E402
 from tests.simulator.engine_comparison import (  # noqa: E402
     AT_SIX,
@@ -472,20 +473,19 @@ def test_an_event_whose_trigger_is_true_between_output_times() -> None:
     assert result["Y"].tolist() == [0.0, 1.0]
 
 
-def test_known_defect_lsoda_fails_on_a_delayed_event_in_its_steps() -> None:
-    """Pin a known defect of COPASI: its steps fail on a delayed event.
+def test_the_steps_of_a_delayed_event_agree_with_roadrunner() -> None:
+    """The steps of COPASI on a delayed event, a defect of COPASI up to 4.48.
 
-    The event `X = 0` 0.3 after `X > 1` is scheduled at 1.3, which LSODA has
-    stepped past when it sets the time as its critical time: COPASI fails
-    (`TCRIT behind TCUR`), the executor raises its message; an output of
-    times agrees with roadrunner.
+    The event `X = 0` 0.3 after `X > 1` is scheduled at 1.3, which LSODA had
+    stepped past when it set the time as its critical time: COPASI 4.48.311
+    failed (`TCRIT behind TCUR`); 4.49.312 integrates it and fires the event
+    as often as roadrunner. An output of times agrees with roadrunner.
     """
     model = "model sawtooth\n  X = 0\n  X' = 1\n  n = 0\n"
     model += "  E: at 0.3 after (X > 1), t0=true: X = 0, n = n + 1\nend"
     source = sbml(model)
-    plan = plan_of(source, Simulation(end=5))
-    with pytest.raises(RuntimeError, match="TCRIT"):
-        executor_copasi.execute(plan, CopasiSBMLModel(source=source), ["time"])
+    steps, stepped = both(source, Simulation(end=5), ["time", "X", "n"])
+    assert steps["n"][-1] == stepped["n"][-1] == 3.0
     copasi, roadrunner = both(
         source, Simulation(end=5, times=[0, 1, 2, 3, 5]), ["time", "X", "n"]
     )
@@ -1155,7 +1155,7 @@ LANDING = {
 @pytest.mark.parametrize("times", [[0, 1, 1.5, 3, 5], [0, 4, 5], None])
 @pytest.mark.parametrize("name", LANDING)
 def test_an_event_of_the_model_which_sets_a_threshold(
-    name: str, times: list[float] | None
+    name: str, times: list[float] | None, request: pytest.FixtureRequest
 ) -> None:
     """An event COPASI fires which sets another trigger exactly to its threshold.
 
@@ -1164,6 +1164,8 @@ def test_an_event_of_the_model_which_sets_a_threshold(
     `executor_copasi._TimeCourse._integrate`. A change at 0.5 is a write
     between two runs.
     """
+    if name != "reset-on-a-plateau":
+        request.applymarker(pytest.mark.xfail(strict=True, reason=COPASI_449_LANDING))
     simulation = Simulation(end=5, changes=[Change(0.5, {"n": 0.0})], times=times)
     copasi, roadrunner = both(sbml(LANDING[name]), simulation, ["time", "X", "n", "T1"])
     assert copasi["n"][-1] == roadrunner["n"][-1] >= 1.0
@@ -1325,6 +1327,7 @@ end
 """
 
 
+@pytest.mark.xfail(strict=True, reason=COPASI_449_LANDING)
 @pytest.mark.parametrize("times", [[0, 0.5, 1, 1.5, 2.5], None])
 @pytest.mark.parametrize(
     ("x0", "reset"),
@@ -1390,6 +1393,7 @@ def test_a_change_at_the_time_of_an_event_of_the_model_which_resets(
         assert_equal_rows(copasi, roadrunner, changes=[1.0])
 
 
+@pytest.mark.xfail(strict=True, reason=COPASI_449_LANDING)
 @pytest.mark.parametrize("times", [True, False])
 def test_two_thousand_resets_of_a_threshold(times: bool) -> None:
     """A run with 2000 events which set a trigger to its threshold, walked in pieces without recursion."""
@@ -1403,6 +1407,7 @@ def test_two_thousand_resets_of_a_threshold(times: bool) -> None:
     assert copasi.values[-1, 1:].tolist() == [2000.0, 2001.0]
 
 
+@pytest.mark.xfail(strict=True, reason=COPASI_449_LANDING)
 def test_the_walk_of_a_run_is_linear_in_its_events() -> None:
     """The integrations of the walk of a run grow with the number of its events, not with its square."""
     once = executor_copasi._TimeCourse._integrate_once

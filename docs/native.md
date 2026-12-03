@@ -95,11 +95,11 @@ native/rust/pin.sh develop
 
 The binary records in every measurement the version of the crates with the commit cargo locked (`engine.version`, e.g. `0.51.1 (git 5ddd0c6d)`, and `environment.sources["sbmlsim-core"]` with the requested tag or branch) and the commit of sbmlsim-compare it was built from, with whether the checkout had changes (`build.rs`).
 
-**C++.** The wheels of libroadrunner on the index of the builds of `develop` carry the Python module only, no headers and no shared library, so the C++ path builds libroadrunner from source: `native/cpp/build_roadrunner.sh` clones [sys-bio/roadrunner](https://github.com/sys-bio/roadrunner) at a pinned commit and runs its own build script (`scripts/build_roadrunner.sh`) against the prebuilt dependencies and LLVM its continuous integration uses, into `~/.cache/sbmlsim-compare/roadrunner/<commit>` (about 1 GB, a few minutes on 20 cores). The pinned commit is f35126ec, the build 2.12.0.dev742 of the wheel the Python path of roadrunner runs (`uv.lock`), so the C++ path and the Python path of roadrunner simulate with the same roadrunner. `python -m sbmlsim_compare native roadrunner-commit` gives the commit of the installed wheel from its release on matthiaskoenig/roadrunner-wheels, which the weekly run builds. The harness reads and writes JSON with [nlohmann/json](https://github.com/nlohmann/json) 3.12.0, pinned by its sha256:
+**C++.** The wheels of libroadrunner on the index of the builds of `develop` carry the Python module only, no headers and no shared library, so the C++ path builds libroadrunner from source: `native/cpp/build_roadrunner.sh` clones [sys-bio/roadrunner](https://github.com/sys-bio/roadrunner) at a pinned commit and runs its own build script (`scripts/build_roadrunner.sh`) against the prebuilt dependencies and LLVM its continuous integration uses, into `~/.cache/sbmlsim-compare/roadrunner/<commit>` (about 1 GB, a few minutes on 20 cores). The pinned commit is edc2a7bb, the build 2.12.0.dev757 of the wheel the Python path of roadrunner runs (`uv.lock`), so the C++ path and the Python path of roadrunner simulate with the same roadrunner. `python -m sbmlsim_compare native roadrunner-commit` gives the commit of the installed wheel from its release on matthiaskoenig/roadrunner-wheels, which the weekly run builds. The harness reads and writes JSON with [nlohmann/json](https://github.com/nlohmann/json) 3.12.0, pinned by its sha256:
 
 ```bash
 native/cpp/build_roadrunner.sh
-W=~/.cache/sbmlsim-compare/roadrunner/f35126ec5e8b94828d710af1e82e04895d29c761
+W=~/.cache/sbmlsim-compare/roadrunner/edc2a7bb292cdf1879a542a613813718ce3eeb73
 cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
     -DROADRUNNER_INSTALL_PREFIX=$W/install -DLLVM_INSTALL_PREFIX=$W/llvm
 cmake --build native/cpp/build
@@ -107,7 +107,7 @@ cmake --build native/cpp/build
 SBMLSIM_COMPARE_CPP=$PWD/native/cpp/build/sbmlsim-compare-cpp uv run --no-sync pytest -n 0 tests/native/test_cpp_harness.py
 ```
 
-Every measurement of the C++ path records the version of libroadrunner with its commit (`engine.version`, e.g. `2.12.0 (git f35126ec)`) and the requested revision, which `build_roadrunner.sh` writes next to the install, and the commit of sbmlsim-compare the harness was configured from.
+Every measurement of the C++ path records the version of libroadrunner with its commit (`engine.version`, e.g. `2.12.0 (git edc2a7bb)`) and the requested revision, which `build_roadrunner.sh` writes next to the install, and the commit of sbmlsim-compare the harness was configured from.
 
 ## Continuous integration
 
