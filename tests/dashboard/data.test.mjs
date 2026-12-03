@@ -133,9 +133,6 @@ test("the phases, labels, numbers and results as the page writes them", () => {
   // a known difference listed unstable is not told by colour alone either
   assert.equal(resultStyle("unstable").tone, "warning");
   assert.notEqual(resultStyle("unstable").symbol, resultStyle("differs").symbol);
-  // a difference of AMICI within the band around the criterion has a symbol of its own
-  assert.equal(resultStyle("marginal").tone, "warning");
-  assert.ok(!["pass", "differs", "unstable"].some((r) => resultStyle(r).symbol === resultStyle("marginal").symbol));
 });
 
 test("a time course decodes from its scale", () => {

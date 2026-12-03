@@ -517,43 +517,6 @@ def scaled_passed(
     )
 
 
-#: the factor of the band around the relative criterion of the scaled
-#: agreement within which AMICI is `marginal`: a difference to the core from
-#: `AGREEMENT_RTOL / MARGINAL_FACTOR` to `AGREEMENT_RTOL * MARGINAL_FACTOR`.
-#: AMICI compiles a model for the CPU it runs on, and the same entry of
-#: BioModels was measured up to 3.9 times apart on two CPUs (BIOMD0000000466:
-#: max rel. 1.3e-7 on an AMD EPYC 7763, 5.1e-7 on an AMD EPYC 9V45; 1012, 925,
-#: 937 and 1079 up to 3.4 times, on both sides of the criterion), so within a
-#: factor 3 on each side, a band of 9 times, its verdict is no fact of the model
-MARGINAL_FACTOR: Final = 3.0
-
-
-def in_marginal_band(
-    agreement: Mapping[str, Any], factor: float = MARGINAL_FACTOR
-) -> bool:
-    """Whether a scaled agreement lies within the band around its relative criterion.
-
-    The largest relative difference is from `relative / factor` to
-    `relative * factor`, both included, while every column was compared and
-    the absolute difference of a column which is zero in the reference is
-    within its tolerance: the relative criterion decides the agreement and
-    lies within the spread of one engine on two CPUs. A difference beyond
-    the band, in either direction, is decided by the criterion as before.
-    """
-    criterion = agreement.get("criterion") or {}
-    if criterion.get("kind") != "scaled" or agreement.get("missing"):
-        return False
-    if not agreement.get("compared"):
-        return False
-    max_rel, max_abs = agreement.get("max_rel"), agreement.get("max_abs")
-    absolute, relative = criterion.get("absolute"), criterion.get("relative")
-    if max_rel is None or relative is None:
-        return False
-    if max_abs is not None and absolute is not None and max_abs > absolute:
-        return False
-    return bool(relative / factor <= max_rel <= relative * factor)
-
-
 def scaled_agreement(
     reference: Mapping[str, np.ndarray],
     observed: Mapping[str, np.ndarray],
