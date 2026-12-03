@@ -974,6 +974,13 @@
    ],
    "reason": "the cold compilation of AMICI took 477 s on a workstation, beside other jobs; on a runner of four cores it may pass the time limit of 1800 s; it takes 22 GB, more than a runner has"
   },
+  "BIOMD0000000466": {
+   "outcomes": [
+    "differs",
+    "pass"
+   ],
+   "reason": "the difference of AMICI to the core lies around the criterion (2.7e-7) and depends on the CPU AMICI compiles its model for: max rel. 1.3e-7 (466) and 2.6e-7 (1012) on an AMD EPYC 7763 (AVX2), 5.1e-7 and 3.1e-7 on an AMD EPYC 9V45 (AVX-512) runner of run 47011772815"
+  },
   "BIOMD0000000469": {
    "outcomes": [
     "pass",
@@ -1003,6 +1010,13 @@
     "time_limit"
    ],
    "reason": "the worker of the entry ends when the memory of the machine runs out (the compilation and the simulation of AMICI take several GB, 22 GB for BIOMD0000000429), which depends on the machine and on the entries which run beside it; alone on a workstation it differs from the core"
+  },
+  "BIOMD0000001012": {
+   "outcomes": [
+    "differs",
+    "pass"
+   ],
+   "reason": "the difference of AMICI to the core lies around the criterion (2.7e-7) and depends on the CPU AMICI compiles its model for: max rel. 1.3e-7 (466) and 2.6e-7 (1012) on an AMD EPYC 7763 (AVX2), 5.1e-7 and 3.1e-7 on an AMD EPYC 9V45 (AVX-512) runner of run 47011772815"
   }
  }
 }
