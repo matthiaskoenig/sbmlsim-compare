@@ -77,7 +77,7 @@ def test_the_result_of_the_harness_is_read_bit_for_bit() -> None:
             f"{(0.0).hex()} {(2.0).hex()} {(3.0).hex()}",
             "call simulate 0 2 2 1",
             f"{(0.0).hex()} {(2.0).hex()} {(3.0).hex()} {(5.0).hex()}",
-            f"{(0.5).hex()} {third.hex()} {(2.5).hex()} nan",
+            f"{(0.5).hex()} {float(third).hex()} {(2.5).hex()} nan",
         ]
     )
     result = amici_path.read_result(text)

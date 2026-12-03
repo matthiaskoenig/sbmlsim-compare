@@ -139,3 +139,9 @@ def test_the_figures_are_drawn_from_the_pairs(tmp_path: Path) -> None:
         assert path.read_text(encoding="utf-8").lstrip().startswith("<svg")
     with pytest.raises(ValueError, match="No pair"):
         overhead.figures(overhead.pairs([]), tmp_path / "none.svg")
+
+
+def test_the_page_of_the_benchmark_has_the_markers_of_the_native_paths() -> None:
+    page = Path(__file__).resolve().parents[1] / "docs" / "benchmarks.md"
+    text = page.read_text(encoding="utf-8")
+    assert text.index(overhead.START) < text.index(overhead.END)

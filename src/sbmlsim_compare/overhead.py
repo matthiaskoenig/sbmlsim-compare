@@ -444,7 +444,7 @@ def _dot(
 
 def _log_axis(values: Sequence[float], label: str, around_one: bool = False) -> Any:
     """Get a logarithmic axis which spans the values, and 1 when asked."""
-    from sbmlsim.plot import ChartAxis
+    from sbmlsim.plot.chart import ChartAxis
 
     low, high = min(values), max(values)
     if around_one:
@@ -488,7 +488,7 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
     Raises:
         ValueError: for pairs without a proven time.
     """
-    from sbmlsim.plot import Chart, ChartAxis
+    from sbmlsim.plot.chart import Chart, ChartAxis
 
     proven = [p for p in found if p.proven and p.times("simulate") is not None]
     if not proven:

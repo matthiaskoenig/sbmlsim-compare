@@ -1,6 +1,6 @@
 # Native benchmarks
 
-The engine core of sbmlsim is a set of Rust crates of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), which sbmlsim drives through their Python bindings, and libroadrunner is a C++ library, which sbmlsim-compare drives through its Python bindings. The native benchmark measures the same simulation through the Python layer and natively, for both engines, so the difference of two paths of an engine is what its Python layer costs, and the agreement of their outputs, bit for bit, proves that they measured the same thing:
+The engine core of sbmlsim is a set of Rust crates of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), which sbmlsim drives through their Python bindings, libroadrunner is a C++ library, which sbmlsim-compare drives through its Python bindings, and AMICI generates the C++ of a model, which it runs with its C++ runtime and which sbmlsim-compare drives through the Python bindings of AMICI. The native benchmark measures the same simulation through the Python layer and natively, for the three engines, so the difference of two paths of an engine is what its Python layer costs, and the agreement of their outputs, bit for bit, proves that they measured the same thing. The page of the [benchmark](benchmarks.md#the-native-paths-and-the-python-bindings) reports the result:
 
 | engine | path | what runs | measurement |
 | --- | --- | --- | --- |
@@ -8,6 +8,8 @@ The engine core of sbmlsim is a set of Rust crates of [sbmlsim-core](https://git
 | `core` | `rust` | `sbmlsim-compare-native` of `native/rust`, on the crates of sbmlsim-core | `<out>/<corpus>/core/rust/<model>.json` |
 | `roadrunner` | `python` | `Simulator.simulate` of sbmlsim-compare, its executor of roadrunner | `<out>/<corpus>/roadrunner/python/<model>.json` |
 | `roadrunner` | `cpp` | `sbmlsim-compare-cpp` of `native/cpp`, on the C++ API of libroadrunner | `<out>/<corpus>/roadrunner/cpp/<model>.json` |
+| `amici` | `python` | `Simulator.simulate` of sbmlsim-compare, its executor of AMICI | `<out>/<corpus>/amici/python/<model>.json` |
+| `amici` | `cpp` | `sbmlsim-compare-amici` of `native/amici`, the generated C++ of the model with the C++ runtime of AMICI | `<out>/<corpus>/amici/cpp/<model>.json` |
 
 Every path writes the [measurement JSON](measurement.md) `measurement/1`, with the task it measured (`task`) and the output of every simulation of the task (`outputs`).
 
@@ -19,15 +21,19 @@ Every path writes the [measurement JSON](measurement.md) `measurement/1`, with t
 # variants of the committed models of pkdb_models) or biomodels
 uv run --no-sync python -m sbmlsim_compare native tasks benchmark --out tasks
 
-# the Python paths of the engine core and of roadrunner
+# the Python paths of the engine core, of roadrunner and of AMICI (the extra `amici`),
+# which writes the replay of the calls of AMICI beside its measurement
 uv run --no-sync python -m sbmlsim_compare native python tasks --out results
 
 # the Rust path and the C++ path, built as below
 native/rust/target/release/sbmlsim-compare-native --out results tasks
 native/cpp/build/sbmlsim-compare-cpp --out results tasks
+# the C++ path of AMICI, a harness built per model against the model of the Python path
+uv run --no-sync python -m sbmlsim_compare native amici tasks --out results
 
 # the equivalence check, which writes the agreements into the measurements
-uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks --out results/native.md
+uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks --out results/native.md \
+    --engines core roadrunner amici
 ```
 
 The measurements of the native benchmark go into a directory of their own: the Python path writes the files the Python benchmark writes for the same model, and neither the page of the Python benchmark nor the baselines of the corpora read a measurement of the native benchmark. `python -m sbmlsim_compare report results` summarizes them with a row per engine and path, and `python -m sbmlsim_compare agreement <package> results` shows an engine on a native path as a column of its own, e.g. `core (rust)` or `roadrunner (cpp)`.
@@ -59,6 +65,10 @@ A task carries the sha256 of its content, the canonical JSON of every field but 
 
 **Python, roadrunner.** `load`, `load_model` in roadrunner, which finds the model compiled in the cache of roadrunner, and `simulate`, `Simulator.simulate` of sbmlsim-compare of the timed simulation: the plan and its executor of roadrunner, which resets the model to the model as loaded, sets the values before the initialization and integrates every segment.
 
+**Python, AMICI.** `load`, `load_model` in AMICI, which imports the model AMICI compiled into the cache of sbmlsim-compare, and `simulate`, `Simulator.simulate` of sbmlsim-compare of the timed simulation: the plan, the executor of AMICI, which initializes the model, fires the events and integrates the segments with AMICI, and the result. One simulation of the task is recorded call for call (`sbmlsim_compare.native.amici_path.recording`): every call into AMICI in its order with every number it set, read back from AMICI right before it integrated, written as the replay of the task (`amicireplay/1`, `<out>/<corpus>/amici/python/<model>.replay`, every number a hexadecimal float). A call is `simulate`, a new solver of the model with the relative and the absolute tolerance, the most steps and the largest step of the Python path, the free parameters, the start time, the initial state and the output times, then `run_simulation`, or `initial_state`, the free parameters at the start time 0 without an initial state of its own, then `get_initial_state`. The output of the path (`timed`) is the output of every call: the time, the index of the call and the states and the expressions of AMICI of every row.
+
+**C++, AMICI.** `sbmlsim-compare-amici` (`native/amici`) is built per model (`python -m sbmlsim_compare native amici`, into `native/amici/build/<model>` unless `--build` names another directory) against the static library of the model which the build of the extension of the Python path wrote (`build_model_ext/lib<model>.a`) and the `libamici.a` of the installed package of AMICI, with `-ffp-contract=off` as AMICI and its models are compiled, so both paths run the same object code. It replays the calls of the replay: `load` is the creation of the generated model (`get_model`), `simulate` every call of the timed simulation, timed as every path is, and its output is the output of every call, read back by Python bit for bit, which writes the measurement. Both measurements record the sha256 of the static library of the model as `engine.options` (`model_library`), so the check proves that the C++ path linked the library of the extension of the Python path. The difference of the two paths is what sbmlsim-compare's executor and the bindings of AMICI add to the calls of AMICI: the plan, the events of the model, the reading of the selections and the conversion of the vectors of AMICI.
+
 **C++.** `sbmlsim-compare-cpp` loads `roadrunner.xml` with LLJIT at the optimization level of the task, the level the Python path of roadrunner compiled the model at, which both record as `engine.options.jit_optimization`, the first load of the process (`first_compile`, which compiles the model) and the loads after it (`load`, which find it compiled), gives CVODE every setting of the simulation of the task, and executes the segment plan as the executor of the Python path does: after a simulation the parameters and compartments which differ from the model as loaded are set back, the model is reset without its events and every value which differs from the model as loaded is set back; the actions of `initialize` follow and the events at the time 0 fire (the time of the model before 0, a restart of the integrator at 0); then the steady state, and the segments between the changes, each integrated with exact output at its times (in its local time where `local_time` holds), a change applied at its time and the state before it and after it two rows of the output (`simulate`).
 
 Every phase of every path is measured the same way, a round being the median of its timed calls and the phase the median of the rounds, the method of the Python benchmark (`docs/benchmarks.md` of sbmlsim, `Measurement(median, rounds)`).
@@ -72,6 +82,8 @@ Every phase of every path is measured the same way, a round being the median of 
 - it agrees with the reference by the native rule, on every simulation of the task: every value bit for bit equal where both ran on glibc, and within a relative 1e-7 of the reference elsewhere, the rule of the tests of sbmlsim-core, whose native engine takes `pow` of the C library;
 - it compiled the model with the options of the reference (`engine.options`, the optimization level of the JIT of roadrunner, also the level of the task): two levels can give outputs equal bit for bit while their timings measure other code, so a mismatch `differs`;
 - it has the status of the reference; a task the harness does not execute is `not_compared`, and the check counts these per corpus with their reasons.
+
+The C++ path of AMICI is compared with the Python path of AMICI on its output `timed`, the output of every call of the replay, by the native rule; AMICI is an extra, so its paths are checked when `--engines` names it (`--engines core roadrunner amici`), and a task the Python path of AMICI did not simulate has no replay and is `not_compared`.
 
 The Rust path must run the build of the engine of the bindings of the Python path: the tag of the crates in `native/rust/Cargo.toml` and `Cargo.lock` is the version of sbmlsim-core in `uv.lock`, which `tests/native/test_pin.py` checks, and a Rust path of another build `differs`. Only with `--allow-other-build`, which the weekly run on the head of `develop` of sbmlsim-core passes, is it compared by the scaled criterion on the simulation `agreement`, and its row says so. The C++ path runs the build of libroadrunner of the Python path: locally the commit of the pin (below), in the weekly run the commit of the wheel it installed.
 
@@ -111,6 +123,19 @@ SBMLSIM_COMPARE_CPP=$PWD/native/cpp/build/sbmlsim-compare-cpp uv run --no-sync p
 
 Every measurement of the C++ path records the version of libroadrunner with its commit (`engine.version`, e.g. `2.12.0 (git edc2a7bb)`) and the requested revision, which `build_roadrunner.sh` writes next to the install, and the commit of sbmlsim-compare the harness was configured from.
 
+**C++, AMICI.** Nothing beyond the extra `amici` and CMake: the package of AMICI installs its static library, its headers and its CMake configuration (`amici/_installation`), and the model AMICI compiled for the Python path keeps the static library and the headers of its generated code in the cache of sbmlsim-compare, so `native amici` configures and builds a harness per model in seconds:
+
+```bash
+uv sync --extra dev --extra amici
+uv run --no-sync python -m sbmlsim_compare native amici tasks --out results --build native/amici/build
+# the harness of the repressilator against the Python path of AMICI
+uv run --no-sync pytest -n 0 tests/native/test_amici_path.py
+```
+
+<h3 id="copasi">COPASI</h3>
+
+COPASI has no native path. The wheel of python-copasi carries its SWIG extension with COPASI linked into it, and no library of COPASI and no headers, so a C++ path needs a build of COPASI and of its dependencies (copasi-dependencies) at the commit of the wheel, which its release does not record. And the Python path of COPASI is no sequence of calls a replay could record: sbmlsim-compare drives COPASI through its object model (the initial values of the model, `applyInitialValues`, `updateInitialValues`, the compilation of the model and a trajectory task per segment, with every value read back through the API), so a C++ path would have to write the executor of COPASI again call for call, as the C++ path of roadrunner writes the executor of roadrunner, and prove it bit for bit against a build of COPASI which is not the one of the wheel. `CopasiSE`, the command line of COPASI, is no such path either: it starts a process, reads a CPS file and runs a whole task, other work than one simulation of the Python path. [#40](https://github.com/matthiaskoenig/sbmlsim-compare/issues/40) tracks a C++ path of COPASI.
+
 ## Continuous integration
 
 A pull request builds the Rust path (its target cached), lints and tests it, and runs four models of the benchmark (all but the large one) and the dosed simulations through the Python paths and the Rust path, with the equivalence check of the Rust path. The weekly run of the corpora (`corpora.yml`, also on demand) builds both native paths on the newest versions, the Rust path on the head of `develop` of sbmlsim-core and libroadrunner at the commit of the wheel the Python path installed (cached per commit), tests the harness against the Python path of roadrunner, and runs the benchmark, the dosed simulations, the complex models and BioModels through the four paths and the check, against the baselines of `baselines/native`.
@@ -131,31 +156,6 @@ uv run --no-sync python -m sbmlsim_compare native check tests/data/native/measur
 
 The check must pass before the fixtures are committed.
 
-## A first measurement
+## The measurement
 
-Provisional: one run of the five models of the benchmark on 2026-12-01, on an interactive desktop which was not idle (other runs in parallel, a load average of 2 to 4 on 20 hardware threads, unpinned), a 12th Gen Intel Core i7-12700 with Ubuntu 24.04 and the kernel 7.0.0-44, sbmlsim-core 0.51.1 (bindings and crates) and libroadrunner 2.12.0 at f35126ec (wheel and C++ build). The seconds are medians, and `simulate ÷ core` is the simulation of a path relative to the one of sbmlsim-core through python on the same model, which is exactly 1; the measurement of an idle machine for the documentation comes with the release 0.1.0 of the package.
-
-| model | engine | path | compile s | instantiate s | load s | simulate s | simulate ÷ core |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| repressilator | core | python | 0.000681 | 9.86e-05 | 0.0125 | 0.00059 | 1 |
-| repressilator | core | rust | 0.000679 | 6.74e-05 | - | 0.000434 | 0.736 |
-| repressilator | roadrunner | python | - | - | 0.0163 | 0.000955 | 1.62 |
-| repressilator | roadrunner | cpp | - | - | 0.00299 | 0.000613 | 1.04 |
-| demo | core | python | 0.00114 | 0.000115 | 0.0155 | 0.000163 | 1 |
-| demo | core | rust | 0.00112 | 7.13e-05 | - | 1.46e-05 | 0.0896 |
-| demo | roadrunner | python | - | - | 0.0186 | 0.000462 | 2.83 |
-| demo | roadrunner | cpp | - | - | 0.00247 | 0.000157 | 0.963 |
-| midazolam | core | python | 0.0055 | 0.000489 | 0.00702 | 0.000646 | 1 |
-| midazolam | core | rust | 0.00538 | 0.000179 | - | 0.000392 | 0.607 |
-| midazolam | roadrunner | python | - | - | 0.0158 | 0.00135 | 2.09 |
-| midazolam | roadrunner | cpp | - | - | 0.00662 | 0.000834 | 1.29 |
-| hctz | core | python | 0.00528 | 0.000421 | 0.0091 | 0.000898 | 1 |
-| hctz | core | rust | 0.00516 | 0.000213 | - | 0.000668 | 0.744 |
-| hctz | roadrunner | python | - | - | 0.0389 | 0.00167 | 1.86 |
-| hctz | roadrunner | cpp | - | - | 0.0128 | 0.00118 | 1.31 |
-| perfusion | core | python | 0.238 | 0.00684 | 0.135 | 0.0537 | 1 |
-| perfusion | core | rust | 0.237 | 0.00339 | - | 0.0529 | 0.985 |
-| perfusion | roadrunner | python | - | - | 0.914 | 0.0827 | 1.54 |
-| perfusion | roadrunner | cpp | - | - | 0.239 | 0.0804 | 1.5 |
-
-The compilation costs the same on both paths of the engine core, as it should for one call of the same compiler. The Python layer of the engine core is the instantiation (the bindings convert the description of the model) and, for a simulation of a small model, sbmlsim around one request: 0.15 ms of the 0.16 ms of the demo model, about 0.2 ms of HCTZ, nothing which a simulation of the large model shows. The Python layer of roadrunner is the load (sbmlsim-compare reads the symbols and the units of the model, about 0.68 of the 0.91 s of the large model) and, for a simulation, the plan and the executor around the calls of roadrunner, 0.3 to 0.5 ms. Every native path agrees with the Python path of its engine bit for bit on every model; the C++ path agrees with the engine core within the criterion on four models and differs on the large one, as its baseline records.
+The native paths of the five models of the benchmark are measured with the engine benchmark on its fixed machine, see [The run](benchmarks.md#the-run), and the section [The native paths and the Python bindings](benchmarks.md#the-native-paths-and-the-python-bindings) of the benchmark page reports them: per engine the native time, the time through the Python bindings and the overhead of the bindings, and every path relative to sbmlsim-core native, its tables and figures written from the committed measurement JSON by `python -m sbmlsim_compare report --native-page --native-figure`. The dashboard shows the overhead of every published run of the native benchmark (`Python ÷ native` of its timings).

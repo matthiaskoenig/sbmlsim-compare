@@ -209,6 +209,18 @@ The run was made on a desktop which other jobs shared (a load of 3 to 10 of othe
 - **A parallel scan.** On eight workers sbmlsim-core takes all five models: `demo` 0.0424 s against 0.100 s, midazolam 0.330 s against 0.438 s, HCTZ 0.332 s against 0.497 s and the large model 0.191 s against 0.257 s; the closest is the repressilator, 0.279 s against 0.303 s. roadrunner, COPASI and AMICI run eight worker processes, sbmlsim-core eight threads of its engine in one python process, which assembles every result itself.
 - **The agreement with sbmlsim-core.** At atol 1e-12 and rtol 1e-10 roadrunner agrees with sbmlsim-core to 1.7e-08 relative or better on the packaged models (4.3e-12 on the repressilator, 1.2e-11 on HCTZ), COPASI and AMICI to 2.6e-07, and on `demo` every engine reproduces sbmlsim-core exactly. On the large model roadrunner and AMICI agree with sbmlsim-core to 7.5e-06 and 6.2e-06, while COPASI is at 1.1e-02, three orders of magnitude further away, a model to compare engine by engine before trusting a number. The criterion of the measurement JSON for two engines which agree, 2.7e-07 relative (`sbmlsim_compare.measurement.AGREEMENT_RTOL`), is the largest difference of the engines on the packaged models; agreeing with sbmlsim-core more closely is not the same as being more accurate, sbmlsim-core is the reference of the column, not the truth.
 
+## The native paths and the Python bindings
+
+Every engine above runs through Python: sbmlsim-core through its bindings and sbmlsim, roadrunner and AMICI through their bindings and sbmlsim-compare. The [native benchmark](native.md) measures the same simulation of every model on the native path of an engine as well, the raw speed of its Rust or C++ without Python: the Rust crates of sbmlsim-core, the C++ API of libroadrunner and the generated C++ of the model with the C++ runtime of AMICI. A native path is proven to do the work of its Python path: it agrees with it bit for bit on the output of the simulation (the C++ path of AMICI on every call into AMICI), on the same build of the engine. COPASI has no native path, see [COPASI](native.md#copasi).
+
+The overhead of the bindings is the time of the Python path over the time of the native path of the same engine on the same model and phase (`Python ÷ native`) and what the Python path adds (`Python − native`, in milliseconds), and the second table puts every path relative to sbmlsim-core native, the Rust path, which is exactly 1. The tables and the figures are written from the committed measurement JSON of the native benchmark ([`docs/data/native`](https://github.com/matthiaskoenig/sbmlsim-compare/tree/develop/docs/data/native)) by `python -m sbmlsim_compare report <measurements> --native-page docs/benchmarks.md --native-figure docs/images/benchmarks/native.svg`.
+
+<!-- the native paths and the Python bindings, written by `report --native-page` -->
+
+The tables are written by the first measurement on the machine of the benchmark, see [The run](#the-run).
+
+<!-- the end of the native paths -->
+
 ## The sparse solver of roadrunner
 
 The measurements of this section were made with sbmlsim 0.59 and its own engines, before the benchmark moved into this package.
