@@ -703,9 +703,44 @@ def write(document: Mapping[str, Any], out: Path) -> Path:
     return path
 
 
+def load_measurement(path: Path) -> dict[str, Any] | None:
+    """Read the measurement of a file, `None` for a JSON file which is no measurement."""
+    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(document, dict) and document.get("schema") == SCHEMA_VERSION:
+        return document
+    return None
+
+
 def read(out: Path) -> Iterator[dict[str, Any]]:
     """Read every measurement of a directory, in the order of their files."""
     for path in sorted(Path(out).rglob("*.json")):
-        document = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(document, dict) and document.get("schema") == SCHEMA_VERSION:
+        document = load_measurement(path)
+        if document is not None:
             yield document
+
+
+def read_by_model(out: Path) -> Iterator[list[dict[str, Any]]]:
+    """Read the measurements of a directory model by model, the ones of one model at a time.
+
+    The measurements of a model are the files of one name below the folders
+    of its corpus, `<corpus>/<engine>/<path>/<model id>.json` (`file_of`),
+    so a model of every engine and path is read together and the next one
+    only when it is asked for: the native benchmark of BioModels writes
+    gigabytes of measurements, more than the memory of a runner holds at
+    once. A file outside of that layout is a group of its own.
+
+    Yields:
+        The measurements of a model, in the order of their files, models in
+        the order of their corpus and file name.
+    """
+    root = Path(out)
+    groups: dict[tuple[str, ...], list[Path]] = {}
+    for path in sorted(root.rglob("*.json")):
+        parts = path.relative_to(root).parts
+        key = (parts[0], *parts[3:]) if len(parts) >= 4 else ("", *parts)
+        groups.setdefault(key, []).append(path)
+    for key in sorted(groups):
+        documents = [load_measurement(path) for path in groups[key]]
+        found = [d for d in documents if d is not None]
+        if found:
+            yield found

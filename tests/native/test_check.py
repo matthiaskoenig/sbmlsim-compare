@@ -3,6 +3,7 @@
 import copy
 import json
 import shutil
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -593,3 +594,36 @@ def test_a_comparison_of_two_paths_listed_unstable_is_no_finding(
     assert _row(_check(other, baselines=tmp_path / "baselines"), "rust").outcome == (
         "differs"
     )
+
+
+def test_a_directory_is_checked_one_model_at_a_time(
+    documents: Documents,
+    dosed: Documents,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # the native benchmark of BioModels writes gigabytes of measurements, more
+    # than the memory of a runner: the check holds the measurements of one
+    # model at a time and gives the result of a check of all of them at once
+    out = tmp_path / "results"
+    for document in [*documents.values(), *dosed.values()]:
+        m.write(document, out)
+    at_once = check.check(m.read(out), tasks_directory=TASKS, baselines=BASELINES)
+    loaded: list[str] = []
+    load = m.load_measurement
+
+    def counted(path: Path) -> Any:
+        loaded.append(str(path))
+        return load(path)
+
+    monkeypatch.setattr(m, "load_measurement", counted)
+    groups = m.read_by_model(out)
+    first = next(groups)
+    # the first group is one model, and nothing of another model was read
+    assert {d["model"]["id"] for d in first} == {"repressilator"}
+    assert len(loaded) == len(first) == 4
+    streamed = check.check_directory(out, tasks_directory=TASKS, baselines=BASELINES)
+    assert [asdict(r) for r in streamed.rows] == [asdict(r) for r in at_once.rows]
+    assert streamed.compared == at_once.compared
+    assert streamed.versions == at_once.versions
+    assert streamed.passed == at_once.passed
