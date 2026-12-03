@@ -1,0 +1,36 @@
+{
+ "schema": "modelsources/1",
+ "project": "machine_perfusion",
+ "repository": "https://github.com/matthiaskoenig/machine_perfusion-model",
+ "release": "0.1.0",
+ "commit": "8a7f8a2d22d51603c69b0d1d6279ef0c9bb6a3ae",
+ "license": "CC BY-SA 4.0",
+ "license_file": "cc-by-sa-4.0.txt",
+ "copyright": "© 2026 Matthias König",
+ "framework": {
+  "framework": "pkpdsim",
+  "framework_version": "0.58.0",
+  "libraries": {
+   "pkpdsim": "0.58.0",
+   "sbmlsim": "0.66.2",
+   "sbmlutils": "0.19.1"
+  },
+  "source_commit": "59f4845d6df6736e27c094880d2def79014e0b64"
+ },
+ "files": {
+  "machine_perfusion_liver_flat.xml": {
+   "path": "models/machine_perfusion_liver_flat.xml",
+   "sha256": "3e15c6ffd9d695c38ae3c5eefb62d7573e07ccc2025fe368458a7e548b465ff9"
+  }
+ },
+ "variants": {
+  "machine_perfusion_liver_flat": {
+   "file": "machine_perfusion_liver_flat.xml"
+  }
+ },
+ "simulations": {
+  "file": "simulations.json",
+  "sha256": "38a66e0cd7e7021163b04981fa638a178a3182dcc0008e6202fb3afa32885624",
+  "sbmlsim": "0.67.0"
+ }
+}

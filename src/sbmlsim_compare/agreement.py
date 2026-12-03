@@ -185,7 +185,7 @@ def report(
             "name": first["corpus"]["name"],
             "versions": sorted({d["corpus"]["version"] for d in chosen}),
             # the models of the benchmark do not depend on the version of the
-            # corpus, which is the commit of pkdb_models of the complex models
+            # corpus, which is the hash of the committed models of pkdb_models
             "benchmark": all(
                 str(d["model"]["id"]).startswith("benchmark/") for d in chosen
             ),
@@ -232,7 +232,7 @@ def markdown(data: Mapping[str, Any]) -> str:
     criterion = data["criterion"]
     corpus = data["corpus"]
     if corpus.get("benchmark"):
-        source = f"Corpus `{corpus['name']}`, its models of the benchmark (the packaged models of sbmlsim and the liver of a machine perfusion of this repository, by their SHA-256 in the data), which do not depend on the commit of pkdb_models the corpus is versioned by"
+        source = f"Corpus `{corpus['name']}`, its models of the benchmark (the packaged models of sbmlsim and the liver of a machine perfusion of this repository, by their SHA-256 in the data), which do not depend on the committed models of pkdb_models the corpus is versioned by"
     else:
         source = f"Corpus `{corpus['name']}` at {', '.join(corpus['versions'])}"
     lines = [

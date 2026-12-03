@@ -21,7 +21,9 @@ commit of the installed sbmlsim (`SBMLSIM_COMPARE_SBMLSIM` a checkout
 instead), downloaded once into the cache; a computation with them runs in a
 process of its own in that source, since its package `tests` is not the one
 of this repository. pkdb_models is read from a sparse clone at the commit of
-the record (`complex_models.fetch_commit`).
+the record (`pkdb_models_files`), with the credentials of git of the person
+who produces the record, since the repository of pkdb_models is not public;
+the corpus of the complex models reads no clone of it.
 
 `python -m sbmlsim_compare.records.produce <package> <record> --out FILE
 [--repository DIR]` is the process of one computation.
@@ -30,9 +32,11 @@ the record (`complex_models.fetch_commit`).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -456,6 +460,58 @@ IN_SOURCE: Final[dict[tuple[str, str], Callable[[Path, Mapping[str, Any]], Any]]
 # -- pkdb_models ---------------------------------------------------------------
 
 
+#: the repository of pkdb_models, whose results the record of pkdb_models holds
+PKDB_MODELS_REPOSITORY: Final = "https://github.com/matthiaskoenig/pkdb_models"
+
+
+def pkdb_models_files(commit: str, files: Sequence[str]) -> Path:
+    """Get files of a commit of pkdb_models, a sparse clone into the cache once.
+
+    The clone uses the credentials of git of the caller, the repository is
+    not public.
+
+    Args:
+        commit: the commit.
+        files: the files, relative to the root of the repository.
+
+    Returns:
+        The checkout, `<cache>/pkdb_models/<commit>-<hash of the files>`.
+    """
+    from sbmlsim_compare.corpora import cache
+
+    digest = hashlib.sha256("\n".join(files).encode()).hexdigest()[:12]
+    target = cache.corpus_path("pkdb_models", f"{commit}-{digest}")
+    if target.is_dir():
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
+    try:
+        clone = staging / "pkdb_models"
+
+        def git(*arguments: str, cwd: Path | None = None) -> None:
+            subprocess.run(
+                ["git", *arguments], cwd=cwd, check=True, capture_output=True
+            )
+
+        git(
+            "clone",
+            "--quiet",
+            "--filter=blob:none",
+            "--no-checkout",
+            "--sparse",
+            PKDB_MODELS_REPOSITORY,
+            str(clone),
+        )
+        git("sparse-checkout", "set", "--no-cone", *(f"/{f}" for f in files), cwd=clone)
+        git("checkout", "--quiet", commit, cwd=clone)
+        shutil.rmtree(clone / ".git")
+        if not target.exists():
+            clone.replace(target)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return target
+
+
 def pkdb_models_parameters(recorded: Mapping[str, Any], commit: str) -> dict[str, Any]:
     """Get the current table of `parameters_from_sbml` of the model of every package of pkdb_models.
 
@@ -465,14 +521,12 @@ def pkdb_models_parameters(recorded: Mapping[str, Any], commit: str) -> dict[str
     """
     from sbmlsim.sensitivity.parameters import parameters_from_sbml
 
-    from sbmlsim_compare.corpora import complex_models
-
     files = [
         str(entry["model"])
         for entry in recorded.values()
         if isinstance(entry, Mapping) and "model" in entry
     ]
-    checkout = complex_models.fetch_commit(commit, tuple(f"/{f}" for f in files))
+    checkout = pkdb_models_files(commit, files)
     data: dict[str, Any] = {}
     for name, entry in recorded.items():
         if not isinstance(entry, Mapping) or "model" not in entry:
