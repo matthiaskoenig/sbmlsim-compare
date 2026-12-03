@@ -41,6 +41,9 @@ import {
   TIMING_SCALES,
   referenceTimes,
   relativePhases,
+  BENCHMARK_RUN,
+  defaultRun,
+  runOf,
   relativeTime,
   NO_OVERHEAD_LABEL,
   nativeTimes,
@@ -247,7 +250,8 @@ function writeUrl(push = false) {
 
 function runLabel(run) {
   const id = run.id.slice(11);
-  return `${run.created.slice(0, 16).replace("T", " ")} UTC · ${id}`;
+  const kind = run.kind === "benchmark" ? " · benchmark" : "";
+  return `${run.created.slice(0, 16).replace("T", " ")} UTC · ${id}${kind}`;
 }
 
 function renderRuns() {
@@ -260,6 +264,7 @@ function renderRuns() {
 function renderRunMeta() {
   const run = data.run;
   const parts = [
+    ...(run.kind === "benchmark" ? ["The speed benchmarks of the benchmark machine"] : []),
     `Measured ${escape(run.measured.first.slice(0, 16).replace("T", " "))} to ${escape(run.measured.last.slice(0, 16).replace("T", " "))} UTC`,
   ];
   if (run.commit) {
@@ -284,7 +289,7 @@ function renderRunMeta() {
   const machines = run.machines
     .map(
       (m) =>
-        `<dt>${escape(m.system)} ${escape(m.architecture)}</dt><dd>${escape(cpuText(m))}, ${m.cpus} CPUs, ${escape(m.libc ?? "")} ${escape(m.release ?? "")} (${m.measurements} measurements)</dd>`,
+        `<dt>${escape(m.system)} ${escape(m.architecture)}</dt><dd>${escape(cpuText(m))}, ${m.cpus} CPUs${m.affinity ? `, pinned to ${escape(m.affinity)}` : ""}, ${escape(m.libc ?? "")} ${escape(m.release ?? "")} (${m.measurements} measurements)</dd>`,
     )
     .join("");
   $("#versions-body").innerHTML = `
@@ -1076,8 +1081,8 @@ let selecting = 0;
  */
 async function selectRun(id) {
   const ticket = ++selecting;
-  const entry = data.runs.find((r) => r.id === id) ?? data.runs[0];
-  const unknownRun = id && entry.id !== id ? id : null;
+  const entry = runOf(data.runs, id);
+  const unknownRun = id && id !== BENCHMARK_RUN && entry.id !== id ? id : null;
   const url = new URL(`runs/${entry.id}/run.json`, RESULTS);
   const run = await fetchJson(url);
   if (ticket !== selecting) return false;
@@ -1099,7 +1104,7 @@ async function selectRun(id) {
   data.unknownRun = unknownRun;
   data.run = run;
   data.notes = notes;
-  state.run = entry.id === data.runs[0].id ? null : entry.id;
+  state.run = entry.id === defaultRun(data.runs).id ? null : entry.id;
   renderRuns();
   renderRunMeta();
   renderCorpusOptions();
@@ -1225,8 +1230,8 @@ function bind() {
       syncControls();
       return;
     }
-    const runChanged = (state.run ?? data.runs[0].id) !== data.run.id;
-    (runChanged ? selectRun(state.run ?? data.runs[0].id) : Promise.resolve(true))
+    const runChanged = runOf(data.runs, state.run).id !== data.run.id;
+    (runChanged ? selectRun(state.run) : Promise.resolve(true))
       .then((shown) => shown && render())
       .catch(fail);
   });
@@ -1251,7 +1256,7 @@ async function main() {
     }
     data.index = index;
     data.runs = [...index.runs].sort((a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id));
-    if (!(await selectRun(state.run ?? data.runs[0].id))) return;
+    if (!(await selectRun(state.run))) return;
     renderNotes();
     document.body.dataset.loaded = "";
     enableControls(true);

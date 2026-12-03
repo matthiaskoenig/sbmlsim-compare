@@ -6,22 +6,41 @@ Read a cell together with its configuration. Every number belongs to one machine
 
 ## The run
 
+The speed benchmarks run on a fixed machine, never on the shared runners of GitHub Actions, whose CPUs and neighbours change from one job to the next: the workflow `benchmark` (`.github/workflows/benchmark.yml`, weekly and on demand) runs `scripts/benchmark/run.sh` on the self-hosted runner of the machine `hu-gpu`, and publishes its measurements as a run of the kind `benchmark` of the [published results](published-results.md), which the [dashboard](dashboard/?run=benchmark&tab=timings&timing=overhead) shows. The run, step by step:
+
 ```bash
-# every model in every engine which is installed, pinned to eight cores, into measurement JSON
-taskset -c 0,2,4,6,8,10,12,14 uv run --no-sync python -m sbmlsim_compare.benchmark --workers 8 \
-    --measurements results
-# the tables of this page and its figures, from the measurement JSON
-uv run --no-sync python -m sbmlsim_compare report results \
-    --benchmark-page docs/benchmarks.md --figure docs/images/benchmarks/engines.svg
+# 1. the newest versions: every engine and package at its newest release, sbmlsim at the head of develop
+uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@develop"
+uv lock --upgrade
+uv sync --extra dev --extra amici
+# 2. the native paths on the builds the Python paths run: the Rust crates at the tag of the
+#    installed sbmlsim-core, libroadrunner at the commit of the installed wheel
+native/rust/pin.sh "v$(uv run --no-sync python -c "from importlib.metadata import version; print(version('sbmlsim-core'))")"
+cargo build --release --locked --manifest-path native/rust/Cargo.toml
+native/cpp/build_roadrunner.sh -c "$(uv run --no-sync python -m sbmlsim_compare native roadrunner-commit)"
+# 3. wait until the pinned CPUs and their siblings are idle and the load of the machine is low
+uv run --no-sync python -m sbmlsim_compare.machine wait --cpus 120-127 --max-load 32 --out results/conditions.json
+# 4. the engine benchmark and the native benchmark, pinned to one hardware thread of eight cores
+taskset -c 120-127 uv run --no-sync python -m sbmlsim_compare.benchmark --workers 8 --measurements results/benchmark
+taskset -c 120-127 uv run --no-sync python -m sbmlsim_compare native python results/tasks --out results/native
+taskset -c 120-127 native/rust/target/release/sbmlsim-compare-native --out results/native results/tasks
+taskset -c 120-127 native/cpp/build/sbmlsim-compare-cpp --out results/native results/tasks
+taskset -c 120-127 uv run --no-sync python -m sbmlsim_compare native amici results/tasks --out results/native
+uv run --no-sync python -m sbmlsim_compare native check results/native --tasks results/tasks --engines core roadrunner amici
+# 5. the measurements into docs/data, and the tables and figures of this page from them
+#    (`report --benchmark-page --figure` and `report --native-page --native-figure`)
+uv run --no-sync python scripts/benchmark/page.py results
 ```
 
-The first command measured every model in every engine and wrote a measurement JSON per model and engine, with the time of every round: the 20 documents of this run are [`docs/data/benchmarks`](https://github.com/matthiaskoenig/sbmlsim-compare/tree/develop/docs/data/benchmarks), measured on 2026-11-30 with sbmlsim at the commit b31b9a00 of its branch `feat/engine-removal` (the commit of every package installed from a repository is in the environment of every document; the documents of this run got it, and the absolute tolerance of the agreement, after the run, from the environment it ran in); the second wrote the tables below between their markers and drew the figures, a figure per model (`engines-<model>.svg`, drawn by the renderer of sbmlsim-core). `python -m sbmlsim_compare run benchmark --workers 8 --out results` is the same measurement through the command line of the corpora. `--models`, `--engines`, `--points`, `--repetitions` and `--rounds` of `python -m sbmlsim_compare.benchmark` narrow or widen a run, `--out FILE` writes the tables of a run, `--from-measurements DIR` writes them again from stored measurement JSON, and `--cold` and `--steps` are the measurements of two sections below.
+`scripts/benchmark/run.sh results` is steps 1 to 4 (the native tasks written before the wait, the harnesses of AMICI built before they are timed), with the settings of its header (`BENCHMARK_CPUS`, `BENCHMARK_MAX_LOAD`, `BENCHMARK_TIMEOUT`, `SBMLSIM_BRANCH`); a run whose machine does not become quiet within six hours measures nothing and fails with the exit code 75. Every measurement records the exact versions it ran with (`environment.packages` and `environment.sources`, the commit of a package installed from a repository, the tag and commit of the crates of the Rust path, the commit of libroadrunner of the C++ path), the CPUs it was pinned to and the load of the machine (`environment.machine.affinity` and `load`); `results/uv.lock` and `results/Cargo.lock` are the whole environment. Step 5 is the update of this page from a run (or from the artifact `measurements-benchmark` of a run of the workflow), the measurements committed to [`docs/data/benchmarks`](https://github.com/matthiaskoenig/sbmlsim-compare/tree/develop/docs/data/benchmarks) and [`docs/data/native`](https://github.com/matthiaskoenig/sbmlsim-compare/tree/develop/docs/data/native) by a pull request, so the page is always the tables and figures of committed data.
+
+**The machine.** `hu-gpu`: two AMD EPYC 7763 (64 cores and 128 hardware threads each, 256 in all, two NUMA nodes) with 2 TB of memory, Ubuntu 24.04, the frequency governor `schedutil`. It is shared with other work and has no CPU reserved for the benchmark, which needs root: the run pins itself to one hardware thread of each of eight cores of the second socket (`120-127`) and waits until those CPUs and their siblings (`248-255`) are idle (at most 5 % busy over 30 seconds) and the load average of the last minute is at most 32, an eighth of the hardware threads, and the conditions it measured with are written beside the measurements (`conditions.json` before, `after.json` after). A disturbance after the start moves a round, and the median of the rounds of a cell, below, keeps it out.
+
+**The runner.** The runner of the machine is registered with the label `hu-gpu-benchmark`, which only the job `measure` of the workflow `benchmark` names, and runs as an unprivileged user from its crontab (`scripts/benchmark/runner/`). The repository is public, so a pull request of a fork could name the label in a workflow of its own; the hook of the runner (`job-started.sh`, `ACTIONS_RUNNER_HOOK_JOB_STARTED`), a file of the machine which no workflow can change, refuses every job but one of `benchmark.yml` of `develop` started by its schedule or by hand, before a step of it runs. The job reads the repository only (`contents: read`), and the publication runs on a hosted runner.
 
 The large model is `benchmarks/models/machine_perfusion_liver_flat.xml`, the liver of a normothermic machine perfusion: 839 species, 1007 reactions, 570 parameters, 387 rules and 43 compartments in 2.6 MB, which is twelve times the largest packaged model, scanned over the flow of its pump. It is in the repository and no part of the package, so no install carries it, see `benchmarks/models/README.md`. One of its simulations is tens of seconds in COPASI, so it is scanned over as many points as the parallel scan has workers and measured in fewer and shorter rounds than the packaged models, which the first table of the run says of every model.
 
 `--no-sync` keeps the environment as it is. COPASI comes with the extra `dev` and sbmlsim-core with every install, since its bindings are a dependency of sbmlsim in `uv.lock`. AMICI comes from the extra `amici` (`uv sync --extra dev --extra amici`), which is built from source, see [Optional packages](https://matthiaskoenig.github.io/sbmlsim/installation/#optional-packages); a plain `uv run`, which syncs the environment to the lock, uninstalls it and measures the three other engines. An engine which is not installed is skipped and named below the table, so a shorter table is never a slow engine.
-
-The machine: a 12th Gen Intel Core i7-12700 (12 cores, 20 hardware threads) with 62 GB of memory, Ubuntu 24.04.5 with the kernel 7.0.0-44, python 3.14.10. Every measurement on this page was pinned to one hardware thread of each of the eight performance cores (`taskset -c 0,2,4,6,8,10,12,14`), which is where the eight workers of a parallel scan run. It is an interactive desktop and the CPU governor is `powersave`, so the clocks are the kernel's choice and not a fixed frequency.
 
 What that leaves of a cell: a cell is the median of its rounds, each round the median of its timed calls, and the engines of a model take turns within a round. A median of medians is what makes a measurement on a machine which is not perfectly idle worth reading at all: a round which was slow because something else ran moves a mean and does not move a median, and an earlier version of this page reported means with their deviations, where a disturbed cell announced itself with a deviation of a quarter of its mean and had to be measured again. The ratios against sbmlsim-core are the other half of the same idea. A ratio of two medians measured in the same turns of the same run survives a machine which is uniformly busy, while the seconds do not, so the ratios are the part of this page which carries to another machine. Pinning is what makes either possible: an earlier unpinned measurement had roadrunner ahead of sbmlsim-core on the parallel scan of HCTZ, 0.506 seconds against 0.622, the opposite of every pinned run since.
 

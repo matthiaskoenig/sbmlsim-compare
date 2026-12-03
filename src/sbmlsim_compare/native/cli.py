@@ -66,6 +66,11 @@ def _parser() -> argparse.ArgumentParser:
         help="the directory of the builds of the harness, one per model",
     )
     amici.add_argument("--models", nargs="+", help="the ids of the models, all without")
+    amici.add_argument(
+        "--build-only",
+        action="store_true",
+        help="build the harness of every task with a replay and measure nothing",
+    )
     verify = commands.add_parser("check", help="check that the paths agree")
     verify.add_argument("measurements", type=Path)
     verify.add_argument("--tasks", type=Path, help="the directory of the tasks")
@@ -142,7 +147,11 @@ def main(argv: list[str]) -> int:
         from sbmlsim_compare.native import amici_path
 
         for path in amici_path.run_cpp(
-            arguments.tasks, arguments.out, arguments.build, arguments.models
+            arguments.tasks,
+            arguments.out,
+            arguments.build,
+            arguments.models,
+            build_only=arguments.build_only,
         ):
             print(path)
         return 0

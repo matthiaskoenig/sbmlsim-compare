@@ -485,6 +485,10 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # one publication of the branch `results` at a time, with the one of the benchmark
+    concurrency:
+      group: results
+      cancel-in-progress: false
     permissions:
       # the commit of the branch `results`
       contents: write

@@ -1,9 +1,11 @@
-"""The published results of a run of the corpora: the data of the dashboard.
+"""The published results of a run of the corpora or of the benchmark: the data of the dashboard.
 
 A run of the workflow `corpora` (weekly and on demand) measures every corpus on
-every engine and path; `publish` turns its measurement JSON into the files the
-dashboard reads, one directory per run on the branch `results` of the
-repository, which the deployment of the documentation serves under `results/`:
+every engine and path, a run of the workflow `benchmark` the speed of the
+engines on the benchmark machine (the kind `benchmark` of a run, `RUN_KINDS`);
+`publish` turns its measurement JSON into the files the dashboard reads, one
+directory per run on the branch `results` of the repository, which the
+deployment of the documentation serves under `results/`:
 
 ```text
 index.json                              every run, with its pass counts (`compareindex/1`)
@@ -60,12 +62,17 @@ import numpy as np
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.corpora.timecourse import TIMECOURSE_COLUMNS, shown_columns
+from sbmlsim_compare.machine import parse_cpus
 
 #: the contracts of the published files
 INDEX_CONTRACT: Final = "compareindex/1"
 RUN_CONTRACT: Final = "comparerun/1"
 SUMMARY_CONTRACT: Final = "comparesummary/1"
 MODEL_CONTRACT: Final = "comparemodel/1"
+
+#: the kinds of a run: of the corpora (weekly, the hosted runners) and of the
+#: speed benchmarks (weekly, the benchmark machine, `.github/workflows/benchmark.yml`)
+RUN_KINDS: Final = ("corpora", "benchmark")
 
 #: the file of every run at the root of the published results
 INDEX_FILE: Final = "index.json"
@@ -163,11 +170,27 @@ def timings_note_of(machines: Sequence[Mapping[str, Any]]) -> str:
                 text += f" ({' or '.join(str(c) for c in known)} CPUs)"
             named.append(text)
         where = " and ".join(named)
+    named = [machine for machine in machines if machine.get("runner")]
+    pinned = sorted(
+        {
+            str(machine["affinity"])
+            for machine in named
+            if machine.get("affinity")
+            and len(parse_cpus(str(machine["affinity"])))
+            < int(machine.get("cpus") or 0)
+        }
+    )
+    if named and pinned and all(machine.get("affinity") for machine in named):
+        return (
+            f"The timings are measured on {where}, pinned to the CPUs "
+            f"{' or '.join(pinned)}, after the run waited for those CPUs and their "
+            "siblings to be idle and the load of the machine to be low; the load "
+            "of every measurement is recorded with it (docs/benchmarks.md, The run)."
+        )
     return (
         f"The timings are provisional: they are measured on {where}, not idle "
         "and not pinned, one model after the other in a pool of processes; the "
-        "measurement of an idle machine comes with the release 0.1.0 of the "
-        "package."
+        "speed benchmarks run on a fixed machine (docs/benchmarks.md, The run)."
     )
 
 
@@ -355,7 +378,9 @@ def _collect(inputs: Sequence[Path]) -> _Found:
         found.engines[(engine, document["path"])].add(
             str(document["engine"]["version"])
         )
-        found.machines[json.dumps(environment["machine"], sort_keys=True)] += 1
+        # the load of a measurement is its own, the machine is the same
+        machine = {k: v for k, v in environment["machine"].items() if k != "load"}
+        found.machines[json.dumps(machine, sort_keys=True)] += 1
         if environment.get("python"):
             found.pythons.add(str(environment["python"]))
         found.created.append(str(document["created"]))
@@ -694,6 +719,7 @@ def publish(
     trigger: str | None = None,
     timings_note: str | None = None,
     created: datetime.datetime | None = None,
+    kind: str = "corpora",
 ) -> Published:
     """Publish the measurements of a run into the published results.
 
@@ -714,6 +740,9 @@ def publish(
         timings_note: what the run says of its timings beside the note of
             its runners (`timings_note_of`), e.g. that its machine was loaded.
         created: the time of the publication, now without.
+        kind: the kind of the run (`RUN_KINDS`): a run of the corpora, or of
+            the speed benchmarks on the benchmark machine, which the dashboard
+            lists but does not show first.
 
     Returns:
         The directory of the run and its `run.json`.
@@ -721,6 +750,8 @@ def publish(
     Raises:
         ValueError: when the inputs hold no measurement.
     """
+    if kind not in RUN_KINDS:
+        raise ValueError(f"Unknown kind of a run '{kind}', the kinds are {RUN_KINDS}.")
     created = created or datetime.datetime.now(datetime.UTC)
     found = _collect(inputs)
     if not found.entries:
@@ -773,6 +804,7 @@ def publish(
     content: dict[str, Any] = {
         "contract": RUN_CONTRACT,
         "id": run_id,
+        "kind": kind,
         "created": created.astimezone(datetime.UTC).isoformat(timespec="seconds"),
         "measured": {"first": min(found.created), "last": max(found.created)},
         "commit": commit,
@@ -803,6 +835,7 @@ def publish(
     runs.append(
         {
             "id": run_id,
+            "kind": kind,
             "created": content["created"],
             "commit": commit,
             "run_url": run_url,

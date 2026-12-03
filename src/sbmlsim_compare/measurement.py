@@ -38,6 +38,8 @@ from typing import Any, Final
 
 import numpy as np
 
+from sbmlsim_compare.machine import format_cpus
+
 #: the version of the document
 SCHEMA_VERSION = "measurement/1"
 
@@ -308,8 +310,20 @@ def _environment() -> str:
 
 
 def environment() -> dict[str, Any]:
-    """Get the environment of this process: python, the machine and the packages."""
-    return json.loads(_environment())
+    """Get the environment of this process: python, the machine and the packages.
+
+    The machine records the CPUs the process may run on (`affinity`, e.g. the
+    CPUs of `taskset`) and the load average of the last minute when the
+    measurement was made (`load`), so a speed measurement says what it shared
+    the machine with.
+    """
+    found = json.loads(_environment())
+    machine = found["machine"]
+    if hasattr(os, "sched_getaffinity"):
+        machine["affinity"] = format_cpus(os.sched_getaffinity(0))
+    if hasattr(os, "getloadavg"):
+        machine["load"] = round(os.getloadavg()[0], 2)
+    return found
 
 
 def file_sha256(path: Path) -> str:
