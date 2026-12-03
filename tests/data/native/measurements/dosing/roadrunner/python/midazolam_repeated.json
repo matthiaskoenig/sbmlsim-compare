@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-02T11:03:53+00:00",
+ "created": "2026-12-03T01:16:01+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -145,7 +145,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0.dev742",
+  "version": "2.12.0.dev757",
   "options": {
    "jit_optimization": "O2"
   }
@@ -158,25 +158,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.01897337951231748,
+   "median": 0.0283466512337327,
    "rounds": [
-    0.01889940502587706,
-    0.019267444993602112,
-    0.0194942340021953,
-    0.01897337951231748,
-    0.01841444001183845
+    0.028319361619651318,
+    0.028371810913085938,
+    0.0283466512337327,
+    0.02834700234234333,
+    0.028317196294665337
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0021844680013600737,
+   "median": 0.0033070826902985573,
    "rounds": [
-    0.0021252500009723008,
-    0.0021388560126069933,
-    0.0021861924906261265,
-    0.002196132962126285,
-    0.0021844680013600737
+    0.0033162483014166355,
+    0.0033049630001187325,
+    0.0033107325434684753,
+    0.003304538782685995,
+    0.0033070826902985573
    ],
    "calls": 20,
    "warmups": 3
@@ -190,19 +190,20 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20,
-   "libc": "glibc"
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "local"
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
    "sbmlsim": "0.60.1",
-   "sbmlsim-core": "0.63.0",
-   "libroadrunner": "2.12.0.dev742",
-   "python-copasi": "4.48.311",
-   "amici": "1.2.0",
+   "sbmlsim-core": "0.66.1",
+   "libroadrunner": "2.12.0.dev757",
+   "python-copasi": "4.49.312",
+   "amici": null,
    "python-libsbml": "5.21.2",
    "sbmlutils": "0.19.1",
    "petab": "0.10.0",
@@ -215,7 +216,7 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "fa6a376ac811a5a7297dd11906429856c312c299",
+    "commit": "1d71240599378129ec0be71a0779327114569159",
     "dirty": true
    },
    "sbmlsim": {
