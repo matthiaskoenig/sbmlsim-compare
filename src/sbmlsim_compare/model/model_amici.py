@@ -410,6 +410,9 @@ class AmiciSBMLModel(EngineModel):
         #: the directory of the compiled models the model was loaded from,
         #: which a worker loads it from as well, see `using_cache`
         self.cache_root: Path = directory.parent
+        #: the directory of the compiled model, whose static library the C++
+        #: path of AMICI of the native benchmark links (`native/amici`)
+        self.directory: Path = directory
         module = load_module(directory)
         self.amici_model: Any = module.get_model()
         self.solver: Any = self.amici_model.create_solver()

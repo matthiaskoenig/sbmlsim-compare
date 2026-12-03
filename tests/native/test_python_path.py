@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
-from sbmlsim_compare.native import check, python_path, tasks
+from sbmlsim_compare.native import amici_path, check, python_path, tasks
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "native"
 BASELINES = Path(__file__).resolve().parents[2] / "baselines" / "native"
@@ -21,11 +22,25 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
     assert sorted(
         (d["corpus"]["name"], d["engine"]["name"], d["path"]) for d in documents
     ) == [
+        ("benchmark", "amici", "python"),
         ("benchmark", "core", "python"),
         ("benchmark", "roadrunner", "python"),
+        ("dosing", "amici", "python"),
         ("dosing", "core", "python"),
         ("dosing", "roadrunner", "python"),
     ]
+    amici = [d for d in documents if d["engine"]["name"] == "amici"]
+    documents = [d for d in documents if d["engine"]["name"] != "amici"]
+    for document in amici:
+        # AMICI is an extra: unsupported without it, else the replay of its
+        # timed simulation is written beside its measurement
+        m.validate(document)
+        replay = amici_path.replay_file(
+            document["corpus"]["name"], document["model"]["id"], out
+        )
+        installed = backends.missing("amici") is None
+        assert (document["status"]["code"] == m.OK) == installed
+        assert replay.is_file() == installed
     for document in documents:
         m.validate(document)
         assert document["status"]["code"] == m.OK

@@ -11,9 +11,14 @@ python -m sbmlsim_compare native python tasks --out results
 native/rust/target/release/sbmlsim-compare-native --out results tasks
 native/cpp/build/sbmlsim-compare-cpp --out results tasks
 
+# the C++ path of AMICI (native/amici), a harness per model, on the replays the
+# Python path of AMICI wrote beside the tasks
+python -m sbmlsim_compare native amici tasks --out results [--build DIR]
+
 # the equivalence check, which records the agreements into the measurements,
 # against the baselines of the agreement of the C++ path with the core
 python -m sbmlsim_compare native check results --tasks tasks [--paths python rust]
+python -m sbmlsim_compare native check results --tasks tasks --engines core roadrunner amici
 python -m sbmlsim_compare native check results --tasks tasks --write-baselines
 
 # the commit of sys-bio/roadrunner the installed libroadrunner was built from
@@ -49,6 +54,18 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("tasks", type=Path)
     run.add_argument("--out", type=Path, required=True)
     run.add_argument("--models", nargs="+", help="the ids of the models, all without")
+    amici = commands.add_parser(
+        "amici", help="measure the tasks on the C++ path of AMICI"
+    )
+    amici.add_argument("tasks", type=Path)
+    amici.add_argument("--out", type=Path, required=True)
+    amici.add_argument(
+        "--build",
+        type=Path,
+        default=Path("native") / "amici" / "build",
+        help="the directory of the builds of the harness, one per model",
+    )
+    amici.add_argument("--models", nargs="+", help="the ids of the models, all without")
     verify = commands.add_parser("check", help="check that the paths agree")
     verify.add_argument("measurements", type=Path)
     verify.add_argument("--tasks", type=Path, help="the directory of the tasks")
@@ -58,6 +75,13 @@ def _parser() -> argparse.ArgumentParser:
         choices=list(native_check.PATH_ENGINES),
         default=list(native_check.PATH_ENGINES),
         help="the paths which must have measured every task, all without",
+    )
+    verify.add_argument(
+        "--engines",
+        nargs="+",
+        choices=list(native_check.NATIVE_ENGINES),
+        default=list(native_check.DEFAULT_ENGINES),
+        help="the engines whose native paths are checked, the core and roadrunner without",
     )
     verify.add_argument("--out", type=Path, help="write the table into a file")
     verify.add_argument("--json", type=Path, help="write the check as JSON")
@@ -114,6 +138,14 @@ def main(argv: list[str]) -> int:
         for path, message in measured.failed:
             print(f"{path} not measured: {message}")
         return 1 if measured.failed else 0
+    if arguments.command == "amici":
+        from sbmlsim_compare.native import amici_path
+
+        for path in amici_path.run_cpp(
+            arguments.tasks, arguments.out, arguments.build, arguments.models
+        ):
+            print(path)
+        return 0
     if arguments.command == "roadrunner-commit":
         from sbmlsim_compare.native import roadrunner_build
 
@@ -126,6 +158,7 @@ def main(argv: list[str]) -> int:
         arguments.tasks,
         arguments.baselines,
         allow_other_build=arguments.allow_other_build,
+        engines=arguments.engines,
     )
     if not arguments.no_record:
         native_check.record_agreements(result, arguments.measurements)
