@@ -427,3 +427,35 @@ def test_the_engines_of_an_entry_which_finished_are_reported(
     ]
     assert "outputs" in reported[0][0]
     assert reported[-1] == documents
+
+
+def test_amici_within_the_band_of_the_criterion_is_marginal() -> None:
+    def agreement(max_rel: float) -> dict[str, Any]:
+        return {
+            "max_abs": None,
+            "max_rel": max_rel,
+            "worst": "x",
+            "compared": 10,
+            "missing": [],
+            "criterion": {
+                "kind": "scaled",
+                "absolute": 1e-12,
+                "relative": m.AGREEMENT_RTOL,
+            },
+            "passed": max_rel <= m.AGREEMENT_RTOL,
+        }
+
+    # AMICI compiles a model for the CPU it runs on, so near the criterion its
+    # verdict is not a fact of the model: its own outcome, and the band named
+    # in the criterion of its agreement
+    near = agreement(5.1e-7)
+    assert t.agreement_outcome("amici", near) == t.MARGINAL
+    assert near["criterion"]["band"] == m.MARGINAL_FACTOR
+    assert t.agreement_outcome("amici", agreement(1.3e-7)) == t.MARGINAL
+    # beyond the band the verdict is the one of the criterion
+    assert t.agreement_outcome("amici", agreement(1e-8)) == t.PASS
+    assert t.agreement_outcome("amici", agreement(1e-6)) == t.DIFFERS
+    # the other engines keep pass and differs
+    for engine in ("roadrunner", "copasi"):
+        assert t.agreement_outcome(engine, agreement(1.3e-7)) == t.PASS
+        assert t.agreement_outcome(engine, agreement(5.1e-7)) == t.DIFFERS

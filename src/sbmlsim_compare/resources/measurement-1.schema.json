@@ -72,7 +72,7 @@
       "properties": {
         "code": {"enum": ["ok", "unsupported", "failed"], "description": "ok: simulated; unsupported: the engine refuses the model or the simulation; failed: the load or the simulation failed"},
         "message": {"type": ["string", "null"], "description": "the reason of an unsupported or failed measurement"},
-        "outcome": {"type": ["string", "null"], "description": "the outcome in the words of the corpus, the value of its baseline, e.g. pass, tolerance, not_read, simulation_error, missing_variable, not_converted, repeat or error"}
+        "outcome": {"type": ["string", "null"], "description": "the outcome in the words of the corpus, the value of its baseline, e.g. pass, tolerance, not_read, simulation_error, missing_variable, not_converted, repeat, marginal or error"}
       },
       "allOf": [
         {"if": {"properties": {"code": {"const": "ok"}}}, "else": {"required": ["message"], "properties": {"message": {"type": "string"}}}}
@@ -199,7 +199,8 @@
           "properties": {
             "kind": {"enum": ["scaled", "pointwise", "petab", "native"], "description": "native: two paths of one engine on the same simulation, a native path of the native benchmark (Rust, C++) against the Python path of its engine, every value bitwise equal where both ran on glibc (relative 0) and within relative 1e-7 of the reference elsewhere (relative 1e-7), the rule of the tests of sbmlsim-core, every column and row of the reference compared; scaled: max_rel is the largest difference of a column over the largest magnitude of that column in the reference, max_abs the largest difference of a column which is zero in the reference, over the values finite in both (sbmlsim's benchmark, docs/benchmarks.md), passed when max_rel <= relative and max_abs <= absolute, the absolute tolerance of the integration, every column of the reference was compared and at least one value; pointwise: |c - u| <= absolute + relative |c| at every point (the SBML Test Suite); petab: |c - u| <= absolute at every simulation and the log-likelihood within its tolerance (the PEtab suites)"},
             "absolute": {"type": ["number", "null"]},
-            "relative": {"type": ["number", "null"]}
+            "relative": {"type": ["number", "null"]},
+            "band": {"type": "number", "description": "the factor of the band around the relative criterion within which an engine whose verdict depends on the CPU it compiles a model for (AMICI) is marginal, its outcome `marginal`: from relative / band to relative * band"}
           }
         },
         "passed": {"type": "boolean"},
