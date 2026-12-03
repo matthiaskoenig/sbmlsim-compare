@@ -77,7 +77,7 @@ The models which pass, per corpus and engine, with the other outcomes:
 
 | corpus | core | roadrunner | copasi | amici |
 |---|---|---|---|---|
-| `sbml-testsuite` | 1754 of 1789 (not_converted 2, not_read 33) | 1696 of 1789 (not_converted 2, not_read 86, simulation_error 5) | 1352 of 1789 (not_converted 2, not_read 371, repeat 10, simulation_error 32, tolerance 22; unstable 2) | 1106 of 1789 (not_converted 2, not_read 668, simulation_error 1, tolerance 12) |
+| `sbml-testsuite` | 1754 of 1789 (not_converted 2, not_read 33) | 1696 of 1789 (not_converted 2, not_read 86, simulation_error 5) | 1352 of 1789 (not_converted 2, not_read 371, repeat 10, simulation_error 32, tolerance 22; unstable 5) | 1106 of 1789 (not_converted 2, not_read 668, simulation_error 1, tolerance 12) |
 | `petab-testsuite` | 51 of 51 | 51 of 51 | 51 of 51 | 51 of 51 |
 | `petab-benchmark` | 28 of 34 (tolerance 6) | 28 of 34 (tolerance 6) | 27 of 34 (error 1, tolerance 6) | 27 of 34 (error 1, tolerance 6) |
 | `biomodels` | 948 of 957 (not_read 6, simulation_error 3) | 783 of 957 (differs 155, not_read 14, simulation_error 5) | 669 of 957 (differs 241, no_reference 2, not_read 35, simulation_error 8, time_limit 2; unstable 2) | 576 of 957 (differs 146, marginal 75, no_reference 1, not_read 121, simulation_error 38; unstable 6) |
