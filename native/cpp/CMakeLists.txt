@@ -38,6 +38,16 @@ set(ROADRUNNER_REVISION "${ROADRUNNER_COMMIT}")
 if (EXISTS "${ROADRUNNER_INSTALL_PREFIX}/REVISION")
     file(STRINGS "${ROADRUNNER_INSTALL_PREFIX}/REVISION" ROADRUNNER_REVISION LIMIT_COUNT 1)
 endif ()
+# the flags libroadrunner was compiled with, which the harness is compiled with as well: no
+# contraction into a fused multiply-add and the baseline of x86-64 (see build_roadrunner.sh), so
+# the C++ path computes what the wheel of the Python path computes on every machine
+if (NOT EXISTS "${ROADRUNNER_INSTALL_PREFIX}/FLAGS")
+    message(FATAL_ERROR "${ROADRUNNER_INSTALL_PREFIX} records no flags (FLAGS); build it again "
+        "with build_roadrunner.sh, whose flags make the C++ path the Python path bitwise.")
+endif ()
+file(STRINGS "${ROADRUNNER_INSTALL_PREFIX}/FLAGS" ROADRUNNER_FLAGS LIMIT_COUNT 1)
+separate_arguments(ROADRUNNER_FLAGS UNIX_COMMAND "${ROADRUNNER_FLAGS}")
+
 find_package(Git QUIET)
 set(SBMLSIM_COMPARE_COMMIT "")
 set(SBMLSIM_COMPARE_DIRTY "false")
@@ -59,6 +69,7 @@ endif ()
 
 add_executable(sbmlsim-compare-cpp src/main.cpp)
 target_link_libraries(sbmlsim-compare-cpp PRIVATE roadrunner::roadrunner nlohmann_json::nlohmann_json)
+target_compile_options(sbmlsim-compare-cpp PRIVATE ${ROADRUNNER_FLAGS})
 target_compile_definitions(sbmlsim-compare-cpp PRIVATE
     HARNESS_VERSION="${PROJECT_VERSION}"
     ROADRUNNER_COMMIT="${ROADRUNNER_COMMIT}"
