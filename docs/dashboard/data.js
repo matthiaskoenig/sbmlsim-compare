@@ -439,12 +439,22 @@ export function figureColumns(width) {
   return 1;
 }
 
-/** The colours of the engines, light and dark, the first four slots of the categorical palette. */
+/**
+ * The colours of the engines, light and dark: the one definition of the site, which every figure,
+ * legend, swatch and marker of the dashboard reads through `engineColor` and the static figures of
+ * the documentation through `sbmlsim_compare.palette` (its light values, which a test keeps equal).
+ * Each has a contrast of at least 3:1 against the surface and the page of its theme (the graphics
+ * of WCAG 1.4.11), and the four stay apart under deuteranopia, protanopia and tritanopia (CIEDE2000
+ * of at least 12 in light and 15 in dark between any two, simulated after Machado et al. 2009):
+ * the amber of AMICI is a dark gold and the orange of roadrunner a burnt orange in light, since a
+ * brighter amber has no 3:1 on white and a brighter orange is the gold to a deuteranope.
+ * `tests/dashboard/palette.test.mjs` computes both.
+ */
 export const ENGINE_COLORS = {
-  core: { light: "#257de0", dark: "#338ced" },
-  roadrunner: { light: "#f47230", dark: "#e76624" },
-  copasi: { light: "#00b894", dark: "#00a888" },
-  amici: { light: "#f2a600", dark: "#d28e05" },
+  core: { light: "#1a71e6", dark: "#3580de" },
+  roadrunner: { light: "#a95117", dark: "#cc6320" },
+  copasi: { light: "#219d7e", dark: "#43be9c" },
+  amici: { light: "#be7e09", dark: "#f3a129" },
 };
 
 /** The line of a path, so the paths of an engine are told apart without colour. */

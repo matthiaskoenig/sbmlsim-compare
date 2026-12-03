@@ -39,6 +39,7 @@ from typing import Any, Final
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.baselines import outcome
 from sbmlsim_compare.measurement import AGREEMENT_RTOL, PATHS
+from sbmlsim_compare.palette import engine_colour
 
 #: the version of the format of the data of a report
 AGREEMENT_SCHEMA: Final = "agreement/1"
@@ -52,13 +53,6 @@ DOCS_DIRECTORY: Final = Path("docs") / "agreement"
 #: the baseline of the engine core on the SBML Test Suite
 TESTSUITE_BASELINE: Final = Path("baselines") / "sbml-testsuite" / "core.json"
 
-#: the colours of the engines in the figure
-COLOURS: Final = {
-    "core": "#1f77b4",
-    "roadrunner": "#d62728",
-    "copasi": "#2ca02c",
-    "amici": "#9467bd",
-}
 
 #: the smallest difference drawn on the logarithmic axis, an exact agreement
 FLOOR: Final = 1e-17
@@ -335,7 +329,7 @@ def figure(data: Mapping[str, Any]) -> Any:
 
     engines = [e for e in data["engines"] if e != "core"]
     colours = {
-        column: COLOURS.get(entry.get("engine", column), "#333333")
+        column: engine_colour(entry.get("engine", column))
         for column, entry in data["engines"].items()
     }
     values = {

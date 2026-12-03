@@ -190,6 +190,7 @@ from sbmlsim.simulation import Dimension, Scan, Simulation
 from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.engine import UnsupportedModelError
+from sbmlsim_compare.palette import engine_colour
 from sbmlsim_compare.simulator import IntegratorSettings
 
 
@@ -345,17 +346,12 @@ WARMUPS: Final[int] = 3
 #: points replaces (`ModelBenchmark.points`)
 POINTS: Final[int] = 1000
 
-#: the colour of every engine in the figure, the slots of the categorical
-#: theme the benchmark of sbmlsim-core draws with (`scripts/bench_figure.py`
-#: of that repository): sbmlsim-core is its blue and roadrunner is the pink it
-#: has there, so one engine is one colour across both projects, and COPASI and
-#: AMICI follow in the order of the theme. The engine of every row is named
-#: next to it, so a mark is never told apart by its colour alone
+#: the colour of every engine in the figure, the palette of the site
+#: (`sbmlsim_compare.palette`), so one engine is one colour on every page of the
+#: documentation and the dashboard. The engine of every row is named next to
+#: it, so a mark is never told apart by its colour alone
 ENGINE_COLOURS: Final[dict[Engine, str]] = {
-    Engine.CORE: "#2a78d6",
-    Engine.ROADRUNNER: "#e87ba4",
-    Engine.COPASI: "#eb6834",
-    Engine.AMICI: "#1baf7a",
+    engine: engine_colour(engine.value) for engine in Engine
 }
 
 #: the resolution of the PNG of a figure, which `Chart.save` writes for a

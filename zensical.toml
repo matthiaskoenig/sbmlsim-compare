@@ -38,6 +38,7 @@ nav = [
     { "records" = "api/records.md" },
     { "baselines" = "api/baselines.md" },
     { "benchmark" = "api/benchmark.md" },
+    { "palette" = "api/palette.md" },
     { "native" = "api/native.md" },
     { "publish" = "api/publish.md" },
   ] },
