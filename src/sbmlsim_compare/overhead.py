@@ -438,7 +438,7 @@ def _dot(
         marker_edge=colour,
         marker_edge_width=2.0,
         label=legend,
-        legend="paths" if legend else None,
+        legend=("native" if native else "python") if legend else None,
     )
 
 
@@ -452,15 +452,15 @@ def _log_axis(values: Sequence[float], label: str, around_one: bool = False) -> 
     return ChartAxis(label=label, scale="log", grid=True, min=low / 1.6, max=high * 1.6)
 
 
-def _rule(plot: Any, label: str) -> None:
-    """Draw the dashed line at 1 of a plot of ratios."""
+def _rule(plot: Any, label: str, group: str) -> None:
+    """Draw the dashed line at 1 of a plot of ratios, in a group of the legend of its own."""
     plot.rule(
         1.0,
         orientation="vertical",
         width=1.25,
         line="dashed",
         label=label,
-        legend="reference",
+        legend=group,
         color=REFERENCE_COLOUR,
         z=-1,
     )
@@ -508,11 +508,16 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
         rows=rows,
         columns=columns,
         hspace=0.55,
-        legends=[{"groups": ["paths"], "position": "bottom", "frame": False}],
+        legends=[
+            {"groups": ["native", "python"], "position": "bottom", "frame": False}
+        ],
     )
     for k, model in enumerate(models):
         values = [
-            t for p in proven if p.model == model for t in p.times("simulate") or ()
+            t * 1e3
+            for p in proven
+            if p.model == model
+            for t in p.times("simulate") or ()
         ]
         plot = chart.plot(
             k // columns,
@@ -566,8 +571,11 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
         title=f"The geometric mean over the {len(models)} models",
         columns=3,
         legends=[
-            {"groups": ["paths"], "position": "bottom", "frame": False},
-            {"groups": ["reference"], "position": "bottom", "frame": False},
+            {
+                "groups": ["native", "python", "no-overhead", "core"],
+                "position": "bottom",
+                "frame": False,
+            }
         ],
     )
     for column, phase in enumerate(PHASE_NAMES):
@@ -584,7 +592,7 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
             ),
             legend=column == 0,
         )
-        _rule(plot, "no overhead = 1")
+        _rule(plot, "no overhead = 1", "no-overhead")
         for engine in engines:
             mean = averaged.get((engine, phase))
             if mean is not None:
@@ -594,15 +602,13 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
         0,
         2,
         title="simulate: relative to sbmlsim-core native",
-        x=_log_axis(
-            shown, "time relative to sbmlsim-core native, logarithmic", around_one=True
-        ),
+        x=_log_axis(shown, "relative time, logarithmic", around_one=True),
         y=ChartAxis(
             scale="category", categories=names, reverse=True, label_visible=False
         ),
         legend=True,
     )
-    _rule(plot, "sbmlsim-core native (Rust) = 1")
+    _rule(plot, "sbmlsim-core native (Rust) = 1", "core")
     for engine in engines:
         for path_name in (NATIVE_PATHS[engine], "python"):
             mean = relative.get((engine, path_name))
