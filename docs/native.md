@@ -133,29 +133,29 @@ The check must pass before the fixtures are committed.
 
 ## A first measurement
 
-Provisional: one run of the five models of the benchmark on 2026-12-01, on an interactive desktop which was not idle (other runs in parallel, a load average of 2 to 4 on 20 hardware threads, unpinned), a 12th Gen Intel Core i7-12700 with Ubuntu 24.04 and the kernel 7.0.0-44, sbmlsim-core 0.51.1 (bindings and crates) and libroadrunner 2.12.0 at f35126ec (wheel and C++ build). The seconds are medians; the measurement of an idle machine for the documentation comes with the release 0.1.0 of the package.
+Provisional: one run of the five models of the benchmark on 2026-12-01, on an interactive desktop which was not idle (other runs in parallel, a load average of 2 to 4 on 20 hardware threads, unpinned), a 12th Gen Intel Core i7-12700 with Ubuntu 24.04 and the kernel 7.0.0-44, sbmlsim-core 0.51.1 (bindings and crates) and libroadrunner 2.12.0 at f35126ec (wheel and C++ build). The seconds are medians, and `simulate ÷ core` is the simulation of a path relative to the one of sbmlsim-core through python on the same model, which is exactly 1; the measurement of an idle machine for the documentation comes with the release 0.1.0 of the package.
 
-| model | engine | path | compile s | instantiate s | load s | simulate s |
-| --- | --- | --- | --- | --- | --- | --- |
-| repressilator | core | python | 0.000681 | 9.86e-05 | 0.0125 | 0.00059 |
-| repressilator | core | rust | 0.000679 | 6.74e-05 | - | 0.000434 |
-| repressilator | roadrunner | python | - | - | 0.0163 | 0.000955 |
-| repressilator | roadrunner | cpp | - | - | 0.00299 | 0.000613 |
-| demo | core | python | 0.00114 | 0.000115 | 0.0155 | 0.000163 |
-| demo | core | rust | 0.00112 | 7.13e-05 | - | 1.46e-05 |
-| demo | roadrunner | python | - | - | 0.0186 | 0.000462 |
-| demo | roadrunner | cpp | - | - | 0.00247 | 0.000157 |
-| midazolam | core | python | 0.0055 | 0.000489 | 0.00702 | 0.000646 |
-| midazolam | core | rust | 0.00538 | 0.000179 | - | 0.000392 |
-| midazolam | roadrunner | python | - | - | 0.0158 | 0.00135 |
-| midazolam | roadrunner | cpp | - | - | 0.00662 | 0.000834 |
-| hctz | core | python | 0.00528 | 0.000421 | 0.0091 | 0.000898 |
-| hctz | core | rust | 0.00516 | 0.000213 | - | 0.000668 |
-| hctz | roadrunner | python | - | - | 0.0389 | 0.00167 |
-| hctz | roadrunner | cpp | - | - | 0.0128 | 0.00118 |
-| perfusion | core | python | 0.238 | 0.00684 | 0.135 | 0.0537 |
-| perfusion | core | rust | 0.237 | 0.00339 | - | 0.0529 |
-| perfusion | roadrunner | python | - | - | 0.914 | 0.0827 |
-| perfusion | roadrunner | cpp | - | - | 0.239 | 0.0804 |
+| model | engine | path | compile s | instantiate s | load s | simulate s | simulate ÷ core |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| repressilator | core | python | 0.000681 | 9.86e-05 | 0.0125 | 0.00059 | 1 |
+| repressilator | core | rust | 0.000679 | 6.74e-05 | - | 0.000434 | 0.736 |
+| repressilator | roadrunner | python | - | - | 0.0163 | 0.000955 | 1.62 |
+| repressilator | roadrunner | cpp | - | - | 0.00299 | 0.000613 | 1.04 |
+| demo | core | python | 0.00114 | 0.000115 | 0.0155 | 0.000163 | 1 |
+| demo | core | rust | 0.00112 | 7.13e-05 | - | 1.46e-05 | 0.0896 |
+| demo | roadrunner | python | - | - | 0.0186 | 0.000462 | 2.83 |
+| demo | roadrunner | cpp | - | - | 0.00247 | 0.000157 | 0.963 |
+| midazolam | core | python | 0.0055 | 0.000489 | 0.00702 | 0.000646 | 1 |
+| midazolam | core | rust | 0.00538 | 0.000179 | - | 0.000392 | 0.607 |
+| midazolam | roadrunner | python | - | - | 0.0158 | 0.00135 | 2.09 |
+| midazolam | roadrunner | cpp | - | - | 0.00662 | 0.000834 | 1.29 |
+| hctz | core | python | 0.00528 | 0.000421 | 0.0091 | 0.000898 | 1 |
+| hctz | core | rust | 0.00516 | 0.000213 | - | 0.000668 | 0.744 |
+| hctz | roadrunner | python | - | - | 0.0389 | 0.00167 | 1.86 |
+| hctz | roadrunner | cpp | - | - | 0.0128 | 0.00118 | 1.31 |
+| perfusion | core | python | 0.238 | 0.00684 | 0.135 | 0.0537 | 1 |
+| perfusion | core | rust | 0.237 | 0.00339 | - | 0.0529 | 0.985 |
+| perfusion | roadrunner | python | - | - | 0.914 | 0.0827 | 1.54 |
+| perfusion | roadrunner | cpp | - | - | 0.239 | 0.0804 | 1.5 |
 
 The compilation costs the same on both paths of the engine core, as it should for one call of the same compiler. The Python layer of the engine core is the instantiation (the bindings convert the description of the model) and, for a simulation of a small model, sbmlsim around one request: 0.15 ms of the 0.16 ms of the demo model, about 0.2 ms of HCTZ, nothing which a simulation of the large model shows. The Python layer of roadrunner is the load (sbmlsim-compare reads the symbols and the units of the model, about 0.68 of the 0.91 s of the large model) and, for a simulation, the plan and the executor around the calls of roadrunner, 0.3 to 0.5 ms. Every native path agrees with the Python path of its engine bit for bit on every model; the C++ path agrees with the engine core within the criterion on four models and differs on the large one, as its baseline records.

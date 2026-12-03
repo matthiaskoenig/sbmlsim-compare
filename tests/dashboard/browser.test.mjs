@@ -461,6 +461,51 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     });
   }
 
+  for (const [width, scheme] of [
+    [1440, "dark"],
+    [390, "light"],
+  ]) {
+    test(`the timing plots at ${width} px, ${scheme}, switch to the times relative to sbmlsim-core`, async () => {
+      browser.errors.length = 0;
+      await browser.view(width, scheme);
+      await openVariant("sized", "?tab=timings&corpus=sbml-testsuite");
+      await browser.until("document.querySelectorAll('.timing-figure[data-drawn]').length === 2", "the timing plots");
+      assert.equal(await browser.evaluate(`document.querySelector('[data-timing="seconds"]').getAttribute("aria-pressed")`), "true");
+      await browser.evaluate(`document.querySelector('[data-timing="relative"]').click()`);
+      await browser.until(`location.search.includes("timing=relative")`, "the scale in the URL");
+      await browser.until("document.querySelectorAll('.timing-figure[data-drawn]').length === 2", "the relative plots");
+      const found = await browser.evaluate(`(() => {
+        const figures = [...document.querySelectorAll(".timing-figure")];
+        return { scroll: document.documentElement.scrollWidth, inner: innerWidth,
+          pressed: document.querySelector('[data-timing="relative"]').getAttribute("aria-pressed"),
+          reference: figures.every((f) => f.querySelector("svg").textContent.includes("sbmlsim-core = 1")),
+          label: figures.every((f) => f.querySelector("svg").textContent.includes("time relative to sbmlsim-core")),
+          notes: document.querySelector(".timing-notes").textContent,
+          columns: [...document.querySelectorAll("#table thead th")].map((th) => th.textContent) };
+      })()`);
+      assert.ok(found.scroll <= width && found.inner === width, `the page scrolls sideways: ${found.scroll} > ${width}`);
+      assert.equal(found.pressed, "true");
+      assert.ok(found.reference, "every plot has its line at 1");
+      assert.ok(found.label, "every plot names its axis");
+      assert.match(found.notes, /Geometric mean relative to sbmlsim-core: core 1×/);
+      // the table keeps the seconds and adds the ratio after them
+      assert.ok(found.columns.includes("simulate") && found.columns.includes("simulate ÷ core"), found.columns.join(", "));
+      // the read-out of a point of the engine core is its ratio and both times
+      const readout = await browser.evaluate(`new Promise((done) => {
+        const figure = document.querySelector(".timing-figure");
+        const mark = figure.querySelector('[data-legend="core/python"] use');
+        const r = mark.getBoundingClientRect();
+        mark.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+        setTimeout(() => done(figure.querySelector(".timing-tooltip")?.textContent ?? ""), 200);
+      })`);
+      assert.match(readout, /relative to sbmlsim-core: 1×.*simulate: .*s.*sbmlsim-core: .*s/);
+      if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
+      await browser.evaluate(`document.querySelector('[data-timing="seconds"]').click()`);
+      await browser.until(`!location.search.includes("timing=")`, "the seconds, the default");
+      assert.deepEqual(browser.errors, []);
+    });
+  }
+
   test("a run which records no size of its models says so in place of the timing plots", async () => {
     browser.errors.length = 0;
     await browser.view(1440, "light");

@@ -9,6 +9,12 @@ import { test } from "node:test";
 
 import {
   DEFAULT_STATE,
+  REFERENCE_LABEL,
+  RELATIVE_LABEL,
+  geometricMean,
+  referenceTimes,
+  relativePhases,
+  relativeTime,
   datasetLabel,
   decode,
   filterRows,
@@ -312,4 +318,78 @@ test("every timing plot is a spec the renderer draws, and a pixel finds its meas
       }
     }
   }
+});
+
+test("a time relative to sbmlsim-core is exactly 1 for the core and none without its time", () => {
+  const sized = sizedRows("sbml-testsuite");
+  const reference = referenceTimes(sized, "simulate");
+  const cores = sized.filter((r) => r.engine === "core" && r.path === "python" && r["t:simulate"] > 0);
+  assert.equal(reference.size, cores.length);
+  for (const row of cores) assert.equal(relativeTime(row, "simulate", reference), 1);
+  const other = sized.find((r) => r.engine === "roadrunner" && r["t:simulate"] > 0);
+  const core = cores.find((r) => r.model === other.model);
+  assert.equal(relativeTime(other, "simulate", reference), other["t:simulate"] / core["t:simulate"]);
+  // a model without a time of the core, and a row without a time, have none
+  assert.equal(relativeTime(other, "simulate", new Map()), null);
+  assert.equal(relativeTime({ ...other, "t:simulate": null }, "simulate", reference), null);
+  // only the phases the core and another engine or path both have are compared, not its runtime
+  assert.deepEqual(relativePhases(sizedRows("native-benchmark")), ["load", "compile", "instantiate", "simulate"]);
+});
+
+test("the geometric mean is the mean of ratios", () => {
+  assert.equal(geometricMean([2, 0.5]), 1);
+  assert.equal(geometricMean([1, 1, 1]), 1);
+  assert.ok(Math.abs(geometricMean([2, 8]) - 4) < 1e-15);
+  assert.equal(geometricMean([]), null);
+  assert.throws(() => geometricMean([1, 0]), RangeError);
+  assert.throws(() => geometricMean([1, Number.NaN]), RangeError);
+});
+
+test("a relative timing plot draws the ratios with the line at 1 and counts the models without the core", () => {
+  const sized = sizedRows("sbml-testsuite");
+  // the core of one model is missing: its models are counted and not drawn
+  const [dropped] = sized.filter((r) => r.engine === "core" && r.path === "python" && r["t:simulate"] > 0);
+  const all = sized.filter((r) => r !== dropped);
+  const [relative] = timingPlots(all, "relative", all);
+  const seconds = timingPlots(all, "seconds", all)[0];
+  assert.equal(relative.scale, "relative");
+  assert.equal(relative.data.uncored, 1);
+  const others = all.filter((r) => r.model === dropped.model && r["t:simulate"] > 0).length;
+  assert.equal(relative.data.uncoredRows, others);
+  assert.equal(relative.data.drawn, seconds.data.drawn - others);
+  for (const s of relative.data.series) {
+    for (const p of s.points) {
+      assert.equal(p.seconds, p.row["t:simulate"]);
+      if (s.group === "core/python") assert.equal(p.y, 1);
+    }
+  }
+  // the geometric mean of every series, the core exactly 1
+  const core = relative.data.means.find((m) => m.group === "core/python");
+  assert.equal(core.mean, 1);
+  assert.equal(core.models, relative.data.series[0].points.length);
+  assert.deepEqual(seconds.data.means, []);
+  // a filter of an engine keeps its times relative to the core of every row
+  const roadrunner = timingPlots(all.filter((r) => r.engine === "roadrunner"), "relative", all)[0];
+  assert.ok(roadrunner.data.drawn > 0);
+  for (const theme of ["light", "dark"]) {
+    const spec = timingSpec(relative, 1200, theme);
+    const [figure] = spec.plots;
+    assert.equal(figure.y.scale, "log");
+    assert.equal(figure.y.unit, undefined);
+    assert.ok(figure.y.label.endsWith(RELATIVE_LABEL));
+    const rule = figure.elements[0];
+    assert.equal(rule.kind, "rule");
+    assert.equal(rule.value, 1);
+    assert.equal(rule.label, REFERENCE_LABEL);
+    assert.equal(figure.legend_order.at(-1), "reference");
+    assert.match(plot.render(spec), /^<svg/);
+    assert.match(plot.render(spec), /sbmlsim-core = 1/);
+  }
+});
+
+test("the scale of the timings is kept in the URL", () => {
+  const state = { ...DEFAULT_STATE, tab: "timings", timing: "relative" };
+  assert.equal(stateToSearch(state), "?tab=timings&timing=relative");
+  assert.deepEqual(parseState("?tab=timings&timing=relative"), state);
+  assert.equal(parseState("?timing=minutes").timing, "seconds");
 });

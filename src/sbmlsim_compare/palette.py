@@ -7,7 +7,10 @@ and the four stay apart under deuteranopia, protanopia and tritanopia. The
 static figures of the documentation (the engine benchmark and the agreement
 reports) are drawn on white, so they take the light values, which
 `tests/test_palette.py` keeps equal to the ones of the dashboard. An engine is
-one colour on every page of the site.
+one colour on every page of the site, and on the benchmark of sbmlsim-core,
+whose `scripts/bench_figure.py` carries a copy of the palette (both values of
+every engine), which the same test compares with a checkout of sbmlsim-core
+and, with `-m network`, with its default branch.
 """
 
 from __future__ import annotations

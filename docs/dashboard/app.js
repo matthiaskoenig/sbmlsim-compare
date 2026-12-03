@@ -37,6 +37,11 @@ import {
   timecourseSpec,
   timingPlots,
   timingSpec,
+  REFERENCE_LABEL,
+  TIMING_SCALES,
+  referenceTimes,
+  relativePhases,
+  relativeTime,
 } from "./data.js";
 
 /** Where the published results are, relative to the page. */
@@ -448,19 +453,55 @@ function agreementTable(rows, all, showDataset) {
   }</tbody></table>`;
 }
 
-function timingTable(rows, all, showDataset) {
+/** A time relative to sbmlsim-core, e.g. `1.69×`, `-` without one. */
+function formatRelative(value) {
+  if (value == null || !Number.isFinite(value)) return "-";
+  return `${Number(value.toPrecision(3))}×`;
+}
+
+function timingTable(rows, all, showDataset, scale, everything = all) {
   const phases = phasesOf(all);
+  // relative to sbmlsim-core, a column after the seconds of every phase another engine has
+  const relative = scale === "relative" ? relativePhases(all) : [];
+  const references = new Map(relative.map((p) => [p, referenceTimes(everything, p)]));
   const lead = leadColumns(showDataset);
-  const head = [...lead.map((c) => sortHeader(c.key, c.label)), ...phases.map((p) => sortHeader(`t:${p}`, p.replaceAll("_", " "), true))].join("");
+  const head = [
+    ...lead.map((c) => sortHeader(c.key, c.label)),
+    ...phases.flatMap((p) => [
+      sortHeader(`t:${p}`, p.replaceAll("_", " "), true),
+      ...(relative.includes(p) ? [sortHeader(`r:${p}`, `${p.replaceAll("_", " ")} ÷ core`, true)] : []),
+    ]),
+  ].join("");
   const body = rows
     .map(
       (row) =>
-        `<tr>${leadCells(row, showDataset)}${phases.map((p) => `<td class="num">${escape(formatSeconds(row[`t:${p}`]))}</td>`).join("")}</tr>`,
+        `<tr>${leadCells(row, showDataset)}${phases
+          .map((p) => {
+            const seconds = `<td class="num">${escape(formatSeconds(row[`t:${p}`]))}</td>`;
+            if (!relative.includes(p)) return seconds;
+            return `${seconds}<td class="num">${escape(formatRelative(relativeTime(row, p, references.get(p))))}</td>`;
+          })
+          .join("")}</tr>`,
     )
     .join("");
   return `<table class="table" id="table"><thead><tr>${head}</tr></thead><tbody>${
-    body || `<tr><td colspan="${lead.length + phases.length}" class="empty">No measurement matches the filters.</td></tr>`
+    body || `<tr><td colspan="${lead.length + phases.length + relative.length}" class="empty">No measurement matches the filters.</td></tr>`
   }</tbody></table>`;
+}
+
+/**
+ * The rows with their times relative to sbmlsim-core as `r:<phase>`, which the table sorts by;
+ * the times of the core are read from every row of the run, whatever the filters.
+ */
+function withRelative(rows, everything) {
+  const phases = relativePhases(rows);
+  if (!phases.length) return rows;
+  const references = new Map(phases.map((p) => [p, referenceTimes(everything, p)]));
+  return rows.map((row) => {
+    const out = { ...row };
+    for (const p of phases) out[`r:${p}`] = relativeTime(row, p, references.get(p));
+    return out;
+  });
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -478,15 +519,23 @@ function resultsText(results) {
 function timingNotes(plots) {
   return plots
     .map((plot) => {
-      const { missing, unsized, drawn } = plot.data;
+      const { missing, unsized, drawn, uncored, uncoredRows, means } = plot.data;
       const left = [];
       if (missing.length) {
         const parts = missing.map((m) => `${lineText(m.engine, m.path)} ${m.count.toLocaleString("en")} (${resultsText(m.results)})`);
         left.push(`without a ${plot.phase} time, not drawn: ${parts.join("; ")}`);
       }
       if (unsized) left.push(`of a model without a recorded size, not drawn: ${unsized.toLocaleString("en")}`);
+      if (uncored) {
+        left.push(
+          `of ${uncored.toLocaleString("en")} ${uncored === 1 ? "model" : "models"} without a ${plot.phase} time of sbmlsim-core, not drawn: ${uncoredRows.toLocaleString("en")}`,
+        );
+      }
       const count = `${drawn.toLocaleString("en")} ${drawn === 1 ? "measurement" : "measurements"} drawn`;
-      return `<li><strong>${escape(plot.title)}</strong>: ${escape([count, ...left].join("; "))}.</li>`;
+      const average = means?.length
+        ? ` Geometric mean relative to sbmlsim-core: ${means.map((m) => `${lineText(m.engine, m.path)} ${formatRelative(m.mean)}`).join(", ")}.`
+        : "";
+      return `<li><strong>${escape(plot.title)}</strong>: ${escape([count, ...left].join("; "))}.${escape(average)}</li>`;
     })
     .join("");
 }
@@ -513,7 +562,13 @@ function showTimingTooltip(container, hit, plot, event) {
   const { row } = hit.point;
   const lines = [
     ["simulator", lineText(row.engine, row.path)],
-    [plot.phase, formatSeconds(hit.point.y)],
+    ...(plot.scale === "relative"
+      ? [
+          ["relative to sbmlsim-core", formatRelative(hit.point.y)],
+          [plot.phase, formatSeconds(hit.point.seconds)],
+          ["sbmlsim-core", formatSeconds(hit.point.seconds / hit.point.y)],
+        ]
+      : [[plot.phase, formatSeconds(hit.point.y)]]),
     [SIZE_LABEL, hit.point.x.toLocaleString("en")],
     ["result", resultText(row.result)],
   ];
@@ -622,15 +677,31 @@ function syncTimingLegends(source) {
   }
 }
 
-/** The timing plots of the datasets of filtered rows: per dataset a figure per phase. */
-function timingPlotsHtml(rows) {
+/** The control of the scale of the timings: the seconds, or the times relative to sbmlsim-core. */
+function timingScaleHtml() {
+  const labels = { seconds: "Seconds", relative: "Relative to sbmlsim-core" };
+  return `<div class="segmented" role="group" aria-label="Scale of the timings">${TIMING_SCALES.map(
+    (scale) =>
+      `<button type="button" class="segment" data-timing="${scale}" aria-pressed="${state.timing === scale}">${escape(labels[scale])}</button>`,
+  ).join("")}</div>`;
+}
+
+/**
+ * The timing plots of the datasets of filtered rows: per dataset a figure per phase, the times
+ * relative to sbmlsim-core read from every row of a dataset (`all`), whatever the filters.
+ */
+function timingPlotsHtml(rows, all = rows) {
   const datasets = sortDatasets(new Set(rows.map((r) => r.dataset)));
   if (!datasets.length) return { html: "", plots: [] };
   const shown = [];
   const sections = datasets
     .map((dataset, k) => {
       const of = rows.filter((r) => r.dataset === dataset);
-      const plots = timingPlots(of).filter((plot) => plot.data.drawn > 0);
+      const plots = timingPlots(
+        of,
+        state.timing,
+        all.filter((r) => r.dataset === dataset),
+      ).filter((plot) => plot.data.drawn > 0);
       const sized = new Set(of.filter((r) => r.size).map((r) => r.model)).size;
       const models = new Set(of.map((r) => r.model)).size;
       const figuresHtml = plots
@@ -643,7 +714,9 @@ function timingPlotsHtml(rows) {
         ? `<div class="timing-figures">${figuresHtml}</div><ul class="timing-notes">${timingNotes(plots)}</ul>`
         : `<p class="empty timing-empty">${
             sized
-              ? "No measurement of the filters has a time and a size."
+              ? state.timing === "relative"
+                ? "No measurement of the filters has a time, a size and a time of sbmlsim-core on its model."
+                : "No measurement of the filters has a time and a size."
               : `This run records no size of its ${models === 1 ? "model" : "models"}; the runs which record it draw their timings here.`
           }</p>`;
       return `<section class="timing-dataset" aria-labelledby="timing-heading-${k}">
@@ -652,8 +725,16 @@ function timingPlotsHtml(rows) {
     })
     .join("");
   const html = `<section class="timing-plots" aria-labelledby="timing-plots-heading">
-    <h2 class="section-title" id="timing-plots-heading">Timings over the size of the models</h2>
-    ${shown.length ? `<p class="timing-intro">The median time of every measurement over the species and parameters of its model, both on log scales: a colour and a marker per engine, a native path hollow. A legend entry hides or shows an engine and path in the plots of its corpus; the pointer reads out a measurement and a click opens its model. A measurement without a time of the phase (it failed, timed out or was not read) is not drawn and is counted below the plots.</p>` : ""}
+    <div class="timing-head"><h2 class="section-title" id="timing-plots-heading">Timings over the size of the models</h2>${timingScaleHtml()}</div>
+    ${
+      shown.length
+        ? `<p class="timing-intro">${
+            state.timing === "relative"
+              ? `The time of every measurement relative to the time of sbmlsim-core (through python) on the same model and phase, over the species and parameters of its model, both on log scales: sbmlsim-core is 1, on the dashed line (${escape(REFERENCE_LABEL)}), and a point above it is that many times slower. The geometric mean of every engine and path over the models, the mean of ratios, is given below the plots. A colour and a marker per engine, a native path hollow; the pointer reads out the ratio and both times and a click opens its model. A model without a time of sbmlsim-core, and a measurement without a time of the phase, are not drawn and are counted below the plots.`
+              : "The median time of every measurement over the species and parameters of its model, both on log scales: a colour and a marker per engine, a native path hollow. A legend entry hides or shows an engine and path in the plots of its corpus; the pointer reads out a measurement and a click opens its model. A measurement without a time of the phase (it failed, timed out or was not read) is not drawn and is counted below the plots."
+          }</p>`
+        : ""
+    }
     ${sections}</section>`;
   return { html, plots: shown };
 }
@@ -767,13 +848,14 @@ async function renderResults() {
     renderHistory();
     return;
   }
-  const sorted = sortRows(filtered, state.sort, state.dir);
+  const timed = state.tab === "timings" && state.timing === "relative" ? withRelative(filtered, all) : filtered;
+  const sorted = sortRows(timed, state.sort, state.dir);
   const { rows, page, pages } = pageOf(sorted, state.page);
   state.page = page;
   const showDataset = !state.corpus;
   const timings = state.tab === "timings";
-  const table = timings ? timingTable(rows, filtered, showDataset) : agreementTable(rows, filtered, showDataset);
-  const timing = timings ? timingPlotsHtml(filtered) : { html: "", plots: [] };
+  const table = timings ? timingTable(rows, filtered, showDataset, state.timing, all) : agreementTable(rows, filtered, showDataset);
+  const timing = timings ? timingPlotsHtml(filtered, all) : { html: "", plots: [] };
   $("#panel").innerHTML = `${datasetNote(state.corpus)}${overviewHtml(filtered)}${timing.html}
     <h2 class="section-title">${timings ? "Timings" : "Agreement"}</h2>
     <div class="panel-bar">${pager(page, pages, filtered.length)}</div>
@@ -1035,6 +1117,15 @@ function bind() {
       const dir = state.sort === key ? (state.dir === "asc" ? "desc" : "asc") : numeric ? "desc" : "asc";
       update({ sort: key, dir, page: 1 });
       document.querySelector(`[data-sort="${CSS.escape(key)}"]`)?.focus();
+      return;
+    }
+    const timing = event.target.closest("[data-timing]");
+    if (timing) {
+      const scale = timing.dataset.timing;
+      // a sort by a relative column has nothing to sort in seconds
+      const drop = scale === "seconds" && state.sort.startsWith("r:");
+      update({ timing: scale, ...(drop ? { sort: "", dir: "asc" } : {}), page: 1 });
+      document.querySelector(`[data-timing="${CSS.escape(scale)}"]`)?.focus();
       return;
     }
     const page = event.target.closest("[data-page]");
