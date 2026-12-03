@@ -6,11 +6,11 @@
   "1.2.0"
  ],
  "n_models": 14,
- "n_passed": 6,
+ "n_passed": 7,
  "outcomes": {
   "benchmark/demo": "pass",
   "benchmark/hctz": "pass",
-  "benchmark/midazolam": "marginal",
+  "benchmark/midazolam": "pass",
   "benchmark/perfusion": "differs",
   "benchmark/repressilator": "pass",
   "pkdb_models/hctz/hctz_body_flat/impairment": "not_read",

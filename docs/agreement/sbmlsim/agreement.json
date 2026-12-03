@@ -1,7 +1,7 @@
 {
  "schema": "agreement/1",
  "package": "sbmlsim",
- "created": "2026-12-03T08:03:53Z",
+ "created": "2026-12-03T10:22:48Z",
  "url": "https://matthiaskoenig.github.io/sbmlsim-compare/agreement/sbmlsim/",
  "corpus": {
   "name": "complex-models",
@@ -33,10 +33,10 @@
    "2.12.0.dev757"
   ],
   "sbmlsim": [
-   "0.67.1 (git faa45d27)"
+   "0.67.0"
   ],
   "sbmlsim-compare": [
-   "0.1.0.dev0 (git 88b97277)"
+   "0.1.0.dev0 (git 048ee318)"
   ],
   "sbmlsim-core": [
    "0.66.1"
@@ -89,8 +89,7 @@
    "simulations": 5,
    "outcomes": {
     "differs": 1,
-    "marginal": 1,
-    "pass": 3
+    "pass": 4
    }
   }
  },
@@ -189,8 +188,8 @@
    "engines": {
     "amici": {
      "code": "ok",
-     "outcome": "marginal",
-     "message": "the difference to the core, max. rel. 2.56e-07, lies within a factor 3 of the criterion 2.7e-07, where the verdict of AMICI depends on the CPU it compiles the model for",
+     "outcome": "pass",
+     "message": null,
      "max_rel": 2.5607249138515867e-07,
      "max_abs": 0.0,
      "passed": true

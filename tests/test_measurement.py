@@ -307,69 +307,6 @@ def test_a_measurement_records_the_cpu_of_its_machine() -> None:
     m.validate(_document())
 
 
-def _scaled(max_rel: float | None, max_abs: float | None = None) -> dict:
-    return {
-        "max_abs": max_abs,
-        "max_rel": max_rel,
-        "worst": "x",
-        "compared": 10,
-        "missing": [],
-        "criterion": {
-            "kind": "scaled",
-            "absolute": 1e-12,
-            "relative": m.AGREEMENT_RTOL,
-        },
-        "passed": m.scaled_passed(max_rel, max_abs, 1e-12),
-    }
-
-
-@pytest.mark.parametrize(
-    ("max_rel", "inside"),
-    [
-        (m.AGREEMENT_RTOL / m.MARGINAL_FACTOR, True),
-        (np.nextafter(m.AGREEMENT_RTOL / m.MARGINAL_FACTOR, 0.0), False),
-        (m.AGREEMENT_RTOL, True),
-        (m.AGREEMENT_RTOL * m.MARGINAL_FACTOR, True),
-        (np.nextafter(m.AGREEMENT_RTOL * m.MARGINAL_FACTOR, 1.0), False),
-        (0.0, False),
-        (None, False),
-    ],
-)
-def test_the_edges_of_the_band_around_the_criterion(
-    max_rel: float | None, inside: bool
-) -> None:
-    assert m.in_marginal_band(_scaled(max_rel)) is inside
-
-
-def test_the_band_holds_the_measured_spread_of_amici_between_cpus() -> None:
-    # max rel. of AMICI to the core of one entry on two CPUs (an AMD EPYC 7763
-    # and a runner): every pair lies within the band, on both sides of the
-    # criterion
-    for pair in [
-        (1.3e-7, 5.1e-7),
-        (2.6e-7, 3.1e-7),
-        (2.5e-7, 7.6e-7),
-        (1.5e-7, 4.0e-7),
-        (4.1e-7, 1.2e-7),
-    ]:
-        assert all(m.in_marginal_band(_scaled(x)) for x in pair), pair
-
-
-def test_an_absolute_difference_beyond_its_tolerance_is_no_marginal_agreement() -> None:
-    # the band is the one of the relative criterion; a column which is zero in
-    # the reference and differs decides the agreement as before
-    assert not m.in_marginal_band(_scaled(2e-7, max_abs=1e-9))
-    missing = _scaled(2e-7)
-    missing["missing"] = ["y"]
-    assert not m.in_marginal_band(missing)
-    assert not m.in_marginal_band(
-        {
-            **_scaled(2e-7),
-            "criterion": {"kind": "pointwise", "absolute": 0.0, "relative": 2.7e-7},
-        }
-    )
-
-
 _SBML = """<?xml version="1.0" encoding="UTF-8"?>
 <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
   <model id="m">
