@@ -3,7 +3,7 @@
  "version": "86f70fb31890",
  "engine": "core",
  "engine_versions": [
-  "0.66.0"
+  "0.66.1"
  ],
  "n_models": 957,
  "n_passed": 948,
