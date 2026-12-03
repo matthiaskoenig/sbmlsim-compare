@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-11-30T17:49:56+00:00",
+ "created": "2026-12-03T12:52:35+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -8,7 +8,14 @@
  "model": {
   "id": "repressilator",
   "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/repressilator.xml",
-  "sha256": "958a538646151a91b1105b54418d6c20d1e25590e236ab9f1e45752ef105caa9"
+  "sha256": "958a538646151a91b1105b54418d6c20d1e25590e236ab9f1e45752ef105caa9",
+  "size": {
+   "species": 6,
+   "parameters": 16,
+   "compartments": 1,
+   "reactions": 12,
+   "events": 0
+  }
  },
  "simulation": {
   "kind": "timecourse",
@@ -24,7 +31,7 @@
  },
  "engine": {
   "name": "copasi",
-  "version": "4.48.311"
+  "version": "4.49.312"
  },
  "path": "python",
  "status": {
@@ -34,54 +41,54 @@
  },
  "timings": {
   "load": {
-   "median": 0.0585846200119704,
+   "median": 0.054316320922225714,
    "rounds": [
-    0.05690496301394887,
-    0.058904951525619254,
-    0.05954398249741644,
-    0.058097580971661955,
-    0.0585846200119704
+    0.054686516523361206,
+    0.054316320922225714,
+    0.05428360542282462,
+    0.05423536617308855,
+    0.05436362186446786
    ],
    "calls": 20
   },
   "simulate": {
-   "median": 0.002393931004917249,
+   "median": 0.0022400780580937862,
    "rounds": [
-    0.002358852478209883,
-    0.0025059219915419817,
-    0.002574438985902816,
-    0.002393931004917249,
-    0.002382571983616799
+    0.0022400780580937862,
+    0.002240923698991537,
+    0.0022432683035731316,
+    0.002238153014332056,
+    0.002238992601633072
    ],
    "calls": 20,
    "warmups": 3
   },
   "scan_serial": {
-   "median": 2.5505677000037394,
+   "median": 2.6896862499415874,
    "rounds": [
-    2.880356264009606,
-    2.5505677000037394,
-    3.451620280975476,
-    2.4936668499722145,
-    2.5089296440128237
+    2.681607278995216,
+    2.6885118186473846,
+    2.72559773363173,
+    2.6971427127718925,
+    2.6896862499415874
    ],
    "calls": 1
   },
   "scan_parallel": {
-   "median": 0.6302288720034994,
+   "median": 0.3881674585863948,
    "rounds": [
-    0.7046506949700415,
-    0.6391923790215515,
-    0.6302288720034994,
-    0.5154183389968239,
-    0.5687840930186212
+    0.3896452011540532,
+    0.3813409376889467,
+    0.3881674585863948,
+    0.4022288993000984,
+    0.3838140731677413
    ],
    "calls": 1
   },
   "first_compile": {
-   "median": 0.05937671504216269,
+   "median": 0.07026239484548569,
    "rounds": [
-    0.05937671504216269
+    0.07026239484548569
    ],
    "calls": 1
   }
@@ -105,39 +112,53 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "120-127",
+   "load": 5.73
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.59.1",
-   "sbmlsim-core": "0.51.0",
-   "libroadrunner": "2.12.0.dev742",
-   "python-copasi": "4.48.311",
+   "sbmlsim": "0.68.0",
+   "sbmlsim-core": "0.67.0",
+   "libroadrunner": "2.12.0.dev757",
+   "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "python-libsbml": "5.21.2",
-   "sbmlutils": "0.19.1",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.20.0",
    "petab": "0.10.0",
    "numpy": "2.5.5",
    "scipy": "1.18.1",
-   "pandas": "3.1.1",
-   "xarray": "2026.9.0"
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
   },
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "0bf048de5ff4dfcc07b1ef99d88e8280b6d8aefd",
+    "commit": "52deebfa1ebc75c027da65961d19f5f75d06367f",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "b31b9a00452522ad320a88c2a72479fb7d86f113",
-    "requested_revision": "b31b9a00452522ad320a88c2a72479fb7d86f113"
+    "commit": "e06930f3f271d803fbe0bd38a6fb173e2fa47824",
+    "requested_revision": "develop"
    }
   }
  },

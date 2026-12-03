@@ -545,14 +545,7 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
                 opacity=0.6,
             )
             first = k == 0 and pair.engine == engines[0]
-            _dot(
-                plot,
-                native,
-                row,
-                pair.engine,
-                True,
-                "native (Rust, C++)" if first else None,
-            )
+            # the native dot last, so it shows where the two dots meet
             _dot(
                 plot,
                 python,
@@ -560,6 +553,14 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
                 pair.engine,
                 False,
                 "Python bindings" if first else None,
+            )
+            _dot(
+                plot,
+                native,
+                row,
+                pair.engine,
+                True,
+                "native (Rust, C++)" if first else None,
             )
     chart.save(times_path, dpi=dpi)
 
