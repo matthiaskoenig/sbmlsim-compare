@@ -148,7 +148,8 @@ def test_a_run_is_published_with_its_versions_summaries_and_models(
     assert [d["id"] for d in run["datasets"]] == ["biomodels", "native-biomodels"]
     assert run["thinning"]["tolerance"] == 1e-4
     assert run["bytes"] == sum(d["bytes"] for d in run["datasets"])
-    assert run["notes"]["timings"] == publish.TIMINGS_NOTE
+    assert run["notes"]["timings"] == publish.timings_note_of(run["machines"])
+    assert run["machines"][0]["runner"] == m.runner()
 
     summary = json.loads(
         (published.directory / "summary" / "native-biomodels.json").read_text()
@@ -356,3 +357,46 @@ def test_the_vendored_renderer_is_the_locked_sbmlsim_core() -> None:
     assert record["version"] == locked
     for name, sha256 in record["files"].items():
         assert hashlib.sha256((VENDOR / name).read_bytes()).hexdigest() == sha256, name
+
+
+def _on(document: dict, runner: str, cpus: int = 4) -> dict:
+    document["environment"]["machine"]["runner"] = runner
+    document["environment"]["machine"]["cpus"] = cpus
+    return document
+
+
+def test_the_note_of_the_timings_names_the_runner_of_the_measurements(
+    tmp_path: Path,
+) -> None:
+    def note(documents: list[dict], name: str) -> str:
+        published = publish.publish(
+            [_write(documents, tmp_path / name)],
+            tmp_path / f"published-{name}",
+            name,
+            created=_created(29),
+        )
+        run = json.loads((published.directory / "run.json").read_text())
+        return run["notes"]["timings"]
+
+    hosted = note([_on(d, "github-hosted") for d in _corpus_run()], "hosted")
+    assert "shared runners of GitHub Actions" in hosted and "4 CPUs" in hosted
+    local = note([_on(d, "local", 256) for d in _corpus_run()], "local")
+    assert "a local machine" in local and "256 CPUs" in local
+    assert "GitHub" not in local
+    # the native paths of a run record no runner and change nothing
+    native = _native("core", "rust")
+    native["environment"]["machine"].pop("runner", None)
+    assert note([*[_on(d, "local", 8) for d in _corpus_run()], native], "mixed") == (
+        note([_on(d, "local", 8) for d in _corpus_run()], "same")
+    )
+    # measurements which name no runner at all, e.g. of an older version
+    unnamed = _corpus_run()
+    for document in unnamed:
+        document["environment"]["machine"].pop("runner", None)
+    assert "do not name the runner" in note(unnamed, "unnamed")
+    both = note(
+        [_on(d, "github-hosted") for d in _corpus_run()[:1]]
+        + [_on(d, "local", 8) for d in _corpus_run()[1:]],
+        "both",
+    )
+    assert "GitHub Actions" in both and "a local machine" in both

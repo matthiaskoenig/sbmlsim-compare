@@ -471,15 +471,15 @@ function overviewHtml(rows) {
     .map((g) => {
       const others = Object.entries(g.results)
         .sort((a, b) => b[1] - a[1])
-        .map(([result, count]) => `${badge(result)} ${count}`)
-        .join(" ");
+        .map(([result, count]) => `<span class="result-count">${badge(result)} ${count}</span>`)
+        .join("");
       // the corpus runs and the native benchmark are counted apart, each under its heading
       const heading =
         kinds.size > 1 && g.kind !== kind
           ? `<tr class="kind-row"><th scope="rowgroup" colspan="6">${escape(KIND_LABELS[g.kind])}</th></tr>`
           : "";
       kind = g.kind;
-      return `${heading}<tr><td>${engineCell(g.engine)}</td><td>${escape(g.path)}</td><td class="num count-cell">${g.total.toLocaleString("en")}</td><td class="num count-cell">${g.pass.toLocaleString("en")} <span class="count">(${((100 * g.pass) / g.total).toFixed(1)} %)</span></td><td class="others">${others || "-"}</td><td class="num">${escape(formatSeconds(g.simulate))}</td></tr>`;
+      return `${heading}<tr><td>${engineCell(g.engine)}</td><td>${escape(g.path)}</td><td class="num count-cell">${g.total.toLocaleString("en")}</td><td class="num count-cell">${g.pass.toLocaleString("en")} <span class="count">(${((100 * g.pass) / g.total).toFixed(1)} %)</span></td><td class="others">${others ? `<div class="result-counts">${others}</div>` : "-"}</td><td class="num">${escape(formatSeconds(g.simulate))}</td></tr>`;
     })
     .join("");
   const models = new Set(rows.map((r) => `${r.dataset}:${r.model}`)).size;

@@ -220,6 +220,21 @@ def exact_version(
     return f"{version} (git {source['commit'][:8]}{dirty})"
 
 
+def runner() -> str:
+    """Get the runner this process runs on, which the note of the timings of a published run names.
+
+    Returns:
+        `github-hosted` for a shared runner of GitHub Actions,
+        `github-self-hosted` for a runner of GitHub Actions on a machine of
+        its own, `local` outside of GitHub Actions.
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return "local"
+    if os.environ.get("RUNNER_ENVIRONMENT") == "self-hosted":
+        return "github-self-hosted"
+    return "github-hosted"
+
+
 @functools.cache
 def _environment() -> str:
     """Get the environment of this process as JSON (cached, it does not change)."""
@@ -233,6 +248,7 @@ def _environment() -> str:
                 "processor": platform.processor() or platform.machine(),
                 "cpus": os.cpu_count() or 1,
                 "libc": platform.libc_ver()[0] or None,
+                "runner": runner(),
             },
             "packages": {name: version_of(name) for name in PACKAGES},
             "sources": {

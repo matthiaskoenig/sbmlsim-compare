@@ -239,3 +239,28 @@ def test_the_exact_version_names_the_commit() -> None:
     assert m.exact_version("missing", env) is None
     # this environment records where sbmlsim came from
     assert "sources" in m.environment()
+
+
+@pytest.mark.parametrize(
+    ("variables", "runner"),
+    [
+        ({}, "local"),
+        (
+            {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"},
+            "github-hosted",
+        ),
+        (
+            {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"},
+            "github-self-hosted",
+        ),
+        ({"GITHUB_ACTIONS": "true"}, "github-hosted"),
+    ],
+)
+def test_a_measurement_names_the_runner_it_ran_on(
+    monkeypatch: pytest.MonkeyPatch, variables: dict[str, str], runner: str
+) -> None:
+    for name in ("GITHUB_ACTIONS", "RUNNER_ENVIRONMENT"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    assert m.runner() == runner
