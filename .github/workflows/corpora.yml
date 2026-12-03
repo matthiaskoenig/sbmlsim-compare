@@ -251,8 +251,30 @@ jobs:
           # the memory of the runner every minute, which a runner shut down for
           # want of memory leaves in the artifact
           (while true; do echo "$(date -u +%T) $(free -m | awk '/^Mem:/ {print "used " $3 " MB, available " $7 " MB"}')"; sleep 60; done) > results/memory.txt &
+          # AMICI compiles some entries of BioModels in more memory than a
+          # runner has (22 GB for BIOMD0000000429), which made the runner lose
+          # contact and be shut down with every result of its shard (run
+          # 47011772815, shards 2 to 6 on 429/469, 470, 471, 472, 473). The run
+          # goes into a cgroup of all but 3 GB of the memory without swap, so
+          # the kernel ends a process of the run (the model is a failed
+          # measurement) and the runner stays
+          limit=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) * 1024 - 3 * 1024 * 1024 * 1024 ))
+          group=/sys/fs/cgroup/corpus
+          if sudo mkdir -p "$group" && echo "$limit" | sudo tee "$group/memory.max" > /dev/null \
+            && echo $$ | sudo tee "$group/cgroup.procs" > /dev/null; then
+            echo 0 | sudo tee "$group/memory.swap.max" > /dev/null 2>&1 || true
+            echo "the memory of the run is limited to $(( limit / 1024 / 1024 )) MB ($group)"
+          else
+            echo "::warning::the memory of the run could not be limited, a model which needs more than the runner has ends the runner"
+          fi
         fi
-        uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers "$WORKERS" --timeout 1800 $SHARD --timecourses --out results
+        status=0
+        uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers "$WORKERS" --timeout 1800 $SHARD --timecourses --out results || status=$?
+        if [ -f /sys/fs/cgroup/corpus/memory.events ]; then
+          # the processes the kernel ended for the limit of the memory
+          echo "memory.events: $(tr '\n' ' ' < /sys/fs/cgroup/corpus/memory.events)" | tee -a results/memory.txt
+        fi
+        exit $status
     - name: Save the compiled models of AMICI
       # also for a job which failed, e.g. on a difference of its baselines, so
       # the next run does not compile them again
