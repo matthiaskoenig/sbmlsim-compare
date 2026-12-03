@@ -1,0 +1,37 @@
+{
+ "schema": "modelsources/1",
+ "project": "rapamycin",
+ "repository": "https://github.com/matthiaskoenig/rapamycin-model",
+ "release": "0.7.1",
+ "commit": "43bbb9c5e99e20f3c809c9614a2e5b23b9e1f671",
+ "license": "CC BY-SA 4.0",
+ "license_file": "cc-by-sa-4.0.txt",
+ "copyright": "© 2025-2026 Monika Jesionek and Matthias König",
+ "doi": "10.5281/zenodo.17091694",
+ "framework": {
+  "framework": "pkpdsim",
+  "framework_version": "0.58.0",
+  "libraries": {
+   "pkpdsim": "0.58.0",
+   "sbmlsim": "0.66.1",
+   "sbmlutils": "0.19.1"
+  },
+  "source_commit": "432233026fe6305f8ea2d7ae98b8ff8e7ec52ca5"
+ },
+ "files": {
+  "rapamycin_body_flat.xml": {
+   "path": "models/rapamycin_body_flat.xml",
+   "sha256": "78ebd616ebc9733e7696a0c4232ed5c3b519d692e97f661ce9a56abe22602f36"
+  }
+ },
+ "variants": {
+  "rapamycin_body_flat": {
+   "file": "rapamycin_body_flat.xml"
+  }
+ },
+ "simulations": {
+  "file": "simulations.json",
+  "sha256": "ae4c6a673b2ef94ea5571ae66b8fdcde266cabbb89c46d5ac49715959930b98e",
+  "sbmlsim": "0.67.0"
+ }
+}

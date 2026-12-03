@@ -75,7 +75,9 @@ UNSTABLE: dict[str, str] = {
     "(`sbmlsim_compare.records.produce`)",
     "sbmlsim.serve": "the current tolerances of the record of the panels are "
     "the ones of sbmlsim's export of the panel bundles "
-    "(`sbmlsim_compare.records.produce`)",
+    "(`sbmlsim_compare.records.produce`), and the simulation of a panel of the "
+    "complex models is resolved as its service resolves it "
+    "(`sbmlsim_compare.corpora.releases`)",
     "sbmlsim.verify": "the current dumps of the record of `verify` are read "
     "with sbmlsim's own reader (`sbmlsim_compare.records.produce`)",
     "sbmlsim.simulator.executor_core": "the task of the native benchmark carries "
@@ -84,7 +86,12 @@ UNSTABLE: dict[str, str] = {
     "(`sbmlsim_compare.native.tasks`)",
     "sbmlsim.webapp": "a variant of the complex models which no panel shows is "
     "simulated by the default panel of sbmlsim's web app "
-    "(`sbmlsim_compare.corpora.complex_models`)",
+    "(`sbmlsim_compare.corpora.releases`)",
+    "sbmlsim.panel": "the simulations of the complex models are the panels "
+    "their SBML declares, with the knobs at their defaults "
+    "(`sbmlsim_compare.corpora.releases`)",
+    "sbmlsim.panel_sbml": "the panels of the complex models are read from the "
+    "annotation of their SBML (`sbmlsim_compare.corpora.releases`)",
 }
 
 #: the page of the documentation whose last section is the table of the list

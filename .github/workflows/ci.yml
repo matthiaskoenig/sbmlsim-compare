@@ -48,8 +48,8 @@ jobs:
   smoke:
     # the smoke set of the corpora: a handful of cases of the SBML Test Suite,
     # two cases of the PEtab test suite, three entries of BioModels and two
-    # models of the benchmark (the complex models without pkdb_models, whose
-    # repository is private) on the engine core, roadrunner and COPASI,
+    # models of the benchmark from the complex models on the engine core,
+    # roadrunner and COPASI,
     # checked against the committed baselines; AMICI runs it in its job. The
     # corpora are downloaded once per pinned version (the key names the files
     # which pin them) and kept in the cache of the repository, but for the

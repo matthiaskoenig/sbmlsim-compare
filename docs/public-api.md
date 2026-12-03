@@ -21,7 +21,7 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 
 | Module | Names |
 |---|---|
-| `sbmlsim` | `Q`, `cgroup`, `console`, `credibility`, `domains`, `engine`, `events`, `fit`, `log`, `model`, `parallel`, `plot`, `resources`, `result`, `run`, `sbml_math`, `sensitivity`, `serve`, `simulation`, `simulator`, `uncertainty`, `units`, `verify`, `webapp` |
+| `sbmlsim` | `Q`, `cgroup`, `console`, `credibility`, `domains`, `engine`, `events`, `fit`, `log`, `model`, `panel`, `panel_sbml`, `parallel`, `plot`, `resources`, `result`, `run`, `sbml_math`, `sensitivity`, `serve`, `simulation`, `simulator`, `uncertainty`, `units`, `verify`, `webapp` |
 | `sbmlsim.cgroup` | `available_cpus` |
 | `sbmlsim.console` | `console` |
 | `sbmlsim.console.console` | `log`, `print`, `rule` |
@@ -45,7 +45,7 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.fit.petab_v2.testsuite` | `CASE_SETTINGS`, `CONVERSION_ERROR`, `GROUP_DIRECTORIES`, `PETAB_SUITE_COMMIT`, `PETAB_SUITE_URL`, `PetabSuite` |
 | `sbmlsim.fit.petab_v2.testsuite.PETAB_SUITE_URL` | `format` |
 | `sbmlsim.log` | `enable_rich_logging` |
-| `sbmlsim.model` | `AbstractModel`, `load_model`, `model_core`, `model_resources`, `symbols`, `tolerances` |
+| `sbmlsim.model` | `AbstractModel`, `SBMLModel`, `load_model`, `model_core`, `model_resources`, `symbols`, `tolerances` |
 | `sbmlsim.model.AbstractModel` | `LanguageType` |
 | `sbmlsim.model.AbstractModel.LanguageType` | `SBML` |
 | `sbmlsim.model.model_core` | `JACOBIAN`, `OPTIMIZE`, `runtime` |
@@ -56,6 +56,8 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.model.symbols.TargetKind` | `COMPARTMENT`, `PARAMETER`, `SPECIES_AMOUNT`, `SPECIES_CONCENTRATION` |
 | `sbmlsim.model.tolerances` | `AbsoluteTolerance`, `StateTolerance`, `state_tolerances` |
 | `sbmlsim.model.tolerances.AbsoluteTolerance` | `of` |
+| `sbmlsim.panel` | `Knob`, `Panel`, `PanelCurve`, `PanelDosing`, `PanelSimulation`, `dose_times` |
+| `sbmlsim.panel_sbml` | `read_panels`, `write_panels` |
 | `sbmlsim.parallel` | `POOL_THRESHOLD`, `check_workers`, `in_worker`, `pool`, `resolve_workers`, `shutdown`, `stop`, `worker_cache` |
 | `sbmlsim.plot` | `chart` |
 | `sbmlsim.plot.chart` | `Chart`, `ChartAxis` |
@@ -71,7 +73,7 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.sensitivity.parameters` | `parameters_from_sbml` |
 | `sbmlsim.serve` | `export`, `runner` |
 | `sbmlsim.serve.export` | `build_bundle` |
-| `sbmlsim.serve.runner` | `ModelRegistry` |
+| `sbmlsim.serve.runner` | `ModelRegistry`, `knob_conversion`, `knob_factor`, `output_times`, `point_changes`, `time_factor` |
 | `sbmlsim.serve.runner.ModelRegistry` | `of` |
 | `sbmlsim.simulation` | `Change`, `Custom`, `Dimension`, `Formula`, `Observable`, `ObservableKind`, `PK`, `Scan`, `Simulation`, `SteadyState`, `sampling`, `scan` |
 | `sbmlsim.simulation.ObservableKind` | `SCALAR`, `TIMECOURSE` |

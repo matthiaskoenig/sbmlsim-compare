@@ -1,0 +1,37 @@
+{
+ "schema": "modelsources/1",
+ "project": "hctz",
+ "repository": "https://github.com/matthiaskoenig/hctz-model",
+ "release": "0.15.3",
+ "commit": "62c75d022e5c0665ecaa5b84fed65e8773bc4ae5",
+ "license": "CC BY-SA 4.0",
+ "license_file": "cc-by-sa-4.0.txt",
+ "copyright": "© 2024-2026 Amanda Schwaiger and Matthias König",
+ "doi": "10.5281/zenodo.15427418",
+ "framework": {
+  "framework": "pkpdsim",
+  "framework_version": "0.58.0",
+  "libraries": {
+   "pkpdsim": "0.58.0",
+   "sbmlsim": "0.66.0",
+   "sbmlutils": "0.19.1"
+  },
+  "source_commit": "b5b423281d768f1c93cc0c3afd1429307144cd35"
+ },
+ "files": {
+  "hctz_body_flat.xml": {
+   "path": "models/hctz_body_flat.xml",
+   "sha256": "f488ac2c9be83be3e4892e8d9fdec9db815a943448c5df2a11f2223f17c77ce3"
+  }
+ },
+ "variants": {
+  "hctz_body_flat": {
+   "file": "hctz_body_flat.xml"
+  }
+ },
+ "simulations": {
+  "file": "simulations.json",
+  "sha256": "46bd323d8bfa01f220bee518d8dcc3c48212bbbb5155399843d1a832f0229774",
+  "sbmlsim": "0.67.0"
+ }
+}
