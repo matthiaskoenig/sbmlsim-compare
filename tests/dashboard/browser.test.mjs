@@ -478,7 +478,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
         const figures = [...document.querySelectorAll(".timing-figure")];
         return { scroll: document.documentElement.scrollWidth, inner: innerWidth,
           pressed: document.querySelector('[data-timing="relative"]').getAttribute("aria-pressed"),
-          reference: figures.every((f) => f.querySelector("svg").textContent.includes("sbmlsim-core = 1")),
+          reference: figures.every((f) => f.querySelector("svg").textContent.includes("sbmlsim-core (Python) = 1")),
           label: figures.every((f) => f.querySelector("svg").textContent.includes("time relative to sbmlsim-core")),
           notes: document.querySelector(".timing-notes").textContent,
           columns: [...document.querySelectorAll("#table thead th")].map((th) => th.textContent) };
@@ -487,7 +487,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       assert.equal(found.pressed, "true");
       assert.ok(found.reference, "every plot has its line at 1");
       assert.ok(found.label, "every plot names its axis");
-      assert.match(found.notes, /Geometric mean relative to sbmlsim-core: core 1×/);
+      assert.match(found.notes, /Geometric mean relative to sbmlsim-core \(Python\): core 1×/);
       // the table keeps the seconds and adds the ratio after them
       assert.ok(found.columns.includes("simulate") && found.columns.includes("simulate ÷ core"), found.columns.join(", "));
       // the read-out of a point of the engine core is its ratio and both times
@@ -498,10 +498,38 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
         mark.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
         setTimeout(() => done(figure.querySelector(".timing-tooltip")?.textContent ?? ""), 200);
       })`);
-      assert.match(readout, /relative to sbmlsim-core: 1×.*simulate: .*s.*sbmlsim-core: .*s/);
+      assert.match(readout, /relative to sbmlsim-core \(Python\): 1×.*simulate: .*s.*sbmlsim-core \(Python\): .*s/);
       if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
       await browser.evaluate(`document.querySelector('[data-timing="seconds"]').click()`);
       await browser.until(`!location.search.includes("timing=")`, "the seconds, the default");
+      assert.deepEqual(browser.errors, []);
+    });
+  }
+
+  for (const [width, scheme] of [
+    [1440, "light"],
+    [390, "dark"],
+  ]) {
+    test(`the timing plots at ${width} px, ${scheme}, show the overhead of the Python bindings`, async () => {
+      browser.errors.length = 0;
+      await browser.view(width, scheme);
+      await openVariant("sized", "?tab=timings&corpus=native-benchmark");
+      await browser.until("document.querySelectorAll('.timing-figure[data-drawn]').length >= 1", "the timing plots");
+      await browser.evaluate(`document.querySelector('[data-timing="overhead"]').click()`);
+      await browser.until(`location.search.includes("timing=overhead")`, "the scale in the URL");
+      await browser.until("document.querySelectorAll('.timing-figure[data-drawn]').length >= 1", "the overhead plots");
+      const found = await browser.evaluate(`(() => {
+        const figures = [...document.querySelectorAll(".timing-figure")];
+        return { scroll: document.documentElement.scrollWidth, inner: innerWidth,
+          rule: figures.every((f) => f.querySelector("svg").textContent.includes("no overhead = 1")),
+          notes: document.querySelector(".timing-notes").textContent,
+          columns: [...document.querySelectorAll("#table thead th")].map((th) => th.textContent) };
+      })()`);
+      assert.ok(found.scroll <= width && found.inner === width, `the page scrolls sideways: ${found.scroll} > ${width}`);
+      assert.ok(found.rule, "every plot has its line at 1");
+      assert.match(found.notes, /Geometric mean of Python ÷ native over the models, and the median of Python − native: core \d/);
+      assert.ok(found.columns.includes("simulate Python ÷ native"), found.columns.join(", "));
+      if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
       assert.deepEqual(browser.errors, []);
     });
   }

@@ -9,6 +9,13 @@ import { test } from "node:test";
 
 import {
   DEFAULT_STATE,
+  NATIVE_PATHS,
+  NO_OVERHEAD_LABEL,
+  OVERHEAD_LABEL,
+  nativePhase,
+  nativeTimes,
+  overheadPhases,
+  overheadRatio,
   REFERENCE_LABEL,
   RELATIVE_LABEL,
   geometricMean,
@@ -383,8 +390,48 @@ test("a relative timing plot draws the ratios with the line at 1 and counts the 
     assert.equal(rule.label, REFERENCE_LABEL);
     assert.equal(figure.legend_order.at(-1), "reference");
     assert.match(plot.render(spec), /^<svg/);
-    assert.match(plot.render(spec), /sbmlsim-core = 1/);
+    assert.match(plot.render(spec), /sbmlsim-core \(Python\) = 1/);
   }
+});
+
+test("the overhead of the bindings is the Python path over the native path of its engine", () => {
+  const rows = sizedRows("native-benchmark");
+  assert.equal(nativePhase("core", "load"), "instantiate");
+  assert.equal(nativePhase("roadrunner", "load"), "load");
+  const natives = nativeTimes(rows, "simulate");
+  const python = rows.filter((r) => r.path === "python" && NATIVE_PATHS[r.engine] && r["t:simulate"] > 0);
+  assert.ok(python.length > 0);
+  for (const row of python) {
+    const native = rows.find((r) => r.model === row.model && r.engine === row.engine && r.path === NATIVE_PATHS[row.engine]);
+    if (!(native?.["t:simulate"] > 0)) continue;
+    assert.equal(overheadRatio(row, "simulate", natives), row["t:simulate"] / native["t:simulate"]);
+    // a native row has no overhead, nor a model without a native time
+    assert.equal(overheadRatio(native, "simulate", natives), null);
+    assert.equal(overheadRatio(row, "simulate", new Map()), null);
+  }
+  // the load of the core is compared with the instantiation of its Rust path
+  const core = python.find((r) => r.engine === "core" && r["t:load"] > 0);
+  const rust = rows.find((r) => r.model === core.model && r.engine === "core" && r.path === "rust");
+  assert.equal(overheadRatio(core, "load", nativeTimes(rows, "load")), core["t:load"] / rust["t:instantiate"]);
+  assert.ok(overheadPhases(rows).includes("simulate"));
+  assert.deepEqual(overheadPhases(sizedRows("sbml-testsuite")), []);
+});
+
+test("an overhead plot draws the Python paths with the line at 1", () => {
+  const rows = sizedRows("native-benchmark");
+  const [overhead] = timingPlots(rows, "overhead", rows);
+  assert.equal(overhead.scale, "overhead");
+  assert.ok(overhead.data.drawn > 0);
+  assert.ok(overhead.data.series.every((s) => s.path === "python"));
+  assert.ok(overhead.data.means.every((m) => m.mean > 0));
+  const spec = timingSpec(overhead, 1200, "light");
+  const [figure] = spec.plots;
+  assert.ok(figure.y.label.endsWith(OVERHEAD_LABEL));
+  assert.equal(figure.elements[0].label, NO_OVERHEAD_LABEL);
+  assert.match(plot.render(spec), /no overhead = 1/);
+  const state = { ...DEFAULT_STATE, tab: "timings", timing: "overhead" };
+  assert.equal(stateToSearch(state), "?tab=timings&timing=overhead");
+  assert.deepEqual(parseState("?tab=timings&timing=overhead"), state);
 });
 
 test("the scale of the timings is kept in the URL", () => {

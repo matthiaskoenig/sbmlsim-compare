@@ -42,6 +42,10 @@ import {
   referenceTimes,
   relativePhases,
   relativeTime,
+  NO_OVERHEAD_LABEL,
+  nativeTimes,
+  overheadPhases,
+  overheadRatio,
 } from "./data.js";
 
 /** Where the published results are, relative to the page. */
@@ -461,15 +465,19 @@ function formatRelative(value) {
 
 function timingTable(rows, all, showDataset, scale, everything = all) {
   const phases = phasesOf(all);
-  // relative to sbmlsim-core, a column after the seconds of every phase another engine has
+  // relative to sbmlsim-core, a column after the seconds of every phase another engine has; the
+  // overhead of the bindings, a column after the seconds of every phase a native path has
   const relative = scale === "relative" ? relativePhases(all) : [];
+  const overhead = scale === "overhead" ? overheadPhases(everything) : [];
   const references = new Map(relative.map((p) => [p, referenceTimes(everything, p)]));
+  const natives = new Map(overhead.map((p) => [p, nativeTimes(everything, p)]));
   const lead = leadColumns(showDataset);
   const head = [
     ...lead.map((c) => sortHeader(c.key, c.label)),
     ...phases.flatMap((p) => [
       sortHeader(`t:${p}`, p.replaceAll("_", " "), true),
       ...(relative.includes(p) ? [sortHeader(`r:${p}`, `${p.replaceAll("_", " ")} ÷ core`, true)] : []),
+      ...(overhead.includes(p) ? [sortHeader(`o:${p}`, `${p.replaceAll("_", " ")} Python ÷ native`, true)] : []),
     ]),
   ].join("");
   const body = rows
@@ -478,6 +486,9 @@ function timingTable(rows, all, showDataset, scale, everything = all) {
         `<tr>${leadCells(row, showDataset)}${phases
           .map((p) => {
             const seconds = `<td class="num">${escape(formatSeconds(row[`t:${p}`]))}</td>`;
+            if (overhead.includes(p)) {
+              return `${seconds}<td class="num">${escape(formatRelative(overheadRatio(row, p, natives.get(p))))}</td>`;
+            }
             if (!relative.includes(p)) return seconds;
             return `${seconds}<td class="num">${escape(formatRelative(relativeTime(row, p, references.get(p))))}</td>`;
           })
@@ -485,7 +496,8 @@ function timingTable(rows, all, showDataset, scale, everything = all) {
     )
     .join("");
   return `<table class="table" id="table"><thead><tr>${head}</tr></thead><tbody>${
-    body || `<tr><td colspan="${lead.length + phases.length + relative.length}" class="empty">No measurement matches the filters.</td></tr>`
+    body ||
+    `<tr><td colspan="${lead.length + phases.length + relative.length + overhead.length}" class="empty">No measurement matches the filters.</td></tr>`
   }</tbody></table>`;
 }
 
@@ -502,6 +514,32 @@ function withRelative(rows, everything) {
     for (const p of phases) out[`r:${p}`] = relativeTime(row, p, references.get(p));
     return out;
   });
+}
+
+/** The rows with the overhead of the bindings as `o:<phase>`, which the table sorts by. */
+function withOverhead(rows, everything) {
+  const phases = overheadPhases(everything);
+  if (!phases.length) return rows;
+  const natives = new Map(phases.map((p) => [p, nativeTimes(everything, p)]));
+  return rows.map((row) => {
+    const out = { ...row };
+    for (const p of phases) out[`o:${p}`] = overheadRatio(row, p, natives.get(p));
+    return out;
+  });
+}
+
+/** Milliseconds of a time, e.g. `0.412 ms`. */
+function formatMilliseconds(seconds) {
+  if (seconds == null || !Number.isFinite(seconds)) return "-";
+  return `${Number((seconds * 1e3).toPrecision(3))} ms`;
+}
+
+/** The median of numbers, `null` for none. */
+function medianOf(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -526,15 +564,24 @@ function timingNotes(plots) {
         left.push(`without a ${plot.phase} time, not drawn: ${parts.join("; ")}`);
       }
       if (unsized) left.push(`of a model without a recorded size, not drawn: ${unsized.toLocaleString("en")}`);
+      const overhead = plot.scale === "overhead";
       if (uncored) {
         left.push(
-          `of ${uncored.toLocaleString("en")} ${uncored === 1 ? "model" : "models"} without a ${plot.phase} time of sbmlsim-core, not drawn: ${uncoredRows.toLocaleString("en")}`,
+          `of ${uncored.toLocaleString("en")} ${uncored === 1 ? "model" : "models"} without a ${plot.phase} time ${overhead ? "of its native path" : "of sbmlsim-core"}, not drawn: ${uncoredRows.toLocaleString("en")}`,
         );
       }
       const count = `${drawn.toLocaleString("en")} ${drawn === 1 ? "measurement" : "measurements"} drawn`;
-      const average = means?.length
-        ? ` Geometric mean relative to sbmlsim-core: ${means.map((m) => `${lineText(m.engine, m.path)} ${formatRelative(m.mean)}`).join(", ")}.`
-        : "";
+      let average = "";
+      if (means?.length && overhead) {
+        // the ratio and what the bindings add, the median over the models of `python - native`
+        const added = (m) =>
+          medianOf(plot.data.series.find((s) => s.group === m.group).points.map((p) => p.seconds * (1 - 1 / p.y)));
+        average = ` Geometric mean of Python ÷ native over the models, and the median of Python − native: ${means
+          .map((m) => `${m.engine} ${formatRelative(m.mean)}, ${formatMilliseconds(added(m))}`)
+          .join("; ")}.`;
+      } else if (means?.length) {
+        average = ` Geometric mean relative to sbmlsim-core (Python): ${means.map((m) => `${lineText(m.engine, m.path)} ${formatRelative(m.mean)}`).join(", ")}.`;
+      }
       return `<li><strong>${escape(plot.title)}</strong>: ${escape([count, ...left].join("; "))}.${escape(average)}</li>`;
     })
     .join("");
@@ -564,11 +611,18 @@ function showTimingTooltip(container, hit, plot, event) {
     ["simulator", lineText(row.engine, row.path)],
     ...(plot.scale === "relative"
       ? [
-          ["relative to sbmlsim-core", formatRelative(hit.point.y)],
+          ["relative to sbmlsim-core (Python)", formatRelative(hit.point.y)],
           [plot.phase, formatSeconds(hit.point.seconds)],
-          ["sbmlsim-core", formatSeconds(hit.point.seconds / hit.point.y)],
+          ["sbmlsim-core (Python)", formatSeconds(hit.point.seconds / hit.point.y)],
         ]
-      : [[plot.phase, formatSeconds(hit.point.y)]]),
+      : plot.scale === "overhead"
+        ? [
+            ["Python ÷ native", formatRelative(hit.point.y)],
+            [`${plot.phase}, Python`, formatSeconds(hit.point.seconds)],
+            [`${plot.phase}, native`, formatSeconds(hit.point.seconds / hit.point.y)],
+            ["Python − native", formatMilliseconds(hit.point.seconds * (1 - 1 / hit.point.y))],
+          ]
+        : [[plot.phase, formatSeconds(hit.point.y)]]),
     [SIZE_LABEL, hit.point.x.toLocaleString("en")],
     ["result", resultText(row.result)],
   ];
@@ -679,7 +733,7 @@ function syncTimingLegends(source) {
 
 /** The control of the scale of the timings: the seconds, or the times relative to sbmlsim-core. */
 function timingScaleHtml() {
-  const labels = { seconds: "Seconds", relative: "Relative to sbmlsim-core" };
+  const labels = { seconds: "Seconds", relative: "Relative to sbmlsim-core", overhead: "Python ÷ native" };
   return `<div class="segmented" role="group" aria-label="Scale of the timings">${TIMING_SCALES.map(
     (scale) =>
       `<button type="button" class="segment" data-timing="${scale}" aria-pressed="${state.timing === scale}">${escape(labels[scale])}</button>`,
@@ -716,7 +770,9 @@ function timingPlotsHtml(rows, all = rows) {
             sized
               ? state.timing === "relative"
                 ? "No measurement of the filters has a time, a size and a time of sbmlsim-core on its model."
-                : "No measurement of the filters has a time and a size."
+                : state.timing === "overhead"
+                  ? "No measurement of the filters has a Python path with a native path on its model: the native benchmark measures both."
+                  : "No measurement of the filters has a time and a size."
               : `This run records no size of its ${models === 1 ? "model" : "models"}; the runs which record it draw their timings here.`
           }</p>`;
       return `<section class="timing-dataset" aria-labelledby="timing-heading-${k}">
@@ -729,7 +785,9 @@ function timingPlotsHtml(rows, all = rows) {
     ${
       shown.length
         ? `<p class="timing-intro">${
-            state.timing === "relative"
+            state.timing === "overhead"
+              ? `The overhead of the Python bindings of every engine which has a native path: the time of its Python path over the time of its native path on the same model and phase (sbmlsim-core through sbmlsim against its Rust crates, roadrunner and AMICI through sbmlsim-compare against their C++), over the species and parameters of the model, both on log scales. 1 is no overhead, on the dashed line (${escape(NO_OVERHEAD_LABEL)}), and a point above it is that many times its native time; the load of sbmlsim-core is compared with the instantiation of its compiled module. The geometric mean of every engine over the models, the mean of ratios, and the median of what the bindings add are given below the plots; the pointer reads out both times. A model without a time of the native path is not drawn and is counted below the plots.`
+              : state.timing === "relative"
               ? `The time of every measurement relative to the time of sbmlsim-core (through python) on the same model and phase, over the species and parameters of its model, both on log scales: sbmlsim-core is 1, on the dashed line (${escape(REFERENCE_LABEL)}), and a point above it is that many times slower. The geometric mean of every engine and path over the models, the mean of ratios, is given below the plots. A colour and a marker per engine, a native path hollow; the pointer reads out the ratio and both times and a click opens its model. A model without a time of sbmlsim-core, and a measurement without a time of the phase, are not drawn and are counted below the plots.`
               : "The median time of every measurement over the species and parameters of its model, both on log scales: a colour and a marker per engine, a native path hollow. A legend entry hides or shows an engine and path in the plots of its corpus; the pointer reads out a measurement and a click opens its model. A measurement without a time of the phase (it failed, timed out or was not read) is not drawn and is counted below the plots."
           }</p>`
@@ -848,7 +906,13 @@ async function renderResults() {
     renderHistory();
     return;
   }
-  const timed = state.tab === "timings" && state.timing === "relative" ? withRelative(filtered, all) : filtered;
+  const onTimings = state.tab === "timings";
+  const timed =
+    onTimings && state.timing === "relative"
+      ? withRelative(filtered, all)
+      : onTimings && state.timing === "overhead"
+        ? withOverhead(filtered, all)
+        : filtered;
   const sorted = sortRows(timed, state.sort, state.dir);
   const { rows, page, pages } = pageOf(sorted, state.page);
   state.page = page;
@@ -1122,8 +1186,9 @@ function bind() {
     const timing = event.target.closest("[data-timing]");
     if (timing) {
       const scale = timing.dataset.timing;
-      // a sort by a relative column has nothing to sort in seconds
-      const drop = scale === "seconds" && state.sort.startsWith("r:");
+      // a sort by a relative column or an overhead has nothing to sort in another scale
+      const drop =
+        (scale !== "relative" && state.sort.startsWith("r:")) || (scale !== "overhead" && state.sort.startsWith("o:"));
       update({ timing: scale, ...(drop ? { sort: "", dir: "asc" } : {}), page: 1 });
       document.querySelector(`[data-timing="${CSS.escape(scale)}"]`)?.focus();
       return;
