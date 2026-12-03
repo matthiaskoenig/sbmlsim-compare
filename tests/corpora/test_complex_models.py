@@ -181,6 +181,8 @@ def test_the_engines_agree_on_the_variants(pkdb_models: Path) -> None:
         m.validate(document)
     outcomes = {d["engine"]["name"]: d["status"]["outcome"] for d in documents}
     assert outcomes == {"core": "pass", "roadrunner": "pass"}
+    assert documents[0]["model"]["size"] == documents[1]["model"]["size"]
+    assert documents[0]["model"]["size"]["species"] >= 1
     roadrunner = documents[1]
     assert roadrunner["agreement"]["core"]["passed"]
     assert roadrunner["simulation"]["changes"][0] == {

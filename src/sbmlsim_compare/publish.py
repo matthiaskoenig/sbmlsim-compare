@@ -17,7 +17,9 @@ native benchmark (`native-<corpus>`, a measurement with a `task`), so the
 Python path of a model in a corpus run and in the native benchmark, which
 simulate different things, stay apart. The summary of a dataset is compact,
 a header of columns and a row per measurement: the status, the result, the
-criterion values of every agreement and the median of every phase. The file
+criterion values of every agreement and the median of every phase, and per
+model its size (`model_sizes`, the counts of its SBML a measurement records,
+which the timing plots of the dashboard draw the phases over). The file
 of a model has every measurement of the model in full but its outputs, and
 its time courses (`timecourses_of`): the columns its figure plots
 (`MAX_PLOTS` at most, the columns of the largest differences first) with the
@@ -257,6 +259,8 @@ class _Entry:
     engine: str
     path: str
     row: dict[str, Any]
+    sha256: str | None = None
+    size: dict[str, int] | None = None
 
 
 @dataclass
@@ -340,6 +344,8 @@ def _collect(inputs: Sequence[Path]) -> _Found:
             engine=engine,
             path=document["path"],
             row=_row(document),
+            sha256=document["model"].get("sha256"),
+            size=document["model"].get("size"),
         )
         environment = document["environment"]
         for name in environment["packages"]:
@@ -566,10 +572,40 @@ def _model_file(dataset: str, entries: Sequence[_Entry], out: Path) -> tuple[int
     return size, timecourses is not None
 
 
+def model_sizes(entries: Iterable[_Entry]) -> dict[tuple[str, str], dict[str, int]]:
+    """Get the size of every model of the measurements, by its dataset and id.
+
+    The size a measurement of the model in its dataset records, else the one
+    a measurement of the same file (by its sha256) records in another dataset
+    of the run, so a path which records no size, e.g. a native path, gets the
+    size of the Python path of its model and the native benchmark of BioModels
+    the one of the corpus run. A model which no measurement gives a size of
+    has none.
+    """
+    entries = list(entries)
+    by_file: dict[str, dict[str, int]] = {}
+    sizes: dict[tuple[str, str], dict[str, int]] = {}
+    for entry in entries:
+        if entry.size is None:
+            continue
+        sizes.setdefault((entry.dataset, entry.model), entry.size)
+        if entry.sha256:
+            by_file.setdefault(entry.sha256, entry.size)
+    for entry in entries:
+        key = (entry.dataset, entry.model)
+        if key not in sizes and entry.sha256 in by_file:
+            sizes[key] = by_file[entry.sha256]
+    return sizes
+
+
 def _summary(
-    dataset: str, entries: Sequence[_Entry], timecourses: Mapping[str, bool]
+    dataset: str,
+    entries: Sequence[_Entry],
+    timecourses: Mapping[str, bool],
+    sizes: Mapping[tuple[str, str], dict[str, int]] | None = None,
 ) -> dict[str, Any]:
     """Get the summary of a dataset."""
+    sizes = sizes or {}
     phases = _ordered_phases(
         p.removeprefix("t:") for e in entries for p in e.row if p.startswith("t:")
     )
@@ -595,6 +631,7 @@ def _summary(
                 "id": model,
                 "key": model_key(model),
                 "timecourses": timecourses.get(model, False),
+                "size": sizes.get((dataset, model)),
             }
             for model in models
         ],
@@ -696,6 +733,7 @@ def publish(
     for entry in found.entries.values():
         by_dataset[entry.dataset].append(entry)
     sizes: dict[str, dict[str, int]] = {}
+    model_size = model_sizes(found.entries.values())
     datasets = []
     for dataset in sorted(by_dataset):
         entries = by_dataset[dataset]
@@ -710,7 +748,7 @@ def publish(
                 dataset, group, directory / "models" / dataset
             )
             model_bytes += size
-        summary = _summary(dataset, entries, with_timecourses)
+        summary = _summary(dataset, entries, with_timecourses, model_size)
         summary_bytes = _write_json(directory / "summary" / f"{dataset}.json", summary)
         sizes[dataset] = {"summary": summary_bytes, "models": model_bytes}
         datasets.append(
@@ -722,6 +760,7 @@ def publish(
                 "models": len(by_model),
                 "measurements": len(entries),
                 "timecourses": sum(with_timecourses.values()),
+                "sized": sum((dataset, model) in model_size for model in by_model),
                 "counts": _counts(entries),
                 "bytes": summary_bytes + model_bytes,
             }

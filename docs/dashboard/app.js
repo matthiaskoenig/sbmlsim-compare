@@ -21,6 +21,7 @@ import {
   indexProblems,
   KIND_LABELS,
   kindOf,
+  nearestTimingPoint,
   overview,
   pageOf,
   parseState,
@@ -29,10 +30,13 @@ import {
   resultText,
   rowsOf,
   runProblems,
+  SIZE_LABEL,
   sortDatasets,
   sortRows,
   stateToSearch,
   timecourseSpec,
+  timingPlots,
+  timingSpec,
 } from "./data.js";
 
 /** Where the published results are, relative to the page. */
@@ -148,16 +152,21 @@ async function drawFigure(figure) {
     figure.handle.update(spec);
   } else {
     figure.container.querySelector(".figure-placeholder")?.remove();
-    figure.handle = attachFigure(figure.container, plot, spec);
+    figure.handle = attachFigure(figure.container, plot, spec, figure.options.figure ?? {});
   }
+  figure.options.drawn?.(plot, spec);
   // how long the renderer took, which the browser tests read
   figure.container.dataset.drawMs = (performance.now() - started).toFixed(1);
   figure.container.dataset.drawn = "";
 }
 
-/** Draws a figure into a container and keeps it drawn for the width of the container and the theme. */
-function showFigure(container, build) {
-  const figure = { container, build, handle: null, width: 0, theme: null, frame: null };
+/**
+ * Draws a figure into a container and keeps it drawn for the width of the container and the
+ * theme; `options.figure` are the options of `attachFigure`, `options.drawn(plot, spec)` is
+ * called after every drawing.
+ */
+function showFigure(container, build, options = {}) {
+  const figure = { container, build, options, handle: null, width: 0, theme: null, frame: null };
   figures.add(figure);
   resizer.observe(container);
   drawFigure(figure).catch((error) => {
@@ -170,6 +179,7 @@ function disposeFigures() {
     resizer.unobserve(figure.container);
     if (figure.frame) cancelAnimationFrame(figure.frame);
     figure.handle?.dispose();
+    figure.options.dispose?.();
   }
   figures.clear();
 }
@@ -453,6 +463,201 @@ function timingTable(rows, all, showDataset) {
   }</tbody></table>`;
 }
 
+// ------------------------------------------------------------------------------------------------
+// the timing plots
+
+/** The results of rows as a short text, the most frequent first, e.g. `not read 35, time limit 2`. */
+function resultsText(results) {
+  return Object.entries(results)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([result, count]) => `${resultText(result)} ${count.toLocaleString("en")}`)
+    .join(", ");
+}
+
+/** What a timing plot leaves out: the rows without a time of its phase and the models without a size. */
+function timingNotes(plots) {
+  return plots
+    .map((plot) => {
+      const { missing, unsized, drawn } = plot.data;
+      const left = [];
+      if (missing.length) {
+        const parts = missing.map((m) => `${lineText(m.engine, m.path)} ${m.count.toLocaleString("en")} (${resultsText(m.results)})`);
+        left.push(`without a ${plot.phase} time, not drawn: ${parts.join("; ")}`);
+      }
+      if (unsized) left.push(`of a model without a recorded size, not drawn: ${unsized.toLocaleString("en")}`);
+      const count = `${drawn.toLocaleString("en")} ${drawn === 1 ? "measurement" : "measurements"} drawn`;
+      return `<li><strong>${escape(plot.title)}</strong>: ${escape([count, ...left].join("; "))}.</li>`;
+    })
+    .join("");
+}
+
+function lineText(engine, path) {
+  return path === "python" ? engine : `${engine} (${path})`;
+}
+
+/** The tooltip of a timing plot, in the style of the read-out of the renderer. */
+function timingTooltip(container) {
+  let tooltip = container.querySelector(":scope > .timing-tooltip");
+  if (!tooltip) {
+    tooltip = document.createElement("div");
+    tooltip.className = "sbmlsim-tooltip timing-tooltip";
+    tooltip.setAttribute("role", "status");
+    tooltip.hidden = true;
+    container.append(tooltip);
+  }
+  return tooltip;
+}
+
+function showTimingTooltip(container, hit, plot, event) {
+  const tooltip = timingTooltip(container);
+  const { row } = hit.point;
+  const lines = [
+    ["simulator", lineText(row.engine, row.path)],
+    [plot.phase, formatSeconds(hit.point.y)],
+    [SIZE_LABEL, hit.point.x.toLocaleString("en")],
+    ["result", resultText(row.result)],
+  ];
+  tooltip.innerHTML = `<div class="sbmlsim-tooltip-label">${escape(row.model)}</div>${lines
+    .map(([name, value]) => `<div class="sbmlsim-tooltip-row"><span class="sbmlsim-tooltip-name">${escape(name)}: </span>${escape(value)}</div>`)
+    .join("")}`;
+  tooltip.hidden = false;
+  const box = container.getBoundingClientRect();
+  const left = event.clientX - box.left - container.clientLeft;
+  const top = event.clientY - box.top - container.clientTop;
+  const width = tooltip.offsetWidth;
+  const height = tooltip.offsetHeight;
+  const x = left + 12 + width > container.clientWidth ? Math.max(0, left - 12 - width) : left + 12;
+  const y = top - 12 - height >= 0 ? top - 12 - height : top + 12;
+  tooltip.style.left = `${Math.round(x)}px`;
+  tooltip.style.top = `${Math.round(y)}px`;
+}
+
+/**
+ * Draws a timing plot into a container: the renderer draws the figure, whose legend toggles an
+ * engine and path (in the other plots of the dataset too); the page reads out the measurement
+ * under the pointer (its model, simulator, time and result) and opens its model on a click.
+ */
+function showTimingFigure(container, plot) {
+  let geometry = null;
+  let figure = null;
+  const hitAt = (event) => {
+    const svg = container.querySelector(":scope > svg");
+    if (!geometry || !svg || !figure?.handle) return null;
+    const rect = svg.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) * geometry.width) / rect.width;
+    const y = ((event.clientY - rect.top) * geometry.height) / rect.height;
+    return nearestTimingPoint(geometry, [plot], x, y, new Set(figure.handle.hidden()), 8);
+  };
+  const hide = () => {
+    const tooltip = container.querySelector(":scope > .timing-tooltip");
+    if (tooltip) tooltip.hidden = true;
+    container.classList.remove("timing-hit");
+  };
+  let frame = null;
+  const move = (event) => {
+    if (frame) cancelAnimationFrame(frame);
+    const at = { clientX: event.clientX, clientY: event.clientY, target: event.target };
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      if (at.target.closest?.(".sbmlsim-legend-entry")) return hide();
+      const hit = hitAt(at);
+      if (!hit) return hide();
+      container.classList.add("timing-hit");
+      showTimingTooltip(container, hit, plot, at);
+    });
+  };
+  const click = (event) => {
+    if (event.target.closest?.(".sbmlsim-legend-entry")) {
+      // the renderer toggled the group; the other plots of the dataset follow
+      setTimeout(() => syncTimingLegends(container), 0);
+      return;
+    }
+    const hit = hitAt(event);
+    if (!hit) return;
+    const { row } = hit.point;
+    update({ model: { dataset: row.dataset, id: row.model } }, true);
+    window.scrollTo({ top: 0 });
+  };
+  const key = (event) => {
+    if (event.target.closest?.(".sbmlsim-legend-entry") && ["Enter", " ", "Spacebar"].includes(event.key)) {
+      setTimeout(() => syncTimingLegends(container), 0);
+    }
+  };
+  container.addEventListener("pointermove", move);
+  container.addEventListener("pointerleave", hide);
+  container.addEventListener("click", click);
+  container.addEventListener("keydown", key);
+  showFigure(container, (width, theme) => timingSpec(plot, width, theme), {
+    // the page reads out a measurement and a click opens its model, so the renderer neither
+    // reads out the series nor selects one
+    figure: { readout: false, select: false },
+    drawn: (renderer, spec) => {
+      geometry = renderer.geometry(spec);
+      figure = [...figures].find((f) => f.container === container);
+      hide();
+    },
+    dispose: () => {
+      if (frame) cancelAnimationFrame(frame);
+      container.removeEventListener("pointermove", move);
+      container.removeEventListener("pointerleave", hide);
+      container.removeEventListener("click", click);
+      container.removeEventListener("keydown", key);
+    },
+  });
+}
+
+/** Hides and shows in the other timing plots of a dataset the groups one of them hides. */
+function syncTimingLegends(source) {
+  const of = (container) => [...figures].find((f) => f.container === container);
+  const hidden = new Set(of(source)?.handle?.hidden() ?? []);
+  for (const container of document.querySelectorAll(".timing-figure")) {
+    if (container === source || container.dataset.dataset !== source.dataset.dataset) continue;
+    const handle = of(container)?.handle;
+    if (!handle) continue;
+    const theirs = new Set(handle.hidden());
+    for (const entry of container.querySelectorAll(".sbmlsim-legend-entry[data-legend]")) {
+      const group = entry.dataset.legend;
+      if (hidden.has(group) !== theirs.has(group)) entry.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    }
+  }
+}
+
+/** The timing plots of the datasets of filtered rows: per dataset a figure per phase. */
+function timingPlotsHtml(rows) {
+  const datasets = sortDatasets(new Set(rows.map((r) => r.dataset)));
+  if (!datasets.length) return { html: "", plots: [] };
+  const shown = [];
+  const sections = datasets
+    .map((dataset, k) => {
+      const of = rows.filter((r) => r.dataset === dataset);
+      const plots = timingPlots(of).filter((plot) => plot.data.drawn > 0);
+      const sized = new Set(of.filter((r) => r.size).map((r) => r.model)).size;
+      const models = new Set(of.map((r) => r.model)).size;
+      const figuresHtml = plots
+        .map((plot) => {
+          shown.push({ id: `timing-${k}-${plot.phase}`, plot });
+          return `<div class="figure timing-figure" id="timing-${k}-${plot.phase}" data-dataset="${escape(dataset)}"><p class="figure-placeholder">Drawing the ${escape(plot.title.toLowerCase())}…</p></div>`;
+        })
+        .join("");
+      const body = plots.length
+        ? `<div class="timing-figures">${figuresHtml}</div><ul class="timing-notes">${timingNotes(plots)}</ul>`
+        : `<p class="empty timing-empty">${
+            sized
+              ? "No measurement of the filters has a time and a size."
+              : `This run records no size of its ${models === 1 ? "model" : "models"}; the runs which record it draw their timings here.`
+          }</p>`;
+      return `<section class="timing-dataset" aria-labelledby="timing-heading-${k}">
+        <h3 class="section-title" id="timing-heading-${k}">${escape(datasetLabel(dataset))} <span class="count">${models.toLocaleString("en")} ${models === 1 ? "model" : "models"}</span></h3>
+        ${body}</section>`;
+    })
+    .join("");
+  const html = `<section class="timing-plots" aria-labelledby="timing-plots-heading">
+    <h2 class="section-title" id="timing-plots-heading">Timings over the size of the models</h2>
+    <p class="timing-intro">The median time of every measurement over the species and parameters of its model, both on log scales: a colour and a marker per engine, a native path hollow. A legend entry hides or shows an engine and path in the plots of its corpus; the pointer reads out a measurement and a click opens its model. A measurement without a time of the phase (it failed, timed out or was not read) is not drawn and is counted below the plots.</p>
+    ${sections}</section>`;
+  return { html, plots: shown };
+}
+
 function pager(page, pages, total) {
   const first = total ? (page - 1) * 100 + 1 : 0;
   const last = Math.min(total, page * 100);
@@ -566,11 +771,14 @@ async function renderResults() {
   const { rows, page, pages } = pageOf(sorted, state.page);
   state.page = page;
   const showDataset = !state.corpus;
-  const table = state.tab === "timings" ? timingTable(rows, filtered, showDataset) : agreementTable(rows, filtered, showDataset);
-  $("#panel").innerHTML = `${datasetNote(state.corpus)}${overviewHtml(filtered)}
-    <h2 class="section-title">${state.tab === "timings" ? "Timings" : "Agreement"}</h2>
+  const timings = state.tab === "timings";
+  const table = timings ? timingTable(rows, filtered, showDataset) : agreementTable(rows, filtered, showDataset);
+  const timing = timings ? timingPlotsHtml(filtered) : { html: "", plots: [] };
+  $("#panel").innerHTML = `${datasetNote(state.corpus)}${overviewHtml(filtered)}${timing.html}
+    <h2 class="section-title">${timings ? "Timings" : "Agreement"}</h2>
     <div class="panel-bar">${pager(page, pages, filtered.length)}</div>
-    <div class="table-wrap" tabindex="0" role="region" aria-label="${state.tab === "timings" ? "Timings" : "Agreement"}">${table}</div>`;
+    <div class="table-wrap" tabindex="0" role="region" aria-label="${timings ? "Timings" : "Agreement"}">${table}</div>`;
+  for (const { id, plot } of timing.plots) showTimingFigure(document.getElementById(id), plot);
 }
 
 // ------------------------------------------------------------------------------------------------

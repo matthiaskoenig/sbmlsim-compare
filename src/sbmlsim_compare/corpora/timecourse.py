@@ -349,6 +349,7 @@ def run_engines(
     """
     source = str(Path(model.source).relative_to(model.root))
     sha256 = m.file_sha256(model.source)
+    size = m.model_size(model.source)
     core: dict[str, dict[str, np.ndarray] | None] = {}
     documents: list[dict[str, Any]] = []
     #: the measurements of every run with the columns they simulated
@@ -380,6 +381,7 @@ def run_engines(
                 timings=timings,
                 agreement_core=against_core,
                 tags=run.tags,
+                size=size,
             )
             pending.setdefault(run.id, []).append((built, columns))
             return built
@@ -551,6 +553,7 @@ def failed_documents(
     """Get the measurements of a model which did not answer, one per run and engine."""
     source = str(Path(model.source).relative_to(model.root))
     sha256 = m.file_sha256(model.source) if Path(model.source).is_file() else None
+    size = m.model_size(model.source)
     return [
         m.measurement(
             corpus=corpus,
@@ -562,6 +565,7 @@ def failed_documents(
             engine=engine,
             status=m.status(m.FAILED, message, outcome),
             tags=run.tags,
+            size=size,
         )
         for engine in engines
         for run in model.runs

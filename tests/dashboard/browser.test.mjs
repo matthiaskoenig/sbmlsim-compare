@@ -48,6 +48,17 @@ const VARIANTS = {
   // the index lists a run whose run.json is not published
   unpublished: (path) => (path === `runs/${LATEST}/run.json` ? null : undefined),
   // a run.json of a shape the dashboard does not read
+  // the latest run with the size of every model, which runs since the size was recorded publish
+  sized: (path) => {
+    const found = path.match(/^runs\/[^/]+\/summary\/[^/]+\.json$/);
+    if (!found || !path.startsWith(`runs/${LATEST}/`)) return undefined;
+    const summary = fixture(path);
+    summary.models = summary.models.map((model, k) => ({
+      ...model,
+      size: { species: 2 + (k % 7) * 3, parameters: 1 + k, compartments: 1, reactions: k % 5, events: 0 },
+    }));
+    return summary;
+  },
   unreadable: (path) => {
     if (path !== `runs/${LATEST}/run.json`) return undefined;
     const { notes, datasets, ...run } = fixture(path);
@@ -388,6 +399,78 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       assert.deepEqual(browser.errors, []);
     });
   }
+  for (const [width, scheme] of [
+    [1440, "light"],
+    [390, "dark"],
+  ]) {
+    test(`the timing plots at ${width} px, ${scheme}, draw every engine and path over the size of the models`, async () => {
+      browser.errors.length = 0;
+      await browser.view(width, scheme);
+      await openVariant("sized", "?tab=timings&corpus=sbml-testsuite");
+      await browser.until("document.querySelectorAll('.timing-figure[data-drawn]').length === 2", "the timing plots");
+      const found = await browser.evaluate(`(() => {
+        const figures = [...document.querySelectorAll(".timing-figure")];
+        return { scroll: document.documentElement.scrollWidth, inner: innerWidth,
+          titles: figures.map((f) => f.querySelector(".charton-title, .sbmlsim-title, text")?.textContent),
+          legend: [...figures[0].querySelectorAll(".sbmlsim-legend-entry")].map((e) => e.dataset.legend),
+          buttons: figures.every((f) => [...f.querySelectorAll(".sbmlsim-legend-entry")].every((e) => e.getAttribute("role") === "button")),
+          fits: figures.every((f) => f.querySelector("svg").getBoundingClientRect().width <= f.clientWidth),
+          heights: figures.map((f) => Math.round(f.querySelector("svg").getBoundingClientRect().height)),
+          notes: document.querySelectorAll(".timing-notes li").length };
+      })()`);
+      assert.ok(found.scroll <= width && found.inner === width, `the page scrolls sideways: ${found.scroll} > ${width}`);
+      assert.deepEqual(found.legend, ["core/python", "roadrunner/python", "copasi/python", "amici/python"]);
+      assert.ok(found.buttons, "every legend entry is a button of the keyboard");
+      assert.ok(found.fits, "a figure fits its box");
+      // the smoke sets of the fixture are a few models, whose plots are lower
+      assert.ok(found.heights.every((h) => h >= 300), `the plots are tall: ${found.heights}`);
+      assert.equal(found.notes, 2);
+      // the pointer on a point of the engine core reads out its model, simulator, time and result
+      const readout = await browser.evaluate(`new Promise((done) => {
+        const figure = document.querySelector(".timing-figure");
+        const mark = figure.querySelector('[data-legend="core/python"] use');
+        const r = mark.getBoundingClientRect();
+        mark.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+        setTimeout(() => {
+          const tip = figure.querySelector(".timing-tooltip");
+          done({ shown: tip && !tip.hidden, text: tip?.textContent ?? "", inside: tip ? tip.getBoundingClientRect().right <= figure.getBoundingClientRect().right + 1 : false });
+        }, 200);
+      })`);
+      assert.ok(readout.shown, "the read-out is shown");
+      assert.match(readout.text, /simulator: core.*simulate: .*s.*species \+ parameters: \d+.*result: /);
+      assert.ok(readout.inside, "the read-out stays inside the figure");
+      // a legend entry hides its engine in both plots of the corpus
+      await browser.evaluate(`document.querySelector('.timing-figure .sbmlsim-legend-entry[data-legend="copasi/python"]').dispatchEvent(new MouseEvent("click", { bubbles: true }))`);
+      await browser.until(
+        `[...document.querySelectorAll(".timing-figure")].every((f) => f.querySelector('.sbmlsim-legend-entry[data-legend="copasi/python"]').getAttribute("aria-pressed") === "false")`,
+        "the engine hidden in both plots",
+      );
+      // a click on a point opens its model
+      const model = await browser.evaluate(`(() => {
+        const figure = document.querySelector(".timing-figure");
+        const mark = figure.querySelector('[data-legend="core/python"] use');
+        const r = mark.getBoundingClientRect();
+        mark.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+        return figure.querySelector(".timing-tooltip").firstChild.textContent;
+      })()`);
+      await browser.until(`location.search.includes("model=sbml-testsuite")`, "the model of the point");
+      assert.match(await browser.evaluate("location.search"), new RegExp(`model=sbml-testsuite%3A${model}`));
+      if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
+      assert.deepEqual(browser.errors, []);
+    });
+  }
+
+  test("a run which records no size of its models says so in place of the timing plots", async () => {
+    browser.errors.length = 0;
+    await browser.view(1440, "light");
+    await browser.open(`${base}?tab=timings&corpus=biomodels`);
+    await browser.until("document.querySelectorAll('#table tbody tr').length > 1", "the table");
+    const text = await browser.evaluate(`document.querySelector(".timing-plots").textContent`);
+    assert.match(text, /This run records no size of its models/);
+    assert.equal(await browser.evaluate("document.querySelectorAll('.timing-figure').length"), 0);
+    assert.deepEqual(browser.errors, []);
+  });
+
   /** Opens the dashboard of a variant and waits until it settled, with or without results. */
   async function openVariant(variant, search = "") {
     await browser.page("Page.navigate", { url: `${base.replace("/dashboard/", `/${variant}/dashboard/`)}${search}` });

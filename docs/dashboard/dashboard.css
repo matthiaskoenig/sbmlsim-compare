@@ -872,6 +872,52 @@ input:disabled,
   color: var(--ink-2);
 }
 
+/* the timing plots */
+
+.timing-plots {
+  margin-bottom: 24px;
+}
+
+.timing-intro {
+  margin: 0 0 12px;
+  max-width: 72em;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.timing-dataset + .timing-dataset {
+  margin-top: 20px;
+}
+
+.timing-dataset .section-title {
+  font-size: 15px;
+}
+
+.timing-figures {
+  display: grid;
+  gap: 12px;
+}
+
+.timing-figure.timing-hit {
+  cursor: pointer;
+}
+
+.timing-notes {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.timing-notes li + li {
+  margin-top: 2px;
+}
+
+.timing-notes strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 /* the detail of a model */
 
 .detail {

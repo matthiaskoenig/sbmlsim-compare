@@ -165,7 +165,7 @@ def test_a_run_is_published_with_its_versions_summaries_and_models(
     ]
     assert rows[2]["python_passed"] is False and rows[2]["python_worst"] == "A"
     assert summary["models"] == [
-        {"id": "m1", "key": publish.model_key("m1"), "timecourses": True}
+        {"id": "m1", "key": publish.model_key("m1"), "timecourses": True, "size": None}
     ]
 
     index = json.loads((root / "index.json").read_text())
@@ -218,6 +218,54 @@ def test_the_time_courses_of_a_model_are_thinned_and_stored_in_steps(
             kept = np.searchsorted(TIME, times - 1e-9)
             assert np.allclose(times, TIME[kept], atol=courses["time"]["step"])
             assert np.max(np.abs(values - expected[kept])) <= scale["step"]
+
+
+SIZE = {"species": 4, "parameters": 7, "compartments": 1, "reactions": 3, "events": 0}
+
+
+def test_the_size_of_a_model_is_published_with_its_summary(tmp_path: Path) -> None:
+    # the Python path records the size of its model, a native path does not:
+    # the native rows get the size of the same file, by its sha256
+    sha = "a" * 64
+    corpus = _corpus_run()
+    for document in corpus:
+        document["model"]["sha256"] = sha
+        document["model"]["size"] = dict(SIZE)
+    other = _corpus_run("m2")
+    native = [_native("core", "rust"), _native("roadrunner", "cpp")]
+    for document in native:
+        document["model"]["sha256"] = sha
+    published = publish.publish(
+        [
+            _write([*corpus, *other], tmp_path / "measurements"),
+            _write(native, tmp_path / "native"),
+        ],
+        tmp_path / "published",
+        "7",
+        created=_created(29),
+    )
+
+    def models(dataset: str) -> dict[str, dict | None]:
+        summary = json.loads(
+            (published.directory / "summary" / f"{dataset}.json").read_text()
+        )
+        return {model["id"]: model["size"] for model in summary["models"]}
+
+    assert models("biomodels") == {"m1": SIZE, "m2": None}
+    assert models("native-biomodels") == {"m1": SIZE}
+    assert {d["id"]: d["sized"] for d in published.run["datasets"]} == {
+        "biomodels": 1,
+        "native-biomodels": 1,
+    }
+    model = json.loads(
+        (
+            published.directory
+            / "models"
+            / "biomodels"
+            / f"{publish.model_key('m1')}.json"
+        ).read_text()
+    )
+    assert model["model"]["size"] == SIZE
 
 
 def test_the_first_measurement_of_a_model_engine_and_path_is_kept(
