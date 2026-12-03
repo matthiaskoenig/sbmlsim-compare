@@ -26,7 +26,6 @@ import xarray as xr
 from sbmlsim.result import ScanResult
 
 from sbmlsim_compare.engine import Engine
-from sbmlsim_compare.measurement import cpu
 from sbmlsim_compare.runner import run, simulate
 from tests.engines import require
 from tests.equivalence_cases import (
@@ -151,53 +150,19 @@ def test_a_scan_of_copasi_is_the_one_of_sbmlsim(case: str, tmp_path: Path) -> No
         )
 
 
-#: the relative difference of a scan of AMICI to its record on a CPU with
-#: AVX-512. AMICI is compiled from source on the machine it runs on, and the
-#: records were written on a CPU without AVX-512 (an Intel Core i7-12700): on
-#: such a CPU (also an AMD EPYC 7763) AMICI gives their numbers bitwise, on an
-#: AMD EPYC 9V74 runner with AVX-512 the case `events` differs by at most
-#: 7e-10 relative (2.6e-9 absolute of values near 4) and 9 of its 1399 steps of
-#: the integrator by 3e-10 in their time, while `demo` stays bitwise
-AMICI_AVX512_RTOL = 1e-8
-
-
-def _avx512() -> bool:
-    """Whether the CPU of this machine has AVX-512, which the machine of the records had not."""
-    return "avx512f" in cpu()["features"]
-
-
-def _close_to_record(
-    result: ScanResult, record: Path, tmp_path: Path, rtol: float
-) -> None:
-    """Assert that a scan is its record but for its numbers, which agree within `rtol` of their scale."""
-    got, expected = _read_back(result, tmp_path).ds, ScanResult.from_netcdf(record).ds
-    assert got.attrs == expected.attrs
-    assert list(got.data_vars) == list(expected.data_vars)
-    xr.testing.assert_identical(got.coords.to_dataset(), expected.coords.to_dataset())
-    for name in expected.data_vars:
-        values = expected[name].values
-        assert got[name].dims == expected[name].dims, name
-        scale = float(np.nanmax(np.abs(values))) if np.isfinite(values).any() else 0.0
-        np.testing.assert_allclose(
-            got[name].values, values, rtol=rtol, atol=rtol * scale, err_msg=name
-        )
-
-
 @pytest.mark.parametrize("case", AMICI_CASES)
 def test_a_scan_of_amici_is_the_one_of_sbmlsim(case: str, tmp_path: Path) -> None:
     """AMICI, which is deterministic, gives the numbers of sbmlsim's AMICI.
 
-    Bitwise on a CPU without AVX-512, as the machine of the records; within
-    `AMICI_AVX512_RTOL` on one with it, see there.
+    Bitwise on every machine: AMICI and the model are compiled without a
+    fused multiply-add (`model_amici.COMPILE_FLAGS`), which the gcc of a
+    hosted runner of GitHub (x86-64-v3) contracted by default, so the case
+    `events` differed there from its record by up to 7e-10 relative.
     """
     require(Engine.AMICI)
     model, _, _ = cases()[case]
     result = run("amici", model, scan_of(case))
-    record = record_name("scan", case, "amici", ".nc")
-    if _avx512():
-        _close_to_record(result, record, tmp_path, AMICI_AVX512_RTOL)
-    else:
-        _equal_to_record(result, record, tmp_path)
+    _equal_to_record(result, record_name("scan", case, "amici", ".nc"), tmp_path)
 
 
 def test_the_records_are_the_ones_of_the_manifest() -> None:
