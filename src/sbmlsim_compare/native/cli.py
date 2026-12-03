@@ -119,10 +119,9 @@ def main(argv: list[str]) -> int:
 
         print(roadrunner_build.commit_of())
         return 0
-    from sbmlsim_compare import measurement
 
-    result = native_check.check(
-        measurement.read(arguments.measurements),
+    result = native_check.check_directory(
+        arguments.measurements,
         arguments.paths,
         arguments.tasks,
         arguments.baselines,

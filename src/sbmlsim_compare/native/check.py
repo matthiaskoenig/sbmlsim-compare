@@ -746,17 +746,54 @@ def check(
     Returns:
         The check.
     """
-    by_model: dict[tuple[str, str], dict[tuple[str, str], Mapping[str, Any]]] = (
-        defaultdict(dict)
-    )
-    versions: dict[str, str] = {}
+    by_model: dict[tuple[str, str], list[Mapping[str, Any]]] = defaultdict(list)
     for document in documents:
-        if "task" not in document:
-            continue  # a measurement of the Python benchmark or of a corpus
-        m.validate(document)
-        key = (document["corpus"]["name"], str(document["model"]["id"]))
-        by_model[key][document["engine"]["name"], document["path"]] = document
-        versions[key[0]] = document["corpus"]["version"]
+        if "task" in document:
+            key = (document["corpus"]["name"], str(document["model"]["id"]))
+            by_model[key].append(document)
+    return _check_models(
+        (by_model[key] for key in sorted(by_model)),
+        paths,
+        tasks_directory,
+        baselines,
+        allow_other_build,
+    )
+
+
+def check_directory(
+    out: Path,
+    paths: Sequence[str] = tuple(PATH_ENGINES),
+    tasks_directory: Path | None = None,
+    baselines: Path = BASELINES,
+    allow_other_build: bool = False,
+) -> CheckResult:
+    """Check the measurements of a directory model by model, see `check`.
+
+    The measurements of one model are held at a time (`measurement.read_by_model`)
+    and of the tasks their sha256 and what the C++ harness reads of them: the
+    native benchmark of BioModels writes gigabytes of measurements and tasks,
+    more than the memory of a runner holds at once, whose check ended the
+    runner. The result is the one of `check` of all of them.
+    """
+    return _check_models(
+        m.read_by_model(out), paths, tasks_directory, baselines, allow_other_build
+    )
+
+
+def _task_summary(task: Mapping[str, Any]) -> dict[str, Any]:
+    """Get what the check reads of a task: its sha256 and the block of roadrunner."""
+    return {"sha256": task.get("sha256"), "roadrunner": task.get("roadrunner")}
+
+
+def _check_models(
+    models: Iterable[Sequence[Mapping[str, Any]]],
+    paths: Sequence[str],
+    tasks_directory: Path | None,
+    baselines: Path,
+    allow_other_build: bool,
+) -> CheckResult:
+    """Check the measurements of models, given the ones of a model at a time, see `check`."""
+    versions: dict[str, str] = {}
     found_tasks: dict[tuple[str, str], dict[str, Any]] = {}
     complete: set[str] = set()
     if tasks_directory is not None:
@@ -767,15 +804,22 @@ def check(
         for file in tasks.task_files(tasks_directory):
             task = tasks.read_task(file)
             key = (task["corpus"]["name"], str(task["model"]["id"]))
-            found_tasks[key] = task
+            found_tasks[key] = _task_summary(task)
             versions.setdefault(key[0], task["corpus"]["version"])
-            by_model.setdefault(key, {})
     natives = [p for p in NATIVE_PAIRS if p in paths]
-    known = read_baselines(baselines, {corpus for corpus, _ in by_model})
+    known: dict[str, dict[str, Any]] = {}
+    looked: set[str] = set()
     rows: list[Row] = []
     compared = 0
-    for corpus, model in sorted(by_model):
-        found = by_model[corpus, model]
+    seen: set[tuple[str, str]] = set()
+
+    def model_rows(
+        corpus: str, model: str, found: Mapping[tuple[str, str], Mapping[str, Any]]
+    ) -> None:
+        nonlocal compared
+        if corpus not in looked:
+            looked.add(corpus)
+            known.update(read_baselines(baselines, {corpus}))
         task = found_tasks.get((corpus, model))
         task_sha = None if task is None else task["sha256"]
         for engine in dict.fromkeys(NATIVE_PAIRS[p][0] for p in ["rust", *natives]):
@@ -808,6 +852,28 @@ def check(
                     known,
                 )
             )
+
+    for documents in models:
+        by_key: dict[tuple[str, str], dict[tuple[str, str], Mapping[str, Any]]] = (
+            defaultdict(dict)
+        )
+        for document in documents:
+            if "task" not in document:
+                continue  # a measurement of the Python benchmark or of a corpus
+            m.validate(document)
+            key = (document["corpus"]["name"], str(document["model"]["id"]))
+            by_key[key][document["engine"]["name"], document["path"]] = document
+            versions[key[0]] = document["corpus"]["version"]
+        for (corpus, model), found in by_key.items():
+            seen.add((corpus, model))
+            model_rows(corpus, model, found)
+    for corpus, model in sorted(set(found_tasks) - seen):
+        model_rows(corpus, model, {})
+    # the rows in the order of the models, the rows of a model in their order
+    order = {
+        key: k for k, key in enumerate(sorted({(r.corpus, r.model) for r in rows}))
+    }
+    rows.sort(key=lambda r: order[r.corpus, r.model])
     return CheckResult(
         rows=rows, compared=compared, versions=versions, complete=complete
     )
@@ -844,8 +910,11 @@ def record_agreements(result: CheckResult, out: Path) -> list[Path]:
         (r.corpus, r.model, r.path, r.against): r for r in result.rows if r.agreement
     }
     written = []
-    for document in list(m.read(out)):
-        if "task" not in document or document["path"] == "python":
+    # one measurement at a time: the files are listed first, since every one
+    # written replaces its file
+    for file in sorted(Path(out).rglob("*.json")):
+        document = m.load_measurement(file)
+        if document is None or "task" not in document or document["path"] == "python":
             continue
         key = (
             document["corpus"]["name"],
