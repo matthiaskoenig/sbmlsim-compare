@@ -409,10 +409,13 @@ jobs:
         echo "ROADRUNNER_WORKSPACE=$HOME/roadrunner/$commit" >> "$GITHUB_ENV"
     - name: Restore the build of libroadrunner
       id: roadrunner-cache
+      # an entry per commit and version of build_roadrunner.sh, whose flags are
+      # part of the build: a build of the default compiler of the runner
+      # (x86-64-v3 with fused multiply-adds) differs from the wheel (#20)
       uses: actions/cache/restore@v4
       with:
         path: ~/roadrunner
-        key: roadrunner-${{ env.ROADRUNNER_COMMIT }}
+        key: roadrunner-${{ env.ROADRUNNER_COMMIT }}-${{ hashFiles('native/cpp/build_roadrunner.sh') }}
     - name: Build libroadrunner and the C++ path
       # build_roadrunner.sh clones nothing when the cache holds the commit
       run: |
@@ -428,7 +431,7 @@ jobs:
       uses: actions/cache/save@v4
       with:
         path: ~/roadrunner
-        key: roadrunner-${{ env.ROADRUNNER_COMMIT }}
+        key: roadrunner-${{ env.ROADRUNNER_COMMIT }}-${{ hashFiles('native/cpp/build_roadrunner.sh') }}
     - name: Test the C++ path against the Python path of roadrunner
       if: ${{ matrix.corpus == 'benchmark' }}
       env:

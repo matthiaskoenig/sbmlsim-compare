@@ -13,14 +13,25 @@
 #
 # The install is <workspace>/install and LLVM <workspace>/llvm, which `native/cpp` is
 # configured with (-DROADRUNNER_INSTALL_PREFIX, -DLLVM_INSTALL_PREFIX). The commit is written
-# to <workspace>/install/COMMIT and the revision which was asked for (-c) to REVISION, which
-# every measurement of the C++ path records. Needs git, curl, unzip, cmake and a C++17
-# compiler.
+# to <workspace>/install/COMMIT, the revision which was asked for (-c) to REVISION, which
+# every measurement of the C++ path records, and the flags of the compilation (`FLAGS`) to
+# FLAGS, which the harness is compiled with as well. A workspace whose install has another
+# commit or other flags is built again. Needs git, curl, unzip, cmake and a C++17 compiler.
 set -euo pipefail
 
 #: the commit of the build 2.12.0.dev757 of the develop branch (BuildRoadRunner run 757)
 ROADRUNNER_COMMIT=edc2a7bb292cdf1879a542a613813718ce3eeb73
 REPOSITORY=https://github.com/sys-bio/roadrunner
+#: the flags of every C and C++ compilation of libroadrunner and of the harness: no fused
+#: multiply-add contracted from a multiplication and an addition, and on x86-64 the baseline of
+#: every x86-64 CPU. The compiler of a hosted runner of GitHub (Ubuntu 26.04, the architecture
+#: variant amd64v3) targets x86-64-v3 by default and contracts, which moved the C++ path away
+#: from the wheel of the Python path (gcc 11 of manylinux at x86-64) by up to a relative 0.11
+#: (issue #20); with these flags both agree bitwise on every machine
+case "$(uname -m)" in
+    x86_64) FLAGS="-march=x86-64 -ffp-contract=off" ;;
+    *) FLAGS="-ffp-contract=off" ;;
+esac
 
 commit=$ROADRUNNER_COMMIT ws=
 while getopts c:w: opt; do
@@ -31,10 +42,16 @@ while getopts c:w: opt; do
     esac
 done
 
+# whether the install of a workspace is the build of a commit with the flags of this script
+installed() {
+    [ -f "$1/install/COMMIT" ] && [ "$(cat "$1/install/COMMIT")" = "$2" ] \
+        && [ -f "$1/install/FLAGS" ] && [ "$(cat "$1/install/FLAGS")" = "$FLAGS" ]
+}
+
 # a full commit whose install the workspace holds needs no clone (a cached build)
 if [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
     cached=${ws:-$HOME/.cache/sbmlsim-compare/roadrunner/$commit}
-    if [ -f "$cached/install/COMMIT" ] && [ "$(cat "$cached/install/COMMIT")" = "$commit" ]; then
+    if installed "$cached" "$commit"; then
         echo "$commit" > "$cached/install/REVISION"
         echo "roadrunner $commit is installed in $cached/install"
         exit 0
@@ -48,19 +65,22 @@ git -C "$src_tmp/roadrunner" checkout --quiet "$commit"
 resolved=$(git -C "$src_tmp/roadrunner" rev-parse HEAD)
 ws=${ws:-$HOME/.cache/sbmlsim-compare/roadrunner/$resolved}
 
-if [ -f "$ws/install/COMMIT" ] && [ "$(cat "$ws/install/COMMIT")" = "$resolved" ]; then
+if installed "$ws" "$resolved"; then
     echo "$commit" > "$ws/install/REVISION"
     echo "roadrunner $resolved is installed in $ws/install"
     exit 0
 fi
 mkdir -p "$ws"
-rm -rf "$ws/src"
+# an install of another commit or other flags is no part of the new one
+rm -rf "$ws/src" "$ws/install"
 mv "$src_tmp/roadrunner" "$ws/src"
 # the plug-ins, the tests and the python bindings are no part of the C++ API the harness links
 bash "$ws/src/scripts/build_roadrunner.sh" -t Release -w "$ws" -- \
-    -DBUILD_RR_PLUGINS=OFF -DBUILD_TESTS=OFF -DBUILD_PYTHON=OFF
+    -DBUILD_RR_PLUGINS=OFF -DBUILD_TESTS=OFF -DBUILD_PYTHON=OFF \
+    "-DCMAKE_C_FLAGS=$FLAGS" "-DCMAKE_CXX_FLAGS=$FLAGS"
 # the build tree is several gigabytes and no part of the install
 rm -rf "$ws/build"
 echo "$resolved" > "$ws/install/COMMIT"
 echo "$commit" > "$ws/install/REVISION"
+echo "$FLAGS" > "$ws/install/FLAGS"
 echo "roadrunner $resolved is installed in $ws/install"
