@@ -33,7 +33,8 @@ jobs:
     name: measure (hu-gpu)
     # the runner refuses every other job as well, this keeps them from being queued for it
     if: ${{ github.ref == 'refs/heads/develop' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    runs-on: [self-hosted, hu-gpu-benchmark]
+    # the one label of the runner of the machine (register.sh, without the default labels)
+    runs-on: hu-gpu-benchmark
     # the wait for a quiet machine is at most six hours, the measurement about two
     timeout-minutes: 600
     steps:

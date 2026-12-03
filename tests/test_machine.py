@@ -173,7 +173,7 @@ def test_the_benchmark_runs_on_the_machine_for_its_schedule_and_by_hand_only() -
     assert set(triggers) == {"schedule", "workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
     measure = workflow["jobs"]["measure"]
-    assert measure["runs-on"] == ["self-hosted", "hu-gpu-benchmark"]
+    assert measure["runs-on"] == "hu-gpu-benchmark"
     assert "refs/heads/develop" in measure["if"] and "pull_request" not in measure["if"]
     assert "permissions" not in measure
     assert measure["steps"][0]["with"]["persist-credentials"] is False
