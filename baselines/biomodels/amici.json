@@ -976,17 +976,19 @@
   },
   "BIOMD0000000469": {
    "outcomes": [
+    "pass",
     "simulation_error",
     "time_limit"
    ],
-   "reason": "the worker of the entry ends when the memory of the machine runs out (the compilation and the simulation of AMICI take several GB, 22 GB for BIOMD0000000429), which depends on the machine and on the entries which run beside it; alone on a workstation it stops with an error of the integration"
+   "reason": "outcome depends on the time limit: pass on hu-gpu, time_limit within the 1800 s of the GitHub runners; alone on a workstation whose memory runs out it stops with an error of the integration (simulation_error)"
   },
   "BIOMD0000000470": {
    "outcomes": [
+    "pass",
     "simulation_error",
     "time_limit"
    ],
-   "reason": "the worker of the entry ends when the memory of the machine runs out (the compilation and the simulation of AMICI take several GB, 22 GB for BIOMD0000000429), which depends on the machine and on the entries which run beside it; alone on a workstation it stops with an error of the integration"
+   "reason": "outcome depends on the time limit: pass on hu-gpu, time_limit within the 1800 s of the GitHub runners; alone on a workstation whose memory runs out it stops with an error of the integration (simulation_error)"
   },
   "BIOMD0000000472": {
    "outcomes": [
