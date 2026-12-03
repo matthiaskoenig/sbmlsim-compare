@@ -12,7 +12,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-token=$(grep -oE '[A-Za-z0-9_-]{20,}' | head -n 1 || true)
+token=$(grep -oE '[A-Z0-9]{20,}' | head -n 1 || true)
 if [ -z "$token" ]; then
     echo "no registration token on stdin" >&2
     exit 2
