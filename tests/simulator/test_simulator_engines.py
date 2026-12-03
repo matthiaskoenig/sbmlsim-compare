@@ -31,7 +31,7 @@ from sbmlsim_compare.engine import DEFAULT_ENGINE, Engine
 from sbmlsim_compare.model import RoadrunnerSBMLModel
 from sbmlsim_compare.simulator import Simulator
 from sbmlsim_compare.simulator.worker import ModelSpec
-from tests.engines import COPASI_449_LANDING, OTHER_ENGINES, model_class, require
+from tests.engines import COPASI_449_FIRST_START, OTHER_ENGINES, model_class, require
 from tests.simulator.models import (
     PREINIT_FORMULAS,
     auc_of_c,
@@ -613,7 +613,9 @@ def test_a_trigger_of_the_time_at_the_horizons_of_a_steady_state_fires_once(
     its start.
     """
     if other_engine is Engine.COPASI and operator == ">":
-        request.applymarker(pytest.mark.xfail(strict=True, reason=COPASI_449_LANDING))
+        request.applymarker(
+            pytest.mark.xfail(strict=True, reason=COPASI_449_FIRST_START)
+        )
     model = AbstractModel(
         source=sbml(TIME_TRIGGER.replace("OPERATOR", operator)),
         selections=["time", "n", "X"],
