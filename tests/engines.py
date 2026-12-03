@@ -28,8 +28,9 @@ OTHER_ENGINES: list[Engine] = [Engine.COPASI, Engine.AMICI]
 #: 4.48.311 missed the crossing, which the executor fired. The tests are strict
 #: expected failures, so a release of COPASI which fixes it shows up.
 COPASI_449_LANDING = (
-    "python-copasi 4.49.312 fires an event again and again when another event "
-    "sets its trigger exactly to its threshold (internal step limit exceeded)"
+    "COPASI 4.49 fires an event again when another event lands its trigger operand "
+    "exactly on its threshold (upstream bug), reproducer "
+    "tests/data/copasi_landing/reset.xml"
 )
 
 #: the module of the extra of an engine
