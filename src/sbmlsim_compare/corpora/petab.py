@@ -726,6 +726,26 @@ def _columns(evaluation: Evaluation) -> dict[str, np.ndarray]:
     return {name: np.asarray(v, dtype=float) for name, v in columns.items()}
 
 
+def model_size(problem: Problem) -> dict[str, int] | None:
+    """Get the size of the SBML model of a problem (`measurement.model_size`).
+
+    The first model of the `model_files` of its YAML whose language is SBML;
+    `None` for a problem without a YAML file or an SBML model.
+    """
+    if problem.yaml_file is None:
+        return None
+    try:
+        config = yaml.safe_load(problem.yaml_file.read_text(encoding="utf-8")) or {}
+    except OSError, yaml.YAMLError:
+        return None
+    for entry in (config.get("model_files") or {}).values():
+        if isinstance(entry, dict) and str(entry.get("language", "sbml")) == "sbml":
+            location = entry.get("location")
+            if location:
+                return m.model_size(problem.yaml_file.parent / str(location))
+    return None
+
+
 def tolerances(settings: Any) -> tuple[float, float]:
     """Get the absolute and relative tolerance of the settings of a problem.
 
@@ -764,6 +784,7 @@ def run_problem(
     reference_file = (
         str(problem.yaml_file.relative_to(problem.root)) if problem.yaml_file else None
     )
+    size = model_size(problem)
     simulation: dict[str, Any] = {
         "kind": "petab",
         "tolerances": {"absolute": absolute, "relative": relative},
@@ -790,6 +811,7 @@ def run_problem(
             agreement_core=against_core,
             agreement_reference=reference,
             values=values,
+            size=size,
         )
 
     if problem.yaml_file is None:
@@ -886,6 +908,7 @@ def failed_documents(
     reference_file = (
         str(problem.yaml_file.relative_to(problem.root)) if problem.yaml_file else None
     )
+    size = model_size(problem)
     return [
         m.measurement(
             corpus=problem.corpus,
@@ -900,6 +923,7 @@ def failed_documents(
             },
             engine=engine,
             status=m.status(m.FAILED, message, outcome),
+            size=size,
         )
         for engine in engines
     ]

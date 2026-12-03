@@ -39,6 +39,9 @@ def test_a_case_of_the_suite_passes_on_the_core_and_roadrunner(
         )
     assert core["agreement"]["core"] is None
     assert roadrunner["agreement"]["core"]["passed"]
+    # the size of the SBML model the YAML of the problem names
+    assert core["model"]["size"] == roadrunner["model"]["size"]
+    assert core["model"]["size"]["species"] >= 1
     # roadrunner gives the log-likelihood of the core through its own simulations
     assert math.isclose(
         core["values"]["llh"], roadrunner["values"]["llh"], rel_tol=1e-8
@@ -52,6 +55,7 @@ def test_a_case_which_was_not_converted_is_its_outcome(corpora: Path) -> None:
     m.validate(document)
     assert document["status"]["outcome"] == p.CONVERSION
     assert "petab1to2" in document["status"]["message"]
+    assert "size" not in document["model"]
 
 
 def test_a_problem_of_the_collection_passes_with_the_log_likelihood_of_amici(

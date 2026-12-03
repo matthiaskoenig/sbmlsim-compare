@@ -37,6 +37,14 @@ def test_a_case_passes_on_the_core_and_roadrunner_which_is_compared_with_it(
         assert document["model"]["source"] == "00001/00001-sbml-l3v2.xml"
         assert document["simulation"]["reference"] == "00001/00001-settings.txt"
         assert {"load", "simulate"} <= set(document["timings"])
+        # case 00001: S1 -> S2 in compartment C with k1
+        assert document["model"]["size"] == {
+            "species": 2,
+            "parameters": 1,
+            "compartments": 1,
+            "reactions": 1,
+            "events": 0,
+        }
     assert core["agreement"]["core"] is None
     against = roadrunner["agreement"]["core"]
     assert against["passed"] and against["max_rel"] < 1e-6

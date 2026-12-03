@@ -158,6 +158,7 @@ def measure_task(path: Path) -> list[dict[str, Any]]:
         timings=timings,
         values={key: float(value) for key, value in config.items()},
         tags=task["model"]["tags"],
+        size=m.model_size(model.source),
     )
     document["task"] = {"file": task["file"], "sha256": task["sha256"]}
     document["outputs"] = {
@@ -220,6 +221,7 @@ def _roadrunner_document(
         timings=timings,
         values={key: float(value) for key, value in config.items()},
         tags=task["model"]["tags"],
+        size=m.model_size(model.source),
     )
     document["task"] = {"file": task["file"], "sha256": task["sha256"]}
     if roadrunner.model is not None:

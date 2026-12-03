@@ -380,6 +380,7 @@ def run_case(
             agreement_core=against_core,
             agreement_reference=reference,
             tags=case.tags,
+            size=m.model_size(case.model_file),
         )
 
     sbml, conversion_error = case.sbml()
@@ -585,6 +586,7 @@ def failed_documents(
             engine=engine,
             status=m.status(m.FAILED, message, outcome),
             tags=case.tags,
+            size=m.model_size(case.model_file),
         )
         for engine in engines
     ]

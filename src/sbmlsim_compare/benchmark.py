@@ -1427,6 +1427,7 @@ def measurements(
             "source": _source(benchmark, root),
             "sha256": m.file_sha256(Path(benchmark.source)),
             "simulation": simulation,
+            "size": m.model_size(Path(benchmark.source)),
         }
         for engine in ENGINES:
             row = result.rows.get((name, engine))

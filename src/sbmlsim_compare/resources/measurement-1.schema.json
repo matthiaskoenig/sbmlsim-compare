@@ -26,7 +26,20 @@
         "id": {"type": "string", "description": "the id of the model in its corpus, e.g. 00001 or v1/sbml/0001"},
         "source": {"type": "string", "description": "the file of the model relative to the root of its corpus"},
         "sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$", "description": "the sha256 of the file of the model, null when there is no file"},
-        "tags": {"type": "array", "items": {"type": "string"}, "description": "tags of the model in its corpus, e.g. the component tags of a case"}
+        "tags": {"type": "array", "items": {"type": "string"}, "description": "tags of the model in its corpus, e.g. the component tags of a case"},
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["species", "parameters", "compartments", "reactions", "events"],
+          "properties": {
+            "species": {"type": "integer", "minimum": 0},
+            "parameters": {"type": "integer", "minimum": 0, "description": "the global parameters"},
+            "compartments": {"type": "integer", "minimum": 0},
+            "reactions": {"type": "integer", "minimum": 0},
+            "events": {"type": "integer", "minimum": 0}
+          },
+          "description": "the size of the SBML model of the measurement, a hierarchical model flattened (measurement.model_size); absent where the runner read no SBML file"
+        }
       }
     },
     "simulation": {

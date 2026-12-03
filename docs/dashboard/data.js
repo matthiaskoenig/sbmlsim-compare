@@ -108,6 +108,7 @@ export function rowsOf(summary) {
     row.model = model.id;
     row.key = model.key;
     row.timecourses = model.timecourses;
+    row.size = model.size ?? null;
     return row;
   });
 }
@@ -659,6 +660,211 @@ export function historySpec(index, state, width, theme = "light") {
     legend: { scope: "plot", position: "bottom" },
     plots,
   };
+}
+
+/** The phases the timing plots draw, in their order, with the titles of their plots. */
+export const TIMING_PHASES = [
+  { phase: "simulate", title: "Simulation time" },
+  { phase: "load", title: "Load time" },
+];
+
+/** The label of the x axis of the timing plots, the measure of the size of a model. */
+export const SIZE_LABEL = "species + parameters";
+
+/**
+ * The size of a model the timing plots draw it at: its species and global parameters, `null`
+ * for a model without a recorded size or of none, which a log axis cannot place.
+ *
+ * @param {object|null} size the `size` of the model of a summary
+ * @returns {number|null} the size
+ */
+export function modelSize(size) {
+  if (!size) return null;
+  const n = (size.species ?? 0) + (size.parameters ?? 0);
+  return n > 0 ? n : null;
+}
+
+/** The order of an engine and a path, the engine core first. */
+function seriesOrder(a, b) {
+  return ENGINES.indexOf(a.engine) - ENGINES.indexOf(b.engine) || PATHS.indexOf(a.path) - PATHS.indexOf(b.path);
+}
+
+/**
+ * The points of a timing plot: per engine and path the rows which have a time of the phase and
+ * a size, and the rows which are not drawn, counted by engine and path with their results, so a
+ * failed or timed-out run is never mixed in silently.
+ *
+ * @param {object[]} rows the rows of one dataset (`rowsOf`)
+ * @param {string} phase the phase, e.g. `simulate`
+ * @returns {{series: {engine: string, path: string, group: string, points: {x: number, y: number, row: object}[]}[],
+ *   missing: {engine: string, path: string, count: number, results: Object<string, number>}[], unsized: number, drawn: number}}
+ */
+export function timingPoints(rows, phase) {
+  const series = new Map();
+  const missing = new Map();
+  let unsized = 0;
+  let drawn = 0;
+  for (const row of rows) {
+    const group = `${row.engine}/${row.path}`;
+    const y = row[`t:${phase}`];
+    if (y == null || !(y > 0)) {
+      if (!missing.has(group)) missing.set(group, { engine: row.engine, path: row.path, count: 0, results: {} });
+      const entry = missing.get(group);
+      entry.count += 1;
+      entry.results[row.result] = (entry.results[row.result] ?? 0) + 1;
+      continue;
+    }
+    const x = modelSize(row.size);
+    if (x == null) {
+      unsized += 1;
+      continue;
+    }
+    if (!series.has(group)) series.set(group, { engine: row.engine, path: row.path, group, points: [] });
+    series.get(group).points.push({ x, y, row });
+    drawn += 1;
+  }
+  return {
+    series: [...series.values()].sort(seriesOrder),
+    missing: [...missing.values()].sort(seriesOrder),
+    unsized,
+    drawn,
+  };
+}
+
+/**
+ * The height of a timing plot on a page of a width, its title, axes and panel; a plot of a few
+ * models, e.g. the models of the native benchmark, is lower.
+ */
+export function timingPlotHeight(width, models = Infinity) {
+  const height = width < 560 ? 460 : width < 880 ? 480 : 580;
+  return models < FEW_MODELS ? Math.round(height * 0.66) : height;
+}
+
+/** The models below which a timing plot is lower. */
+const FEW_MODELS = 20;
+
+/**
+ * The marker of an engine and a path in a timing plot: the shape of the engine, a native path
+ * hollow, smaller on a narrow page, where the points of a corpus lie closer.
+ */
+function timingMarker(engine, path, theme, width) {
+  const color = engineColor(engine, theme);
+  const type = ENGINE_MARKERS[engine]?.type ?? "circle";
+  const base = width < 560 ? 5 : width < 880 ? 6 : 7;
+  // a triangle and a diamond cover less than a circle of their size
+  const size = type === "circle" || type === "square" ? base : base + 1.5;
+  return path === "python"
+    ? { type, size, fill: color, edge: color, edge_width: 1 }
+    : { type, size, fill: "none", edge: color, edge_width: 1.5 };
+}
+
+/**
+ * The timing plots of the rows of one dataset: a plot per phase of `TIMING_PHASES` the rows
+ * have a time of, each with its points (`timingPoints`).
+ *
+ * @param {object[]} rows the rows of one dataset
+ * @returns {{id: string, phase: string, title: string, data: object}[]} the plots
+ */
+export function timingPlots(rows) {
+  return TIMING_PHASES.filter(({ phase }) => rows.some((row) => row[`t:${phase}`] != null)).map(({ phase, title }) => ({
+    id: `timing-${phase}`,
+    phase,
+    title,
+    data: timingPoints(rows, phase),
+  }));
+}
+
+/**
+ * The figure of a timing plot: the time of every measurement over the size of its model, both
+ * on log axes; a colour and a marker per engine, a native path hollow, the engine core drawn on
+ * top and listed first.
+ *
+ * @param {{id: string, phase: string, title: string, data: object}} plot a plot of `timingPlots`
+ * @param {number} width the width in pixels
+ * @param {"light"|"dark"} theme the theme the colours are for
+ * @returns {object|null} the `figure/1` spec, `null` for a plot without a point
+ */
+export function timingSpec(plot, width, theme = "light") {
+  const { series, drawn } = plot.data;
+  if (!drawn) return null;
+  return {
+    contract: "figure/1",
+    width: Math.max(240, Math.floor(width)),
+    height: timingPlotHeight(width, new Set(series.flatMap((s) => s.points.map((p) => p.row.model))).size),
+    grid: { rows: 1, columns: 1 },
+    legend: { scope: "plot", position: "bottom" },
+    plots: [
+      {
+        id: plot.id,
+        row: 0,
+        column: 0,
+        title: plot.title,
+        legend_order: series.map((s) => s.group),
+        x: { label: SIZE_LABEL, scale: "log", max_decades: 12 },
+        y: { label: plot.phase, unit: "s", scale: "log", max_decades: 12 },
+        // the engine core last, so it is drawn on top
+        elements: [...series].reverse().map((s) => ({
+          id: `${plot.id}/${s.group}`,
+          kind: "curve",
+          label: lineLabel(s.engine, s.path),
+          legend: s.group,
+          x: s.points.map((p) => p.x),
+          y: s.points.map((p) => p.y),
+          style: {
+            color: engineColor(s.engine, theme),
+            opacity: 0.85,
+            line: { type: "none" },
+            marker: timingMarker(s.engine, s.path, theme, width),
+          },
+        })),
+      },
+    ],
+  };
+}
+
+/**
+ * The point of a timing plot nearest to a pixel within a reach: the scales of the drawn plots
+ * (`geometry` of the renderer) place every point of the shown series.
+ *
+ * @param {{plots: object[]}} geometry the geometry of the drawn figure
+ * @param {{id: string, data: object}[]} plots the plots of `timingSpec`
+ * @param {number} x the pixel of the figure
+ * @param {number} y the pixel of the figure
+ * @param {Set<string>} hidden the legend groups which are hidden
+ * @param {number} [radius] the reach in pixels
+ * @returns {{plot: string, group: string, point: object}|null} the point
+ */
+export function nearestTimingPoint(geometry, plots, x, y, hidden, radius = 8) {
+  const place = (scale, value, low, length) => {
+    if (!scale) return NaN;
+    const at =
+      scale.kind === "log"
+        ? (Math.log10(value) - Math.log10(scale.low)) / (Math.log10(scale.high) - Math.log10(scale.low))
+        : (value - scale.low) / (scale.high - scale.low);
+    return low + (scale.reverse ? 1 - at : at) * length;
+  };
+  let best = null;
+  let bestDistance = radius * radius;
+  for (const drawn of geometry.plots) {
+    const { rect } = drawn;
+    if (x < rect.x - radius || x > rect.x + rect.width + radius || y < rect.y - radius || y > rect.y + rect.height + radius) continue;
+    const plot = plots.find((p) => p.id === drawn.id);
+    if (!plot) continue;
+    for (const s of plot.data.series) {
+      if (hidden.has(s.group)) continue;
+      for (const point of s.points) {
+        const px = place(drawn.x, point.x, rect.x, rect.width);
+        // the y axis grows upwards
+        const py = rect.y + rect.height - (place(drawn.y, point.y, 0, rect.height));
+        const distance = (px - x) ** 2 + (py - y) ** 2;
+        if (distance <= bestDistance) {
+          bestDistance = distance;
+          best = { plot: plot.id, group: s.group, point };
+        }
+      }
+    }
+  }
+  return best;
 }
 
 /**

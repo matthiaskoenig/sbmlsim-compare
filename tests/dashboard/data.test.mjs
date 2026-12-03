@@ -17,6 +17,8 @@ import {
   historyRows,
   historySpec,
   indexProblems,
+  modelSize,
+  nearestTimingPoint,
   overview,
   pageOf,
   parseState,
@@ -29,6 +31,10 @@ import {
   sortRows,
   stateToSearch,
   timecourseSpec,
+  timingPlotHeight,
+  timingPlots,
+  timingPoints,
+  timingSpec,
 } from "../../docs/dashboard/data.js";
 import { loadPlot } from "../../docs/dashboard/vendor/sbmlsim-core/plot.mjs";
 
@@ -216,4 +222,94 @@ test("a machine names its CPU with its widest vector extension", () => {
   assert.equal(cpuText(amd), "AMD EPYC 7763 64-Core Processor (avx2)");
   // a machine recorded before the CPU
   assert.equal(cpuText({ processor: "x86_64" }), "x86_64");
+});
+
+/** The rows of a summary of one dataset whose models record a size, the k-th model of k + 1 species. */
+function sizedRows(dataset) {
+  const summary = read(`runs/${run.id}/summary/${dataset}.json`);
+  const models = summary.models.map((model, k) => ({ ...model, size: { species: k + 1, parameters: 2, compartments: 1, reactions: 0, events: 0 } }));
+  return rowsOf({ ...summary, models });
+}
+
+test("the size of a model is its species and parameters, none for a model without", () => {
+  assert.equal(modelSize({ species: 3, parameters: 4, compartments: 1, reactions: 2, events: 0 }), 7);
+  assert.equal(modelSize({ species: 0, parameters: 0, compartments: 1, reactions: 0, events: 0 }), null);
+  assert.equal(modelSize(null), null);
+  // a summary of a run before the sizes has none
+  assert.ok(rows.every((r) => r.size === null));
+});
+
+test("a timing plot draws every timed measurement and counts the others", () => {
+  const sized = sizedRows("sbml-testsuite");
+  const { series, missing, unsized, drawn } = timingPoints(sized, "simulate");
+  assert.equal(unsized, 0);
+  const timed = sized.filter((r) => r["t:simulate"] > 0);
+  assert.equal(drawn, timed.length);
+  assert.equal(drawn + missing.reduce((n, m) => n + m.count, 0), sized.length);
+  // the engine core first, every point at the size of its model
+  assert.equal(series[0].engine, "core");
+  for (const s of series) {
+    for (const p of s.points) {
+      assert.equal(p.x, modelSize(p.row.size));
+      assert.equal(p.y, p.row["t:simulate"]);
+      assert.equal(`${p.row.engine}/${p.row.path}`, s.group);
+    }
+  }
+  for (const m of missing) {
+    assert.equal(Object.values(m.results).reduce((n, c) => n + c, 0), m.count);
+  }
+  // without the sizes nothing is drawn and every timed row is counted
+  const bare = timingPoints(rows.filter((r) => r.dataset === "sbml-testsuite"), "simulate");
+  assert.equal(bare.drawn, 0);
+  assert.equal(bare.unsized, timed.length);
+});
+
+test("the timing plots of a dataset are the phases it has, on log axes", () => {
+  const plots = timingPlots(sizedRows("native-benchmark"));
+  assert.deepEqual(plots.map((p) => p.phase), ["simulate", "load"]);
+  const load = plots.find((p) => p.phase === "load");
+  // the Rust path has no load
+  assert.ok(load.data.missing.some((m) => m.engine === "core" && m.path === "rust"));
+  const spec = timingSpec(plots[0], 1200, "dark");
+  const [figure] = spec.plots;
+  assert.equal(figure.x.scale, "log");
+  assert.equal(figure.y.scale, "log");
+  assert.equal(figure.y.unit, "s");
+  assert.deepEqual(figure.legend_order, plots[0].data.series.map((s) => s.group));
+  // the engine core is drawn last, on top; a native path is hollow
+  assert.equal(figure.elements.at(-1).legend, "core/python");
+  const rust = figure.elements.find((e) => e.legend === "core/rust");
+  assert.equal(rust.style.marker.fill, "none");
+  assert.equal(rust.style.color, figure.elements.at(-1).style.color);
+  assert.equal(spec.height, timingPlotHeight(1200, 5));
+  assert.ok(spec.height < timingPlotHeight(1200));
+  assert.equal(timingSpec({ ...plots[0], data: { ...plots[0].data, drawn: 0 } }, 1200), null);
+});
+
+test("every timing plot is a spec the renderer draws, and a pixel finds its measurement", () => {
+  for (const dataset of run.datasets.map((d) => d.id)) {
+    for (const timing of timingPlots(sizedRows(dataset)).filter((p) => p.data.drawn)) {
+      for (const width of [358, 1300]) {
+        const spec = timingSpec(timing, width);
+        assert.match(plot.render(spec), /^<svg/);
+        const geometry = plot.geometry(spec);
+        // the pixel of the first point of the engine core picks it
+        const [first] = timing.data.series[0].points;
+        const drawn = geometry.plots[0];
+        const at = (scale, value, low, length) =>
+          low + ((Math.log10(value) - Math.log10(scale.low)) / (Math.log10(scale.high) - Math.log10(scale.low))) * length;
+        const x = at(drawn.x, first.x, drawn.rect.x, drawn.rect.width);
+        const y = drawn.rect.y + drawn.rect.height - at(drawn.y, first.y, 0, drawn.rect.height);
+        const hit = nearestTimingPoint(geometry, [timing], x, y, new Set());
+        assert.equal(hit.point.x, first.x);
+        assert.equal(hit.point.y, first.y);
+        // the renderer places it there too
+        const picked = plot.pick(spec, x, y, 2);
+        assert.ok(picked, `${dataset}: the renderer has a point at the pixel`);
+        // a hidden group is not found
+        const hidden = new Set(timing.data.series.map((s) => s.group));
+        assert.equal(nearestTimingPoint(geometry, [timing], x, y, hidden), null);
+      }
+    }
+  }
 });

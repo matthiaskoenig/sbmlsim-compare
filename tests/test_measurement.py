@@ -368,3 +368,105 @@ def test_an_absolute_difference_beyond_its_tolerance_is_no_marginal_agreement() 
             "criterion": {"kind": "pointwise", "absolute": 0.0, "relative": 2.7e-7},
         }
     )
+
+
+_SBML = """<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="m">
+    <listOfCompartments><compartment id="c" size="1" constant="true"/></listOfCompartments>
+    <listOfSpecies>
+      <species id="A" compartment="c" initialAmount="1" hasOnlySubstanceUnits="false"
+               boundaryCondition="false" constant="false"/>
+      <species id="B" compartment="c" initialAmount="0" hasOnlySubstanceUnits="false"
+               boundaryCondition="false" constant="false"/>
+    </listOfSpecies>
+    <listOfParameters>
+      <parameter id="k1" value="1" constant="true"/>
+      <parameter id="k2" value="2" constant="true"/>
+      <parameter id="k3" value="3" constant="true"/>
+    </listOfParameters>
+    <listOfReactions>
+      <reaction id="r" reversible="false">
+        <listOfReactants><speciesReference species="A" stoichiometry="1" constant="true"/></listOfReactants>
+        <listOfProducts><speciesReference species="B" stoichiometry="1" constant="true"/></listOfProducts>
+      </reaction>
+    </listOfReactions>
+  </model>
+</sbml>
+"""
+
+_COMP = """<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version1/core" level="3" version="1"
+      xmlns:comp="http://www.sbml.org/sbml/level3/version1/comp/version1" comp:required="true">
+  <model id="top">
+    <comp:listOfSubmodels>
+      <comp:submodel comp:id="one" comp:modelRef="inner"/>
+      <comp:submodel comp:id="two" comp:modelRef="inner"/>
+    </comp:listOfSubmodels>
+  </model>
+  <comp:listOfModelDefinitions>
+    <comp:modelDefinition id="inner">
+      <listOfCompartments><compartment id="c" size="1" constant="true"/></listOfCompartments>
+      <listOfSpecies>
+        <species id="S" compartment="c" initialAmount="1" hasOnlySubstanceUnits="false"
+                 boundaryCondition="false" constant="false"/>
+      </listOfSpecies>
+      <listOfParameters><parameter id="k" value="1" constant="true"/></listOfParameters>
+    </comp:modelDefinition>
+  </comp:listOfModelDefinitions>
+</sbml>
+"""
+
+
+def test_the_size_of_a_model_is_counted_from_its_sbml(tmp_path: Path) -> None:
+    path = tmp_path / "model.xml"
+    path.write_text(_SBML, encoding="utf-8")
+    size = m.model_size(path)
+    assert size == {
+        "species": 2,
+        "parameters": 3,
+        "compartments": 1,
+        "reactions": 1,
+        "events": 0,
+    }
+    # a copy of the size, which a caller may change
+    size["species"] = 99
+    again = m.model_size(path)
+    assert again is not None and again["species"] == 2
+
+
+def test_the_size_of_a_hierarchical_model_is_the_one_flattened(tmp_path: Path) -> None:
+    path = tmp_path / "comp.xml"
+    path.write_text(_COMP, encoding="utf-8")
+    size = m.model_size(path)
+    assert size is not None
+    assert (size["species"], size["parameters"], size["compartments"]) == (2, 2, 2)
+
+
+def test_a_file_without_an_sbml_model_has_no_size(tmp_path: Path) -> None:
+    assert m.model_size(tmp_path / "missing.xml") is None
+    other = tmp_path / "problem.yaml"
+    other.write_text("format_version: 2.0.0\n", encoding="utf-8")
+    assert m.model_size(other) is None
+
+
+def test_a_measurement_records_the_size_of_its_model(tmp_path: Path) -> None:
+    path = tmp_path / "model.xml"
+    path.write_text(_SBML, encoding="utf-8")
+    document = m.measurement(
+        corpus="biomodels",
+        corpus_version="v1",
+        model_id="m",
+        source="model.xml",
+        sha256=m.file_sha256(path),
+        simulation={"kind": "timecourse", "start": 0.0, "end": 1.0},
+        engine="core",
+        status=m.status(m.OK, outcome="pass"),
+        size=m.model_size(path),
+    )
+    m.validate(document)
+    assert document["model"]["size"]["parameters"] == 3
+    with pytest.raises(jsonschema.ValidationError):
+        m.validate(
+            {**document, "model": {**document["model"], "size": {"species": -1}}}
+        )

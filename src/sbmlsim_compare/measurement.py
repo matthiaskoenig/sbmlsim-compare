@@ -3,7 +3,8 @@
 Every benchmark and every runner of a corpus writes the same document,
 `measurement/1`, whose JSON Schema is `resources/measurement-1.schema.json`
 of the package (`SCHEMA_FILE`, `schema`): the corpus and its pinned version,
-the model (its id in the corpus, its file and the sha256 of the file), the
+the model (its id in the corpus, its file, the sha256 of the file and the
+size of its SBML, `model_size`), the
 simulation (start, end, output, tolerances, changes or the file of the corpus
 it is read from), the engine and its version, the path it was driven through
 (`python`, and the native paths `rust` and `cpp`), the timings of its phases
@@ -314,6 +315,71 @@ def environment() -> dict[str, Any]:
 def file_sha256(path: Path) -> str:
     """Get the sha256 of a file."""
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+#: the counts of the size of a model (`model_size`)
+SIZE_FIELDS: Final[tuple[str, ...]] = (
+    "species",
+    "parameters",
+    "compartments",
+    "reactions",
+    "events",
+)
+
+
+def model_size(path: Path | str) -> dict[str, int] | None:
+    """Get the size of the SBML model of a file, which the dashboard plots the timings over.
+
+    The counts of `SIZE_FIELDS`: the species, the global parameters, the
+    compartments, the reactions and the events of the model, of a
+    hierarchical model (comp) the flattened one; a model which libsbml cannot
+    flatten is counted as it is. A file is read once per process for its
+    content (the sha256 of its bytes), so the engines of one model share it.
+
+    Args:
+        path: the SBML file.
+
+    Returns:
+        The counts by name, `None` for a file which is missing or holds no
+        SBML model.
+    """
+    file = Path(path)
+    if not file.is_file():
+        return None
+    content = file.read_bytes()
+    digest = hashlib.sha256(content).hexdigest()
+    if digest not in _SIZES:
+        _SIZES[digest] = _counted_size(content)
+    size = _SIZES[digest]
+    return dict(size) if size is not None else None
+
+
+#: the sizes of the models this process counted, by the sha256 of their files
+_SIZES: dict[str, dict[str, int] | None] = {}
+
+
+def _counted_size(content: bytes) -> dict[str, int] | None:
+    """Count the size of an SBML model, see `model_size`."""
+    import libsbml
+
+    document = libsbml.readSBMLFromString(content.decode("utf-8", errors="replace"))
+    model = document.getModel()
+    if model is None:
+        return None
+    comp = model.getPlugin("comp")
+    if comp is not None and comp.getNumSubmodels() > 0:
+        properties = libsbml.ConversionProperties()
+        properties.addOption("flatten comp", True)
+        properties.addOption("leavePorts", False)
+        if document.convert(properties) == libsbml.LIBSBML_OPERATION_SUCCESS:
+            model = document.getModel() or model
+    return {
+        "species": int(model.getNumSpecies()),
+        "parameters": int(model.getNumParameters()),
+        "compartments": int(model.getNumCompartments()),
+        "reactions": int(model.getNumReactions()),
+        "events": int(model.getNumEvents()),
+    }
 
 
 def _number(value: float | None) -> float | None:
@@ -644,6 +710,7 @@ def measurement(
     values: Mapping[str, float | None] | None = None,
     tags: Iterable[str] = (),
     outputs: Mapping[str, Mapping[str, Any]] | None = None,
+    size: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """Build a measurement.
 
@@ -667,6 +734,7 @@ def measurement(
         outputs: the outputs of the simulations by their names, each the
             `columns` and the `values` of `native.outputs.encode`, e.g. the
             time course of a corpus run with `timecourses`.
+        size: the size of the SBML model, `model_size` of its file.
 
     Returns:
         The measurement, valid against the schema.
@@ -679,6 +747,8 @@ def measurement(
     tagged = sorted(tags)
     if tagged:
         model["tags"] = tagged
+    if size is not None:
+        model["size"] = {name: int(size[name]) for name in SIZE_FIELDS}
     document: dict[str, Any] = {
         "schema": SCHEMA_VERSION,
         "created": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
