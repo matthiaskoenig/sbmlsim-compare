@@ -425,6 +425,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       // the smoke sets of the fixture are a few models, whose plots are lower
       assert.ok(found.heights.every((h) => h >= 300), `the plots are tall: ${found.heights}`);
       assert.equal(found.notes, 2);
+      assert.equal(await browser.evaluate("document.querySelectorAll('.timing-intro').length"), 1);
       // the pointer on a point of the engine core reads out its model, simulator, time and result
       const readout = await browser.evaluate(`new Promise((done) => {
         const figure = document.querySelector(".timing-figure");
@@ -467,6 +468,8 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     await browser.until("document.querySelectorAll('#table tbody tr').length > 1", "the table");
     const text = await browser.evaluate(`document.querySelector(".timing-plots").textContent`);
     assert.match(text, /This run records no size of its models/);
+    // nothing describes plots which are not drawn
+    assert.equal(await browser.evaluate("document.querySelectorAll('.timing-intro').length"), 0);
     assert.equal(await browser.evaluate("document.querySelectorAll('.timing-figure').length"), 0);
     assert.deepEqual(browser.errors, []);
   });

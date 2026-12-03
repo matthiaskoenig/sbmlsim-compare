@@ -653,7 +653,7 @@ function timingPlotsHtml(rows) {
     .join("");
   const html = `<section class="timing-plots" aria-labelledby="timing-plots-heading">
     <h2 class="section-title" id="timing-plots-heading">Timings over the size of the models</h2>
-    <p class="timing-intro">The median time of every measurement over the species and parameters of its model, both on log scales: a colour and a marker per engine, a native path hollow. A legend entry hides or shows an engine and path in the plots of its corpus; the pointer reads out a measurement and a click opens its model. A measurement without a time of the phase (it failed, timed out or was not read) is not drawn and is counted below the plots.</p>
+    ${shown.length ? `<p class="timing-intro">The median time of every measurement over the species and parameters of its model, both on log scales: a colour and a marker per engine, a native path hollow. A legend entry hides or shows an engine and path in the plots of its corpus; the pointer reads out a measurement and a click opens its model. A measurement without a time of the phase (it failed, timed out or was not read) is not drawn and is counted below the plots.</p>` : ""}
     ${sections}</section>`;
   return { html, plots: shown };
 }
