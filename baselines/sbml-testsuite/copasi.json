@@ -1806,6 +1806,27 @@
    ],
    "reason": "COPASI reports an error on the import in some runs of the whole suite and not in others; alone the case passes (COPASI is not reproducible across loads of a model)"
   },
+  "01591": {
+   "outcomes": [
+    "repeat",
+    "tolerance"
+   ],
+   "reason": "COPASI 4.49 does not reproduce the simulation of the case across loads (repeat): its first simulation lands outside the tolerance in some runs of the whole suite (tolerance, run 47064653787) and within it in others"
+  },
+  "01599": {
+   "outcomes": [
+    "repeat",
+    "tolerance"
+   ],
+   "reason": "COPASI 4.49 does not reproduce the simulation of the case across loads (repeat): its first simulation lands outside the tolerance in some runs of the whole suite (tolerance, run 47064653787) and within it in others"
+  },
+  "01605": {
+   "outcomes": [
+    "repeat",
+    "tolerance"
+   ],
+   "reason": "COPASI 4.49 does not reproduce the simulation of the case across loads (repeat): its first simulation lands outside the tolerance in some runs of the whole suite (tolerance, run 47064653787) and within it in others"
+  },
   "01627": {
    "outcomes": [
     "simulation_error",
