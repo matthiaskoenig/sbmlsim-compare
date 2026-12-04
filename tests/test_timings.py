@@ -80,7 +80,12 @@ def test_a_phase_is_not_available_when_no_measurement_records_it() -> None:
         {
             ("roadrunner", "python"): [{"load": 0.02, "simulate": 0.001}],
             ("core", "python"): [
-                {"load": 0.002, "compile": 0.008, "simulate": 0.001},
+                {
+                    "load": 0.002,
+                    "compile": 0.008,
+                    "instantiate": 0.0005,
+                    "simulate": 0.001,
+                },
                 {"load": None, "compile": None, "simulate": None},
             ],
         },
@@ -94,7 +99,11 @@ def test_a_phase_is_not_available_when_no_measurement_records_it() -> None:
         "why": "no measurement records first_compile",
     }
     core = definitions["core/python"]
-    assert core["compile_load_simulate"] == {"sum": ["compile", "load", "simulate"]}
+    # the load finds the module compiled and instantiated, which a model seen for
+    # the first time pays as well
+    assert core["compile_load_simulate"] == {
+        "sum": ["compile", "instantiate", "load", "simulate"]
+    }
     assert core["compile"] == {"sum": ["compile"]}
 
 

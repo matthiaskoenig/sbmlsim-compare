@@ -1,4 +1,4 @@
-"""The colours of the engines in the static figures of the documentation.
+"""The colours and the names of the engines in the static figures and tables of the documentation.
 
 The palette of the site is defined once, in `ENGINE_COLORS` of the dashboard
 (`docs/dashboard/data.js`), with a value for the light and one for the dark
@@ -30,6 +30,19 @@ ENGINE_COLOURS: Final = MappingProxyType(
     }
 )
 
+#: the name of every engine as the dashboard shows it, `ENGINE_NAMES` of
+#: `docs/dashboard/timings.js`: the pages and their figures name an engine
+#: alike, sbmlsim-core after its package
+ENGINE_NAMES: Final = MappingProxyType(
+    {
+        "core": "sbmlsim-core",
+        "roadrunner": "roadrunner",
+        "copasi": "COPASI",
+        "amici": "AMICI",
+        "opencor": "OpenCOR",
+    }
+)
+
 #: the colour of an engine the palette does not name, the grey of the dashboard
 UNKNOWN_COLOUR: Final = "#666666"
 
@@ -44,3 +57,16 @@ def engine_colour(engine: str) -> str:
         Its colour as `#rrggbb`, `UNKNOWN_COLOUR` for an engine without one.
     """
     return ENGINE_COLOURS.get(engine, UNKNOWN_COLOUR)
+
+
+def engine_name(engine: str) -> str:
+    """The name of an engine on the pages of the site.
+
+    Args:
+        engine: the name of the engine in the measurements, e.g. `copasi`.
+
+    Returns:
+        Its name as the dashboard shows it, e.g. `COPASI`, and the name it
+        was given for an engine without one.
+    """
+    return ENGINE_NAMES.get(engine, engine)

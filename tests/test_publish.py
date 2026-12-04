@@ -544,9 +544,16 @@ def test_a_run_of_the_benchmark_names_its_engines_release_or_develop(
         publish.publish([tmp_path / "release"], root, "84", channel="develop")
 
 
-def test_the_engines_of_an_environment_are_its_exact_versions_and_sources() -> None:
+def test_the_engines_of_an_environment_are_its_exact_versions_and_sources(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
     record = m.engines_record("develop")
     assert record["engines"] == "develop"
+    assert "run" not in record
+    # a run of the workflow records its id, which names the run on the page
+    monkeypatch.setenv("GITHUB_RUN_ID", "47303396226")
+    assert m.engines_record("release")["run"] == "47303396226"
     assert list(record["versions"]) == [
         "sbmlsim",
         "sbmlsim-core",
@@ -647,7 +654,8 @@ def test_the_phases_of_the_comparison_are_published_with_their_sums(
     assert core["p:load"] == pytest.approx(0.001)
     assert core["p:simulate"] == pytest.approx(0.002)
     assert core["p:load_simulate"] == pytest.approx(0.003)
-    assert core["p:compile_load_simulate"] == pytest.approx(0.007)
+    # a model seen for the first time is compiled, instantiated and loaded
+    assert core["p:compile_load_simulate"] == pytest.approx(0.0075)
     roadrunner = next(
         r for r in rows if r["engine"] == "roadrunner" and r["model"] == 0
     )
@@ -659,7 +667,7 @@ def test_the_phases_of_the_comparison_are_published_with_their_sums(
     assert phases["reference"] == "core/python"
     definitions = phases["definitions"]
     assert definitions["core/python"]["compile_load_simulate"] == {
-        "sum": ["compile", "load", "simulate"]
+        "sum": ["compile", "instantiate", "load", "simulate"]
     }
     assert definitions["roadrunner/python"]["compile"]["not"] == "separable"
     assert definitions["roadrunner/python"]["compile_load_simulate"] == {

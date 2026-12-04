@@ -7,7 +7,7 @@
       "engine": "core",
       "path": "python",
       "timings": {"load": 0.002, "first_compile": 0.012, "compile": 0.008, "instantiate": 0.0005, "simulate": 0.001},
-      "expected": {"simulate": 0.001, "load_simulate": 0.003, "compile_load_simulate": 0.011, "compile": 0.008, "load": 0.002}
+      "expected": {"simulate": 0.001, "load_simulate": 0.003, "compile_load_simulate": 0.0115, "compile": 0.008, "load": 0.002}
     },
     {
       "case": "sbmlsim-core through Rust: the load is the instantiation, the runtime is not counted",

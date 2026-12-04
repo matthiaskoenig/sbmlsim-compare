@@ -34,7 +34,7 @@ export const PHASE_TABLE = {
         "sum": [
           "load"
         ],
-        "what": "load_model of sbmlsim with the module compiled: the SBML read and the module instantiated in the runtime"
+        "what": "load_model of sbmlsim with the module compiled and instantiated, which the engine keeps per SBML and process: the SBML read and the model set up"
       },
       "simulate": {
         "sum": [
@@ -45,9 +45,10 @@ export const PHASE_TABLE = {
       "compile_load": {
         "sum": [
           "compile",
+          "instantiate",
           "load"
         ],
-        "what": "the compilation and the load"
+        "what": "the compilation, the instantiation and the load"
       }
     },
     "core/rust": {

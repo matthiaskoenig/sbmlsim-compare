@@ -1,11 +1,12 @@
 """The releases of the engines and their development heads, side by side on the page of the benchmark."""
 
 import copy
+import json
 from pathlib import Path
 
 import pytest
 
-from sbmlsim_compare import heads
+from sbmlsim_compare import benchmark, heads
 from sbmlsim_compare import measurement as m
 
 #: the root of the repository
@@ -85,14 +86,14 @@ def test_a_head_which_was_not_measured_has_no_number() -> None:
         native=[d for d in release.native if d["engine"]["name"] != "amici"],
     )
     text = heads.markdown(release, develop)
-    assert _row(text, "The engines", "amici", "C++")[2:] == ["1.2.0", ""]
-    assert _row(text, "The overhead of the Python bindings", "amici", "C++")[3] == ""
+    assert _row(text, "The engines", "AMICI", "C++")[2:] == ["1.2.0", ""]
+    assert _row(text, "The overhead of the Python bindings", "AMICI", "C++")[3] == ""
     assert (
         _row(
             text,
             "The engine benchmark relative to sbmlsim-core",
             "one simulation",
-            "amici",
+            "AMICI",
         )[3]
         == ""
     )
@@ -103,11 +104,42 @@ def test_the_page_has_the_tables_of_the_committed_development_heads() -> None:
     start = page.index(heads.START) + len(heads.START)
     written = page[start : page.index(heads.END)].strip()
     if not (DEVELOP / "native").is_dir():
-        assert written == ""
+        # the section says that it has no tables yet, not nothing
+        assert written == heads.absent_markdown().strip()
         return
     for document in (*m.read(DEVELOP / "benchmarks"), *m.read(DEVELOP / "native")):
         m.validate(document)
-    assert written == heads.markdown(_run(DATA), _run(DEVELOP)).strip()
+    assert (
+        written == benchmark.wrapped(heads.markdown(_run(DATA), _run(DEVELOP))).strip()
+    )
+
+
+def test_the_engines_of_both_runs_include_opencor() -> None:
+    release = _run(DATA)
+    text = heads.markdown(release, release)
+    assert _row(text, "The engines", "OpenCOR", "Python")[2] == "2.20261202.0"
+    assert _row(text, "The engines", "OpenCOR", "C++")[2] == "2.20261202.0"
+
+
+def test_the_page_names_the_run_it_was_written_from() -> None:
+    """The page names the run of its data as the dashboard does, its versions and its machine."""
+    release = _run(DATA)
+    conditions = json.loads((DATA / "conditions.json").read_text(encoding="utf-8"))
+    engines = json.loads((DATA / "engines.json").read_text(encoding="utf-8"))
+    text = heads.run_markdown(release, conditions, engines)
+    page = PAGE.read_text(encoding="utf-8")
+    start = page.index(heads.RUN_START) + len(heads.RUN_START)
+    assert page[start : page.index(heads.RUN_END)].strip() == text.strip()
+    first, last = release.window() or ("", "")
+    # the times of the first and the last measurement, as `measured` of run.json
+    assert f"{first[:10]} {first[11:16]} to {last[11:16]} UTC" in text
+    assert f"the CPUs {conditions['cpus']}" in text
+    for name, entry in engines["versions"].items():
+        assert f"{name} {entry['version']}" in text
+    # a run which records the id of its workflow run is named by it
+    named = heads.run_markdown(release, conditions, {**engines, "run": "47303396226"})
+    assert "run 47303396226 of the workflow `benchmark`" in named
+    assert heads.run_markdown(heads.Run(engine=[], native=[])) == ""
 
 
 def test_the_page_needs_its_markers(tmp_path: Path) -> None:

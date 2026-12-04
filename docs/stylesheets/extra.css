@@ -1,0 +1,13 @@
+/* The tables of numbers of the benchmark have up to seven columns of short numbers: the minimum
+   width of 5rem the theme gives every column makes a table of seven columns 739 px wide, wider than
+   the 720 px of the column of a page at 1440 px, so it would scroll sideways. A column of numbers
+   needs less, a column of words wraps them. */
+.md-typeset table:not([class]) th {
+  min-width: 3.5rem;
+}
+
+/* The names of the models and the engines in the generated tables of the benchmark, e.g.
+   `sbmlsim-core`, which would break at their hyphen in a narrow column. */
+.md-typeset .benchmark-tables table td:nth-child(-n + 2) {
+  white-space: nowrap;
+}

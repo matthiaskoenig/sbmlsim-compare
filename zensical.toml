@@ -1,7 +1,7 @@
 [project]
 site_name = "sbmlsim-compare"
 site_url = "https://matthiaskoenig.github.io/sbmlsim-compare/"
-site_description = "Comparison of SBML simulators, their numerical results and their speed of integration: sbmlsim-core against libroadrunner, COPASI and AMICI"
+site_description = "Comparison of SBML simulators, their numerical results and their speed of integration: sbmlsim-core against libroadrunner, COPASI, AMICI and OpenCOR"
 site_author = "Matthias König"
 
 copyright = 'Copyright &copy; 2026 <a href="https://livermetabolism.com">Matthias König</a>'
@@ -9,6 +9,8 @@ copyright = 'Copyright &copy; 2026 <a href="https://livermetabolism.com">Matthia
 repo_url = "https://github.com/matthiaskoenig/sbmlsim-compare"
 repo_name = "matthiaskoenig/sbmlsim-compare"
 edit_uri = "edit/develop/docs/"
+
+extra_css = ["stylesheets/extra.css"]
 
 nav = [
   { "Home" = "index.md" },

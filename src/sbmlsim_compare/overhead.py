@@ -43,8 +43,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
-from sbmlsim_compare.benchmark import geometric_mean
-from sbmlsim_compare.palette import engine_colour
+from sbmlsim_compare.benchmark import (
+    FIGURE_FONTS,
+    FIGURE_WIDTH,
+    MODELS,
+    engine_axis,
+    geometric_mean,
+    log_axis,
+    ratio_tick,
+    seconds_tick,
+    wrapped,
+)
+from sbmlsim_compare.palette import engine_colour, engine_name
 
 #: the native path of every engine which has one
 NATIVE_PATHS: Final[dict[str, str]] = {
@@ -56,9 +66,6 @@ NATIVE_PATHS: Final[dict[str, str]] = {
 
 #: the name of a native path in a table and a figure
 PATH_LABELS: Final[dict[str, str]] = {"rust": "Rust", "cpp": "C++", "python": "Python"}
-
-#: the name of an engine in a table and a figure
-ENGINE_LABELS: Final[dict[str, str]] = {"core": "sbmlsim-core"}
 
 #: the corpus of the native benchmark the page reports, the models of the
 #: engine benchmark
@@ -110,8 +117,8 @@ END: Final = "<!-- the end of the native paths -->"
 
 
 def engine_label(engine: str) -> str:
-    """Get the name of an engine in the tables and the figures."""
-    return ENGINE_LABELS.get(engine, engine)
+    """Get the name of an engine in the tables and the figures, as the dashboard names it."""
+    return engine_name(engine)
 
 
 @dataclass(frozen=True)
@@ -184,7 +191,9 @@ def pairs(documents: Iterable[Mapping[str, Any]], corpus: str = CORPUS) -> list[
 
     Returns:
         A pair per model and engine with both paths, in the order of the
-        models as found and of `NATIVE_PATHS`.
+        models of the engine benchmark (`benchmark.MODELS`, the order of its
+        tables and figures; another model after them by its name) and of
+        `NATIVE_PATHS`.
     """
     found: dict[tuple[str, str, str], Mapping[str, Any]] = {}
     models: dict[str, None] = {}
@@ -194,8 +203,11 @@ def pairs(documents: Iterable[Mapping[str, Any]], corpus: str = CORPUS) -> list[
         model = str(document["model"]["id"])
         models.setdefault(model)
         found[model, document["engine"]["name"], document["path"]] = document
+    order = list(MODELS)
     result = []
-    for model in models:
+    for model in sorted(
+        models, key=lambda m: (order.index(m) if m in order else len(order), m)
+    ):
         for engine, path in NATIVE_PATHS.items():
             python = found.get((model, engine, "python"))
             native = found.get((model, engine, path))
@@ -309,70 +321,249 @@ def _ratio(value: float | None) -> str:
     return "" if value is None else f"{value:.3g}"
 
 
-def markdown(found: Sequence[Pair]) -> str:
-    """Get the tables of the native paths and the Python bindings, see the module."""
+def _row(cells: Sequence[str]) -> str:
+    """Get a row of a markdown table."""
+    return "| " + " | ".join(cells) + " |"
+
+
+def _prose(value: float) -> str:
+    """Get a number of a sentence, three digits and the separators of thousands, e.g. `17,300`."""
+    rounded = float(f"{value:.3g}")
+    return f"{rounded:,.0f}" if rounded >= 1000 else f"{rounded:g}"
+
+
+def _prose_ms(seconds: float) -> str:
+    """Get seconds as milliseconds in a sentence, see `_prose`."""
+    return _prose(seconds * 1e3)
+
+
+def _ratio_range(values: Sequence[float]) -> str:
+    """Get the range of ratios over models, e.g. `1.28 to 5.65`, or one ratio."""
+    low, high = _prose(min(values)), _prose(max(values))
+    return low if low == high else f"{low} to {high}"
+
+
+def _list(items: Sequence[str]) -> str:
+    """Join the items of a sentence, the last with `and`."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+#: what the load of an engine does on its Python path against its native path
+LOAD_STEPS: Final[dict[str, str]] = {
+    "core": "sbmlsim-core through sbmlsim reads the SBML of the model and sets it up around the module the engine keeps compiled and instantiated, against the instantiation of the module on the Rust path.",
+    "roadrunner": "roadrunner reads the symbols and the units of the model in sbmlsim-compare beside the load from the cache of its JIT.",
+    "amici": "AMICI imports the extension of the model and reads and transforms its SBML to find it in the cache, where the C++ path has the model linked in and only creates it.",
+    "opencor": "OpenCOR loads the same CellML into libOpenCOR on both paths.",
+}
+
+
+def summary(found: Sequence[Pair]) -> list[str]:
+    """Get what the tables of the native paths say, every number from the pairs.
+
+    The sentences are written from the pairs, so they are the numbers of the
+    tables below them on every run: the overhead of the bindings per
+    simulation, on the smallest and on the largest model (by the time of
+    sbmlsim-core native), the raw speed of the native paths against the Rust
+    of sbmlsim-core and the overhead of the load.
+
+    Args:
+        found: the pairs; only proven ones are read.
+
+    Returns:
+        The lines of the bullets, an empty list without a proven pair of
+        sbmlsim-core.
+    """
+    proven = [p for p in found if p.proven]
+    core = {p.model: p for p in proven if p.engine == "core"}
+    timed = {m: t for m, p in core.items() if (t := p.times("simulate")) is not None}
+    if not timed:
+        return []
+    engines = [e for e in NATIVE_PATHS if any(p.engine == e for p in proven)]
+    averaged = means(proven)
+    smallest = min(timed, key=lambda m: timed[m][0])
+    largest = max(timed, key=lambda m: timed[m][0])
+
+    def on(model: str, engine: str) -> Pair | None:
+        return next(
+            (p for p in proven if p.model == model and p.engine == engine), None
+        )
+
+    added = [
+        f"{_prose_ms(mean.difference)} ms to {engine_label(e)}"
+        for e in engines
+        if (mean := averaged.get((e, "simulate"))) is not None
+    ]
+    native, python = timed[smallest]
+    large = [
+        f"{_prose(r)} for {engine_label(e)}"
+        for e in engines
+        if (pair := on(largest, e)) is not None
+        and (r := pair.ratio("simulate")) is not None
+    ]
+    overhead = [
+        f"{_prose(mean.ratio)} for {engine_label(e)}"
+        for e in engines
+        if (mean := averaged.get((e, "simulate"))) is not None
+    ]
     lines = [
-        "### The overhead of the Python bindings",
+        f"- **One simulation.** The Python layer adds {_list(added)} per simulation "
+        "(the median over the models of `Python − native`). On the smallest model, "
+        f"`{smallest}`, sbmlsim-core simulates in {_prose_ms(native)} ms in Rust and "
+        f"{_prose_ms(python)} ms through sbmlsim, {_prose(python / native)} times; on the "
+        f"largest, `{largest}`, Python ÷ native is {_list(large)}. The geometric "
+        f"mean of the overhead over the models is {_list(overhead)}.",
+    ]
+    relative = relative_to_core(proven, "simulate")
+    raw = []
+    for engine in engines:
+        if engine == "core":
+            continue
+        path = NATIVE_PATHS[engine]
+        ratios = {
+            m: r for (m, e, p), r in relative.items() if e == engine and p == path
+        }
+        if not ratios:
+            continue
+        faster = [f"`{m}`" for m, r in ratios.items() if r < 1]
+        text = f"{engine_label(engine)}'s {PATH_LABELS[path]} takes {_ratio_range(list(ratios.values()))} times its time"
+        if faster:
+            text += f" (less on {_list(faster)})"
+        raw.append(text)
+    through = [
+        f"`{m}`"
+        for m in timed
+        if (rr := relative.get((m, "roadrunner", "cpp"))) is not None
+        and (py := relative.get((m, "core", "python"))) is not None
+        and py < rr
+    ]
+    if raw:
+        lines.append(
+            "- **The raw speed.** Native against native, relative to the Rust of "
+            f"sbmlsim-core on the same model: {_list(raw)}."
+            + (
+                " Even through its bindings sbmlsim-core is faster than roadrunner's "
+                f"C++ on {_list(through)}."
+                if through
+                else ""
+            )
+        )
+    loads = []
+    for engine in engines:
+        ratios = [
+            r
+            for p in proven
+            if p.engine == engine and (r := p.ratio("load")) is not None
+        ]
+        if ratios:
+            loads.append(f"{_ratio_range(ratios)} for {engine_label(engine)}")
+    if loads:
+        lines.append(
+            "- **Loading a model.** The load is each package's own model set-up and "
+            "not one operation of the engines: Python ÷ native of the load is "
+            f"{_list(loads)}. "
+            + " ".join(LOAD_STEPS[e] for e in engines if e in LOAD_STEPS)
+        )
+    return lines
+
+
+def _overhead_table(found: Sequence[Pair], phase: str, title: str) -> list[str]:
+    """Get the table of the overhead of the bindings in one phase."""
+    lines = [
+        f"#### {title}",
         "",
-        "| model | engine | native | load native ms | load Python ms | load Python ÷ native | load Python − native ms | simulate native ms | simulate Python ms | simulate Python ÷ native | simulate Python − native ms |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        _row(
+            [
+                "model",
+                "engine",
+                "native",
+                "native ms",
+                "Python ms",
+                "Python ÷ native",
+                "Python − native ms",
+            ]
+        ),
+        "|---|---|---|---:|---:|---:|---:|",
     ]
     for pair in found:
-        cells = [pair.model, engine_label(pair.engine), PATH_LABELS[pair.native_path]]
-        for phase in PHASE_NAMES:
-            times = pair.times(phase)
-            native, python = times if times is not None else (None, None)
-            cells += [
-                _ms(native),
-                _ms(python),
-                _ratio(pair.ratio(phase)),
-                _ms(pair.difference(phase)),
-            ]
-        if not pair.proven:
-            cells[0] += " (not proven)"
-        lines.append("| " + " | ".join(cells) + " |")
+        times = pair.times(phase)
+        native, python = times if times is not None else (None, None)
+        model = pair.model if pair.proven else f"{pair.model} (not proven)"
+        lines.append(
+            _row(
+                [
+                    model,
+                    engine_label(pair.engine),
+                    PATH_LABELS[pair.native_path],
+                    _ms(native),
+                    _ms(python),
+                    _ratio(pair.ratio(phase)),
+                    _ms(pair.difference(phase)),
+                ]
+            )
+        )
     averaged = means(found)
     for engine, path in NATIVE_PATHS.items():
-        if not any((engine, phase) in averaged for phase in PHASE_NAMES):
+        mean = averaged.get((engine, phase))
+        if mean is None:
             continue
-        count = max(
-            averaged[engine, p].models for p in PHASE_NAMES if (engine, p) in averaged
+        lines.append(
+            _row(
+                [
+                    f"**over {mean.models} {'model' if mean.models == 1 else 'models'}**",
+                    engine_label(engine),
+                    PATH_LABELS[path],
+                    "",
+                    "",
+                    _ratio(mean.ratio),
+                    _ms(mean.difference),
+                ]
+            )
         )
-        cells = [f"**mean of {count}**", engine_label(engine), PATH_LABELS[path]]
-        for phase in PHASE_NAMES:
-            mean = averaged.get((engine, phase))
-            cells += [
+    return [*lines, ""]
+
+
+def markdown(found: Sequence[Pair]) -> str:
+    """Get the tables of the native paths and the Python bindings, see the module."""
+    said = summary(found)
+    lines = [
+        *(
+            [
+                "What the tables say, for the run of the tables above (the same "
+                "machine, CPUs and day):",
                 "",
+                *said,
                 "",
-                _ratio(None if mean is None else mean.ratio),
-                _ms(None if mean is None else mean.difference),
             ]
-        lines.append("| " + " | ".join(cells) + " |")
-    lines += [
+            if said
+            else []
+        ),
+        "### The overhead of the Python bindings",
         "",
+        *_overhead_table(found, "simulate", "Simulate: Python ÷ native"),
+        *_overhead_table(found, "load", "Load: Python ÷ native"),
         "### Relative to sbmlsim-core native",
         "",
-        "| model | engine | path | load | simulate |",
+        "| model | engine | path | simulate | load |",
         "|---|---|---|---:|---:|",
     ]
-    relative = {phase: relative_to_core(found, phase) for phase in PHASE_NAMES}
-    keys = list(dict.fromkeys(key for phase in PHASE_NAMES for key in relative[phase]))
+    phases = ("simulate", "load")
+    relative = {phase: relative_to_core(found, phase) for phase in phases}
+    keys = list(dict.fromkeys(key for phase in phases for key in relative[phase]))
     for model, engine, path in keys:
         cells = [model, engine_label(engine), PATH_LABELS[path]]
         cells += [
-            _ratio(relative[phase].get((model, engine, path))) for phase in PHASE_NAMES
+            _ratio(relative[phase].get((model, engine, path))) for phase in phases
         ]
-        lines.append("| " + " | ".join(cells) + " |")
-    relative_mean = {phase: relative_means(found, phase) for phase in PHASE_NAMES}
+        lines.append(_row(cells))
+    relative_mean = {phase: relative_means(found, phase) for phase in phases}
     for engine, native in NATIVE_PATHS.items():
         for path in (native, "python"):
-            shown = [relative_mean[phase].get((engine, path)) for phase in PHASE_NAMES]
+            shown = [relative_mean[phase].get((engine, path)) for phase in phases]
             if not any(shown):
                 continue
             count = max(mean.models for mean in shown if mean is not None)
             lines.append(
-                "| "
-                + " | ".join(
+                _row(
                     [
                         f"**geometric mean of {count}**",
                         engine_label(engine),
@@ -383,17 +574,16 @@ def markdown(found: Sequence[Pair]) -> str:
                         ),
                     ]
                 )
-                + " |"
             )
     left_out = sorted(
         {f"{p.model} ({engine_label(p.engine)})" for p in found if not p.proven}
     )
     lines += [
         "",
-        "- `native` is the native path of the engine: the Rust crates of sbmlsim-core, the C++ API of libroadrunner, the generated C++ of the model with the C++ runtime of AMICI. COPASI has no native path, see [Native benchmarks](native.md#copasi).",
-        "- `load` is a compiled model made ready to simulate: `load_model` of the engine on the Python path, which finds the model compiled, and on the native path the instantiation of the compiled module (sbmlsim-core), the load from the cache of the JIT (roadrunner) and the creation of the generated model (AMICI). `simulate` is the timed simulation of the model, at the settings of a run.",
-        "- `Python ÷ native` is the overhead of the bindings, how many times the native time the Python path takes, and `Python − native` what they add per call in milliseconds. The rows `mean` are the geometric mean of the ratios over the models, the mean of ratios, and the median of the differences.",
-        "- The second table puts every path of every engine relative to sbmlsim-core native (Rust) on the same model and phase, which is exactly 1; its rows `geometric mean` are the geometric mean over the models.",
+        "- `native` is the native path of the engine: the Rust crates of sbmlsim-core, the C++ API of libroadrunner, the generated C++ of the model with the C++ runtime of AMICI and the C++ library of libOpenCOR. COPASI has no native path, see [Native benchmarks](native.md#copasi).",
+        "- `simulate` is the timed simulation of the model, at the settings of a run. `load` is a compiled model made ready to simulate: on the Python path `load_model` of the engine, which finds the model compiled, and on the native path the instantiation of the compiled module (sbmlsim-core), the load from the cache of the JIT (roadrunner) and the creation of the generated model (AMICI); for OpenCOR both paths are the load of the CellML in libOpenCOR with its instantiation (`instantiate`), which compiles the model, and the conversion of the SBML to CellML by sbml2cellml, which only the Python path runs, is no part of it.",
+        "- `Python ÷ native` is the overhead of the bindings, how many times the native time the Python path takes, and `Python − native` what they add per call in milliseconds. The rows `over n models` are the geometric mean of the ratios over the models, the mean of ratios, and the median of the differences.",
+        "- The last table puts every path of every engine relative to sbmlsim-core native (Rust) on the same model and phase, which is exactly 1; its rows `geometric mean` are the geometric mean over the models.",
         "- A pair enters only when its native path agreed with its Python path bit for bit, the proof that both ran the same build on the same work (`agreement.python` of the native measurement, written by `native check`)"
         + (
             f"; not proven, and left out of the means: {', '.join(left_out)}."
@@ -418,7 +608,7 @@ def write_page(found: Sequence[Pair], page: Path) -> None:
     head, rest = text.split(START, 1)
     _, tail = rest.split(END, 1)
     page.write_text(
-        f"{head}{START}\n\n{markdown(found)}\n{END}{tail}", encoding="utf-8"
+        f"{head}{START}\n\n{wrapped(markdown(found))}\n{END}{tail}", encoding="utf-8"
     )
 
 
@@ -447,16 +637,6 @@ def _dot(
         label=legend,
         legend=("native" if native else "python") if legend else None,
     )
-
-
-def _log_axis(values: Sequence[float], label: str, around_one: bool = False) -> Any:
-    """Get a logarithmic axis which spans the values, and 1 when asked."""
-    from sbmlsim.plot.chart import ChartAxis
-
-    low, high = min(values), max(values)
-    if around_one:
-        low, high = min(low, 1.0), max(high, 1.0)
-    return ChartAxis(label=label, scale="log", grid=True, min=low / 1.6, max=high * 1.6)
 
 
 def _rule(plot: Any, label: str, group: str) -> None:
@@ -495,7 +675,7 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
     Raises:
         ValueError: for pairs without a proven time.
     """
-    from sbmlsim.plot.chart import Chart, ChartAxis
+    from sbmlsim.plot.chart import Chart
 
     proven = [p for p in found if p.proven and p.times("simulate") is not None]
     if not proven:
@@ -509,31 +689,28 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
     columns = min(len(models), 3)
     rows = -(-len(models) // columns)
     chart = Chart(
-        width=60 + 300 * columns,
-        height=70 + (110 + 34 * len(engines)) * rows,
-        title="One simulation: native (hollow) and through the Python bindings (filled)",
+        width=FIGURE_WIDTH,
+        height=70 + (100 + 30 * len(engines)) * rows,
+        title="One simulation, native (hollow) and through Python (filled)",
         rows=rows,
         columns=columns,
-        hspace=0.55,
+        wspace=0.12,
+        hspace=0.5,
+        fonts=FIGURE_FONTS,
         legends=[
             {"groups": ["native", "python"], "position": "bottom", "frame": False}
         ],
     )
     for k, model in enumerate(models):
         values = [
-            t * 1e3
-            for p in proven
-            if p.model == model
-            for t in p.times("simulate") or ()
+            t for p in proven if p.model == model for t in p.times("simulate") or ()
         ]
         plot = chart.plot(
             k // columns,
             k % columns,
             title=model,
-            x=_log_axis(values, "ms, logarithmic"),
-            y=ChartAxis(
-                scale="category", categories=names, reverse=True, label_visible=False
-            ),
+            x=log_axis(values, "time", seconds_tick, margin=1.6),
+            y=engine_axis(names, labelled=k % columns == 0),
             legend=k == 0,
         )
         for pair in proven:
@@ -541,7 +718,7 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
                 continue
             times = pair.times("simulate")
             assert times is not None
-            native, python = (t * 1e3 for t in times)
+            native, python = times
             row = engine_label(pair.engine)
             plot.curve(
                 [native, python],
@@ -574,10 +751,12 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
     averaged = means(proven)
     relative = relative_means(proven, "simulate")
     chart = Chart(
-        width=60 + 330 * 3,
-        height=90 + 110 + 34 * len(engines),
+        width=FIGURE_WIDTH,
+        height=60 + 100 + 30 * len(engines) + 30,
         title=f"The geometric mean over the {len(models)} models",
         columns=3,
+        wspace=0.12,
+        fonts=FIGURE_FONTS,
         legends=[
             {
                 "groups": ["native", "python", "no-overhead", "core"],
@@ -592,15 +771,13 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
             0,
             column,
             title=f"{phase}: Python ÷ native",
-            x=_log_axis(
-                ratios, "overhead of the bindings, logarithmic", around_one=True
+            x=log_axis(
+                ratios, "Python ÷ native", ratio_tick, around_one=True, margin=1.6
             ),
-            y=ChartAxis(
-                scale="category", categories=names, reverse=True, label_visible=False
-            ),
+            y=engine_axis(names, labelled=column == 0),
             legend=column == 0,
         )
-        _rule(plot, "no overhead = 1", "no-overhead")
+        _rule(plot, "no overhead = 1×", "no-overhead")
         for engine in engines:
             mean = averaged.get((engine, phase))
             if mean is not None:
@@ -609,14 +786,18 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
     plot = chart.plot(
         0,
         2,
-        title="simulate: relative to sbmlsim-core native",
-        x=_log_axis(shown, "relative time, logarithmic", around_one=True),
-        y=ChartAxis(
-            scale="category", categories=names, reverse=True, label_visible=False
+        title="simulate: relative to Rust",
+        x=log_axis(
+            shown,
+            "time ÷ time of sbmlsim-core (Rust)",
+            ratio_tick,
+            around_one=True,
+            margin=1.6,
         ),
+        y=engine_axis(names, labelled=False),
         legend=True,
     )
-    _rule(plot, "sbmlsim-core native (Rust) = 1", "core")
+    _rule(plot, "sbmlsim-core (Rust) = 1×", "core")
     for engine in engines:
         for path_name in (NATIVE_PATHS[engine], "python"):
             mean = relative.get((engine, path_name))

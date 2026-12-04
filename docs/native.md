@@ -80,7 +80,7 @@ A task carries the sha256 of its content, the canonical JSON of every field but 
 
 **C++.** `sbmlsim-compare-cpp` loads `roadrunner.xml` with LLJIT at the optimization level of the task, the level the Python path of roadrunner compiled the model at, which both record as `engine.options.jit_optimization`, the first load of the process (`first_compile`, which compiles the model) and the loads after it (`load`, which find it compiled), gives CVODE every setting of the simulation of the task, and executes the segment plan as the executor of the Python path does: after a simulation the parameters and compartments which differ from the model as loaded are set back, the model is reset without its events and every value which differs from the model as loaded is set back; the actions of `initialize` follow and the events at the time 0 fire (the time of the model before 0, a restart of the integrator at 0); then the steady state, and the segments between the changes, each integrated with exact output at its times (in its local time where `local_time` holds), a change applied at its time and the state before it and after it two rows of the output (`simulate`).
 
-Every phase of every path is measured the same way, a round being the median of its timed calls and the phase the median of the rounds, the method of the Python benchmark (`docs/benchmarks.md` of sbmlsim, `Measurement(median, rounds)`).
+Every phase of every path is measured the same way, a round being the median of its timed calls and the phase the median of the rounds, the method of the [engine benchmark](benchmarks.md#the-run) (`Measurement(median, rounds)` of `sbmlsim_compare.benchmark`).
 
 ## The equivalence check
 

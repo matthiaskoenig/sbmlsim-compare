@@ -103,7 +103,7 @@ test("a run published before the phases gets them from the table", () => {
   assert.equal(meta.table, "warm");
   const core = rows.find((r) => r.engine === "core" && r.path === "python");
   close(core["p:load_simulate"], core["t:load"] + core["t:simulate"], "load + simulate");
-  close(core["p:compile_load_simulate"], core["t:compile"] + core["t:load"] + core["t:simulate"], "compile + load + simulate");
+  close(core["p:compile_load_simulate"], core["t:compile"] + core["t:instantiate"] + core["t:load"] + core["t:simulate"], "compile + load + simulate, with the instantiation the load finds done");
   const rust = rows.find((r) => r.engine === "core" && r.path === "rust");
   close(rust["p:load"], rust["t:instantiate"], "the load of the Rust path is its instantiation");
   assert.equal(meta.definitions["roadrunner/python"].compile.not, "separable");
