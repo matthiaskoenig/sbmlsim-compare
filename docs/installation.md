@@ -4,7 +4,7 @@
 
 ## sbmlsim without engines
 
-The package runs on sbmlsim without engines, whose one engine is sbmlsim-core: the branch `feat/engine-removal` of sbmlsim, which is released as sbmlsim 0.61.0. Until then `pyproject.toml` takes sbmlsim from that branch as a git source pinned to a commit (`tool.uv.sources`), which the lock records, and an install from a checkout gets it from there; the weekly run of the corpora follows the head of the branch (`.github/workflows/corpora.yml`). Once sbmlsim 0.61.0 is released, the source goes, the requirement becomes `sbmlsim>=0.61.0` and the weekly run follows `develop` of sbmlsim.
+The package runs on sbmlsim without engines, whose one engine is sbmlsim-core: the branch `feat/engine-removal` of sbmlsim, which is released as sbmlsim 0.61.0. Until then `pyproject.toml` takes sbmlsim from that branch as a git source pinned to a commit (`tool.uv.sources`), which the lock records, and an install from a checkout gets it from there; a run of the corpora follows the head of the branch (`.github/workflows/corpora.yml`). Once sbmlsim 0.61.0 is released, the source goes, the requirement becomes `sbmlsim>=0.61.0` and the run follows `develop` of sbmlsim.
 
 ## With pip
 

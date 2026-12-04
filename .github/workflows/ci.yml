@@ -6,10 +6,9 @@ on:
     branches: [develop]
   pull_request:
     branches: [develop]
-  # the full set of the tests, the long end-to-end runs included, weekly and on
-  # demand; a pull request and a push run the tests without them
-  schedule:
-    - cron: "17 3 * * 1"
+  # the full set of the tests, the long end-to-end runs included, on demand
+  # (`gh-axi workflow run ci.yml --ref develop`); a pull request and a push run
+  # the tests without them
   workflow_dispatch:
 
 permissions:
@@ -17,7 +16,7 @@ permissions:
 
 concurrency:
   # a newer run supersedes the running one of the same pull request; a push to
-  # develop and a scheduled run are groups of their own and never cancelled
+  # develop and a run by hand are groups of their own and never cancelled
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -39,9 +38,9 @@ jobs:
         save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
     - name: Test
       env:
-        # the smoke set on a pull request and a push, every test on a schedule
+        # the smoke set on a pull request and a push, every test by hand
         # and on demand
-        SKIP_SLOW: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '' || '--skip-slow' }}
+        SKIP_SLOW: ${{ github.event_name == 'workflow_dispatch' && '' || '--skip-slow' }}
       # word splitting of the option is intended
       run: uv run --no-sync pytest $SKIP_SLOW --durations=15
 
@@ -95,7 +94,7 @@ jobs:
 
   amici:
     # AMICI is built from source and the tests of its engine compile models, so
-    # the job runs on a push to develop, on a schedule and on demand, and not
+    # the job runs on a push to develop and on demand, and not
     # for a pull request; a change of the engine runs them locally
     name: amici engine
     if: ${{ github.event_name != 'pull_request' }}
@@ -141,7 +140,7 @@ jobs:
     # on their dosed simulations: the tasks, the Python paths, the Rust path
     # on the crates of sbmlsim-core and the C++ path of OpenCOR on the C++
     # library of its release, and the equivalence check of both (docs/native.md);
-    # the C++ path on libroadrunner is built and run by the weekly run of the
+    # the C++ path on libroadrunner is built and run by the run of the
     # corpora
     name: native (python, rust)
     runs-on: ubuntu-latest

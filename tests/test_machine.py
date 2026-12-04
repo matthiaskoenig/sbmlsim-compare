@@ -121,7 +121,7 @@ ADMITTED = {
     "GITHUB_REPOSITORY": "matthiaskoenig/sbmlsim-compare",
     "GITHUB_REF": "refs/heads/develop",
     "GITHUB_WORKFLOW_REF": "matthiaskoenig/sbmlsim-compare/.github/workflows/benchmark.yml@refs/heads/develop",
-    "GITHUB_EVENT_NAME": "schedule",
+    "GITHUB_EVENT_NAME": "workflow_dispatch",
 }
 
 
@@ -130,9 +130,8 @@ def _hook(**changes: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["bash", str(HOOK)], env=env, capture_output=True, text=True)
 
 
-@pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
-def test_the_hook_of_the_runner_admits_the_benchmark_of_develop(event: str) -> None:
-    assert _hook(GITHUB_EVENT_NAME=event).returncode == 0
+def test_the_hook_of_the_runner_admits_the_benchmark_of_develop() -> None:
+    assert _hook().returncode == 0
 
 
 @pytest.mark.parametrize(
@@ -140,6 +139,7 @@ def test_the_hook_of_the_runner_admits_the_benchmark_of_develop(event: str) -> N
     [
         ({"GITHUB_EVENT_NAME": "pull_request"}, "the event is 'pull_request'"),
         ({"GITHUB_EVENT_NAME": "pull_request_target"}, "the event"),
+        ({"GITHUB_EVENT_NAME": "schedule"}, "the event is 'schedule'"),
         ({"GITHUB_EVENT_NAME": "push"}, "the event is 'push'"),
         ({"GITHUB_REF": "refs/pull/7/merge"}, "the ref"),
         ({"GITHUB_REPOSITORY": "someone/sbmlsim-compare"}, "the repository"),
@@ -166,11 +166,11 @@ def _workflow(name: str) -> dict:
     )
 
 
-def test_the_benchmark_runs_on_the_machine_for_its_schedule_and_by_hand_only() -> None:
+def test_the_benchmark_runs_on_the_machine_by_hand_only() -> None:
     workflow = _workflow("benchmark.yml")
     # `on` is read as True by YAML 1.1
     triggers = workflow[True]
-    assert set(triggers) == {"schedule", "workflow_dispatch"}
+    assert set(triggers) == {"workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
     measure = workflow["jobs"]["measure"]
     assert measure["runs-on"] == "hu-gpu-benchmark"
@@ -202,7 +202,6 @@ def test_a_run_by_hand_measures_the_releases_or_the_heads_of_the_engines() -> No
     assert engines["type"] == "choice"
     assert engines["options"] == ["release", "develop"]
     assert engines["default"] == "release"
-    # the schedule has no inputs: it measures the releases
     measure = workflow["jobs"]["measure"]
     step = next(s for s in measure["steps"] if s.get("name") == "Measure")
     assert step["env"]["BENCHMARK_ENGINES"] == "${{ inputs.engines || 'release' }}"

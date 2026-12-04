@@ -32,13 +32,13 @@ difference = abs(copasi["Cve_hctz"] - roadrunner["Cve_hctz"]).max()
 
 ## What is here
 
-- [The dashboard](dashboard/) and [the published results](published-results.md): the results of every scheduled run of the corpora and of the benchmark on every engine and path, the comparison of their run times, their agreement and their time courses, kept on the branch `results`.
+- [The dashboard](dashboard/) and [the published results](published-results.md): the results of every run of the corpora and of the benchmark on every engine and path, the comparison of their run times, their agreement and their time courses, kept on the branch `results`.
 - [Installation](installation.md): the package, its extras, sbmlsim without engines and the builds of libroadrunner it runs on.
 - [The engines](engines.md): roadrunner, COPASI and AMICI, their executors and the python scan path, which moved here from sbmlsim 0.59.0, OpenCOR on the CellML sbml2cellml converts the SBML to, and the engine core of sbmlsim they are compared with.
 - [Corpora](corpora.md): the SBML Test Suite, the PEtab test suite and the PEtab benchmark collection on every engine, pinned to the commits sbmlsim pins, the curated entries of BioModels with a SED-ML time course and the complex models, with the baselines of every engine and the continuous runs.
 - Agreement of the model packages: [pkdb_models](agreement/pkdb_models/index.md) and [sbmlsim](agreement/sbmlsim/index.md), every model on every engine compared with the engine core, the code verification a release of a model cites (`agreement/<package>/`, its data `agreement/<package>/agreement.json`).
 - [Records before the switch](records.md): the evaluator which holds the results of sbmlsim, pkpdsim and pkdb_models on the engine core to the rules of their records of libroadrunner.
 - [Measurements](measurement.md): the measurement JSON every corpus and benchmark writes, and its schema.
-- [Benchmarks](benchmarks.md): the load, one simulation and the scans of four packaged models and one large model in every engine, measured weekly on a fixed machine on the newest versions, with the agreement of the engines with the engine core and the native speed of every engine next to its Python bindings.
+- [Benchmarks](benchmarks.md): the load, one simulation and the scans of four packaged models and one large model in every engine, measured from time to time on a fixed machine on the newest versions, with the agreement of the engines with the engine core and the native speed of every engine next to its Python bindings.
 - [Native benchmarks](native.md): one simulation through Python and natively, the Rust crates of sbmlsim-core, the C++ API of libroadrunner and the generated C++ of AMICI, with the check that the paths of an engine simulated the same, bit for bit.
 - [The public API of sbmlsim](public-api.md): the rule that this package builds on the stable names of sbmlsim only, and the list of the names it uses.

@@ -11,7 +11,7 @@ task, by the native rule:
   of the task. The harness executes the segment plan of the task as the
   executor of roadrunner of the Python path does and loads the SBML that path
   compiles, with its settings of CVODE, so the two run the same simulation on
-  the same build of libroadrunner (the weekly run builds the commit of the
+  the same build of libroadrunner (the run builds the commit of the
   wheel it installed, `native roadrunner-commit`).
 - the C++ path of AMICI (`amici`, `cpp`) with the Python path of AMICI in
   sbmlsim-compare (`amici`, `python`), on its output `timed`, every call the
@@ -776,7 +776,7 @@ def check(
             path with the engine core.
         allow_other_build: compare a Rust path of another build of the engine
             than the bindings by the scaled criterion, saying so, instead of
-            reporting it as a difference (the weekly run on the head of
+            reporting it as a difference (the run on the head of
             develop of sbmlsim-core).
         engines: the engines whose native paths of `paths` are checked.
 

@@ -1,4 +1,4 @@
-// The results dashboard: reads the published results of the scheduled runs (`../results/`) and
+// The results dashboard: reads the published results of the runs (`../results/`) and
 // shows them as filters, sortable tables, the detail of a model with its time courses and the
 // history of the runs. Plain ES modules, no build step; the figures are drawn by the renderer
 // of sbmlsim-core (`vendor/sbmlsim-core`), the state of a view is its URL.
@@ -323,7 +323,7 @@ function renderRuns() {
 }
 
 /** The heading of a kind of run. */
-const RUN_HEADINGS = { corpora: "Scheduled runs of the corpora", benchmark: "Speed benchmarks of the benchmark machine" };
+const RUN_HEADINGS = { corpora: "Runs of the corpora", benchmark: "Speed benchmarks of the benchmark machine" };
 
 function renderRunMeta() {
   const run = data.run;
@@ -1748,7 +1748,7 @@ async function main() {
     }
     if (!index || !index.runs.length) {
       showNoRun();
-      $("#run-meta").textContent = "No results have been published yet: the first scheduled run of the corpora publishes them.";
+      $("#run-meta").textContent = "No results have been published yet: the first run of the corpora publishes them.";
       $("#panel").innerHTML = '<p class="empty">No results yet.</p>';
       document.body.dataset.loaded = "";
       return;

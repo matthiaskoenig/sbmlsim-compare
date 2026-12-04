@@ -49,7 +49,7 @@ const DEVELOP_RUN = "2026-12-01-bench-2";
  * `null` for a 404, `undefined` for the file of the fixture.
  */
 const VARIANTS = {
-  // nothing published yet, the state before the first scheduled run
+  // nothing published yet, the state before the first run
   empty: () => null,
   // the index lists a run whose run.json is not published
   unpublished: (path) => (path === `runs/${LATEST}/run.json` ? null : undefined),
@@ -851,7 +851,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       await openVariant("channels");
       await browser.until("document.querySelector('#tc-ref') !== null", "the comparison of the run times");
       assert.equal(await browser.evaluate("document.querySelector('#channels').hidden"), true);
-      assert.equal(await browser.evaluate(`document.querySelector("#run-heading").textContent`), "Scheduled runs of the corpora");
+      assert.equal(await browser.evaluate(`document.querySelector("#run-heading").textContent`), "Runs of the corpora");
       // the link of the benchmark opens the releases, the headline
       await openVariant("channels", "?run=benchmark&tab=timings");
       await browser.until(`document.querySelector("#run").value === "${RELEASE_RUN}"`, "the run of the releases");

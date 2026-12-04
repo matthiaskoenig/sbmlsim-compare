@@ -231,7 +231,7 @@ def _simulate(
     The C++ path of the native benchmark mirrors this integration of the segments in its
     own code (`sbmlsim_compare.native.segments` writes the plan it executes,
     `native/cpp/src/main.cpp`, class `Executor`, executes it); a change here changes
-    them as well, which the weekly test of the harness
+    them as well, which the test of the harness
     (`tests/native/test_cpp_harness.py`) holds to bit for bit.
 
     Args:

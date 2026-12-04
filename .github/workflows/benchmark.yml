@@ -1,13 +1,12 @@
 name: benchmark
 
-# The speed benchmarks on the fixed machine of the benchmark (docs/benchmarks.md, The run), weekly
-# and on demand, never for a pull request: the engine benchmark and the native benchmark of its
-# five models, on the newest release of every engine (the schedule, and `engines: release` by
-# hand) or on the heads of their development branches built from source (`engines: develop`, by
+# The speed benchmarks on the fixed machine of the benchmark (docs/benchmarks.md, The run), on
+# demand (`gh-axi workflow run benchmark.yml --ref develop`), never for a pull request: the engine benchmark and the native benchmark of its
+# five models, on the newest release of every engine (`engines: release`, the default) or on the heads of their development branches built from source (`engines: develop`, by
 # hand), and the head of a branch of sbmlsim, with the native paths (Rust, the C++ of roadrunner
 # and of AMICI) built on the builds the Python paths run, pinned to a set of CPUs of the machine
 # after waiting for them to be quiet (scripts/benchmark/run.sh). Its job `measure` runs on the self-hosted runner of the machine,
-# whose hook admits only a job of this workflow of develop started by its schedule or by hand
+# whose hook admits only a job of this workflow of develop started by hand
 # (scripts/benchmark/runner/job-started.sh), and gets a token which reads the repository only;
 # the measurements are published from a hosted runner as a run of the kind `benchmark` of the
 # branch `results`, with the engines it measured as its `channel` (`release` or `develop`), which
@@ -15,8 +14,6 @@ name: benchmark
 # the hook of the runner admits.
 
 on:
-  schedule:
-    - cron: "23 1 * * 6"
   workflow_dispatch:
     inputs:
       sbmlsim-branch:
@@ -43,7 +40,7 @@ jobs:
   measure:
     name: measure (hu-gpu)
     # the runner refuses every other job as well, this keeps them from being queued for it
-    if: ${{ github.ref == 'refs/heads/develop' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.ref == 'refs/heads/develop' && github.event_name == 'workflow_dispatch' }}
     # the one label of the runner of the machine (register.sh, without the default labels)
     runs-on: hu-gpu-benchmark
     # the wait for a quiet machine is at most six hours, the measurement about two
