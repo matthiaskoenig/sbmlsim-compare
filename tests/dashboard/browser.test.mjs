@@ -249,7 +249,14 @@ class Browser {
     clearTimeout(timer);
     this.child.stderr.destroy();
     this.child.stdout.destroy();
-    rmSync(this.profile, { recursive: true, force: true });
+    // a process of Chrome which outlives the browser may still write into its profile, which
+    // empties it again while it is removed (ENOTEMPTY): retried, and a temporary directory left
+    // behind never fails the tests
+    try {
+      rmSync(this.profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.log(`the profile ${this.profile} of Chrome is left behind: ${error.message}`);
+    }
   }
 }
 
