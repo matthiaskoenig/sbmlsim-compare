@@ -415,6 +415,7 @@ def _run_spooled(
 ) -> None:
     """Run the models in a pool with the spool files of their engines in a directory, see `_run_pooled`."""
     from concurrent.futures import FIRST_COMPLETED, wait
+    from concurrent.futures.process import BrokenProcessPool
 
     from sbmlsim import parallel
 
@@ -445,15 +446,25 @@ def _run_spooled(
 
     try:
         while queue or running or alone:
-            if alone:
-                if not running:
-                    index = alone.popleft()
-                    running[submit(index)] = (index, 1, time.monotonic(), True)
+            try:
+                if alone:
+                    if not running:
+                        index = alone[0]
+                        running[submit(index)] = (index, 1, time.monotonic(), True)
+                        alone.popleft()
+                elif not any(solo for _, _, _, solo in running.values()):
+                    while queue and len(running) < workers:
+                        index, tries = queue[0]
+                        running[submit(index)] = (index, tries, time.monotonic(), False)
+                        queue.popleft()
+            except BrokenProcessPool:
+                # The rejected model is still queued. A broken executor settles
+                # every accepted future, including successes ready before the crash.
+                done, _ = wait(running)
+                rejected = True
             else:
-                while queue and len(running) < workers:
-                    index, tries = queue.popleft()
-                    running[submit(index)] = (index, tries, time.monotonic(), False)
-            done, _ = wait(list(running), timeout=1.0, return_when=FIRST_COMPLETED)
+                done, _ = wait(running, timeout=1.0, return_when=FIRST_COMPLETED)
+                rejected = False
             broken: list[tuple[int, bool, BaseException]] = []
             for future in done:
                 index, _tries, _started, solo = running.pop(future)
@@ -474,7 +485,7 @@ def _run_spooled(
                 )
                 logger.warning("'%s': %s", selected.key(items[index]), message)
                 failed(index, message)
-            if not (expired or broken):
+            if not (expired or broken or rejected):
                 continue
             parallel.stop(executor)
             for index, solo, err in broken:
