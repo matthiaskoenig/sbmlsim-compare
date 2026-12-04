@@ -763,7 +763,8 @@ const BAND_FILL = 0.62;
  * The figure of the distributions: one plot whose bands are the engines and paths, each the
  * histogram of its relative times (a filled step, a native path lighter and with the line of its
  * path), its models as points where they are few, its geometric mean (a solid line) and median
- * (a dashed line), and a line at 1× across every band, the reference.
+ * (a dashed line) in the colour of the text, which reads on its fill, and a line at 1× across
+ * every band, the reference.
  *
  * @param {object} model the distributions (`distributions`)
  * @param {number} width the width in pixels
@@ -836,7 +837,7 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
         legend: band.group,
         x: [band.relative.geometric_mean, band.relative.geometric_mean],
         y: [base, top],
-        style: { color, opacity: 1, line: { type: "solid", width: 3 } },
+        style: { color: ink, opacity: 1, line: { type: "solid", width: 2.5 } },
       });
       elements.push({
         id: `band/${band.group}/median`,
@@ -844,7 +845,7 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
         legend: band.group,
         x: [band.relative.median, band.relative.median],
         y: [base, top],
-        style: { color, opacity: 1, line: { type: "dashed", width: 1.5 } },
+        style: { color: ink, opacity: 1, line: { type: "dashed", width: 1.5 } },
       });
     }
     const marked = band.ratioItems.filter((i) => highlight.has(i.model));
