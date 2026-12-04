@@ -89,10 +89,12 @@ amici = [
 ]
 # OpenCOR as an engine of the comparison: libOpenCOR, the simulation library of
 # OpenCOR, simulates CellML, which sbml2cellml converts the SBML of a model to
-# when it is loaded, see sbmlsim_compare.model.model_opencor
+# when it is loaded, see sbmlsim_compare.model.model_opencor; sbml2cellml 0.6.2
+# imports its rust converter without libcellml, whose wheels link libxml2.so.2,
+# which ubuntu 26.04 does not ship
 opencor = [
 	"libopencor>=2.20261202.0",
-	"sbml2cellml>=0.6.1",
+	"sbml2cellml>=0.6.2",
 ]
 dev = [
 	"sbmlsim-compare[copasi]",

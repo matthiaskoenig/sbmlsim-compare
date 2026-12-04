@@ -1540,19 +1540,19 @@ wheels = [
 
 [[package]]
 name = "sbml2cellml"
-version = "0.6.1"
+version = "0.6.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "libcellml" },
     { name = "python-libsbml" },
     { name = "rich" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f0/80/ef66c8c93ae080bbf9005ea7cdaf5479291977f32f4a09fdd97a8564bf06/sbml2cellml-0.6.1.tar.gz", hash = "sha256:2fa59b0b8306919628903a20c6b024aa3e5f49ee69081978a0f9368531eba941", size = 229791, upload-time = "2026-12-02T09:07:14.196Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/43/4f/41799df6f814fbd493c3ac1220e70400e5fd59ab59dc7d4abc93e6bdaf86/sbml2cellml-0.6.2.tar.gz", hash = "sha256:7d17a32bc99f93d7907a9277edcdb92902b4e0fbf4bb017e8996f44eb4a37597", size = 230078, upload-time = "2026-12-04T09:00:02.813Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/c5/e41c7b96c7c81cd03a9a9237c82f848833405bee254f1c7d30d061d3b80c/sbml2cellml-0.6.1-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:f2d704a9a559004eedc65952bcdc9f04603286d0278856338a8f53d35654576d", size = 1417060, upload-time = "2026-12-02T09:07:07.743Z" },
-    { url = "https://files.pythonhosted.org/packages/46/c4/8bc71bcc1c5f0446019d9236e143bf25be41c8590e8ada1f8b50694546f3/sbml2cellml-0.6.1-cp314-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:19ca2602460e44ae368c4cf7810adbd5eed6f3fa45373bed4bb32a4514ee746f", size = 827434, upload-time = "2026-12-02T09:07:09.809Z" },
-    { url = "https://files.pythonhosted.org/packages/e0/96/ec8e47f9cd7d239ac770694700b256f73cab44adea259e75222ba395a93d/sbml2cellml-0.6.1-cp314-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:695dec6932d463352ebbb081d3687eea9375ed80c7c116bb7f916e608aa08122", size = 852452, upload-time = "2026-12-02T09:07:11.174Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/a0/51f0861b67ccf323bc68a19e7a9677b782a8fd27679272e5d4b5e3fc423e/sbml2cellml-0.6.1-cp314-abi3-win_amd64.whl", hash = "sha256:9964cea95d7e16169b40701c195271c590fd2ace6d06c239e70df89e2a0c8d28", size = 685070, upload-time = "2026-12-02T09:07:12.575Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/c3/a36f239c99a9a05e3d5161b43e9ad4b789ebe0963f0f9d44eb14baf71a33/sbml2cellml-0.6.2-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:75cc946fc3e9f5841af1bd565dde22c44f9317b43d45f636ba4cce93a6720b29", size = 1417416, upload-time = "2026-12-04T08:59:56.819Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/f8/a13a27bda67c21c63f2e3458b293793059f587b090be5b0e42a10a79d811/sbml2cellml-0.6.2-cp314-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:989dd7554a0364dc3c3a90d7b415ee510ddef7fe01296908b6df4119f3f63050", size = 827789, upload-time = "2026-12-04T08:59:58.576Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/5c/6e7269c83fa7f38b8eea1b0fdf2400c00e6be98b597d605af92a61e47fe7/sbml2cellml-0.6.2-cp314-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:374062f90ba4ac113765a12fa0934249043a945afefe07a9e0085aa8031b11db", size = 852809, upload-time = "2026-12-04T09:00:00.078Z" },
+    { url = "https://files.pythonhosted.org/packages/94/ca/0b2961bffb90726216ee440f7a3315e71941b57c465dadb0a35e64b34c19/sbml2cellml-0.6.2-cp314-abi3-win_amd64.whl", hash = "sha256:20ed42e4eb243a0cf361aa9212359493110e26b5c3c45b04dca6f141f9023550", size = 685437, upload-time = "2026-12-04T09:00:01.466Z" },
 ]
 
 [[package]]
@@ -1670,8 +1670,8 @@ requires-dist = [
     { name = "python-libsbml", specifier = ">=5.22.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.4" },
-    { name = "sbml2cellml", marker = "extra == 'dev'", specifier = ">=0.6.1" },
-    { name = "sbml2cellml", marker = "extra == 'opencor'", specifier = ">=0.6.1" },
+    { name = "sbml2cellml", marker = "extra == 'dev'", specifier = ">=0.6.2" },
+    { name = "sbml2cellml", marker = "extra == 'opencor'", specifier = ">=0.6.2" },
     { name = "sbmlsim", specifier = ">=0.68.0" },
     { name = "sbmlsim-core", specifier = ">=0.67.0" },
     { name = "sbmlutils", specifier = ">=0.20.0" },
