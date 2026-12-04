@@ -61,7 +61,7 @@ def test_the_tables_put_the_two_runs_side_by_side() -> None:
     )
     # the version of an engine with the commit of a build from source
     assert _row(text, "The engines", "roadrunner", "Python")[2:] == [
-        "2.12.0.dev757",
+        "2.12.0.dev780",
         "2.12.0 (git 5665dc66)",
     ]
     # sbmlsim-core native is 1 in both columns
