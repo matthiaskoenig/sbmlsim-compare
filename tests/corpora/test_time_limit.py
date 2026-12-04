@@ -1,7 +1,10 @@
 """A corpus run in a pool gives a model which hangs or ends its worker a failed measurement."""
 
+from concurrent.futures import ProcessPoolExecutor, wait
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from sbmlsim_compare.corpora import Corpus, _run_pooled
 from tests.corpora.slow import run
@@ -76,6 +79,45 @@ def test_a_model_which_ends_the_worker_of_a_pool_is_found_alone() -> None:
     assert all(
         "failed" not in kept[item][0] for item in ("wait1", "wait2", "wait3", "d")
     )
+
+
+def test_a_crash_during_submission_keeps_finished_and_unsubmitted_models(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    submitted: list[str] = []
+    kept: list[tuple[str, list[dict[str, Any]]]] = []
+    submit = ProcessPoolExecutor.submit
+
+    def submit_and_wait(executor, function, *args):
+        future = submit(executor, function, *args)
+        if function is not run:
+            return future
+        item = args[0]
+        submitted.append(item)
+        # Finish the first model and let the next model actually kill its
+        # worker before the runner can submit the last model to the same pool.
+        if item in ("finished", "crash"):
+            done, _ = wait([future], timeout=30)
+            assert done
+        return future
+
+    monkeypatch.setattr(ProcessPoolExecutor, "submit", submit_and_wait)
+    _run_pooled(
+        _corpus(),
+        run,
+        ["finished", "crash", "last"],
+        ["core"],
+        Path("."),
+        3,
+        None,
+        lambda item, documents: kept.append((item, documents)),
+    )
+    assert submitted == ["finished", "crash", "last"]
+    assert sorted(item for item, _ in kept) == ["crash", "finished", "last"]
+    outcomes = dict(kept)
+    assert outcomes["crash"][0]["failed"].startswith("the worker of the model ended")
+    assert "failed" not in outcomes["finished"][0]
+    assert "failed" not in outcomes["last"][0]
 
 
 def test_the_engines_which_finished_before_a_hang_keep_their_measurements() -> None:
