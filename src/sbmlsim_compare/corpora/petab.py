@@ -403,7 +403,7 @@ class Evaluation:
         timings: the seconds of the phases, `load` (read and compile), the
             sub-steps of the load of an engine which times them
             (`backends.load_phases`, `convert` and `instantiate` of OpenCOR)
-            and `simulate`.
+            and `simulate` (evaluate the experiments, observables and likelihood).
     """
 
     simulations: np.ndarray
@@ -628,16 +628,15 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
     loaded: dict[str, Any] = {}
     load = time.perf_counter() - started
     phases: dict[str, float] = {}
-    simulate = 0.0
     results: dict[str, tuple[np.ndarray, list[str]]] = {}
     for experiment, needed in symbols.items():
         model_id = tasks[f"task_{experiment}"].model_id
-        started = time.perf_counter()
         if model_id not in loaded:
+            load_started = time.perf_counter()
             loaded[model_id] = simulator.load(models[model_id])
             for phase, seconds in backends.load_phases(loaded[model_id]).items():
                 phases[phase] = phases.get(phase, 0.0) + seconds
-        load += time.perf_counter() - started
+            load += time.perf_counter() - load_started
         model = loaded[model_id]
         simulation = simulations[experiment]
         output = sorted(times[experiment])
@@ -653,11 +652,9 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
             time_shift=simulation.time_shift,
         )
         model.set_selections(["time", *sorted(needed)])
-        started = time.perf_counter()
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             result = simulator.simulate(model, timed)
-        simulate += time.perf_counter() - started
         results[experiment] = (
             np.asarray(result.values, dtype=float),
             list(result.columns),
@@ -715,7 +712,11 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
         curves=[(m_.observable_id, m_.experiment_id or "") for m_ in measurements],
         llh=llh,
         chi2=chi2,
-        timings={"load": load, **phases, "simulate": simulate},
+        timings={
+            "load": load,
+            **phases,
+            "simulate": time.perf_counter() - started - load,
+        },
     )
 
 

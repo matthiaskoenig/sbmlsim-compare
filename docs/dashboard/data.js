@@ -2,6 +2,12 @@
 // the state of a view in its URL and the figures the page draws. Plain functions without the
 // DOM, so they run in a page and in Node (`tests/dashboard/data.test.mjs`).
 
+/** Display names of simulator IDs in plots, tables and controls. */
+export const ENGINE_NAMES = { core: "sbmlsim-core", roadrunner: "roadrunner", copasi: "COPASI", amici: "AMICI", opencor: "OpenCOR" };
+export function engineName(id) {
+  return ENGINE_NAMES[id] ?? id;
+}
+
 /** The engines in the order of every table, the engine core first. */
 export const ENGINES = ["core", "roadrunner", "copasi", "amici"];
 
@@ -253,7 +259,7 @@ export const DEFAULT_STATE = Object.freeze({
   page: 1,
   model: null,
   timing: "seconds",
-  paths: "all",
+  paths: "python",
   phase: "simulate",
   ref: "",
   hide: [],
@@ -272,8 +278,8 @@ export const DEFAULT_TAB = "timings";
  */
 const AGREEMENT_PARAMS = ["engine", "path", "status", "q", "sort", "dir", "page"];
 
-/** The choices of the paths of the timings: native, Python, all. */
-export const PATHS_FILTERS = ["native", "python", "all"];
+/** The execution modes of the timings: native or Python. */
+export const PATHS_FILTERS = ["native", "python"];
 
 /** The phases of the timings, the simulation first. */
 export const TIMING_PHASE_ORDER = ["simulate", "load_simulate", "compile_load_simulate", "compile", "load"];
@@ -391,6 +397,7 @@ export function parseState(search) {
   const paths = params.get("paths");
   if (PATHS_FILTERS.includes(paths)) state.paths = paths;
   else if (state.tab === "timings" && state.path) state.paths = state.path === "python" ? "python" : "native";
+  else if (state.tab === "timings" && kindOf(state.corpus) === "native") state.paths = "native";
   const phase = params.get("phase");
   if (TIMING_PHASE_ORDER.includes(phase)) state.phase = phase;
   const ref = params.get("ref");
@@ -629,8 +636,8 @@ export function engineColor(engine, theme = "light") {
 }
 
 /** The label of an engine and a path in a figure: the engine, with a native path in brackets. */
-function lineLabel(engine, path) {
-  return path === "python" ? engine : `${engine} (${path})`;
+export function lineLabel(engine, path) {
+  return path === "python" ? engineName(engine) : `${engineName(engine)} (${path})`;
 }
 
 /** The height of a row of plots on a page of a width. */

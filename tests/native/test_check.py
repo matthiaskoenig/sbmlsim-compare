@@ -121,7 +121,7 @@ def test_the_paths_of_the_committed_measurements_agree() -> None:
     assert (core.core_outcome, core.baseline, core.outcome) == ("pass", "pass", "pass")
     assert _agreement(core)["criterion"]["kind"] == "scaled"
     text = check.markdown(result)
-    assert "of core takes" in text
+    assert "of sbmlsim-core takes" in text
     assert "of roadrunner takes" in text
 
 
@@ -316,7 +316,7 @@ def test_another_build_of_the_engine_differs_unless_allowed(
     # the ratio of the timings is no cost of the Python layer then
     page = check.markdown(allowed)
     assert "times the one of the rust path" not in page
-    assert "another build of core than the Python path on every model" in page
+    assert "another build of sbmlsim-core than the Python path on every model" in page
     assert "times the one of the rust path" in check.markdown(
         _check(_documents("benchmark"))
     )
@@ -497,7 +497,7 @@ def test_the_command_line_records_the_agreements(
     files = ["--out", str(table), "--json", str(found)]
     assert main([*arguments, "--baselines", str(BASELINES), *files]) == 0
     assert json.loads(found.read_text(encoding="utf-8"))["passed"] is True
-    line = "| benchmark | repressilator | core | rust | core python | pass | native |"
+    line = "| benchmark | repressilator | sbmlsim-core | rust | sbmlsim-core python | pass | native |"
     assert line in table.read_text(encoding="utf-8")
     recorded = {
         (d["engine"]["name"], d["path"]): d for d in m.read(tmp_path / "results")

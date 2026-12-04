@@ -12,7 +12,7 @@
 // draws a model of several corpora once per corpus and takes its relative time against the
 // reference on the same task (`taskKey`), so a ratio never mixes two corpora.
 
-import { ENGINES, ENGINE_MARKERS, PATHS, engineColor, formatSeconds } from "./data.js";
+import { ENGINES, ENGINE_MARKERS, PATHS, engineColor, engineName, formatSeconds, kindOf } from "./data.js";
 
 /**
  * The phases of every engine and path by the measured phases: `warm` for the benchmarks, which
@@ -323,14 +323,8 @@ export const NOT_MEASURED = "measured";
 export const DEFAULT_REFERENCE = "core/python";
 export const NATIVE_REFERENCE = "core/rust";
 
-/** The choice of the paths of the engines: the native paths, the Python paths, or all of them. */
-export const PATH_FILTERS = ["native", "python", "all"];
-
-/** The names of the choices of `PATH_FILTERS`. */
-export const PATH_FILTER_LABELS = { native: "Native", python: "Python", all: "All" };
-
-/** The names of the engines and of their paths as the page shows them. */
-export const ENGINE_NAMES = { core: "sbmlsim-core", roadrunner: "roadrunner", copasi: "COPASI", amici: "AMICI", opencor: "OpenCOR" };
+/** The execution modes offered for timing comparisons. */
+export const PATH_FILTER_LABELS = { native: "Native", python: "Python" };
 export const PATH_NAMES = { python: "Python", rust: "Rust", cpp: "C++" };
 
 /** The scales of the scatter plots: the seconds, the times relative to the reference, Python ÷ native. */
@@ -461,13 +455,7 @@ export function isNative(path) {
 /** The name of an engine and path, e.g. `sbmlsim-core (Rust)`. */
 export function seriesLabel(group) {
   const [engine, path] = group.split("/");
-  return `${ENGINE_NAMES[engine] ?? engine} (${PATH_NAMES[path] ?? path})`;
-}
-
-/** A short name of an engine and path, for a narrow page, e.g. `core (Rust)`. */
-export function seriesShortLabel(group) {
-  const [engine, path] = group.split("/");
-  return `${engine === "core" ? "core" : (ENGINE_NAMES[engine] ?? engine)} (${PATH_NAMES[path] ?? path})`;
+  return `${engineName(engine)} (${PATH_NAMES[path] ?? path})`;
 }
 
 /** The order of the engines and paths: the engines of `ENGINES` first, then by name, Python first. */
@@ -485,54 +473,19 @@ export function seriesOf(rows) {
 
 /** Whether an engine and path is of the choice of the paths. */
 export function matchesPaths(group, paths) {
-  if (paths === "all") return true;
-  const native = isNative(group.split("/")[1]);
-  return paths === "native" ? native : !native;
+  return isNative(group.split("/")[1]) === (paths === "native");
 }
 
-/**
- * The reference of the relative times: the one asked for when the dataset has it, else
- * sbmlsim-core through Rust for the native paths and through Python otherwise, else the first
- * engine and path of the choice, else the first one.
- *
- * @param {string[]} groups the engines and paths of the dataset
- * @param {string|null} requested the one asked for, e.g. `roadrunner/cpp`
- * @param {string} paths the choice of the paths
- * @returns {string|null} the reference
- */
+/** The requested reference when present, otherwise sbmlsim-core or the first available series. */
 export function chooseReference(groups, requested, paths) {
-  if (requested && groups.includes(requested)) return requested;
-  const preferred = paths === "native" ? [NATIVE_REFERENCE, DEFAULT_REFERENCE] : [DEFAULT_REFERENCE, NATIVE_REFERENCE];
-  return preferred.find((g) => groups.includes(g)) ?? groups.find((g) => matchesPaths(g, paths)) ?? groups[0] ?? null;
+  const available = groups.filter((group) => matchesPaths(group, paths));
+  const preferred = paths === "native" ? NATIVE_REFERENCE : DEFAULT_REFERENCE;
+  return [requested, preferred].find((g) => available.includes(g)) ?? available[0] ?? null;
 }
 
-/** The corpora in the order the comparison prefers them, the benchmark of the engines first. */
-const DATASET_PREFERENCE = ["benchmark", "biomodels", "complex-models", "petab-benchmark", "sbml-testsuite", "petab-testsuite", "dosing"];
-
-/**
- * The dataset the comparison shows: the one asked for when it has timings, `ALL_CORPORA` when
- * asked for and the run has a pool of its corpora; without a choice the pool when it has an
- * engine and path of the choice of the paths (the overall comparison first), else the one of the
- * most engines and paths of the choice, the corpora in `DATASET_PREFERENCE`.
- *
- * @param {{id: string, groups: string[]}[]} datasets the datasets with timings
- * @param {string} requested the dataset asked for, `ALL_CORPORA`, empty for none
- * @param {string} paths the choice of the paths
- * @param {{groups: string[]}|null} [pool] the corpora of the run together (`poolDatasets`)
- * @returns {string|null} the dataset, or `ALL_CORPORA`
- */
-export function chooseDataset(datasets, requested, paths, pool = null) {
-  if (requested === ALL_CORPORA && pool) return ALL_CORPORA;
-  if (requested && requested !== ALL_CORPORA && datasets.some((d) => d.id === requested)) return requested;
-  if (pool && pool.groups.some((g) => matchesPaths(g, paths))) return ALL_CORPORA;
-  const corpus = (id) => (id.startsWith("native-") ? id.slice("native-".length) : id);
-  const rank = (id) => {
-    const k = DATASET_PREFERENCE.indexOf(corpus(id));
-    return k < 0 ? DATASET_PREFERENCE.length : k;
-  };
-  const score = (d) => d.groups.filter((g) => matchesPaths(g, paths)).length;
-  const sorted = [...datasets].sort((a, b) => score(b) - score(a) || rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
-  return sorted[0]?.id ?? null;
+/** Corpora from the selected harness which measured the corresponding path. */
+export function datasetsForMode(datasets, paths) {
+  return datasets.filter((d) => (kindOf(d.id) === "native") === (paths === "native") && d.groups.some((g) => matchesPaths(g, paths)));
 }
 
 /** The choice of every corpus of a run together, `corpus=all` of the URL. */
@@ -544,18 +497,6 @@ export function taskKey(row) {
 }
 
 /**
- * The datasets of a run which the comparison of all corpora pools: the runs of the corpora,
- * which time one cold load and one simulation each, so their times are of one kind; a native
- * benchmark and the benchmark of the engines time warm rounds in another harness and stay apart.
- *
- * @param {{id: string, meta: {table: string}}[]} datasets the datasets with timings
- * @returns {object[]} the datasets it pools
- */
-export function pooledDatasets(datasets) {
-  return datasets.filter((d) => !d.id.startsWith("native-") && d.meta.table === "cold");
-}
-
-/**
  * Every corpus of a run together: the rows of all of them, a model once per corpus, and the
  * definitions of the phases of every engine and path, from the first corpus which has a time of
  * the phase for it; `byDataset` keeps the definitions of every corpus, so a corpus whose engine
@@ -564,11 +505,10 @@ export function pooledDatasets(datasets) {
  * @param {{id: string, rows: object[], meta: object, groups: string[]}[]} datasets the datasets
  *   with timings, in their order
  * @returns {object|null} a dataset of the id `ALL_CORPORA` with `members`, the ids it pools, or
- *   `null` for fewer than two corpora
+ *   `null` for no corpora
  */
-export function poolDatasets(datasets) {
-  const members = pooledDatasets(datasets);
-  if (members.length < 2) return null;
+export function poolDatasets(members) {
+  if (!members.length) return null;
   const rows = members.flatMap((d) => d.rows);
   const groups = seriesOf(rows);
   const definitions = {};
@@ -586,7 +526,7 @@ export function poolDatasets(datasets) {
     members: members.map((d) => d.id),
     rows,
     groups,
-    meta: { table: members[0].meta.table, definitions, byDataset, published: members.every((d) => d.meta.published) },
+    meta: { table: members.every((d) => d.meta.table === members[0].meta.table) ? members[0].meta.table : "mixed", definitions, byDataset, published: members.every((d) => d.meta.published) },
   };
 }
 
@@ -1011,7 +951,7 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
       kind: "text",
       x: xAt(0.006),
       y: base + 0.8,
-      text: narrow ? seriesShortLabel(band.group) : seriesLabel(band.group),
+      text: seriesLabel(band.group),
       anchor: "start",
       weight: "bold",
       size: narrow ? 11 : 12,
@@ -1159,7 +1099,7 @@ export function scatterSpec(model, width, height, theme = "light", options = {})
     elements.push({
       id: `scatter/${s.group}/points`,
       kind: "curve",
-      label: `${narrow ? seriesShortLabel(s.group) : seriesLabel(s.group)}, ${slopeText(s.fit)}`,
+      label: `${seriesLabel(s.group)}, ${slopeText(s.fit)}`,
       legend: s.group,
       x: s.points.map((p) => p.x),
       y: s.points.map((p) => p.y),

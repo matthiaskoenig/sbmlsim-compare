@@ -51,6 +51,11 @@ const DEVELOP_RUN = "2026-12-01-bench-2";
 const VARIANTS = {
   // nothing published yet, the state before the first run
   empty: () => null,
+  nativeonly: (path) => {
+    if (path !== `runs/${LATEST}/run.json`) return undefined;
+    const run = fixture(path);
+    return { ...run, datasets: run.datasets.filter((d) => d.id === "native-benchmark") };
+  },
   // the index lists a run whose run.json is not published
   unpublished: (path) => (path === `runs/${LATEST}/run.json` ? null : undefined),
   // a run.json of a shape the dashboard does not read
@@ -333,7 +338,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     })()`);
     await browser.until("location.search.includes('engine=copasi')", "the URL");
     const rows = await browser.evaluate(`[...document.querySelectorAll("#table tbody tr")].map((tr) => tr.textContent)`);
-    assert.ok(rows.length > 0 && rows.every((text) => text.includes("BIOMD") && text.includes("copasi")));
+    assert.ok(rows.length > 0 && rows.every((text) => text.includes("BIOMD") && text.includes("COPASI")));
     await browser.evaluate(`document.querySelector('[data-sort="core_rel"]').click()`);
     await browser.until("location.search.includes('sort=core_rel')", "the sort in the URL");
     const search = await browser.evaluate("location.search");
@@ -470,7 +475,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
         assert.ok(found.dist && found.scatter, "the distribution and the scatter plot are drawn");
         // the first screen of a desktop shows the comparison without scrolling
         if (width >= 1440) assert.ok(found.bottom <= 900, `the plots end at ${found.bottom} px`);
-        assert.deepEqual(found.pressed, ["All"]);
+        assert.deepEqual(found.pressed, ["Python"]);
         assert.equal(found.phase, "Simulate");
         assert.deepEqual(found.phases, ["Simulate", "Load + simulate", "Compile + load + simulate", "Compile", "Load"]);
         assert.equal(found.reference, "core/python");
@@ -499,19 +504,35 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     const found = await browser.evaluate(`({ chips: [...document.querySelectorAll("[data-series]")].map((c) => c.dataset.series),
       reference: document.querySelector("#tc-ref").value, title: document.querySelector("#t-dist-title").textContent,
       focus: document.activeElement?.dataset?.paths, bands: [...document.querySelectorAll('#t-dist [data-element^="tlabel/"]')].map((g) => g.dataset.element) })`);
+    assert.deepEqual(await browser.evaluate(`[...document.querySelectorAll("[data-paths]")].map(b => b.textContent)`), ["Native", "Python"]);
+    assert.equal(await browser.evaluate(`document.querySelector("#tc-dataset").value`), "all");
+    assert.deepEqual(await browser.evaluate(`[...document.querySelector("#tc-dataset").options].map(o => o.value)`), ["all", "native-benchmark", "native-biomodels", "native-dosing"]);
+    assert.ok(await browser.evaluate(`[...document.querySelector("#tc-ref").options].every(o => !o.value.endsWith("/python"))`));
+    assert.ok(await browser.evaluate(`[...document.querySelectorAll("#table tbody tr")].every(tr => ["rust", "cpp"].includes(tr.cells[3].textContent))`));
     assert.deepEqual(found.chips, ["core/rust", "roadrunner/cpp"]);
     assert.equal(found.reference, "core/rust");
     assert.equal(found.title, "Simulate time relative to sbmlsim-core (Rust)");
     assert.equal(found.focus, "native", "the control keeps the focus");
     assert.deepEqual(found.bands, ["tlabel/roadrunner/cpp"]);
     await browser.evaluate(`document.querySelector('[data-paths="python"]').click()`);
-    await browser.until("location.search.includes('paths=python')", "the Python paths");
+    await browser.until("!location.search.includes('paths=')", "the Python paths");
     await heroDrawn();
     // the corpus of the most Python paths, every engine of the corpus runs, unless one is chosen
     assert.deepEqual(await browser.evaluate(`[...document.querySelectorAll("[data-series]")].map((c) => c.dataset.series)`), ["core/python", "roadrunner/python", "copasi/python", "amici/python"]);
-    assert.notEqual(await browser.evaluate(`document.querySelector("#tc-dataset").value`), "native-benchmark");
+    assert.equal(await browser.evaluate(`document.querySelector("#tc-dataset").value`), "all");
     assert.equal(await browser.evaluate(`document.querySelector("#tc-ref").value`), "core/python");
     assert.deepEqual(browser.errors, []);
+  });
+
+  test("a run with only one native corpus keeps both modes reachable and defaults to All corpora", async () => {
+    await browser.view(390, "light");
+    await openVariant("nativeonly");
+    assert.match(await browser.evaluate(`document.querySelector("#panel").textContent`), /no Python measurements/);
+    await browser.evaluate(`document.querySelector('[data-paths="native"]').click()`);
+    await heroDrawn();
+    assert.deepEqual(await browser.evaluate(`[...document.querySelector("#tc-dataset").options].map(o => o.value)`), ["all", "native-benchmark"]);
+    assert.equal(await browser.evaluate(`document.querySelector("#tc-dataset").value`), "all");
+    assert.match(await browser.evaluate(`document.querySelector("#t-scatter-title").parentElement.parentElement.textContent`), /in 1 corpus/);
   });
 
   test("the reference is chosen, every distribution is relative to it and the line at 1× is it", async () => {
@@ -527,7 +548,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       axis: document.querySelector("#t-dist svg").textContent.includes("time ÷ time of roadrunner (C++)"),
       reference: document.querySelector("#t-stats").textContent.replace(/\\s+/g, " ").includes("roadrunner (C++) reference") })`);
     assert.equal(found.title, "Simulate time relative to roadrunner (C++)");
-    assert.deepEqual(found.bands, ["tlabel/core/python", "tlabel/core/rust", "tlabel/roadrunner/python"]);
+    assert.deepEqual(found.bands, ["tlabel/core/rust"]);
     assert.ok(found.axis, "the axis names the reference");
     assert.ok(found.reference, "the table marks the reference");
     // the same URL opened again shows the same view
@@ -545,14 +566,14 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     await heroDrawn();
     await browser.evaluate(`document.querySelector('.tc [data-phase="compile"]').click()`);
     await browser.until("location.search.includes('phase=compile')", "the phase in the URL");
-    await heroDrawn();
+    await browser.until('document.querySelector("#t-stats-heading")?.textContent.startsWith("Compile")', "compile phase");
     const found = await browser.evaluate(`({ title: document.querySelector("#t-dist-title").textContent,
       note: document.querySelector("#t-hero-na").textContent,
       bands: [...document.querySelectorAll('#t-dist [data-element^="tlabel/"]')].map((g) => g.dataset.element),
       others: [...document.querySelectorAll(".phase-card h3")].map((h) => h.textContent) })`);
-    assert.equal(found.title, "Compile time relative to sbmlsim-core (Python)");
-    assert.match(found.note, /Not separable for roadrunner \(Python\), roadrunner \(C\+\+\): the LLJIT of roadrunner compiles the model inside its first load/);
-    assert.deepEqual(found.bands, ["tlabel/core/rust"]);
+    assert.equal(found.title, "Compile time relative to sbmlsim-core (Rust)");
+    assert.match(found.note, /Not separable for roadrunner \(C\+\+\): the LLJIT of roadrunner compiles the model inside its first load/);
+    assert.deepEqual(found.bands, []);
     assert.deepEqual(found.others, ["Simulate", "Load + simulate", "Compile + load + simulate", "Load"]);
     // a title of another phase shows it above
     await browser.evaluate(`document.querySelector('.phase-card [data-phase="load_simulate"]').click()`);
@@ -572,7 +593,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       // the pointer on a point of the scatter plot reads out its model, engine and path, time and ratio
       const point = `(() => {
         const figure = document.querySelector("#t-scatter");
-        const mark = figure.querySelector('[data-legend="roadrunner/python"] .charton-mark-point *');
+        const mark = figure.querySelector('[data-legend="roadrunner/cpp"] .charton-mark-point *');
         const r = mark.getBoundingClientRect();
         return { figure, x: r.left + r.width / 2, y: r.top + r.height / 2 };
       })()`;
@@ -586,7 +607,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
         }, 200);
       })`);
       assert.ok(readout.shown, "the read-out is shown");
-      assert.match(readout.text, /engine and path: roadrunner \(Python\)Simulate: .*s÷ sbmlsim-core \(Python\): .*×species \+ parameters: \d+result: /);
+      assert.match(readout.text, /engine and path: roadrunner \(C\+\+\)Simulate: .*s÷ sbmlsim-core \(Rust\): .*×species \+ parameters: \d+result: /);
       assert.ok(readout.inside, "the read-out stays inside the figure");
       // a click selects the model in every plot and opens its times
       await browser.evaluate(`(() => { const { figure, x, y } = ${point}; figure.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y })); })()`);
@@ -595,17 +616,17 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       const selected = await browser.evaluate(`({ text: document.querySelector("#t-selected").textContent,
         rows: document.querySelectorAll("#t-selected tbody tr").length })`);
       assert.match(selected.text, new RegExp(`Selected model ${readout.model}`));
-      assert.equal(selected.rows, 4);
+      assert.equal(selected.rows, 2);
       // Escape clears the selection and its rings
       await browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
       await browser.until(`!location.search.includes("sel=") && document.querySelector("#t-selected").hidden && document.querySelector("#t-scatter").dataset.marks === "0"`, "the selection cleared");
       // a chip hides an engine and path in every plot and keeps it in the URL
-      await browser.evaluate(`document.querySelector('[data-series="roadrunner/python"]').click()`);
-      await browser.until("location.search.includes('hide=roadrunner%2Fpython')", "the hidden engine in the URL");
+      await browser.evaluate(`document.querySelector('[data-series="roadrunner/cpp"]').click()`);
+      await browser.until("location.search.includes('hide=roadrunner%2Fcpp')", "the hidden engine in the URL");
       await heroDrawn();
-      const hidden = await browser.evaluate(`({ pressed: document.querySelector('[data-series="roadrunner/python"]').getAttribute("aria-pressed"),
-        bands: [...document.querySelectorAll('[data-element="tlabel/roadrunner/python"]')].length,
-        legend: [...document.querySelectorAll(".scatter-legend li")].some((li) => li.textContent.includes("roadrunner (Python)")) })`);
+      const hidden = await browser.evaluate(`({ pressed: document.querySelector('[data-series="roadrunner/cpp"]').getAttribute("aria-pressed"),
+        bands: [...document.querySelectorAll('[data-element="tlabel/roadrunner/cpp"]')].length,
+        legend: [...document.querySelectorAll(".scatter-legend li")].some((li) => li.textContent.includes("roadrunner (C++)")) })`);
       assert.deepEqual(hidden, { pressed: "false", bands: 0, legend: false });
       if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
       assert.deepEqual(browser.errors, []);
@@ -741,7 +762,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     await openVariant("sized", "?corpus=native-benchmark");
     await heroDrawn();
     const legend = await browser.evaluate(`[...document.querySelectorAll("#t-scatter + .scatter-legend li")].map((li) => li.textContent)`);
-    assert.equal(legend.length, 4);
+    assert.equal(legend.length, 2);
     assert.ok(legend.every((text) => /slope -?\d+\.\d\d|no trend/.test(text)), legend.join("; "));
     await browser.evaluate(`document.querySelector('[data-timing="overhead"]').click()`);
     await browser.until("location.search.includes('timing=overhead')", "the scale in the URL");

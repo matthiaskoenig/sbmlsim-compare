@@ -239,7 +239,9 @@ test("the controls of the timings are kept in the URL", () => {
   assert.deepEqual(parseState(search), state);
   assert.equal(parseState("?timing=minutes").timing, "seconds");
   assert.equal(parseState("?phase=boot").phase, "simulate");
-  assert.equal(parseState("?paths=java").paths, "all");
+  assert.equal(parseState("?paths=java").paths, "python");
+  assert.equal(parseState("?paths=all").paths, "python");
+  assert.equal(parseState("?corpus=native-biomodels").paths, "native");
   assert.equal(parseState("?ref=nonsense").ref, "");
 });
 

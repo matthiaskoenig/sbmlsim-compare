@@ -31,7 +31,7 @@ ENGINE_COLOURS: Final = MappingProxyType(
 )
 
 #: the name of every engine as the dashboard shows it, `ENGINE_NAMES` of
-#: `docs/dashboard/timings.js`: the pages and their figures name an engine
+#: `docs/dashboard/data.js`: the pages and their figures name an engine
 #: alike, sbmlsim-core after its package
 ENGINE_NAMES: Final = MappingProxyType(
     {
@@ -70,3 +70,9 @@ def engine_name(engine: str) -> str:
         was given for an engine without one.
     """
     return ENGINE_NAMES.get(engine, engine)
+
+
+def engine_path_name(column: str) -> str:
+    """Format an engine ID followed by an optional path, as in `core (rust)`."""
+    engine, space, path = column.partition(" ")
+    return engine_name(engine) + space + path

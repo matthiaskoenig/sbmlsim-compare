@@ -14,7 +14,7 @@ import {
   NATIVE_REFERENCE,
   DEFAULT_REFERENCE,
   PHASE_ORDER,
-  chooseDataset,
+  datasetsForMode,
   chooseReference,
   comparePhase,
   compareSeries,
@@ -29,7 +29,6 @@ import {
   modelSize,
   phaseTimes,
   poolDatasets,
-  pooledDatasets,
   ratioTicks,
   relativeStats,
   relativeTimes,
@@ -147,23 +146,12 @@ test("the engines and paths are ordered, named and chosen by their paths", () =>
   assert.equal(seriesLabel("core/rust"), "sbmlsim-core (Rust)");
   assert.equal(seriesLabel("roadrunner/cpp"), "roadrunner (C++)");
   assert.equal(seriesLabel("newengine/python"), "newengine (Python)");
-  assert.ok(matchesPaths("core/rust", "native") && !matchesPaths("core/rust", "python") && matchesPaths("core/rust", "all"));
+  assert.ok(matchesPaths("core/rust", "native") && !matchesPaths("core/rust", "python"));
   const groups = ["core/python", "core/rust", "roadrunner/python"];
-  assert.equal(chooseReference(groups, "", "all"), DEFAULT_REFERENCE);
+  assert.equal(chooseReference(groups, "", "python"), DEFAULT_REFERENCE);
   assert.equal(chooseReference(groups, "", "native"), NATIVE_REFERENCE);
-  assert.equal(chooseReference(groups, "roadrunner/python", "native"), "roadrunner/python");
-  assert.equal(chooseReference(groups, "amici/cpp", "python"), DEFAULT_REFERENCE);
-  assert.equal(chooseReference(["roadrunner/cpp"], "", "all"), "roadrunner/cpp");
-  const datasets = [
-    { id: "sbml-testsuite", groups: ["core/python", "roadrunner/python"] },
-    { id: "biomodels", groups: ["core/python", "roadrunner/python"] },
-    { id: "native-benchmark", groups: ["core/python", "core/rust", "roadrunner/python", "roadrunner/cpp"] },
-  ];
-  assert.equal(chooseDataset(datasets, "", "all"), "native-benchmark");
-  assert.equal(chooseDataset(datasets, "", "native"), "native-benchmark");
-  assert.equal(chooseDataset(datasets.slice(0, 2), "", "all"), "biomodels");
-  assert.equal(chooseDataset(datasets, "sbml-testsuite", "native"), "sbml-testsuite");
-  assert.equal(chooseDataset(datasets, "unknown", "all"), "native-benchmark");
+  assert.equal(chooseReference(groups, "roadrunner/python", "native"), NATIVE_REFERENCE);
+  assert.equal(chooseReference(["roadrunner/cpp"], "", "python"), null);
 });
 
 test("a comparison draws a band per engine and path but the reference and leaves out what is not separable", () => {
@@ -315,23 +303,14 @@ test("every corpus together takes a ratio on the same task and fits the trend to
   assert.equal(taskKey({ dataset: "biomodels", model: "m1" }), "biomodels:m1");
 });
 
-test("the pool is every run of a corpus, chosen first when it has an engine and path of the choice", () => {
-  const datasets = pooledVector();
-  const native = { id: "native-biomodels", rows: [], groups: ["core/rust", "roadrunner/cpp"], meta: { table: "warm", definitions: {} } };
-  const benchmark = { id: "benchmark", rows: [], groups: ["core/python"], meta: { table: "warm", definitions: {} } };
-  assert.deepEqual(pooledDatasets([...datasets, native, benchmark]).map((d) => d.id), ["biomodels", "sbml-testsuite"]);
-  // a run of the benchmark has one corpus, so no pool
-  assert.equal(poolDatasets([benchmark, native]), null);
-  assert.equal(poolDatasets(datasets.slice(0, 1)), null);
-  const pool = poolDatasets(datasets);
-  const all = [...datasets, native];
-  assert.equal(chooseDataset(all, "", "all", pool), ALL_CORPORA);
-  assert.equal(chooseDataset(all, "", "python", pool), ALL_CORPORA);
-  // without a choice, the native paths are the native benchmark of the run
-  assert.equal(chooseDataset(all, "", "native", pool), "native-biomodels");
-  // all of them, asked for, stay all of them
-  assert.equal(chooseDataset(all, ALL_CORPORA, "native", pool), ALL_CORPORA);
-  assert.equal(chooseDataset(all, "sbml-testsuite", "all", pool), "sbml-testsuite");
-  // without a pool, `all` is the choice of the comparison
-  assert.equal(chooseDataset([benchmark, native], ALL_CORPORA, "all", null), "native-biomodels");
+test("each execution mode pools its corpora, including a run with only one corpus", () => {
+  const ordinary = pooledVector();
+  const native = { ...dataset("native-biomodels"), id: "native-biomodels" };
+  native.groups = seriesOf(native.rows);
+  const benchmark = { ...ordinary[0], id: "benchmark", meta: { ...ordinary[0].meta, table: "warm" } };
+  const all = [...ordinary, native, benchmark];
+  assert.deepEqual(datasetsForMode(all, "python").map((d) => d.id), ["biomodels", "sbml-testsuite", "benchmark"]);
+  assert.deepEqual(poolDatasets(datasetsForMode(all, "native")).members, ["native-biomodels"]);
+  assert.equal(poolDatasets(datasetsForMode(ordinary, "native")), null);
+  assert.equal(poolDatasets(datasetsForMode(all, "python")).meta.table, "mixed");
 });
