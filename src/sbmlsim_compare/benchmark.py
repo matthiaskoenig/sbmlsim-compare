@@ -2806,13 +2806,18 @@ def _legend(result: BenchmarkResult) -> list[str]:
         "column. AMICI is loaded from a cache which was warmed before the "
         "measurement, so its compilation from cold, minutes per model, is "
         "not measured, and COPASI, which compiles the model on every load, "
-        "has the same measurement twice.",
+        "and OpenCOR, which converts the model to CellML and compiles it on "
+        "every load, have the same measurement twice.",
         "- `compile s` and `instantiate s` are the compilation of the SBML "
         "into the module of sbmlsim-core and its instantiation in the "
         "runtime, which `load s` of the other engines does not break out. "
         "They are no part of `load s` of the core either, which finds the "
         "module compiled (the engine keeps it per SBML and process), and "
-        "they are part of its `first compile s`.",
+        "they are part of its `first compile s`. For OpenCOR, `convert s` is "
+        "the conversion of the SBML to CellML by sbml2cellml and "
+        "`instantiate s` the load of the CellML in libOpenCOR with its "
+        "instantiation, which compiles the code of the model; both are part "
+        "of its `load s`.",
         "- `simulate ms` is one `Simulator.simulate` at the defaults of "
         "`Simulator`, i.e. the tolerances a run has and not the tighter ones "
         "of the agreement below, which is measured in simulations of its "
@@ -2824,7 +2829,8 @@ def _legend(result: BenchmarkResult) -> list[str]:
         *(["- " + _cold_line()] if result.cold else []),
         "- " + _output_line(result),
         f"- The workers of a parallel scan are {result.workers} python "
-        "processes for roadrunner, COPASI and AMICI, which load the model in "
+        "processes for roadrunner, COPASI, AMICI and OpenCOR, which load the "
+        "model in "
         "every worker, and for sbmlsim-core the threads of the engine "
         f"inside one python process: `Simulator.run` hands the scan to the "
         "planner of sbmlsim-core, which integrates its points in batches on "
