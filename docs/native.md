@@ -1,6 +1,6 @@
 # Native benchmarks
 
-The engine core of sbmlsim is a set of Rust crates of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), which sbmlsim drives through their Python bindings, libroadrunner is a C++ library, which sbmlsim-compare drives through its Python bindings, and AMICI generates the C++ of a model, which it runs with its C++ runtime and which sbmlsim-compare drives through the Python bindings of AMICI. The native benchmark measures the same simulation through the Python layer and natively, for the three engines, so the difference of two paths of an engine is what its Python layer costs, and the agreement of their outputs, bit for bit, proves that they measured the same thing. The page of the [benchmark](benchmarks.md#the-native-paths-and-the-python-bindings) reports the result:
+The engine core of sbmlsim is a set of Rust crates of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), which sbmlsim drives through their Python bindings, libroadrunner is a C++ library, which sbmlsim-compare drives through its Python bindings, AMICI generates the C++ of a model, which it runs with its C++ runtime and which sbmlsim-compare drives through the Python bindings of AMICI, and libOpenCOR is a C++ library, which sbmlsim-compare drives through its Python bindings on the CellML sbml2cellml converts the SBML to. The native benchmark measures the same simulation through the Python layer and natively, for the four engines, so the difference of two paths of an engine is what its Python layer costs, and the agreement of their outputs, bit for bit, proves that they measured the same thing. The page of the [benchmark](benchmarks.md#the-native-paths-and-the-python-bindings) reports the result:
 
 | engine | path | what runs | measurement |
 | --- | --- | --- | --- |
@@ -10,6 +10,8 @@ The engine core of sbmlsim is a set of Rust crates of [sbmlsim-core](https://git
 | `roadrunner` | `cpp` | `sbmlsim-compare-cpp` of `native/cpp`, on the C++ API of libroadrunner | `<out>/<corpus>/roadrunner/cpp/<model>.json` |
 | `amici` | `python` | `Simulator.simulate` of sbmlsim-compare, its executor of AMICI | `<out>/<corpus>/amici/python/<model>.json` |
 | `amici` | `cpp` | `sbmlsim-compare-amici` of `native/amici`, the generated C++ of the model with the C++ runtime of AMICI | `<out>/<corpus>/amici/cpp/<model>.json` |
+| `opencor` | `python` | `Simulator.simulate` of sbmlsim-compare, its executor of OpenCOR | `<out>/<corpus>/opencor/python/<model>.json` |
+| `opencor` | `cpp` | `sbmlsim-compare-opencor` of `native/opencor`, on the C++ library of the release of libOpenCOR of the Python path | `<out>/<corpus>/opencor/cpp/<model>.json` |
 
 Every path writes the [measurement JSON](measurement.md) `measurement/1`, with the task it measured (`task`) and the output of every simulation of the task (`outputs`).
 
@@ -21,8 +23,9 @@ Every path writes the [measurement JSON](measurement.md) `measurement/1`, with t
 # variants of the committed models of pkdb_models) or biomodels
 uv run --no-sync python -m sbmlsim_compare native tasks benchmark --out tasks
 
-# the Python paths of the engine core, of roadrunner and of AMICI (the extra `amici`),
-# which writes the replay of the calls of AMICI beside its measurement
+# the Python paths of the engine core, of roadrunner, of AMICI (the extra `amici`) and of
+# OpenCOR (the extra `opencor`), which write the replays of the calls of AMICI and of the
+# runs of libOpenCOR beside their measurements
 uv run --no-sync python -m sbmlsim_compare native python tasks --out results
 
 # the Rust path and the C++ path, built as below
@@ -30,10 +33,12 @@ native/rust/target/release/sbmlsim-compare-native --out results tasks
 native/cpp/build/sbmlsim-compare-cpp --out results tasks
 # the C++ path of AMICI, a harness built per model against the model of the Python path
 uv run --no-sync python -m sbmlsim_compare native amici tasks --out results
+# the C++ path of OpenCOR, on the C++ library of the installed release of libOpenCOR
+uv run --no-sync python -m sbmlsim_compare native opencor tasks --out results
 
 # the equivalence check, which writes the agreements into the measurements
 uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks --out results/native.md \
-    --engines core roadrunner amici
+    --engines core roadrunner amici opencor
 ```
 
 The measurements of the native benchmark go into a directory of their own: the Python path writes the files the Python benchmark writes for the same model, and neither the page of the Python benchmark nor the baselines of the corpora read a measurement of the native benchmark. `python -m sbmlsim_compare report results` summarizes them with a row per engine and path, and `python -m sbmlsim_compare agreement <package> results` shows an engine on a native path as a column of its own, e.g. `core (rust)` or `roadrunner (cpp)`.
@@ -69,6 +74,10 @@ A task carries the sha256 of its content, the canonical JSON of every field but 
 
 **C++, AMICI.** `sbmlsim-compare-amici` (`native/amici`) is built per model (`python -m sbmlsim_compare native amici`, into `native/amici/build/<model>` unless `--build` names another directory) against the static library of the model which the build of the extension of the Python path wrote (`build_model_ext/lib<model>.a`) and the `libamici.a` of the installed package of AMICI, with `-ffp-contract=off` as AMICI and its models are compiled, so both paths run the same object code. It replays the calls of the replay: `load` is the creation of the generated model (`get_model`), `simulate` every call of the timed simulation, timed as every path is, and its output is the output of every call, read back by Python bit for bit, which writes the measurement. Both measurements record the sha256 of the static library of the model as `engine.options` (`model_library`), so the check proves that the C++ path linked the library of the extension of the Python path. The difference of the two paths is what sbmlsim-compare's executor and the bindings of AMICI add to the calls of AMICI: the plan, the events of the model, the reading of the selections and the conversion of the vectors of AMICI.
 
+**Python, OpenCOR.** `load`, `load_model` in OpenCOR, the conversion of the SBML to CellML by sbml2cellml and the load of the CellML in libOpenCOR, and its two steps, `convert` (sbml2cellml alone) and `instantiate` (the CellML read into a document of libOpenCOR and instantiated, which compiles the model), and `simulate`, `Simulator.simulate` of sbmlsim-compare of the timed simulation: the plan, the executor of OpenCOR with every run of libOpenCOR and the result. One simulation of the task, after one which is not recorded (a document of a pre-initialization, which the first simulation converts and keeps, is then one of the replay as in the timed simulations), is recorded run for run (`sbmlsim_compare.native.opencor_path.recording`): every call of `model_opencor.run_document` with the document it ran, its changes as the text libOpenCOR read, its times and the settings of CVODE, written as the replay of the task (`opencorreplay/1`, `<out>/<corpus>/opencor/python/<model>.replay`, every number a hexadecimal float) beside the CellML of every document it ran (`<model>.<k>.cellml`, the first the model as loaded). The output of the path (`timed`) is the values of every variable of every row of every run.
+
+**C++, OpenCOR.** `sbmlsim-compare-opencor` (`native/opencor`) is built against the C++ library of the release of libOpenCOR the Python path runs, which `native/opencor/fetch_libopencor.sh` downloads from the release of libOpenCOR on GitHub (checked against the sha256 GitHub records for it), with `-march=x86-64 -ffp-contract=off` as the other harnesses. It reads the CellML the Python path converted, since sbml2cellml converts in Rust through its Python bindings, which the C++ path does not call: `instantiate` is the load of the CellML of the model into a document and its instantiation, as on the Python path, and `simulate` the replay of every run of the timed simulation on the documents it loaded before; its output is the values of every run, read back by Python bit for bit. Both measurements record the version of libOpenCOR as `engine.options` (`libopencor`), so the check proves that the C++ path linked the library of the release of the Python path. The difference of their `simulate` is what sbmlsim-compare's executor and the Python bindings of libOpenCOR add to the runs, and their `instantiate` is the same code; the conversion is measured on the Python path alone. libOpenCOR compiles the code of a model itself, with its LLVM for the host CPU, on both paths alike.
+
 **C++.** `sbmlsim-compare-cpp` loads `roadrunner.xml` with LLJIT at the optimization level of the task, the level the Python path of roadrunner compiled the model at, which both record as `engine.options.jit_optimization`, the first load of the process (`first_compile`, which compiles the model) and the loads after it (`load`, which find it compiled), gives CVODE every setting of the simulation of the task, and executes the segment plan as the executor of the Python path does: after a simulation the parameters and compartments which differ from the model as loaded are set back, the model is reset without its events and every value which differs from the model as loaded is set back; the actions of `initialize` follow and the events at the time 0 fire (the time of the model before 0, a restart of the integrator at 0); then the steady state, and the segments between the changes, each integrated with exact output at its times (in its local time where `local_time` holds), a change applied at its time and the state before it and after it two rows of the output (`simulate`).
 
 Every phase of every path is measured the same way, a round being the median of its timed calls and the phase the median of the rounds, the method of the Python benchmark (`docs/benchmarks.md` of sbmlsim, `Measurement(median, rounds)`).
@@ -83,7 +92,7 @@ Every phase of every path is measured the same way, a round being the median of 
 - it compiled the model with the options of the reference (`engine.options`, the optimization level of the JIT of roadrunner, also the level of the task): two levels can give outputs equal bit for bit while their timings measure other code, so a mismatch `differs`;
 - it has the status of the reference; a task the harness does not execute is `not_compared`, and the check counts these per corpus with their reasons.
 
-The C++ path of AMICI is compared with the Python path of AMICI on its output `timed`, the output of every call of the replay, by the native rule; AMICI is an extra, so its paths are checked when `--engines` names it (`--engines core roadrunner amici`), and a task the Python path of AMICI did not simulate has no replay and is `not_compared`.
+The C++ path of AMICI is compared with the Python path of AMICI on its output `timed`, the output of every call of the replay, by the native rule; AMICI is an extra, so its paths are checked when `--engines` names it (`--engines core roadrunner amici`), and a task the Python path of AMICI did not simulate has no replay and is `not_compared`. The C++ path of OpenCOR is compared with the Python path of OpenCOR alike, on the values of every run of the replay and the version of libOpenCOR (`--engines ... opencor`); the two agree bit for bit on the five models of the benchmark and the three dosed simulations (the C++ library of a release of libOpenCOR is built by the same workflow as its wheel).
 
 The Rust path must run the build of the engine of the bindings of the Python path: the tag of the crates in `native/rust/Cargo.toml` and `Cargo.lock` is the version of sbmlsim-core in `uv.lock`, which `tests/native/test_pin.py` checks, and a Rust path of another build `differs`. The runs of the corpora and of the benchmark move the lock to the newest release of sbmlsim-core and pin the crates to its tag (`native/rust/pin.sh v<version>`), so the Rust path is always the build of the bindings of the run, the newest release, as sbmlsim follows the head of its branch on the Python side. Only with `--allow-other-build`, for a Rust path built on another revision by hand (e.g. `native/rust/pin.sh develop`), is it compared by the scaled criterion on the simulation `agreement`, and its row says so. The C++ path runs the build of libroadrunner of the Python path: locally the commit of the pin (below), in the weekly run the commit of the wheel it installed.
 
@@ -132,13 +141,21 @@ uv run --no-sync python -m sbmlsim_compare native amici tasks --out results --bu
 uv run --no-sync pytest -n 0 tests/native/test_amici_path.py
 ```
 
+**C++, OpenCOR.** Nothing beyond the extra `opencor` and CMake: `native opencor` downloads the C++ library of the installed release of libOpenCOR into `native/opencor/libraries` (`--libraries`) and builds the harness against it in seconds (`--build`). The benchmark on the development heads of the engines builds the C++ library from the commit of libOpenCOR whose Python bindings uv builds (`native/opencor/build_libopencor.sh`, `--library`):
+
+```bash
+uv run --no-sync python -m sbmlsim_compare native opencor tasks --out results --build-only
+# the harness of the demo against the Python path of OpenCOR, with the download
+uv run --no-sync pytest -n 0 -m network tests/native/test_opencor_path.py
+```
+
 <h3 id="copasi">COPASI</h3>
 
 COPASI has no native path. The wheel of python-copasi carries its SWIG extension with COPASI linked into it, and no library of COPASI and no headers, so a C++ path needs a build of COPASI and of its dependencies (copasi-dependencies) at the commit of the wheel, which its release does not record. And the Python path of COPASI is no sequence of calls a replay could record: sbmlsim-compare drives COPASI through its object model (the initial values of the model, `applyInitialValues`, `updateInitialValues`, the compilation of the model and a trajectory task per segment, with every value read back through the API), so a C++ path would have to write the executor of COPASI again call for call, as the C++ path of roadrunner writes the executor of roadrunner, and prove it bit for bit against a build of COPASI which is not the one of the wheel. `CopasiSE`, the command line of COPASI, is no such path either: it starts a process, reads a CPS file and runs a whole task, other work than one simulation of the Python path. [#40](https://github.com/matthiaskoenig/sbmlsim-compare/issues/40) tracks a C++ path of COPASI.
 
 ## Continuous integration
 
-A pull request builds the Rust path (its target cached per lock, toolchain, build script and wasi-sdk, never restored from another revision of sbmlsim-core, whose engine for wasm32 the build script does not rebuild, and the sources of the crates cached apart), lints and tests it, and runs four models of the benchmark (all but the large one) and the dosed simulations through the Python paths and the Rust path, with the equivalence check of the Rust path. The weekly run of the corpora (`corpora.yml`, also on demand) builds both native paths on the newest versions, the Rust path on the release of sbmlsim-core its lock resolved (the newest) and libroadrunner at the commit of the wheel the Python path installed (cached per commit), tests the harness against the Python path of roadrunner, and runs the benchmark, the dosed simulations, the complex models and BioModels through the four paths and the check, against the baselines of `baselines/native`.
+A pull request builds the Rust path (its target cached per lock, toolchain, build script and wasi-sdk, never restored from another revision of sbmlsim-core, whose engine for wasm32 the build script does not rebuild, and the sources of the crates cached apart), lints and tests it, and runs four models of the benchmark (all but the large one) and the dosed simulations through the Python paths, the Rust path and the C++ path of OpenCOR, with the equivalence check of both. The weekly run of the corpora (`corpora.yml`, also on demand) builds both native paths on the newest versions, the Rust path on the release of sbmlsim-core its lock resolved (the newest) and libroadrunner at the commit of the wheel the Python path installed (cached per commit), tests the harness against the Python path of roadrunner, and runs the benchmark, the dosed simulations, the complex models and BioModels through the four paths and the check, against the baselines of `baselines/native`.
 
 ## The fixtures of the tests
 

@@ -15,10 +15,14 @@ native/cpp/build/sbmlsim-compare-cpp --out results tasks
 # Python path of AMICI wrote beside the tasks
 python -m sbmlsim_compare native amici tasks --out results [--build DIR]
 
+# the C++ path of OpenCOR (native/opencor), on the C++ library of the release of
+# libOpenCOR the Python path runs, on the replays its Python path wrote
+python -m sbmlsim_compare native opencor tasks --out results [--libraries DIR] [--build DIR]
+
 # the equivalence check, which records the agreements into the measurements,
 # against the baselines of the agreement of the C++ path with the core
 python -m sbmlsim_compare native check results --tasks tasks [--paths python rust]
-python -m sbmlsim_compare native check results --tasks tasks --engines core roadrunner amici
+python -m sbmlsim_compare native check results --tasks tasks --engines core roadrunner amici opencor
 python -m sbmlsim_compare native check results --tasks tasks --write-baselines
 
 # the commit of sys-bio/roadrunner the installed libroadrunner was built from
@@ -70,6 +74,37 @@ def _parser() -> argparse.ArgumentParser:
         "--build-only",
         action="store_true",
         help="build the harness of every task with a replay and measure nothing",
+    )
+    opencor = commands.add_parser(
+        "opencor", help="measure the tasks on the C++ path of OpenCOR"
+    )
+    opencor.add_argument("tasks", type=Path)
+    opencor.add_argument("--out", type=Path, required=True)
+    opencor.add_argument(
+        "--libraries",
+        type=Path,
+        default=Path("native") / "opencor" / "libraries",
+        help="the directory of the C++ libraries of libOpenCOR, one per release",
+    )
+    opencor.add_argument(
+        "--library",
+        type=Path,
+        help="a C++ library of libOpenCOR built from source (native/opencor/build_libopencor.sh) "
+        "instead of the one of the installed release",
+    )
+    opencor.add_argument(
+        "--build",
+        type=Path,
+        default=Path("native") / "opencor" / "build",
+        help="the directory of the builds of the harness, one per library",
+    )
+    opencor.add_argument(
+        "--models", nargs="+", help="the ids of the models, all without"
+    )
+    opencor.add_argument(
+        "--build-only",
+        action="store_true",
+        help="download the library and build the harness and measure nothing",
     )
     verify = commands.add_parser("check", help="check that the paths agree")
     verify.add_argument("measurements", type=Path)
@@ -152,6 +187,22 @@ def main(argv: list[str]) -> int:
             arguments.build,
             arguments.models,
             build_only=arguments.build_only,
+        ):
+            print(path)
+        return 0
+    if arguments.command == "opencor":
+        from sbmlsim_compare.native import opencor_path
+
+        harness = (
+            opencor_path.build_harness(arguments.library, arguments.build)
+            if arguments.library is not None
+            else opencor_path.prepare_harness(arguments.libraries, arguments.build)
+        )
+        if arguments.build_only:
+            print(harness)
+            return 0
+        for path in opencor_path.run_cpp(
+            arguments.tasks, arguments.out, harness, arguments.models
         ):
             print(path)
         return 0

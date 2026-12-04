@@ -138,10 +138,11 @@ jobs:
 
   native:
     # the native benchmark on the models of the benchmark but the large one and
-    # on their dosed simulations: the tasks, the Python paths and the Rust path
-    # on the crates of sbmlsim-core, and the equivalence check of the Rust path
-    # (docs/native.md); the C++ path on libroadrunner is built and run by the
-    # weekly run of the corpora
+    # on their dosed simulations: the tasks, the Python paths, the Rust path
+    # on the crates of sbmlsim-core and the C++ path of OpenCOR on the C++
+    # library of its release, and the equivalence check of both (docs/native.md);
+    # the C++ path on libroadrunner is built and run by the weekly run of the
+    # corpora
     name: native (python, rust)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -228,12 +229,15 @@ jobs:
         uv run --no-sync python -m sbmlsim_compare native tasks dosing --out tasks
         uv run --no-sync python -m sbmlsim_compare native python tasks --out results
         native/rust/target/release/sbmlsim-compare-native --out results tasks
+        # the C++ path of OpenCOR on the C++ library of the installed release of libOpenCOR
+        uv run --no-sync python -m sbmlsim_compare native opencor tasks --out results \
+          --libraries "$RUNNER_TEMP/libopencor" --build "$RUNNER_TEMP/opencor-build"
     - name: Check that the paths agree
       # also after a path which failed, whose models the check names
       if: ${{ !cancelled() }}
       run: |
         uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
-          --paths python rust --json results/native.json | tee results/native.md
+          --paths python rust cpp --engines core opencor --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
       if: ${{ always() }}

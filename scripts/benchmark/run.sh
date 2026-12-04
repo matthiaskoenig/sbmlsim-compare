@@ -30,9 +30,10 @@
 #                       newest build of its branch `develop` of roadrunner-wheels, which the
 #                       package requires), the native paths built on them;
 #                       `develop`: the head of the default branch of sbmlsim-core, of the branch
-#                       `develop` of roadrunner and of the default branch of AMICI, each built from
-#                       source with its native path from the same commit; COPASI stays the newest
-#                       release, which has no repository to build from
+#                       `develop` of roadrunner and of the default branches of AMICI and of
+#                       libOpenCOR, each built from source with its native path from the same
+#                       commit; COPASI stays the newest release, which has no repository to build
+#                       from, and so does sbml2cellml, the converter of OpenCOR
 #   SBMLSIM_BRANCH      the branch of sbmlsim the run follows, develop
 #   BENCHMARK_CPUS      the CPUs the run is pinned to, one hardware thread per physical core
 #   BENCHMARK_WORKERS   the workers of a parallel scan, one per pinned CPU
@@ -40,7 +41,8 @@
 #   BENCHMARK_TIMEOUT   the seconds the run waits for a quiet machine at most, all waits together
 #   BENCHMARK_CACHE     the builds kept between runs, each keyed by its commit and its flags: the
 #                       targets of cargo per revision of sbmlsim-core, libroadrunner per commit,
-#                       the harnesses of AMICI; a build no run used for 30 days is removed
+#                       the harnesses of AMICI, the libraries and harnesses of OpenCOR; a build no
+#                       run used for 30 days is removed
 #   WASI_SDK_PATH       the wasi-sdk the engine of sbmlsim-core is built with
 #
 # The exit code is 0 when everything was measured and the native paths agree, 75 when the machine
@@ -87,6 +89,7 @@ head_of() {
 CORE_REPOSITORY=https://github.com/matthiaskoenig/sbmlsim-core
 ROADRUNNER_REPOSITORY=https://github.com/sys-bio/roadrunner
 AMICI_REPOSITORY=https://github.com/AMICI-dev/AMICI
+LIBOPENCOR_REPOSITORY=https://github.com/opencor/libopencor
 SBMLSIM_REPOSITORY=https://github.com/matthiaskoenig/sbmlsim
 
 sbmlsim_commit=$(head_of "$SBMLSIM_REPOSITORY" "refs/heads/$SBMLSIM_BRANCH")
@@ -96,12 +99,16 @@ if [ "$BENCHMARK_ENGINES" = develop ]; then
     core_commit=$(head_of "$CORE_REPOSITORY" HEAD)
     roadrunner_commit=$(head_of "$ROADRUNNER_REPOSITORY" refs/heads/develop)
     amici_commit=$(head_of "$AMICI_REPOSITORY" HEAD)
-    echo "sbmlsim-core $core_commit, roadrunner $roadrunner_commit, AMICI $amici_commit"
+    libopencor_commit=$(head_of "$LIBOPENCOR_REPOSITORY" HEAD)
+    echo "sbmlsim-core $core_commit, roadrunner $roadrunner_commit, AMICI $amici_commit, libOpenCOR $libopencor_commit"
     # the bindings of sbmlsim-core (maturin) and of AMICI (the sdist of its repository, with the
     # flags of `tool.uv.extra-build-variables`) are built from the commits, which uv keeps in its
     # cache by commit and flags
     uv add --no-sync "sbmlsim-core @ git+$CORE_REPOSITORY@$core_commit"
     uv add --no-sync --optional amici "amici @ git+$AMICI_REPOSITORY@$amici_commit#subdirectory=python/sdist"
+    # the Python bindings of libOpenCOR (scikit-build, with the prebuilt dependencies it
+    # downloads), built from the commit
+    uv add --no-sync --optional opencor "libopencor @ git+$LIBOPENCOR_REPOSITORY@$libopencor_commit"
 fi
 uv lock --upgrade
 # AMICI is built from source, which an overloaded machine has failed once: a second try
@@ -117,7 +124,7 @@ if [ "$BENCHMARK_ENGINES" = develop ]; then
     # the wheel names no commit, the measurements record the one it was built from
     export SBMLSIM_COMPARE_SOURCES="{\"libroadrunner\": {\"url\": \"$ROADRUNNER_REPOSITORY\", \"commit\": \"$roadrunner_commit\", \"requested_revision\": \"develop\"}}"
 fi
-uv run --no-sync python -c "import amici, roadrunner, COPASI, sbmlsim, sbmlsim_core; print('amici', amici.__version__, 'roadrunner', roadrunner.__version__, 'sbmlsim', sbmlsim.__version__)"
+uv run --no-sync python -c "import amici, roadrunner, COPASI, sbmlsim, sbmlsim_core, libopencor; print('amici', amici.__version__, 'roadrunner', roadrunner.__version__, 'libopencor', libopencor.version_string(), 'sbmlsim', sbmlsim.__version__)"
 workers=${BENCHMARK_WORKERS:-$(uv run --no-sync python -c "from sbmlsim_compare.machine import parse_cpus; print(len(parse_cpus('$BENCHMARK_CPUS')))")}
 
 step "the Rust path on the build of sbmlsim-core the bindings run"
@@ -147,8 +154,20 @@ cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
     -DROADRUNNER_INSTALL_PREFIX="$workspace/install" -DLLVM_INSTALL_PREFIX="$workspace/llvm"
 cmake --build native/cpp/build --parallel
 
+step "the C++ library of libOpenCOR of the C++ path of OpenCOR"
+if [ "$BENCHMARK_ENGINES" = develop ]; then
+    opencor_library=$(native/opencor/build_libopencor.sh "$libopencor_commit" \
+        "$BENCHMARK_CACHE/opencor/libopencor/$libopencor_commit")
+    touch "$BENCHMARK_CACHE/opencor/libopencor/$libopencor_commit"
+    opencor_option=(--library "$opencor_library")
+else
+    opencor_option=(--libraries "$BENCHMARK_CACHE/opencor/libraries")
+fi
+mkdir -p "$BENCHMARK_CACHE/opencor/build"
+
 # the builds no run used for 30 days
-for kept in "$BENCHMARK_CACHE/cargo-targets" "$BENCHMARK_CACHE/roadrunner"; do
+for kept in "$BENCHMARK_CACHE/cargo-targets" "$BENCHMARK_CACHE/roadrunner" \
+    "$BENCHMARK_CACHE/opencor/libopencor" "$BENCHMARK_CACHE/opencor/build"; do
     if [ -d "$kept" ]; then
         find "$kept" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
     fi
@@ -182,22 +201,26 @@ pinned uv run --no-sync python -m sbmlsim_compare.benchmark --workers "$workers"
     --quiet "$BENCHMARK_CPUS" --max-load "$BENCHMARK_MAX_LOAD" --quiet-timeout "$(remaining)" \
     --conditions "$out/conditions-models.json"
 
-step "the native benchmark: the Python paths, Rust, the C++ of roadrunner and of AMICI"
-# the harnesses of AMICI are built before the wait, so their compilation is no part of a timing
-# and loads no CPU the measurement runs on
+step "the native benchmark: the Python paths, Rust, the C++ of roadrunner, of AMICI and of OpenCOR"
+# the harnesses of AMICI and of OpenCOR are built before the wait, so their compilation is no part
+# of a timing and loads no CPU the measurement runs on
 uv run --no-sync python -m sbmlsim_compare native amici "$out/tasks" --out "$out/native" \
     --build "$BENCHMARK_CACHE/amici" --build-only
+uv run --no-sync python -m sbmlsim_compare native opencor "$out/tasks" --out "$out/native" \
+    "${opencor_option[@]}" --build "$BENCHMARK_CACHE/opencor/build" --build-only
 wait_quiet "$out/conditions-native.json"
 pinned uv run --no-sync python -m sbmlsim_compare native python "$out/tasks" --out "$out/native"
 pinned "$CARGO_TARGET_DIR/release/sbmlsim-compare-native" --out "$out/native" "$out/tasks"
 pinned native/cpp/build/sbmlsim-compare-cpp --out "$out/native" "$out/tasks"
 pinned uv run --no-sync python -m sbmlsim_compare native amici "$out/tasks" --out "$out/native" \
     --build "$BENCHMARK_CACHE/amici"
+pinned uv run --no-sync python -m sbmlsim_compare native opencor "$out/tasks" --out "$out/native" \
+    "${opencor_option[@]}" --build "$BENCHMARK_CACHE/opencor/build"
 uv run --no-sync python -m sbmlsim_compare.machine conditions --cpus "$BENCHMARK_CPUS" --out "$out/after.json"
 
 step "the equivalence check of the native paths"
 cp uv.lock "$out/uv.lock"
 cp native/rust/Cargo.lock "$out/Cargo.lock"
 uv run --no-sync python -m sbmlsim_compare native check "$out/native" --tasks "$out/tasks" \
-    --engines core roadrunner amici --out "$out/native.md" --json "$out/native.json"
+    --engines core roadrunner amici opencor --out "$out/native.md" --json "$out/native.json"
 step "done"

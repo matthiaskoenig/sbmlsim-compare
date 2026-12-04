@@ -1,0 +1,684 @@
+"""The two paths of OpenCOR of the native benchmark: through sbmlsim-compare and in C++.
+
+The Python path of OpenCOR simulates a task as the Python benchmark simulates
+its model in OpenCOR, `Simulator.simulate` of sbmlsim-compare with the
+executor of OpenCOR, and measures `load` (`load_model` in OpenCOR: the
+conversion of the SBML to CellML by sbml2cellml and the load of the CellML in
+libOpenCOR), its two steps `convert` and `instantiate` (the load of the CellML
+in libOpenCOR and its instantiation, which compiles the model), and
+`simulate` (the timed simulation of the task, the whole path: the plan, the
+executor of OpenCOR, every run of libOpenCOR and the result).
+
+The C++ path runs what libOpenCOR computed for that simulation without
+python, on the C++ library of the release of libOpenCOR the Python path runs
+(`native/opencor`): one simulation of the Python path is recorded run for run
+(`recording`), every call of `model_opencor.run_document` with the document it
+ran, its changes as the text libOpenCOR read, its times and the settings of
+CVODE, and written as its replay (`opencorreplay/1`) beside the CellML of
+every document it ran (`<replay>.<k>.cellml`, the first the CellML of the
+model as loaded). sbml2cellml converts in Rust through its Python bindings,
+which the C++ path does not call: it reads the CellML the Python path
+converted, so its `instantiate` is the `instantiate` of the Python path and
+the conversion is measured on the Python path alone.
+
+`sbmlsim-compare-opencor` replays the calls (`run_cpp`): `instantiate` is the
+load of the CellML of the model as loaded into a document and its
+instantiation, as `model_opencor.load_document` does it, `simulate` the
+replay of every run of the timed simulation on the documents it loaded
+before. Both paths record the values of every run as the output `timed` (the
+time, the run and every variable of the model of every row,
+`output_columns`), which the equivalence check compares bit for bit, and the
+version of libOpenCOR as `engine.options`, which both must share; the
+difference of their times is what sbmlsim-compare's executor and the Python
+bindings of libOpenCOR add to the runs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import shutil
+import subprocess
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+
+from sbmlsim_compare import backends, benchmark
+from sbmlsim_compare import measurement as m
+from sbmlsim_compare.native import outputs, tasks
+
+logger = logging.getLogger(__name__)
+
+#: the version of a replay
+REPLAY_SCHEMA: Final = "opencorreplay/1"
+
+#: the version of the result of the harness
+RESULT_SCHEMA: Final = "opencorreplay-result/1"
+
+#: the name of the harness
+HARNESS: Final = "sbmlsim-compare-opencor"
+
+#: the variable which names the source of the harness, `native/opencor` of
+#: the checkout of the package without
+SOURCE_VARIABLE: Final = "SBMLSIM_COMPARE_OPENCOR_SOURCE"
+
+#: the suffix of a replay
+REPLAY_SUFFIX: Final = ".replay"
+
+#: the message of a C++ measurement of a task without a replay
+NO_REPLAY: Final = (
+    "the Python path of OpenCOR did not simulate the task, which has no replay"
+)
+
+#: the order of the settings of CVODE in a replay, by their names in libOpenCOR
+SOLVER_SETTINGS: Final = (
+    "relative_tolerance",
+    "absolute_tolerance",
+    "maximum_number_of_steps",
+    "maximum_step",
+)
+
+
+@dataclass
+class Call:
+    """A run of libOpenCOR of the Python path and what it gave.
+
+    Attributes:
+        document: the document it ran, its position in the documents of the
+            recording.
+        changes: its changes, the name of a variable and its value as the
+            text libOpenCOR read.
+        start: its initial time.
+        end: its last output time.
+        steps: its intervals.
+        steady: whether the document is a steady state, of a model without a
+            variable of integration.
+        solver: the settings of CVODE in the order of `SOLVER_SETTINGS`.
+        rows: the values of every variable of every row.
+    """
+
+    document: int
+    changes: list[tuple[str, str]]
+    start: float
+    end: float
+    steps: int
+    steady: bool
+    solver: tuple[float, float, int, float]
+    rows: np.ndarray
+
+
+@dataclass
+class Recording:
+    """The runs of a simulation and the CellML of the documents they ran.
+
+    Attributes:
+        documents: the CellML of every document, the first the model as
+            loaded.
+        names: the variables of the model, the columns of the rows of a run.
+        calls: the runs.
+    """
+
+    documents: list[str]
+    names: list[str]
+    calls: list[Call]
+
+
+@contextmanager
+def recording(record: Recording, model: Any) -> Generator[None]:
+    """Record every run of libOpenCOR of a model while the context lasts.
+
+    `model_opencor.run_document`, which every run of a model calls, is
+    replaced by one which notes the document, the changes, the times and the
+    settings and the values it gave.
+
+    Args:
+        record: the recording, whose documents begin with the CellML of the
+            model as loaded.
+        model: the loaded model of OpenCOR.
+    """
+    from sbmlsim_compare.model import model_opencor
+
+    original = model_opencor.run_document
+    positions = {id(model.loaded): 0}
+    record.documents[:] = [model.loaded.cellml]
+    record.names[:] = list(model.loaded.names)
+
+    def recorded(
+        document: Any, changes: Sequence[tuple[str, str]], run: Any, settings: Any
+    ) -> Any:
+        result = original(document, changes, run, settings)
+        if id(document) not in positions:
+            positions[id(document)] = len(record.documents)
+            record.documents.append(document.cellml)
+        if list(document.names) != record.names:
+            raise ValueError("the documents of the recording differ in their variables")
+        record.calls.append(
+            Call(
+                document=positions[id(document)],
+                changes=[(str(n), str(v)) for n, v in changes],
+                start=float(run.start),
+                end=float(run.end),
+                steps=int(run.steps),
+                steady=bool(document.steady),
+                solver=(
+                    float(settings["relative_tolerance"]),
+                    float(settings["absolute_tolerance"]),
+                    int(settings["maximum_number_of_steps"]),
+                    float(settings["maximum_step"]),
+                ),
+                rows=np.asarray(result[0], dtype=float).copy(),
+            )
+        )
+        return result
+
+    model_opencor.run_document = recorded  # ty: ignore[invalid-assignment]
+    try:
+        yield
+    finally:
+        model_opencor.run_document = original
+
+
+def output_columns(names: Sequence[str]) -> list[str]:
+    """Get the columns of the output of the runs: the time, the run and every variable."""
+    return ["time", "run", *(f"v:{name}" for name in names)]
+
+
+def output_values(
+    rows_of_calls: Sequence[np.ndarray], steady: Sequence[bool]
+) -> np.ndarray:
+    """Get the rows of the output of the runs, a row per row of a run.
+
+    The time of a row is its variable of integration, the first variable of
+    a run of a time course; a steady state has none and its time is `NaN`.
+
+    Args:
+        rows_of_calls: the values of every variable of every row of every run.
+        steady: whether a run is of a steady state.
+    """
+    blocks = []
+    for k, (rows, flat) in enumerate(zip(rows_of_calls, steady, strict=True)):
+        block = np.empty((rows.shape[0], rows.shape[1] + 2))
+        block[:, 0] = np.nan if flat else rows[:, 0]
+        block[:, 1] = float(k)
+        block[:, 2:] = rows
+        blocks.append(block)
+    return np.vstack(blocks) if blocks else np.zeros((0, 2))
+
+
+def replay_text(record: Recording, measure: dict[str, Any], stem: str) -> str:
+    """Get the replay of the runs of a simulation, every number as a hexadecimal float.
+
+    Args:
+        record: the recording.
+        measure: how the phases are measured, of the task.
+        stem: the name of the replay without its suffix, which the files of
+            the CellML of its documents begin with (`<stem>.<k>.cellml`).
+    """
+    lines = [
+        REPLAY_SCHEMA,
+        f"measure {measure['repetitions']} {measure['warmups']} {measure['rounds']}",
+        f"documents {len(record.documents)}",
+        *(f"document {k} {stem}.{k}.cellml" for k in range(len(record.documents))),
+        f"calls {len(record.calls)}",
+    ]
+    for call in record.calls:
+        rtol, atol, steps, step = call.solver
+        lines += [
+            f"run {call.document} {float(call.start).hex()} {float(call.end).hex()} "
+            f"{call.steps} {int(call.steady)}",
+            f"solver {float(rtol).hex()} {float(atol).hex()} {steps} {float(step).hex()}",
+            f"changes {len(call.changes)}",
+            *(f"{name} {value}" for name, value in call.changes),
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def notes_text(task_sha: str, names: Sequence[str], version: str) -> str:
+    """Get the notes of a replay, after its runs, which the harness does not read."""
+    return f"task {task_sha}\nvariables {' '.join(names)}\nlibopencor {version}\n"
+
+
+@dataclass(frozen=True)
+class Notes:
+    """What a replay notes after its runs for the C++ path.
+
+    Attributes:
+        task: the sha256 of the task.
+        names: the variables of the model.
+        version: the version of libOpenCOR of the Python path.
+    """
+
+    task: str
+    names: list[str]
+    version: str
+
+
+def read_notes(text: str) -> Notes:
+    """Read the notes of a replay, see `notes_text`.
+
+    Raises:
+        ValueError: for a replay without its notes.
+    """
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        key, _, value = line.partition(" ")
+        if key in ("task", "variables", "libopencor"):
+            found[key] = value
+    if set(found) != {"task", "variables", "libopencor"}:
+        raise ValueError(
+            "the replay has no notes of its task, its variables and libOpenCOR"
+        )
+    return Notes(
+        task=found["task"],
+        names=found["variables"].split(),
+        version=found["libopencor"],
+    )
+
+
+@dataclass(frozen=True)
+class Result:
+    """What the harness measured and computed.
+
+    Attributes:
+        version: the version of the library of libOpenCOR it linked.
+        timings: the time of every round of `instantiate` and `simulate`.
+        calls: the values of every variable of every row of every run.
+    """
+
+    version: str
+    timings: dict[str, list[float]]
+    calls: list[np.ndarray]
+
+
+def read_result(text: str) -> Result:
+    """Read the result of the harness, see `native/opencor/src/main.cpp`.
+
+    Raises:
+        ValueError: for a result of another version.
+    """
+    lines = iter(text.splitlines())
+    schema = next(lines, None)
+    if schema != RESULT_SCHEMA:
+        raise ValueError(
+            f"the result of the harness is '{schema}', not {RESULT_SCHEMA}"
+        )
+    version = ""
+    timings: dict[str, list[float]] = {}
+    calls: list[np.ndarray] = []
+    for line in lines:
+        words = line.split()
+        if not words:
+            continue
+        if words[0] == "version":
+            version = words[1]
+        elif words[0] in ("instantiate", "simulate"):
+            timings[words[0]] = [float.fromhex(w) for w in words[1:]]
+        elif words[0] == "call":
+            rows, columns = int(words[2]), int(words[3])
+            values = [
+                [float.fromhex(w) for w in next(lines).split()] for _ in range(rows)
+            ]
+            calls.append(np.array(values, dtype=float).reshape(rows, columns))
+    return Result(version=version, timings=timings, calls=calls)
+
+
+def libopencor_version() -> str | None:
+    """Get the version of the installed libOpenCOR, `None` without it."""
+    return m.version_of("libopencor")
+
+
+def _document(
+    task: dict[str, Any],
+    model_source: Path | None,
+    path: str,
+    status: dict[str, Any],
+    timings: dict[str, dict[str, Any]],
+    output: dict[str, Any] | None,
+    version: str | None,
+) -> dict[str, Any]:
+    """Get a measurement of a path of OpenCOR on a task."""
+    document = m.measurement(
+        corpus=task["corpus"]["name"],
+        corpus_version=task["corpus"]["version"],
+        model_id=task["model"]["id"],
+        source=task["model"]["source"],
+        sha256=task["model"]["sha256"],
+        simulation=task["simulation"],
+        engine="opencor",
+        engine_version=version,
+        path=path,
+        status=status,
+        timings=timings,
+        values={key: float(value) for key, value in task["measure"].items()},
+        tags=task["model"]["tags"],
+        size=None if model_source is None else m.model_size(model_source),
+    )
+    document["task"] = {"file": task["file"], "sha256": task["sha256"]}
+    if output is not None:
+        document["outputs"] = {tasks.TIMED: output}
+    if version is not None:
+        document["engine"]["options"] = {"libopencor": version}
+    if path != "python":
+        # a native path runs no python
+        document["environment"]["python"] = None
+    return document
+
+
+@dataclass(frozen=True)
+class Replay:
+    """The replay of a task and the CellML of its documents, written beside the Python path.
+
+    Attributes:
+        text: the replay with its notes.
+        documents: the CellML of every document.
+    """
+
+    text: str
+    documents: list[str]
+
+
+def measure_python(
+    task: dict[str, Any],
+    model: tasks.NativeModel,
+    timed: Callable[..., dict[str, Any]],
+) -> tuple[dict[str, Any], Replay | None]:
+    """Measure the Python path of OpenCOR on a task and record the replay of its timed simulation.
+
+    The simulation is recorded after one which is not, so a document of a
+    pre-initialization, which the first simulation converts and keeps, is
+    one of the replay as it is in the timed simulations.
+
+    Args:
+        task: the task.
+        model: its model.
+        timed: the timing of a function, the one of the other Python paths.
+
+    Returns:
+        The measurement (`opencor`, `python`), whose output `timed` is the
+        output of every run of the timed simulation, and the replay, `None`
+        for a task the Python path did not simulate; the replay is written
+        beside the measurement (`write_replay`).
+    """
+    source = Path(model.source)
+    reason = backends.missing("opencor")
+    if reason is not None:
+        status = m.status(m.UNSUPPORTED, reason, m.UNSUPPORTED)
+        return _document(task, source, "python", status, {}, None, None), None
+    from sbmlsim_compare.model.model_opencor import convert, load_document
+
+    version = libopencor_version()
+    timings: dict[str, dict[str, Any]] = {}
+    output = None
+    replay = None
+    try:
+        loaded = benchmark.load_model(source, benchmark.Engine.OPENCOR)
+        loaded.set_selections(list(task["selections"]))
+        simulator = benchmark.simulator(
+            benchmark.Engine.OPENCOR, **tasks.SETTINGS[tasks.TIMED]
+        )
+        simulator.simulate(loaded, model.simulation)
+        record = Recording(documents=[], names=[], calls=[])
+        with recording(record, loaded):
+            simulator.simulate(loaded, model.simulation)
+        output = outputs.encode(
+            output_columns(record.names),
+            output_values(
+                [c.rows for c in record.calls], [c.steady for c in record.calls]
+            ),
+        )
+        sbml = loaded.engine_sbml()
+        cellml = loaded.loaded.cellml
+        timings["load"] = timed(
+            lambda: benchmark.load_model(source, benchmark.Engine.OPENCOR)
+        )
+        timings["convert"] = timed(lambda: convert(sbml, loaded.label))
+        timings["instantiate"] = timed(lambda: load_document(cellml, loaded.label))
+        timings["simulate"] = timed(
+            lambda: simulator.simulate(loaded, model.simulation),
+            task["measure"]["warmups"],
+        )
+        stem = replay_file(
+            task["corpus"]["name"], str(task["model"]["id"]), Path()
+        ).stem
+        replay = Replay(
+            text=replay_text(record, task["measure"], stem)
+            + notes_text(task["sha256"], record.names, version or ""),
+            documents=record.documents,
+        )
+        status = m.status(m.OK, outcome="ok")
+    except Exception as err:  # a failure of the model is its measurement
+        code = m.UNSUPPORTED if backends.is_unsupported(err) else m.FAILED
+        status = m.status(code, f"{type(err).__name__}: {err}", code)
+        output = None
+        replay = None
+    return _document(task, source, "python", status, timings, output, version), replay
+
+
+def replay_file(corpus: str, model_id: str, out: Path) -> Path:
+    """Get the file of the replay of a task, beside the measurement of the Python path of OpenCOR."""
+    named = {
+        "corpus": {"name": corpus},
+        "engine": {"name": "opencor"},
+        "path": "python",
+        "model": {"id": model_id},
+    }
+    return m.file_of(named, out).with_suffix(REPLAY_SUFFIX)
+
+
+def document_file(replay: Path, k: int) -> Path:
+    """Get the file of the CellML of a document of a replay, `<replay stem>.<k>.cellml` beside it."""
+    return replay.with_name(f"{replay.stem}.{k}.cellml")
+
+
+def write_replay(replay: Replay | None, file: Path) -> None:
+    """Write a replay and the CellML of its documents, or remove the ones of an earlier run."""
+    for old in file.parent.glob(f"{file.stem}.*.cellml"):
+        old.unlink()
+    if replay is None:
+        file.unlink(missing_ok=True)
+        return
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(replay.text, encoding="utf-8")
+    for k, cellml in enumerate(replay.documents):
+        document_file(file, k).write_text(cellml, encoding="utf-8")
+
+
+def harness_source() -> Path:
+    """Get the source of the harness: `SBMLSIM_COMPARE_OPENCOR_SOURCE`, else `native/opencor` of the checkout."""
+    named = os.environ.get(SOURCE_VARIABLE)
+    if named:
+        return Path(named)
+    return Path(__file__).resolve().parents[3] / "native" / "opencor"
+
+
+def library_name(version: str) -> str:
+    """Get the name of the C++ library of a release of libOpenCOR for linux on Intel."""
+    return f"libOpenCOR-{version}-Linux-Intel-Shared"
+
+
+def build_harness(library: Path, build_root: Path, source: Path | None = None) -> Path:
+    """Build the harness against the C++ library of a release of libOpenCOR, kept per source and library.
+
+    Args:
+        library: the directory of the unpacked library, with `include` and
+            `lib`, see `native/opencor/fetch_libopencor.sh`.
+        build_root: the directory of the builds.
+        source: the source of the harness, see `harness_source`.
+
+    Returns:
+        The harness.
+
+    Raises:
+        subprocess.CalledProcessError: if CMake fails.
+    """
+    source = source or harness_source()
+    build = build_root / f"{library.name}-{_build_key(source, library)}"
+    executable = build / HARNESS
+    if executable.is_file():
+        return executable
+    cmake = shutil.which("cmake") or "cmake"
+    subprocess.run(
+        [
+            cmake,
+            "-S",
+            str(source),
+            "-B",
+            str(build),
+            "-DCMAKE_BUILD_TYPE=Release",
+            f"-DLIBOPENCOR_DIR={library}",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    subprocess.run(
+        [cmake, "--build", str(build), "--parallel"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return executable
+
+
+def _build_key(source: Path, library: Path) -> str:
+    """Get the key of a build of the harness: the sha256 of its source and of the library, 12 digits."""
+    digest = hashlib.sha256()
+    for file in sorted(
+        p for p in source.rglob("*") if p.is_file() and "build" not in p.parts
+    ):
+        digest.update(file.relative_to(source).as_posix().encode())
+        digest.update(file.read_bytes())
+    for file in sorted((library / "lib").glob("libOpenCOR*")):
+        digest.update(file.name.encode())
+        digest.update(m.file_sha256(file).encode())
+    return digest.hexdigest()[:12]
+
+
+def fetch_library(directory: Path, version: str | None = None) -> Path:
+    """Get the C++ library of the release of libOpenCOR the Python path runs, downloaded once.
+
+    Args:
+        directory: the directory of the libraries.
+        version: the version, the installed one of `libopencor` without.
+
+    Returns:
+        The directory of the unpacked library.
+
+    Raises:
+        RuntimeError: without libOpenCOR installed and without a version.
+        subprocess.CalledProcessError: if the download fails.
+    """
+    version = version or libopencor_version()
+    if version is None:
+        raise RuntimeError(
+            "libOpenCOR is not installed, the version of its library is unknown"
+        )
+    script = harness_source() / "fetch_libopencor.sh"
+    found = subprocess.run(
+        ["bash", str(script), version, str(directory)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return Path(found.stdout.strip().splitlines()[-1])
+
+
+def prepare_harness(libraries: Path, build_root: Path) -> Path:
+    """Get the harness built against the library of the installed libOpenCOR, see `fetch_library`."""
+    return build_harness(fetch_library(libraries), build_root)
+
+
+def measure_cpp(task_path: Path, out: Path, harness: Path) -> dict[str, Any]:
+    """Measure the C++ path of OpenCOR on a task: run the replay of its Python path.
+
+    A task without a replay, whose Python path of OpenCOR did not simulate
+    it, is a measurement of the status `unsupported`, which the check
+    reports as not compared.
+
+    Args:
+        task_path: the file of the task.
+        out: the directory of the measurements, which holds the replay.
+        harness: the harness, see `build_harness`.
+
+    Returns:
+        The measurement (`opencor`, `cpp`).
+
+    Raises:
+        TaskError: for a replay of another task.
+    """
+    task = tasks.read_task(task_path)
+    replay = replay_file(task["corpus"]["name"], str(task["model"]["id"]), out)
+    if not replay.is_file():
+        status = m.status(m.UNSUPPORTED, NO_REPLAY, m.UNSUPPORTED)
+        return _document(task, None, "cpp", status, {}, None, None)
+    noted = read_notes(replay.read_text(encoding="utf-8"))
+    if noted.task != task["sha256"]:
+        raise tasks.TaskError(
+            f"{replay}: the replay is of the task {noted.task}, not {task['sha256']}"
+        )
+    try:
+        result_file = replay.with_suffix(".result")
+        subprocess.run(
+            [str(harness), str(replay), str(result_file)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        result = read_result(result_file.read_text(encoding="utf-8"))
+        result_file.unlink()
+    except subprocess.CalledProcessError as err:
+        message = str(err.stderr or err.stdout or err).strip()
+        status = m.status(
+            m.FAILED, f"the C++ path of OpenCOR failed: {message}", m.FAILED
+        )
+        return _document(task, None, "cpp", status, {}, None, None)
+    measure = task["measure"]
+    timings = {
+        "instantiate": m.timing(
+            result.timings["instantiate"], calls=measure["repetitions"], warmups=0
+        ),
+        "simulate": m.timing(
+            result.timings["simulate"],
+            calls=measure["repetitions"],
+            warmups=measure["warmups"],
+        ),
+    }
+    steady = [
+        line.split()[5] == "1"
+        for line in replay.read_text(encoding="utf-8").splitlines()
+        if line.startswith("run ")
+    ]
+    output = outputs.encode(
+        output_columns(noted.names), output_values(result.calls, steady)
+    )
+    return _document(
+        task, None, "cpp", m.status(m.OK, outcome="ok"), timings, output, result.version
+    )
+
+
+def run_cpp(
+    directory: Path, out: Path, harness: Path, ids: Sequence[str] | None = None
+) -> list[Path]:
+    """Measure every task of a directory on the C++ path of OpenCOR into measurements.
+
+    Args:
+        directory: the directory of the tasks.
+        out: the directory of the measurements.
+        harness: the harness, see `build_harness`.
+        ids: the models, every task without.
+
+    Returns:
+        The measurements written.
+    """
+    written = []
+    for path in tasks.task_files(directory):
+        task = tasks.read_task(path)
+        if ids and task["model"]["id"] not in ids:
+            continue
+        written.append(m.write(measure_cpp(path, out, harness), out))
+    return written

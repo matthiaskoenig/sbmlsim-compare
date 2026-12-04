@@ -166,6 +166,24 @@ PHASE_TABLE: Final[dict[str, dict[str, dict[str, dict[str, Any]]]]] = {
                 "what": "the generation and the build of the C++ of the model are not measured",
             },
         },
+        "opencor/cpp": {
+            "compile": {
+                "not": NOT_SEPARABLE,
+                "what": "libOpenCOR generates and compiles the code of the model inside its load, the instantiation of the CellML",
+            },
+            "load": {
+                "sum": ["instantiate"],
+                "what": "the load of the CellML the Python path converted into libOpenCOR with its instantiation, which compiles the model; the conversion by sbml2cellml runs on the Python path only",
+            },
+            "simulate": {
+                "sum": ["simulate"],
+                "what": "the runs of libOpenCOR of the simulation, replayed with its C++ library",
+            },
+            "compile_load": {
+                "sum": ["instantiate"],
+                "what": "the load of the CellML, which compiles the model",
+            },
+        },
         "opencor/*": {
             "compile": {
                 "not": NOT_SEPARABLE,

@@ -8,7 +8,7 @@ import pytest
 
 from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
-from sbmlsim_compare.native import amici_path, check, python_path, tasks
+from sbmlsim_compare.native import amici_path, check, opencor_path, python_path, tasks
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "native"
 BASELINES = Path(__file__).resolve().parents[2] / "baselines" / "native"
@@ -24,13 +24,36 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
     ) == [
         ("benchmark", "amici", "python"),
         ("benchmark", "core", "python"),
+        ("benchmark", "opencor", "python"),
         ("benchmark", "roadrunner", "python"),
         ("dosing", "amici", "python"),
         ("dosing", "core", "python"),
+        ("dosing", "opencor", "python"),
         ("dosing", "roadrunner", "python"),
     ]
     amici = [d for d in documents if d["engine"]["name"] == "amici"]
-    documents = [d for d in documents if d["engine"]["name"] != "amici"]
+    opencor = [d for d in documents if d["engine"]["name"] == "opencor"]
+    documents = [
+        d for d in documents if d["engine"]["name"] not in ("amici", "opencor")
+    ]
+    for document in opencor:
+        # OpenCOR is an extra: unsupported without it, else the replay of its
+        # timed simulation is written beside its measurement with its CellML
+        m.validate(document)
+        replay = opencor_path.replay_file(
+            document["corpus"]["name"], document["model"]["id"], out
+        )
+        installed = backends.missing("opencor") is None
+        assert (document["status"]["code"] == m.OK) == installed
+        assert replay.is_file() == installed
+        assert opencor_path.document_file(replay, 0).is_file() == installed
+        if installed:
+            assert set(document["timings"]) == {
+                "load",
+                "convert",
+                "instantiate",
+                "simulate",
+            }
     for document in amici:
         # AMICI is an extra: unsupported without it, else the replay of its
         # timed simulation is written beside its measurement

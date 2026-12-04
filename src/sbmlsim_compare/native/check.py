@@ -98,6 +98,7 @@ NATIVE_PAIRS: Final[dict[tuple[str, str], tuple[str, str]]] = {
     ("core", "rust"): ("core", "python"),
     ("roadrunner", "cpp"): ("roadrunner", "python"),
     ("amici", "cpp"): ("amici", "python"),
+    ("opencor", "cpp"): ("opencor", "python"),
 }
 
 #: the engines whose native paths a check reads without a choice: AMICI is
@@ -498,6 +499,10 @@ def _harness_refused(
         from sbmlsim_compare.native.amici_path import NO_REPLAY
 
         return document["status"].get("message") == NO_REPLAY
+    if engine == "opencor":
+        from sbmlsim_compare.native.opencor_path import NO_REPLAY as NO_OPENCOR_REPLAY
+
+        return document["status"].get("message") == NO_OPENCOR_REPLAY
     if task is not None and task.get("roadrunner") is not None:
         return bool(task["roadrunner"].get("unsupported"))
     message = str(document["status"].get("message") or "")

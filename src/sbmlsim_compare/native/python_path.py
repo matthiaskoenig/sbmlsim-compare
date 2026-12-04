@@ -19,7 +19,8 @@ each the median of its timed calls):
 The measurement (`path: python`, engine `core`) carries the task and the
 output of every simulation of the task, `Simulator.simulate` of it. The
 Python path of roadrunner, the reference of the C++ path of libroadrunner,
-and of AMICI, the reference of the C++ path of AMICI (`amici_path`), are
+of AMICI, the reference of the C++ path of AMICI (`amici_path`), and of
+OpenCOR, the reference of the C++ path of OpenCOR (`opencor_path`), are
 measured on the same task.
 """
 
@@ -35,7 +36,7 @@ from typing import Any
 
 from sbmlsim_compare import backends, benchmark
 from sbmlsim_compare import measurement as m
-from sbmlsim_compare.native import amici_path, outputs, tasks
+from sbmlsim_compare.native import amici_path, opencor_path, outputs, tasks
 
 logger = logging.getLogger(__name__)
 
@@ -80,19 +81,19 @@ def _model_of(task: dict[str, Any]) -> tasks.NativeModel:
     return found[0]
 
 
-def measure_task(path: Path) -> tuple[list[dict[str, Any]], str | None]:
-    """Measure a task on the Python path, of the engine core, of roadrunner and of AMICI.
+def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
+    """Measure a task on the Python path, of the engine core, of roadrunner, of AMICI and of OpenCOR.
 
-    The Python path of AMICI records the replay of its timed simulation,
-    which the C++ path of AMICI runs (`amici_path`); without AMICI installed
-    its measurement is `unsupported`.
+    The Python paths of AMICI and of OpenCOR record the replay of their timed
+    simulation, which their C++ paths run (`amici_path`, `opencor_path`);
+    without the engine installed its measurement is `unsupported`.
 
     Args:
         path: the file of the task.
 
     Returns:
-        The measurements, of the engine core, of roadrunner and of AMICI, and
-        the replay of AMICI, `None` without one.
+        The measurements, of the engine core, of roadrunner, of AMICI and of
+        OpenCOR, and the replays of AMICI and of OpenCOR.
 
     Raises:
         TaskError: for a task which is not the task of its model in the
@@ -178,11 +179,27 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], str | None]:
         for name, simulated in built.simulated.items()
     }
     amici, replay = amici_path.measure_python(task, model, timed)
+    opencor, opencor_replay = opencor_path.measure_python(task, model, timed)
     return [
         document,
         _roadrunner_document(task, model, built.roadrunner, timed),
         amici,
-    ], replay
+        opencor,
+    ], Replays(amici=replay, opencor=opencor_replay)
+
+
+@dataclass(frozen=True)
+class Replays:
+    """The replays of the Python paths of a task, which the C++ paths run.
+
+    Attributes:
+        amici: the replay of AMICI, `None` without one.
+        opencor: the replay of OpenCOR with the CellML of its documents,
+            `None` without one.
+    """
+
+    amici: str | None
+    opencor: opencor_path.Replay | None
 
 
 def _roadrunner_document(
@@ -284,15 +301,19 @@ def run(directory: Path, out: Path, ids: list[str] | None = None) -> Run:
             task_id = tasks.read_task(path)["model"]["id"]
             if ids and task_id not in ids:
                 continue
-            documents, replay = measure_task(path)
+            documents, replays = measure_task(path)
         except Exception as err:  # one task does not stop the others
             logger.error("the task %s cannot be measured: %s", path, err)
             failed.append((path, f"{type(err).__name__}: {err}"))
             continue
         written += [m.write(document, out) for document in documents]
-        file = amici_path.replay_file(documents[0]["corpus"]["name"], task_id, out)
-        if replay is None:
+        corpus = documents[0]["corpus"]["name"]
+        file = amici_path.replay_file(corpus, task_id, out)
+        if replays.amici is None:
             file.unlink(missing_ok=True)
         else:
-            file.write_text(replay, encoding="utf-8")
+            file.write_text(replays.amici, encoding="utf-8")
+        opencor_path.write_replay(
+            replays.opencor, opencor_path.replay_file(corpus, task_id, out)
+        )
     return Run(written=written, failed=failed)
