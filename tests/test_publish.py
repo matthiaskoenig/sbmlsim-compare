@@ -488,3 +488,65 @@ def test_a_run_of_the_benchmark_is_published_as_its_kind_and_pinned(
     )
     with pytest.raises(ValueError, match="Unknown kind"):
         publish.publish([tmp_path / "in"], tmp_path / "published", "79", kind="other")
+
+
+def test_a_run_of_the_benchmark_names_its_engines_release_or_develop(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "published"
+    release = publish.publish(
+        [_write(_corpus_run(), tmp_path / "release")],
+        root,
+        "80",
+        created=_created(29),
+        kind="benchmark",
+    )
+    develop = publish.publish(
+        [_write(_corpus_run(), tmp_path / "develop")],
+        root,
+        "81",
+        created=_created(30),
+        kind="benchmark",
+        channel="develop",
+    )
+    corpora = publish.publish(
+        [_write(_corpus_run(), tmp_path / "corpora")], root, "82", created=_created(30)
+    )
+    # a run of the benchmark without a channel measured the releases
+    assert release.run["channel"] == "release"
+    assert develop.run["channel"] == "develop"
+    assert (
+        json.loads((develop.directory / "run.json").read_text())["channel"] == "develop"
+    )
+    # a run of the corpora has none
+    assert "channel" not in corpora.run
+    index = json.loads((root / "index.json").read_text())
+    channels = {run["id"]: run.get("channel") for run in index["runs"]}
+    assert channels == {
+        release.run["id"]: "release",
+        develop.run["id"]: "develop",
+        corpora.run["id"]: None,
+    }
+    with pytest.raises(ValueError, match="Unknown engines"):
+        publish.publish(
+            [tmp_path / "release"], root, "83", kind="benchmark", channel="head"
+        )
+    with pytest.raises(ValueError, match="Only a run of the benchmark"):
+        publish.publish([tmp_path / "release"], root, "84", channel="develop")
+
+
+def test_the_engines_of_an_environment_are_its_exact_versions_and_sources() -> None:
+    record = m.engines_record("develop")
+    assert record["engines"] == "develop"
+    assert list(record["versions"]) == [
+        "sbmlsim",
+        "sbmlsim-core",
+        "libroadrunner",
+        "python-copasi",
+        "amici",
+    ]
+    assert record["versions"]["sbmlsim-core"]["version"] == m.exact_version(
+        "sbmlsim-core"
+    )
+    with pytest.raises(ValueError, match="Unknown engines"):
+        m.engines_record("nightly")

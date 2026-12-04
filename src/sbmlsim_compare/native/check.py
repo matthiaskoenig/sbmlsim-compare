@@ -269,16 +269,21 @@ def _columns(output: Mapping[str, Any]) -> dict[str, np.ndarray]:
 def _same_engine(reference: Mapping[str, Any], native: Mapping[str, Any]) -> bool:
     """Get whether the Rust path ran the build of the engine of the Python bindings.
 
-    The same version of sbmlsim-core, built from the tag of that release.
+    The same version of sbmlsim-core: bindings of a package index and the
+    Rust crates of the tag of that release, or bindings built from a commit
+    of the repository (the benchmark on the heads of the engines) and the
+    Rust crates of the same commit.
     """
-    version = reference["environment"]["packages"].get("sbmlsim-core")
+    environment = reference["environment"]
+    version = environment["packages"].get("sbmlsim-core")
+    bindings = (environment.get("sources") or {}).get("sbmlsim-core") or {}
     native_env = native["environment"]
     source = (native_env.get("sources") or {}).get("sbmlsim-core") or {}
-    return (
-        version is not None
-        and native_env["packages"].get("sbmlsim-core") == version
-        and source.get("requested_revision") == f"v{version}"
-    )
+    if version is None or native_env["packages"].get("sbmlsim-core") != version:
+        return False
+    if bindings.get("commit"):
+        return source.get("commit") == bindings["commit"]
+    return source.get("requested_revision") == f"v{version}"
 
 
 def _on_glibc(*documents: Mapping[str, Any]) -> bool:

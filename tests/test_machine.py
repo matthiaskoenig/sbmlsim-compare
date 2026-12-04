@@ -194,3 +194,33 @@ def test_the_publications_of_the_results_take_turns() -> None:
     benchmark = _workflow("benchmark.yml")["jobs"]["publish"]["concurrency"]
     corpora = _workflow("corpora.yml")["jobs"]["publish"]["concurrency"]
     assert benchmark == corpora == {"group": "results", "cancel-in-progress": False}
+
+
+def test_a_run_by_hand_measures_the_releases_or_the_heads_of_the_engines() -> None:
+    workflow = _workflow("benchmark.yml")
+    engines = workflow[True]["workflow_dispatch"]["inputs"]["engines"]
+    assert engines["type"] == "choice"
+    assert engines["options"] == ["release", "develop"]
+    assert engines["default"] == "release"
+    # the schedule has no inputs: it measures the releases
+    measure = workflow["jobs"]["measure"]
+    step = next(s for s in measure["steps"] if s.get("name") == "Measure")
+    assert step["env"]["BENCHMARK_ENGINES"] == "${{ inputs.engines || 'release' }}"
+    publish = workflow["jobs"]["publish"]["steps"][-1]
+    assert publish["env"]["CHANNEL"] == "${{ inputs.engines || 'release' }}"
+    assert '--channel "$CHANNEL"' in publish["run"]
+    # the input changes nothing of the job the hook admits
+    assert "inputs" not in measure["if"]
+
+
+def test_the_run_refuses_engines_it_does_not_know(tmp_path: Path) -> None:
+    script = ROOT / "scripts" / "benchmark" / "run.sh"
+    refused = subprocess.run(
+        ["bash", str(script), str(tmp_path / "out")],
+        env={**os.environ, "BENCHMARK_ENGINES": "nightly", "WASI_SDK_PATH": "/none"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert refused.returncode == 2
+    assert "release or develop" in refused.stderr

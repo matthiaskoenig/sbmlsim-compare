@@ -243,8 +243,54 @@ export const DEFAULT_STATE = Object.freeze({
 /** The tabs of the results. */
 export const TABS = ["agreement", "timings", "history"];
 
-/** The id of a link to the latest run of the speed benchmarks, e.g. `?run=benchmark`. */
+/** The id of a link to the latest run of the speed benchmarks on the releases, e.g. `?run=benchmark`. */
 export const BENCHMARK_RUN = "benchmark";
+
+/** The id of a link to the latest run of the speed benchmarks on the development heads of the engines. */
+export const BENCHMARK_DEVELOP_RUN = "benchmark-develop";
+
+/** The engines of a run of the benchmark (its `channel`) as the page names them. */
+export const CHANNEL_LABELS = { release: "Releases", develop: "Development heads" };
+
+/**
+ * The engines a run of the speed benchmarks measured, `release` for a run which names none (every
+ * run before the channels); `null` for a run of the corpora.
+ *
+ * @param {object} run a run of the index or its run.json
+ * @returns {string|null} `release`, `develop` or `null`
+ */
+export function channelOf(run) {
+  if (run.kind !== "benchmark") return null;
+  return run.channel ?? "release";
+}
+
+/**
+ * The latest run of the speed benchmarks of a channel.
+ *
+ * @param {object[]} runs the runs of the index, the latest first
+ * @param {string} channel `release` or `develop`
+ * @returns {object|undefined} the run
+ */
+export function latestBenchmark(runs, channel) {
+  return runs.find((run) => channelOf(run) === channel);
+}
+
+/**
+ * The latest run of the speed benchmarks of every channel, for the choice between the releases
+ * and the development heads which a run of the benchmark offers; the run itself for its own
+ * channel, so the choice shows the run which is open.
+ *
+ * @param {object[]} runs the runs of the index, the latest first
+ * @param {object} run the run which is shown
+ * @returns {{channel: string, run: object}[]} a run per channel which has one, in the order of `CHANNEL_LABELS`
+ */
+export function benchmarkChannels(runs, run) {
+  const own = channelOf(run);
+  if (own === null) return [];
+  return Object.keys(CHANNEL_LABELS)
+    .map((channel) => ({ channel, run: channel === own ? run : latestBenchmark(runs, channel) }))
+    .filter((entry) => entry.run !== undefined);
+}
 
 /**
  * The run a view shows without a choice: the latest run of the corpora, since a run of the speed
@@ -260,14 +306,19 @@ export function defaultRun(runs) {
 
 /**
  * The run of an id of a link: the run of the index of that id, the latest run of the speed
- * benchmarks for `BENCHMARK_RUN`, else the default run (`defaultRun`).
+ * benchmarks on the releases for `BENCHMARK_RUN` (the headline of the benchmark) and on the
+ * development heads for `BENCHMARK_DEVELOP_RUN`, each the latest run of the benchmark of the
+ * other channel when its own has none, else the default run (`defaultRun`).
  *
  * @param {object[]} runs the runs of the index, the latest first
  * @param {string|null} id the id of the link
  * @returns {object|undefined} the run
  */
 export function runOf(runs, id) {
-  if (id === BENCHMARK_RUN) return runs.find((run) => run.kind === "benchmark") ?? defaultRun(runs);
+  if (id === BENCHMARK_RUN || id === BENCHMARK_DEVELOP_RUN) {
+    const channel = id === BENCHMARK_RUN ? "release" : "develop";
+    return latestBenchmark(runs, channel) ?? runs.find((run) => run.kind === "benchmark") ?? defaultRun(runs);
+  }
   return runs.find((run) => run.id === id) ?? defaultRun(runs);
 }
 

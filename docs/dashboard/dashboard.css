@@ -279,6 +279,18 @@ h2,
   margin: 0 6px;
 }
 
+/* the releases of the engines or their development heads, beside a run of the benchmark */
+.channels {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.channels[hidden] {
+  display: none;
+}
+
 .versions {
   background: var(--surface);
   border: 1px solid var(--line);

@@ -9,6 +9,7 @@ command line, see the module docstring.
 """
 
 import dataclasses
+import json
 import math
 import statistics
 import subprocess
@@ -936,3 +937,30 @@ def test_any_model_of_a_corpus_is_measured_by_the_method_of_the_benchmark() -> N
     assert markdown(result_from_measurements(documents, corpus="mine")) == markdown(
         result
     )
+
+
+def test_the_run_waits_for_a_quiet_machine_before_every_model(tmp_path: Path) -> None:
+    calls: list[tuple[list[int], float, float]] = []
+    now = [0.0]
+    answers = iter([True, True, False])
+
+    def wait(cpus: list[int], *, max_load: float, timeout: float) -> dict:
+        calls.append((cpus, max_load, timeout))
+        now[0] += 100.0
+        return {"load": [1.0, 1.0, 1.0], "quiet": next(answers)}
+
+    file = tmp_path / "conditions" / "models.json"
+    waits = engine_benchmark._Waits("120-121", 32.0, 1000.0, file, lambda: now[0], wait)
+    assert waits.before("repressilator")
+    assert waits.before("demo")
+    # the waits share one budget of seconds
+    assert [c[2] for c in calls] == [1000.0, 900.0]
+    assert calls[0][:2] == ([120, 121], 32.0)
+    assert not waits.before("hctz")
+    assert waits.timed_out == "hctz"
+    written = json.loads(file.read_text(encoding="utf-8"))
+    assert list(written) == ["repressilator", "demo", "hctz"]
+    assert written["hctz"]["quiet"] is False
+    # without --quiet a run does not wait
+    idle = engine_benchmark._Waits(None, 32.0, 0.0, None, wait=wait)
+    assert idle.before("demo") and len(calls) == 3

@@ -39,6 +39,11 @@ python -m sbmlsim_compare native check results --tasks tasks
 # dashboard, the checkout of the branch `results`
 python -m sbmlsim_compare publish artifacts/* --out published --run 123456789 \\
     --commit <sha> --run-url <url>
+python -m sbmlsim_compare publish artifacts/benchmark artifacts/native --out published \\
+    --run 123456789 --kind benchmark --channel develop
+
+# the exact versions and sources of the engines of a run of the benchmark
+python -m sbmlsim_compare engines develop --out results/engines.json
 
 # hold the records before the switch to their rules
 python -m sbmlsim_compare records check sbmlsim
@@ -241,6 +246,20 @@ def _parser() -> argparse.ArgumentParser:
         help="the kind of the run: the corpora, or the speed benchmarks of the benchmark machine",
     )
 
+    publish.add_argument(
+        "--channel",
+        choices=["release", "develop"],
+        help="the engines of a run of the benchmark: their newest releases (the "
+        "default of a run of the benchmark) or the heads of their development branches",
+    )
+
+    engines = commands.add_parser(
+        "engines",
+        help="the exact versions and sources of the engines of this environment",
+    )
+    engines.add_argument("channel", choices=["release", "develop"])
+    engines.add_argument("--out", type=Path, help="write them into this JSON file")
+
     records = commands.add_parser(
         "records", help="hold the records before the switch to their rules"
     )
@@ -428,6 +447,7 @@ def _publish(arguments: argparse.Namespace) -> int:
         trigger=arguments.trigger,
         timings_note=arguments.timings_note,
         kind=arguments.kind,
+        channel=arguments.channel,
     )
     run = published.run
     print(f"{published.directory}: {publish.size_text(run['bytes'])}")
@@ -441,6 +461,20 @@ def _publish(arguments: argparse.Namespace) -> int:
         print(f"  {run['duplicates']} measurements of a model measured before skipped")
     for line in run["unreadable"]:
         print(f"  unreadable: {line}")
+    return 0
+
+
+def _engines(arguments: argparse.Namespace) -> int:
+    """Write the exact versions and sources of the engines of this environment."""
+    import json
+
+    from sbmlsim_compare import measurement
+
+    text = json.dumps(measurement.engines_record(arguments.channel), indent=1) + "\n"
+    if arguments.out:
+        arguments.out.parent.mkdir(parents=True, exist_ok=True)
+        arguments.out.write_text(text, encoding="utf-8")
+    print(text, end="")
     return 0
 
 
@@ -529,6 +563,8 @@ def main(argv: list[str] | None = None) -> int:
         return _records(arguments)
     if arguments.command == "publish":
         return _publish(arguments)
+    if arguments.command == "engines":
+        return _engines(arguments)
     return _baseline(arguments)
 
 

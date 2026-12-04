@@ -171,6 +171,7 @@ the run.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import math
 import statistics
@@ -190,7 +191,7 @@ from sbmlsim.resources import DEMO_SBML, HCTZ_SBML, MIDAZOLAM_SBML, REPRESSILATO
 from sbmlsim.result import TimecourseResult
 from sbmlsim.simulation import Dimension, Scan, Simulation
 
-from sbmlsim_compare import backends
+from sbmlsim_compare import backends, machine
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.engine import UnsupportedModelError
 from sbmlsim_compare.palette import engine_colour
@@ -1986,7 +1987,8 @@ def main(argv: list[str] | None = None) -> int:
         argv: the arguments, `sys.argv[1:]` by default.
 
     Returns:
-        The exit code, 0.
+        The exit code, 0, or 75 when the machine did not become quiet
+        before a model (`--quiet`), after the models it measured.
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
@@ -2050,6 +2052,33 @@ def main(argv: list[str] | None = None) -> int:
         help="write the table and the figure of the measurement JSON of "
         "this directory, without measuring again",
     )
+    parser.add_argument(
+        "--quiet",
+        metavar="CPUS",
+        help="before every model, wait until these CPUs (the pinned ones, e.g. "
+        "120-127), their siblings and the machine are quiet "
+        "(`sbmlsim_compare.machine.wait`), so a model is never started on a "
+        "machine which became busy during the models before it",
+    )
+    parser.add_argument(
+        "--max-load",
+        type=float,
+        default=32.0,
+        help="with --quiet, the largest load average of the last minute (default 32)",
+    )
+    parser.add_argument(
+        "--quiet-timeout",
+        type=float,
+        default=6 * 3600.0,
+        help="with --quiet, the seconds the waits of all models take at most; "
+        "the run ends with the exit code 75 after the models it measured",
+    )
+    parser.add_argument(
+        "--conditions",
+        type=Path,
+        help="with --quiet, write the conditions of the wait before every model "
+        "into this file, a JSON object by model",
+    )
     parser.add_argument("--out", type=Path, help="write the table into this file")
     parser.add_argument(
         "--figure",
@@ -2058,6 +2087,7 @@ def main(argv: list[str] | None = None) -> int:
         "docs/images/benchmarks/engines.svg",
     )
     args = parser.parse_args(argv)
+    waits = _Waits(args.quiet, args.max_load, args.quiet_timeout, args.conditions)
     if args.from_measurements:
         result = result_from_measurements(list(m.read(args.from_measurements)))
     else:
@@ -2066,6 +2096,8 @@ def main(argv: list[str] | None = None) -> int:
         # run which ends early keeps the models it measured
         parts = []
         for model in args.models:
+            if not waits.before(model):
+                break
             part = measure(
                 [model],
                 [resolve_engine(engine) for engine in args.engines],
@@ -2081,14 +2113,70 @@ def main(argv: list[str] | None = None) -> int:
                 for document in measurements(part):
                     m.write(document, args.measurements)
             parts.append(part)
+        if not parts:
+            return machine.TIMED_OUT
         result = merge(parts)
+        if waits.timed_out:
+            print(
+                f"the machine did not become quiet before {waits.timed_out}, "
+                "the models after it were not measured",
+                file=sys.stderr,
+            )
     table = markdown(result)
     print(table)
     if args.out:
         args.out.write_text(table, encoding="utf-8")
     if args.figure:
         figure(result, args.figure)
-    return 0
+    return machine.TIMED_OUT if waits.timed_out else 0
+
+
+class _Waits:
+    """The waits for a quiet machine before the models of a run (`--quiet`).
+
+    The run waits until its pinned CPUs, their siblings and the machine are
+    quiet before every model, so a model does not start on a machine which
+    other work started to load during the models before it; the waits of a
+    run share one budget of seconds, and every wait is written into the file
+    of the conditions (a JSON object by model) once it ends.
+    """
+
+    def __init__(
+        self,
+        cpus: str | None,
+        max_load: float,
+        timeout: float,
+        conditions: Path | None,
+        clock: Callable[[], float] = time.monotonic,
+        wait: Callable[..., dict[str, Any]] | None = None,
+    ) -> None:
+        self.cpus = machine.parse_cpus(cpus) if cpus else None
+        self.max_load = max_load
+        self.deadline = clock() + timeout
+        self.file = conditions
+        self.clock = clock
+        self.wait = wait or machine.wait
+        self.found: dict[str, dict[str, Any]] = {}
+        self.timed_out: str | None = None
+
+    def before(self, model: str) -> bool:
+        """Wait before a model; whether it may be measured."""
+        if self.cpus is None:
+            return True
+        found = self.wait(
+            self.cpus,
+            max_load=self.max_load,
+            timeout=max(0.0, self.deadline - self.clock()),
+        )
+        self.found[model] = found
+        if self.file is not None:
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            self.file.write_text(
+                json.dumps(self.found, indent=1) + "\n", encoding="utf-8"
+            )
+        if not found["quiet"]:
+            self.timed_out = model
+        return bool(found["quiet"])
 
 
 def _check(**arguments: int) -> None:

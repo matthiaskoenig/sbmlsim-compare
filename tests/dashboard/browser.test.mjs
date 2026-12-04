@@ -36,6 +36,9 @@ function fileOf(pathname) {
 const FIXTURE = join(ROOT, "tests/data/published");
 const fixture = (path) => JSON.parse(readFileSync(join(FIXTURE, path), "utf8"));
 const LATEST = fixture("index.json").runs.at(-1).id;
+/** The runs of the benchmark of the variant `channels`: on the releases and on the development heads. */
+const RELEASE_RUN = "2026-11-30-bench-1";
+const DEVELOP_RUN = "2026-12-01-bench-2";
 
 /**
  * Published results the dashboard has to cope with, served from memory at
@@ -58,6 +61,24 @@ const VARIANTS = {
       size: { species: 2 + (k % 7) * 3, parameters: 1 + k, compartments: 1, reactions: k % 5, events: 0 },
     }));
     return summary;
+  },
+  // a run of the benchmark on the releases and one on the development heads of the engines,
+  // after the runs of the corpora, both with the files of the latest run of the fixture
+  channels: (path) => {
+    const runs = { [RELEASE_RUN]: { kind: "benchmark" }, [DEVELOP_RUN]: { kind: "benchmark", channel: "develop" } };
+    if (path === "index.json") {
+      const index = fixture(path);
+      const latest = index.runs.at(-1);
+      index.runs.push(
+        { ...latest, id: RELEASE_RUN, created: "2026-11-30T01:00:00+00:00", ...runs[RELEASE_RUN] },
+        { ...latest, id: DEVELOP_RUN, created: "2026-12-01T01:00:00+00:00", ...runs[DEVELOP_RUN] },
+      );
+      return index;
+    }
+    const found = path.match(/^runs\/([^/]+)\/(.+)$/);
+    if (!found || !(found[1] in runs)) return undefined;
+    const value = fixture(`runs/${LATEST}/${found[2]}`);
+    return found[2] === "run.json" ? { ...value, id: found[1], ...runs[found[1]] } : value;
   },
   unreadable: (path) => {
     if (path !== `runs/${LATEST}/run.json`) return undefined;
@@ -619,6 +640,55 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     assert.equal(await panelText(), text, "a tab keeps the message");
     assert.equal(browser.errors.length, 1, browser.errors.join("\n"));
   });
+
+  for (const width of [1440, 390]) {
+    test(`a run of the benchmark offers the releases and the development heads at ${width} px`, async () => {
+      browser.errors.length = 0;
+      await browser.view(width, "light");
+      // the default view is the latest run of the corpora, without the choice
+      await openVariant("channels");
+      await browser.until("document.querySelectorAll('#table tbody tr').length > 1", "the table");
+      assert.equal(await browser.evaluate("document.querySelector('#channels').hidden"), true);
+      assert.equal(await browser.evaluate(`document.querySelector("#run-heading").textContent`), "Scheduled runs of the corpora");
+      // the link of the benchmark opens the releases, the headline
+      await openVariant("channels", "?run=benchmark&tab=timings");
+      await browser.until(`document.querySelector("#run").value === "${RELEASE_RUN}"`, "the run of the releases");
+      const shown = () =>
+        browser.evaluate(`(() => ({
+          hidden: document.querySelector("#channels").hidden,
+          buttons: [...document.querySelectorAll("#channels [data-channel-run]")].map((b) => [b.textContent, b.dataset.channelRun, b.getAttribute("aria-pressed")]),
+          meta: document.querySelector("#run-meta").textContent,
+          label: document.querySelector("#run").selectedOptions[0].textContent,
+          scroll: document.documentElement.scrollWidth,
+        }))()`);
+      let view = await shown();
+      assert.equal(view.hidden, false);
+      assert.deepEqual(view.buttons, [
+        ["Releases", RELEASE_RUN, "true"],
+        ["Development heads", DEVELOP_RUN, "false"],
+      ]);
+      assert.match(view.meta, /On the releases of the engines/);
+      assert.equal(await browser.evaluate(`document.querySelector("#run-heading").textContent`), "Speed benchmarks of the benchmark machine");
+      assert.ok(view.scroll <= width, `the page scrolls sideways: ${view.scroll} > ${width}`);
+      // the choice opens the latest run on the development heads, in the URL
+      await browser.evaluate(`document.querySelector('[data-channel-run="${DEVELOP_RUN}"]').click()`);
+      await browser.until(`location.search.includes("run=${DEVELOP_RUN}")`, "the run of the development heads");
+      view = await shown();
+      assert.deepEqual(
+        view.buttons.map((b) => b[2]),
+        ["false", "true"],
+      );
+      assert.match(view.meta, /On the heads of the development branches of the engines/);
+      assert.match(view.label, /benchmark, development heads$/);
+      assert.match(await browser.evaluate("location.search"), /tab=timings/);
+      // the link of the development heads opens it as well
+      await openVariant("channels", "?run=benchmark-develop");
+      await browser.until(`document.querySelector("#run").value === "${DEVELOP_RUN}"`, "the run of the link");
+      assert.equal(await browser.evaluate(`document.querySelector("#notes").textContent.includes("not published")`), false);
+      if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
+      assert.deepEqual(browser.errors, []);
+    });
+  }
 
   test("a link to a run which is not published shows the latest run with a note", async () => {
     browser.errors.length = 0;

@@ -1,0 +1,118 @@
+"""The releases of the engines and their development heads, side by side on the page of the benchmark."""
+
+import copy
+from pathlib import Path
+
+import pytest
+
+from sbmlsim_compare import heads
+from sbmlsim_compare import measurement as m
+
+#: the root of the repository
+ROOT = Path(__file__).resolve().parents[1]
+
+#: the committed data of the releases and of the development heads
+DATA = ROOT / "docs" / "data"
+DEVELOP = DATA / "develop"
+
+#: the page of the benchmark
+PAGE = ROOT / "docs" / "benchmarks.md"
+
+
+def _run(data: Path) -> heads.Run:
+    return heads.Run(
+        engine=list(m.read(data / "benchmarks")), native=list(m.read(data / "native"))
+    )
+
+
+def _heads_of(release: heads.Run, factor: float) -> heads.Run:
+    """The run of the releases as a run of the heads: commits, and every simulation of roadrunner slower."""
+    engine, native = (
+        copy.deepcopy(list(release.engine)),
+        copy.deepcopy(list(release.native)),
+    )
+    for document in (*engine, *native):
+        if document["engine"]["name"] == "roadrunner":
+            document["engine"]["version"] = "2.12.0 (git 5665dc66)"
+            if document["path"] == "python":
+                timing = document["timings"].get("simulate")
+                if timing is not None:
+                    timing["median"] *= factor
+    return heads.Run(engine=engine, native=native)
+
+
+def _table(text: str, heading: str) -> list[list[str]]:
+    """The rows of the table under a heading, as cells."""
+    lines = text.split(f"### {heading}\n\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    return [[c.strip() for c in line.strip()[1:-1].split("|")] for line in lines[2:]]
+
+
+def _row(text: str, heading: str, *first: str) -> list[str]:
+    return next(r for r in _table(text, heading) if r[: len(first)] == list(first))
+
+
+def test_the_tables_put_the_two_runs_side_by_side() -> None:
+    release = _run(DATA)
+    develop = _heads_of(release, 2.0)
+    text = heads.markdown(release, develop)
+    assert (
+        "### The engines" in text
+        and "### The engine benchmark relative to sbmlsim-core" in text
+    )
+    # the version of an engine with the commit of a build from source
+    assert _row(text, "The engines", "roadrunner", "Python")[2:] == [
+        "2.12.0.dev757",
+        "2.12.0 (git 5665dc66)",
+    ]
+    # sbmlsim-core native is 1 in both columns
+    assert (
+        _row(text, "Relative to sbmlsim-core native", "sbmlsim-core", "Rust")[2:]
+        == ["1"] * 4
+    )
+    # the overhead of the bindings of roadrunner doubles with its Python simulation
+    overhead = _row(text, "The overhead of the Python bindings", "roadrunner", "C++")
+    assert float(overhead[3]) == pytest.approx(2 * float(overhead[2]), rel=1e-2)
+    # the same run in both columns gives the same numbers
+    same = heads.markdown(release, release)
+    for row in _table(same, "The engine benchmark relative to sbmlsim-core"):
+        assert row[2] == row[3]
+
+
+def test_a_head_which_was_not_measured_has_no_number() -> None:
+    release = _run(DATA)
+    develop = heads.Run(
+        engine=[d for d in release.engine if d["engine"]["name"] != "amici"],
+        native=[d for d in release.native if d["engine"]["name"] != "amici"],
+    )
+    text = heads.markdown(release, develop)
+    assert _row(text, "The engines", "amici", "C++")[2:] == ["1.2.0", ""]
+    assert _row(text, "The overhead of the Python bindings", "amici", "C++")[3] == ""
+    assert (
+        _row(
+            text,
+            "The engine benchmark relative to sbmlsim-core",
+            "one simulation",
+            "amici",
+        )[3]
+        == ""
+    )
+
+
+def test_the_page_has_the_tables_of_the_committed_development_heads() -> None:
+    page = PAGE.read_text(encoding="utf-8")
+    start = page.index(heads.START) + len(heads.START)
+    written = page[start : page.index(heads.END)].strip()
+    if not (DEVELOP / "native").is_dir():
+        assert written == ""
+        return
+    for document in (*m.read(DEVELOP / "benchmarks"), *m.read(DEVELOP / "native")):
+        m.validate(document)
+    assert written == heads.markdown(_run(DATA), _run(DEVELOP)).strip()
+
+
+def test_the_page_needs_its_markers(tmp_path: Path) -> None:
+    page = tmp_path / "page.md"
+    page.write_text("no markers\n", encoding="utf-8")
+    run = heads.Run(engine=[], native=[])
+    with pytest.raises(ValueError, match="markers of the development heads"):
+        heads.write_page(run, run, page)
