@@ -109,7 +109,7 @@ jobs:
       fail-fast: false
       matrix:
         corpus: [sbml-testsuite, petab-testsuite, petab-benchmark, biomodels, complex-models]
-        name: [core roadrunner copasi, amici]
+        name: [core roadrunner copasi, amici, opencor]
         exclude:
           # AMICI compiles every entry of BioModels from cold, about 3 hours on
           # eight workers of a workstation: eight shards of an eighth each, with
@@ -194,6 +194,12 @@ jobs:
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
+          # OpenCOR converts a model to CellML and compiles it when it loads
+          # it, in seconds and without a cache, so a corpus is one job
+          - name: opencor
+            engines: core opencor
+            checked: opencor
+            extras: --extra dev
     steps:
     - uses: actions/checkout@v7
       with:
@@ -305,7 +311,7 @@ jobs:
       if: ${{ always() }}
       uses: actions/upload-artifact@v7
       with:
-        name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'core-roadrunner-copasi' }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
+        name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'core roadrunner copasi' && 'core-roadrunner-copasi' || matrix.name }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
         path: |
           results
           uv.lock

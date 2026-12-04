@@ -49,7 +49,7 @@ jobs:
     # the smoke set of the corpora: a handful of cases of the SBML Test Suite,
     # two cases of the PEtab test suite, three entries of BioModels and two
     # models of the benchmark from the complex models on the engine core,
-    # roadrunner and COPASI,
+    # roadrunner, COPASI and OpenCOR,
     # checked against the committed baselines; AMICI runs it in its job. The
     # corpora are downloaded once per pinned version (the key names the files
     # which pin them) and kept in the cache of the repository, but for the
@@ -76,10 +76,10 @@ jobs:
         key: corpora-smoke-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels.json', 'uv.lock') }}
     - name: Run the smoke set
       run: |
-        uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core roadrunner copasi --out results
-        uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core roadrunner copasi --out results
-        SBMLSIM_COMPARE_BIOMODELS=tests/data/corpora/biomodels uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core roadrunner copasi --out results
-        uv run --no-sync python -m sbmlsim_compare run complex-models --smoke --engines core roadrunner copasi --out results
+        uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core roadrunner copasi opencor --out results
+        uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core roadrunner copasi opencor --out results
+        SBMLSIM_COMPARE_BIOMODELS=tests/data/corpora/biomodels uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core roadrunner copasi opencor --out results
+        uv run --no-sync python -m sbmlsim_compare run complex-models --smoke --engines core roadrunner copasi opencor --out results
     - name: Report and compare with the baselines
       run: |
         uv run --no-sync python -m sbmlsim_compare report results --out results/summary.md
