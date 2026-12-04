@@ -224,3 +224,30 @@ def test_the_run_refuses_engines_it_does_not_know(tmp_path: Path) -> None:
     )
     assert refused.returncode == 2
     assert "release or develop" in refused.stderr
+
+
+def test_the_harnesses_of_amici_are_built_from_the_replays_before_a_wait() -> None:
+    # a harness of AMICI replays the calls of the Python path, so it is built after
+    # the Python path ran and before the wait which precedes the timed native paths
+    lines = (
+        (ROOT / "scripts" / "benchmark" / "run.sh")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    python = next(k for k, line in enumerate(lines) if "native python" in line)
+    build = next(
+        k
+        for k, line in enumerate(lines)
+        if "native amici" in line and "--build-only" in lines[k + 1]
+    )
+    wait = next(
+        k
+        for k, line in enumerate(lines)
+        if "conditions-native-cpp.json" in line and "wait_quiet" in line
+    )
+    timed = next(
+        k
+        for k, line in enumerate(lines)
+        if line.startswith("pinned") and "native amici" in line
+    )
+    assert python < build < wait < timed
