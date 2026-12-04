@@ -11,8 +11,9 @@ workflow). The measurements of the engine benchmark of OUT replace `docs/data/be
 of its native benchmark replace `docs/data/native` without the outputs of their simulations (the
 equivalence check compared them and wrote its agreements into the measurements; the page reads
 the timings and the agreements), and DEVELOP replaces `docs/data/develop/benchmarks` and
-`docs/data/develop/native` alike. The tables and figures of `docs/benchmarks.md` are written again
-from the committed data, so the page is always the one of its data: the releases are its headline,
+`docs/data/develop/native` alike. The tables and figures of `docs/benchmarks.md`, the paragraph
+which names the run and its versions, what the native tables say and the table of what the phases
+measure are written again from the committed data, so the page is always the one of its data: the releases are its headline,
 and the development heads are a section of their own beside them (`sbmlsim_compare.heads`) once
 they are committed. The conditions of the machine before the measurement are `conditions.json`
 and the engines of the run `engines.json` of each directory of data.
@@ -27,6 +28,7 @@ from pathlib import Path
 
 from sbmlsim_compare import benchmark, heads, overhead
 from sbmlsim_compare import measurement as m
+from sbmlsim_compare import timings as tp
 
 #: the root of the repository
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,15 +81,34 @@ def commit_data(out: Path, data: Path = ROOT / "docs" / "data") -> tuple[int, in
 
 
 def write_page() -> None:
-    """Write the tables and the figures of the page from the committed data."""
-    result = benchmark.result_from_measurements(list(m.read(BENCHMARKS)))
+    """Write the tables, the figures and the paragraphs of numbers of the page from the committed data."""
+    release = _run(ROOT / "docs" / "data")
+    result = benchmark.result_from_measurements(list(release.engine))
     benchmark.write_page(result, PAGE)
     benchmark.figure(result, FIGURES / "engines.svg")
-    found = overhead.pairs(m.read(NATIVE))
+    found = overhead.pairs(release.native)
     overhead.write_page(found, PAGE)
     overhead.figures(found, FIGURES / "native.svg")
-    if (DEVELOP / "native").is_dir():
-        heads.write_page(_run(ROOT / "docs" / "data"), _run(DEVELOP), PAGE)
+    heads.write_run(
+        heads.run_markdown(
+            release,
+            _record(ROOT / "docs" / "data", "conditions.json"),
+            _record(ROOT / "docs" / "data", "engines.json"),
+        ),
+        PAGE,
+    )
+    measured = tp.measured_timings((*release.engine, *release.native))
+    heads.write_definitions(
+        tp.definitions_markdown(tp.phase_definitions("warm", measured)), PAGE
+    )
+    develop = _run(DEVELOP) if (DEVELOP / "native").is_dir() else None
+    heads.write_page(release, develop, PAGE)
+
+
+def _record(data: Path, name: str) -> dict | None:
+    """Get a committed record of a run beside its measurements, `None` without it."""
+    path = data / name
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
 
 def _run(data: Path) -> heads.Run:

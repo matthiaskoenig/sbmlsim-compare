@@ -117,19 +117,45 @@ def test_the_page_gets_the_tables_between_its_markers(tmp_path: Path) -> None:
     text = page.read_text()
     assert "old" not in text
     assert text.endswith(f"{overhead.END}\n\nafter\n")
-    assert (
-        "| demo | sbmlsim-core | Rust | 0.1 | 20 | 200 | 19.9 | 0.1 | 0.4 | 4 | 0.3 |"
-        in text
+    # a table per phase, one simulation first, as the dashboard orders them
+    simulate, load = (
+        text.index("#### Simulate: Python ÷ native"),
+        text.index("#### Load: Python ÷ native"),
     )
-    assert (
-        "| **mean of 2** | sbmlsim-core | Rust |  |  | 100 | 14.8 |  |  | 2.24 | 0.25 |"
-        in text
-    )
+    assert simulate < load
+    assert "| demo | sbmlsim-core | Rust | 0.1 | 0.4 | 4 | 0.3 |" in text[simulate:load]
+    assert "| demo | sbmlsim-core | Rust | 0.1 | 20 | 200 | 19.9 |" in text[load:]
+    assert "| **over 2 models** | sbmlsim-core | Rust |  |  | 2.24 | 0.25 |" in text
+    assert "| **over 1 model** | AMICI | C++ |  |  | 2 | 2.5 |" in text
     assert "| **geometric mean of 2** | sbmlsim-core | Rust | 1 | 1 |" in text
     with pytest.raises(ValueError, match="no markers"):
         overhead.write_page([], tmp_path / "other.md") if (
             tmp_path / "other.md"
         ).write_text("x") else None
+
+
+def test_what_the_tables_say_is_written_from_the_pairs() -> None:
+    """Every number of the sentences is one of the tables, so it cannot go stale."""
+    said = "\n".join(overhead.summary(overhead.pairs(_documents())))
+    # the median of Python − native over the models, per engine
+    assert (
+        "adds 0.25 ms to sbmlsim-core, 0.8 ms to roadrunner and 2.5 ms to AMICI" in said
+    )
+    # the smallest and the largest model by the native time of sbmlsim-core
+    assert "`demo`, sbmlsim-core simulates in 0.1 ms in Rust and 0.4 ms" in said
+    assert "on the largest, `hctz`, Python ÷ native is 1.25 for sbmlsim-core" in said
+    assert "roadrunner's C++ takes 1.25 to 2 times its time" in said
+    assert "2,500 for AMICI" in said
+    # an engine without a pair is not explained
+    assert "OpenCOR" not in said
+    assert overhead.summary([]) == []
+
+
+def test_the_pairs_are_in_the_order_of_the_models_of_the_engine_benchmark() -> None:
+    models = list(dict.fromkeys(p.model for p in overhead.pairs(_documents())))
+    assert models == ["demo", "hctz"]
+    documents = list(reversed(_documents()))
+    assert list(dict.fromkeys(p.model for p in overhead.pairs(documents))) == models
 
 
 def test_the_figures_are_drawn_from_the_pairs(tmp_path: Path) -> None:

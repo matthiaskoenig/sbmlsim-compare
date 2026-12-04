@@ -245,7 +245,10 @@ def engines_record(channel: str) -> dict[str, Any]:
 
     Returns:
         The channel and, of sbmlsim, of the distribution of every engine and
-        of sbml2cellml, the converter of OpenCOR, the exact version (`exact_version`) and the source (`source_of`).
+        of sbml2cellml, the converter of OpenCOR, the exact version (`exact_version`) and the source (`source_of`);
+        in a run of GitHub Actions also the id of the workflow run (`run`,
+        `GITHUB_RUN_ID`), by which the page of the benchmark names the run
+        it was written from.
 
     Raises:
         ValueError: for an unknown channel.
@@ -254,13 +257,14 @@ def engines_record(channel: str) -> dict[str, Any]:
         raise ValueError(f"Unknown engines '{channel}', they are {CHANNELS}.")
     # sbml2cellml converts the models of OpenCOR to CellML, part of its engine
     names = ("sbmlsim", *ENGINE_DISTRIBUTIONS.values(), "sbml2cellml")
-    return {
-        "engines": channel,
-        "versions": {
-            name: {"version": exact_version(name), "source": source_of(name)}
-            for name in names
-        },
+    record: dict[str, Any] = {"engines": channel}
+    if run := os.environ.get("GITHUB_RUN_ID"):
+        record["run"] = run
+    record["versions"] = {
+        name: {"version": exact_version(name), "source": source_of(name)}
+        for name in names
     }
+    return record
 
 
 def _git_state(directory: Path) -> dict[str, Any]:

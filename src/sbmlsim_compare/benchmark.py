@@ -171,6 +171,7 @@ the run.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import logging
 import math
@@ -194,7 +195,7 @@ from sbmlsim.simulation import Dimension, Scan, Simulation
 from sbmlsim_compare import backends, machine
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.engine import UnsupportedModelError
-from sbmlsim_compare.palette import engine_colour
+from sbmlsim_compare.palette import engine_colour, engine_name
 from sbmlsim_compare.simulator import IntegratorSettings
 
 
@@ -274,28 +275,22 @@ def load_model(source: Path, engine: Engine) -> Model:
     return backends.load(engine.value, source)
 
 
-#: the engines in the order the table shows them, sbmlsim-core first, as
-#: the documentation of sbmlsim names them; `Engine` declares them
-#: in the order they were added, which is the order of `resolve_engine`
-#: the name of an engine in the tables, the figure and the notes of this page.
-#: The engine is named after its package, `sbmlsim-core`, as the documentation
-#: names it; every other engine is named by its value.
-ENGINE_NAMES: Final[dict[Engine, str]] = {Engine.CORE: "sbmlsim-core"}
-
-
 def engine_label(engine: Engine) -> str:
-    """Get the name of an engine in the tables and the figure.
+    """Get the name of an engine in the tables and the figures.
 
     Args:
         engine: the engine.
 
     Returns:
-        Its name, `sbmlsim-core` for the engine of that package and its value
-        otherwise.
+        Its name as the dashboard shows it (`palette.engine_name`), e.g.
+        `sbmlsim-core` and `COPASI`.
     """
-    return ENGINE_NAMES.get(engine, engine.value)
+    return engine_name(engine.value)
 
 
+#: the engines in the order the table shows them, sbmlsim-core first, as
+#: the documentation of sbmlsim names them; `Engine` declares them
+#: in the order they were added, which is the order of `resolve_engine`
 ENGINES: Final[tuple[Engine, ...]] = (
     Engine.CORE,
     Engine.ROADRUNNER,
@@ -372,24 +367,21 @@ class _Measure:
 
     Attributes:
         field: the name of the field of the row.
-        title: the title of the column.
-        unit: the unit the field is drawn in.
-        factor: what the seconds of the field are scaled by for that unit.
+        title: the title of the column; the field is drawn in seconds, its
+            ticks with their unit (`seconds_tick`).
     """
 
     field: str
     title: str
-    unit: str
-    factor: float
 
 
 #: the columns of the figure, a column which no cell was measured in left
 #: out: the speed of a run, which is what the engines are compared on; the
 #: loads of a model, which are paid once, are the table of `_loading_table`
 MEASURES: Final[tuple[_Measure, ...]] = (
-    _Measure("simulate_s", "one simulation", "ms", 1e3),
-    _Measure("scan_serial_s", "a serial scan", "s", 1.0),
-    _Measure("scan_parallel_s", "a parallel scan", "s", 1.0),
+    _Measure("simulate_s", "one simulation"),
+    _Measure("scan_serial_s", "a serial scan"),
+    _Measure("scan_parallel_s", "a parallel scan"),
 )
 
 #: the models which are no part of the package, see `benchmarks/models/README.md`
@@ -1352,14 +1344,177 @@ def mean_figure_path(path: Path) -> Path:
     return path.with_name(f"{path.stem}-geomean.svg")
 
 
-#: the label of the axis of a time relative to sbmlsim-core
-RELATIVE_LABEL: Final[str] = "time relative to sbmlsim-core, logarithmic"
+#: the label of the axis of a time relative to sbmlsim-core, as the dashboard
+#: labels its axes of times relative to a reference
+RELATIVE_LABEL: Final[str] = "time ÷ time of sbmlsim-core"
 
 #: the label of the line at 1 of a time relative to sbmlsim-core
-REFERENCE_LABEL: Final[str] = "sbmlsim-core = 1"
+REFERENCE_LABEL: Final[str] = "sbmlsim-core = 1×"
 
 #: the colour of the line at 1, the secondary ink of the figures
 REFERENCE_COLOUR: Final[str] = "#52514e"
+
+#: the width of a figure of three plots in pixels, about the width of the
+#: column of a page of the site (688 px at 1440 px), so its text is drawn at
+#: about its size and not scaled down
+FIGURE_WIDTH: Final[int] = 720
+
+#: the font sizes of the figures of the page in pixels of the SVG, which the
+#: page shows at about their size: the tick labels at the 12.8 px of the text
+#: of its tables
+FIGURE_FONTS: Final[dict[str, float]] = {
+    "title": 14.0,
+    "plot_title": 13.0,
+    "label": 12.5,
+    "tick": 12.5,
+    "legend": 12.5,
+}
+
+#: the steps within a decade of the ticks of a logarithmic axis, the coarsest
+#: first: the decades alone, then 1-3, then 1-2-5, then finer for an axis of a
+#: factor of a few
+LOG_STEPS: Final[tuple[tuple[float, ...], ...]] = (
+    (1.0,),
+    (1.0, 3.0),
+    (1.0, 2.0, 5.0),
+    (1.0, 1.5, 2.0, 3.0, 5.0, 7.0),
+)
+
+
+#: the width of a plot of a figure of three plots in pixels, about
+PLOT_WIDTH: Final[float] = 185.0
+
+#: the width of a character of a tick label in pixels, about, at the tick size
+#: of `FIGURE_FONTS`
+CHARACTER_WIDTH: Final[float] = 7.0
+
+#: the room between two tick labels in pixels
+TICK_GAP: Final[float] = 10.0
+
+
+def _candidates(low: float, high: float) -> list[list[float]]:
+    """Get the ticks of every steps of `LOG_STEPS` in an axis, the coarsest first."""
+    first, last = math.floor(math.log10(low)), math.ceil(math.log10(high))
+    return [
+        [
+            float(f"{step * 10.0**decade:.6g}")
+            for decade in range(first, last + 1)
+            for step in steps
+            if low <= step * 10.0**decade <= high
+        ]
+        for steps in LOG_STEPS
+    ]
+
+
+def log_ticks(
+    low: float,
+    high: float,
+    tick: Callable[[float], str] | None = None,
+    pixels: float = PLOT_WIDTH,
+) -> list[float]:
+    """Get the ticks of a logarithmic axis from `low` to `high`.
+
+    Args:
+        low: the start of the axis, positive.
+        high: its end, larger than `low`.
+        tick: the label of a tick; with it, the ticks are the ones whose
+            labels do not overlap in `pixels`.
+        pixels: the length of the axis in pixels.
+
+    Returns:
+        The ticks of the first steps of `LOG_STEPS` with at least three ticks
+        in the axis (or of the finest): the decades of an axis of three
+        decades or more, else 1-3, 1-2-5 or finer steps, so an axis is never
+        read without a labelled tick near its values. With `tick`, the
+        steps are the coarsest whose labels fit with three ticks or more, else
+        the ones of most ticks which fit, and decades which do not fit are
+        thinned to every second or third one, keeping 1.
+    """
+    candidates = _candidates(low, high)
+    if tick is None:
+        return next((c for c in candidates if len(c) >= 3), candidates[-1])
+    span = math.log10(high) - math.log10(low)
+
+    def fits(ticks: list[float]) -> bool:
+        for a, b in itertools.pairwise(ticks):
+            gap = (math.log10(b) - math.log10(a)) / span * pixels
+            room = (len(tick(a)) + len(tick(b))) / 2 * CHARACTER_WIDTH + TICK_GAP
+            if gap < room:
+                return False
+        return True
+
+    decades = candidates[0]
+    # thinned decades keep 1, the reference of an axis of ratios
+    offset = decades.index(1.0) if 1.0 in decades else 0
+    for every in (1, 2, 3, 4):
+        thinned = decades[offset % every :: every]
+        if fits(thinned):
+            break
+    if every > 1 or len(decades) >= 3:
+        return thinned
+    fitting = [c for c in candidates if fits(c)]
+    if not fitting:
+        return decades
+    return next(
+        (c for c in fitting if len(c) >= 3),
+        max(fitting, key=len),
+    )
+
+
+def _tick_number(value: float) -> str:
+    """Get a number of a tick, with the separators of thousands, e.g. `1,000` and `0.5`."""
+    return f"{value:,.0f}" if value >= 1000 else f"{value:g}"
+
+
+def ratio_tick(value: float) -> str:
+    """Get the label of a tick of an axis of ratios, a multiple, e.g. `2×`, as the dashboard."""
+    return f"{_tick_number(value)}×"
+
+
+def seconds_tick(value: float) -> str:
+    """Get the label of a tick of an axis of seconds with its unit, e.g. `200 µs`, `1 ms`, `10 s`."""
+    for factor, unit in ((1e-6, "µs"), (1e-3, "ms")):
+        if value < factor * 1000:
+            return f"{_tick_number(value / factor)} {unit}"
+    return f"{_tick_number(value)} s"
+
+
+def log_axis(
+    values: Sequence[float],
+    label: str,
+    tick: Callable[[float], str],
+    around_one: bool = False,
+    margin: float = 1.5,
+    ticks_visible: bool = True,
+) -> ChartAxis:
+    """Get a logarithmic axis which spans the values, labelled at `log_ticks`.
+
+    Args:
+        values: the values of the plot, positive.
+        label: the label of the axis.
+        tick: the label of a tick, `ratio_tick` or `seconds_tick`.
+        around_one: whether the axis spans 1 as well, an axis of ratios.
+        margin: the factor the axis spans beyond the values on both sides.
+        ticks_visible: whether the axis draws its ticks.
+
+    Returns:
+        The axis.
+    """
+    low, high = min(values), max(values)
+    if around_one:
+        low, high = min(low, 1.0), max(high, 1.0)
+    low, high = low / margin, high * margin
+    ticks = log_ticks(low, high, tick)
+    return ChartAxis(
+        label=label,
+        scale="log",
+        grid=True,
+        min=low,
+        max=high,
+        ticks=ticks,
+        tick_labels=[tick(t) for t in ticks],
+        ticks_visible=ticks_visible,
+    )
 
 
 def figure(result: BenchmarkResult, path: Path) -> None:
@@ -1419,17 +1574,23 @@ def figure(result: BenchmarkResult, path: Path) -> None:
         )
 
 
-def _engine_axis(names: Sequence[str]) -> ChartAxis:
+def engine_axis(names: Sequence[str], labelled: bool = True) -> ChartAxis:
     """The axis of the engines of a plot, the first one on top.
 
     Args:
         names: the labels of the engines.
+        labelled: whether the axis names the engines; the plots right of the
+            first one of a row share its rows and leave the names out.
 
     Returns:
         A category axis whose labels are left to the row of the engine.
     """
     return ChartAxis(
-        scale="category", categories=list(names), reverse=True, label_visible=False
+        scale="category",
+        categories=list(names),
+        reverse=True,
+        label_visible=False,
+        ticks_visible=labelled,
     )
 
 
@@ -1441,15 +1602,10 @@ def _relative_axis(values: Sequence[float]) -> ChartAxis:
 
     Returns:
         The axis, from a little below the smallest ratio or 1 to a little
-        above the largest ratio or 1, so the line at 1 is always inside.
+        above the largest ratio or 1, so the line at 1 is always inside,
+        labelled in multiples, e.g. `2×`.
     """
-    return ChartAxis(
-        label=RELATIVE_LABEL,
-        scale="log",
-        grid=True,
-        min=min(1.0, *values) / 1.5,
-        max=max(1.0, *values) * 1.5,
-    )
+    return log_axis(values, RELATIVE_LABEL, ratio_tick, around_one=True)
 
 
 def _reference_rule(plot: Any) -> None:
@@ -1508,21 +1664,19 @@ def _model_figure(
         measured on the model.
     """
     configuration = result.configurations.get(model)
-    points = f", {configuration.points} points" if configuration else ""
+    points = f", scans of {configuration.points} points" if configuration else ""
     reference = result.rows.get((model, REFERENCE_RATIO))
     rows = 1 if reference is None else 2
-    plot_height = 120 + 34 * len(engines)
+    plot_height = 100 + 30 * len(engines)
     chart = Chart(
-        width=100 + 300 * len(measures),
-        height=50 + plot_height * rows + (40 if rows == 2 else 0),
-        title=(
-            f"{model}{points}: the median of the rounds of a cell"
-            if rows == 1
-            else f"{model}{points}: the median of a cell and relative to sbmlsim-core"
-        ),
+        width=FIGURE_WIDTH,
+        height=50 + plot_height * rows + (34 if rows == 2 else 0),
+        title=f"{model}{points}",
         rows=rows,
         columns=len(measures),
-        hspace=0.5,
+        wspace=0.12,
+        hspace=0.45,
+        fonts=FIGURE_FONTS,
         legends=(
             None
             if rows == 1
@@ -1531,20 +1685,26 @@ def _model_figure(
     )
     names = [engine_label(engine) for engine in engines]
     for column, measure in enumerate(measures):
+        values = {
+            engine: value.median
+            for engine in engines
+            if (
+                value := getattr(
+                    result.rows.get((model, engine), BenchmarkRow()), measure.field
+                )
+            )
+            is not None
+        }
         plot = chart.plot(
             0,
             column,
             title=measure.title,
-            x=ChartAxis(label=f"{measure.unit}, logarithmic", scale="log", grid=True),
-            y=_engine_axis(names),
+            x=log_axis(list(values.values()), "time", seconds_tick),
+            y=engine_axis(names, labelled=column == 0),
             legend=False,
         )
-        for engine in engines:
-            value = getattr(
-                result.rows.get((model, engine), BenchmarkRow()), measure.field
-            )
-            if value is not None:
-                _dot(plot, value.scaled(measure.factor).median, engine)
+        for engine, value in values.items():
+            _dot(plot, value, engine)
         if reference is None:
             continue
         ratios = {
@@ -1560,9 +1720,8 @@ def _model_figure(
         plot = chart.plot(
             1,
             column,
-            title=measure.title,
             x=_relative_axis(shown),
-            y=_engine_axis(names),
+            y=engine_axis(names, labelled=column == 0),
             # the line at 1 goes into the legend of the figure, the dots into none
             legend=True,
         )
@@ -1593,13 +1752,15 @@ def _mean_figure(
         every engine relative to sbmlsim-core over the models (`relative_means`).
     """
     chart = Chart(
-        width=100 + 300 * len(measures),
-        height=90 + 120 + 34 * len(engines),
+        width=FIGURE_WIDTH,
+        height=60 + 100 + 30 * len(engines) + 30,
         title=(
             f"The geometric mean over the {len(models)} models of the time "
             "relative to sbmlsim-core"
         ),
         columns=len(measures),
+        wspace=0.12,
+        fonts=FIGURE_FONTS,
         legends=[{"groups": ["reference"], "position": "bottom", "frame": False}],
     )
     names = [engine_label(engine) for engine in engines]
@@ -1610,7 +1771,7 @@ def _mean_figure(
             column,
             title=measure.title,
             x=_relative_axis([mean.value for mean in means.values()]),
-            y=_engine_axis(names),
+            y=engine_axis(names, labelled=column == 0),
             # the line at 1 goes into the legend of the figure, the dots into none
             legend=True,
         )
@@ -1976,9 +2137,26 @@ def write_page(result: BenchmarkResult, page: Path) -> None:
     before, rest = text.split(TABLES_START, 1)
     _, after = rest.split(TABLES_END, 1)
     page.write_text(
-        f"{before}{TABLES_START}\n\n{markdown(result)}\n{TABLES_END}{after}",
+        f"{before}{TABLES_START}\n\n{wrapped(markdown(result))}\n{TABLES_END}{after}",
         encoding="utf-8",
     )
+
+
+#: the class of the block of the generated tables of the page, whose names of
+#: models and engines do not wrap (`docs/stylesheets/extra.css`)
+TABLES_CLASS: Final[str] = "benchmark-tables"
+
+
+def wrapped(text: str) -> str:
+    """Get generated tables as the block of the page, a `div` of `TABLES_CLASS` of markdown.
+
+    Args:
+        text: the markdown of the tables.
+
+    Returns:
+        The block, which `md_in_html` renders as markdown.
+    """
+    return f'<div class="{TABLES_CLASS}" markdown>\n\n{text.strip()}\n\n</div>\n'
 
 
 #: the markers of the generated tables of the page of the benchmark
@@ -2812,8 +2990,9 @@ def _legend(result: BenchmarkResult) -> list[str]:
         "into the module of sbmlsim-core and its instantiation in the "
         "runtime, which `load s` of the other engines does not break out. "
         "They are no part of `load s` of the core either, which finds the "
-        "module compiled (the engine keeps it per SBML and process), and "
-        "they are part of its `first compile s`. For OpenCOR, `convert s` is "
+        "module compiled and instantiated (the engine keeps it per SBML and "
+        "process), and they are part of its `first compile s`. For OpenCOR, "
+        "`convert s` is "
         "the conversion of the SBML to CellML by sbml2cellml and "
         "`instantiate s` the load of the CellML in libOpenCOR with its "
         "instantiation, which compiles the code of the model; both are part "
@@ -2848,8 +3027,11 @@ def _legend(result: BenchmarkResult) -> list[str]:
         "core, and, for a column which is identically zero in the core, where "
         "a relative difference is undefined, the largest absolute difference. "
         "sbmlsim-core is the reference, COPASI is not bitwise reproducible "
-        "across loads of a model.",
-        "- An empty cell is a measurement which was not made.",
+        "across loads of a model. An empty `max abs. diff.` is a model without "
+        "a column which is zero in the core.",
+        "- Another empty cell is a measurement which was not made. The "
+        "dashboard sums these phases into its own, see "
+        "[What the phases measure](#what-the-phases-measure).",
     ]
     if any(row.note for row in result.rows.values()):
         lines.append(

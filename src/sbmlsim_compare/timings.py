@@ -83,15 +83,15 @@ PHASE_TABLE: Final[dict[str, dict[str, dict[str, dict[str, Any]]]]] = {
             },
             "load": {
                 "sum": ["load"],
-                "what": "load_model of sbmlsim with the module compiled: the SBML read and the module instantiated in the runtime",
+                "what": "load_model of sbmlsim with the module compiled and instantiated, which the engine keeps per SBML and process: the SBML read and the model set up",
             },
             "simulate": {
                 "sum": ["simulate"],
                 "what": "Simulator.simulate of sbmlsim: the plan, the request, the integration and the result",
             },
             "compile_load": {
-                "sum": ["compile", "load"],
-                "what": "the compilation and the load",
+                "sum": ["compile", "instantiate", "load"],
+                "what": "the compilation, the instantiation and the load",
             },
         },
         "core/rust": {
@@ -401,6 +401,106 @@ def phase_definitions(
             phases[phase] = missing or {"sum": sources}
         definitions[f"{engine}/{path}"] = phases
     return definitions
+
+
+#: the names of the paths as the dashboard shows them, `PATH_NAMES` of
+#: `docs/dashboard/timings.js`
+PATH_NAMES: Final[dict[str, str]] = {"python": "Python", "rust": "Rust", "cpp": "C++"}
+
+#: the marker of the start of the table of the phases in the page of the benchmark
+DEFINITIONS_START: Final = (
+    "<!-- what the phases measure, written by `scripts/benchmark/page.py` -->"
+)
+
+#: the marker of its end
+DEFINITIONS_END: Final = "<!-- the end of what the phases measure -->"
+
+#: the engines and their paths in the order of the dashboard
+_ORDER: Final = ("core", "roadrunner", "copasi", "amici", "opencor")
+_PATH_ORDER: Final = ("python", "rust", "cpp")
+
+
+def measured_timings(
+    documents: Iterable[Mapping[str, Any]],
+) -> dict[tuple[str, str], list[dict[str, float | None]]]:
+    """Get the medians of the measured phases of measurements by their engine and path.
+
+    Args:
+        documents: measurement JSON.
+
+    Returns:
+        The medians of every measurement in seconds, by engine and path, as
+        `phase_definitions` reads them.
+    """
+    measured: dict[tuple[str, str], list[dict[str, float | None]]] = {}
+    for document in documents:
+        timings = {
+            phase: timing.get("median")
+            for phase, timing in document.get("timings", {}).items()
+        }
+        key = (str(document["engine"]["name"]), str(document["path"]))
+        measured.setdefault(key, []).append(timings)
+    return measured
+
+
+def definitions_markdown(
+    definitions: Mapping[str, Mapping[str, Mapping[str, Any]]],
+) -> str:
+    """Get the table of what every phase of every engine and path measures, as the dashboard shows it.
+
+    The table is the one the dashboard shows as "What the phases measure"
+    (`definitionsTable` of `docs/dashboard/app.js`): a row per engine and
+    path, a column per phase of `PHASES`, the sum of the measured phases a
+    phase is, or that it has no time, with the reason below the table.
+
+    Args:
+        definitions: the definitions by `engine/path` and phase, see
+            `phase_definitions`.
+
+    Returns:
+        The markdown table and the reasons of the phases without a time.
+    """
+    # imported here: the timings are read by the dashboard data without the palette
+    from sbmlsim_compare.palette import engine_name
+
+    def key(group: str) -> tuple[int, int, str]:
+        engine, path = group.split("/")
+        return (
+            _ORDER.index(engine) if engine in _ORDER else len(_ORDER),
+            _PATH_ORDER.index(path) if path in _PATH_ORDER else len(_PATH_ORDER),
+            group,
+        )
+
+    def kind(definition: Mapping[str, Any]) -> str:
+        return "not separable" if definition["not"] == NOT_SEPARABLE else "not measured"
+
+    lines = [
+        "| engine and path | " + " | ".join(PHASE_LABELS[p] for p in PHASES) + " |",
+        "|---" * (len(PHASES) + 1) + "|",
+    ]
+    # the paths of an engine which have no time of a phase for one reason
+    reasons: dict[tuple[str, str, str, str], list[str]] = {}
+    for group in sorted(definitions, key=key):
+        engine, path = group.split("/")
+        name = f"{engine_name(engine)} ({PATH_NAMES.get(path, path)})"
+        cells = []
+        for phase in PHASES:
+            definition = definitions[group][phase]
+            if "not" in definition:
+                cells.append(kind(definition))
+                reasons.setdefault(
+                    (phase, engine, kind(definition), definition["why"]), []
+                ).append(PATH_NAMES.get(path, path))
+            else:
+                # plain words, which wrap between them in a narrow column
+                cells.append(" + ".join(definition["sum"]))
+        lines.append(f"| {name} | " + " | ".join(cells) + " |")
+    notes = [
+        f"- {PHASE_LABELS[phase]} of {engine_name(engine)} ({', '.join(paths)}) is "
+        f"{what}: {why}."
+        for (phase, engine, what, why), paths in reasons.items()
+    ]
+    return "\n".join([*lines, "", *notes]) + "\n"
 
 
 def geometric_mean(values: Sequence[float]) -> float | None:

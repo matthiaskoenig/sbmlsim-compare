@@ -588,7 +588,7 @@ export function figureColumns(width) {
  * legend, swatch and marker of the dashboard reads through `engineColor` and the static figures of
  * the documentation through `sbmlsim_compare.palette` (its light values, which a test keeps equal).
  * Each has a contrast of at least 3:1 against the surface and the page of its theme (the graphics
- * of WCAG 1.4.11), and the four stay apart under deuteranopia, protanopia and tritanopia (CIEDE2000
+ * of WCAG 1.4.11), and the five stay apart under deuteranopia, protanopia and tritanopia (CIEDE2000
  * of at least 12 in light and 15 in dark between any two, simulated after Machado et al. 2009):
  * the amber of AMICI is a dark gold and the orange of roadrunner a burnt orange in light, since a
  * brighter amber has no 3:1 on white and a brighter orange is the gold to a deuteranope.

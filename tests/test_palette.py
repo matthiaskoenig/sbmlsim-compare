@@ -36,6 +36,18 @@ def test_the_static_figures_take_the_light_colours_of_the_dashboard() -> None:
     assert dict(palette.ENGINE_COLOURS) == {e: c["light"] for e, c in colours.items()}
 
 
+def test_the_pages_name_the_engines_as_the_dashboard() -> None:
+    """An engine has one name on every page of the site, its tables and its figures."""
+    source = (DATA_JS.parent / "timings.js").read_text(encoding="utf-8")
+    line = next(
+        line for line in source.splitlines() if "export const ENGINE_NAMES" in line
+    )
+    names = dict(re.findall(r'(\w+): "([^"]+)"', line))
+    assert dict(palette.ENGINE_NAMES) == names
+    assert benchmark.engine_label(benchmark.Engine.COPASI) == "COPASI"
+    assert palette.engine_name("unknown") == "unknown"
+
+
 def test_the_figures_draw_with_the_palette() -> None:
     """The engine benchmark and the agreement report colour an engine by the palette."""
     assert {e.value: c for e, c in benchmark.ENGINE_COLOURS.items()} == dict(
