@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T12:21:12+00:00",
+ "created": "2026-12-04T21:53:50+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,33 +139,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.060102332,
+   "median": 0.040575439,
    "rounds": [
-    0.060102332
+    0.040575439
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.005916444,
+   "median": 0.005271451999999999,
    "rounds": [
-    0.005635978,
-    0.006133284,
-    0.005858379,
-    0.006080944,
-    0.005916444
+    0.005338734,
+    0.0051390095,
+    0.005271451999999999,
+    0.0052729215,
+    0.005202452
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.001163557,
+   "median": 0.0012142490000000001,
    "rounds": [
-    0.001163557,
-    0.0011635970000000002,
-    0.001168487,
-    0.001159767,
-    0.001158112
+    0.0012142490000000001,
+    0.0012120450000000001,
+    0.001216244,
+    0.0012230275,
+    0.001213796
    ],
    "calls": 20,
    "warmups": 3
@@ -207,7 +207,7 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "c0a860e188e712965ad1a472a593fbc8a16b8a197a3171a7cf31bccacea1c7fa"
+  "sha256": "1dc08fce5814c0acbd63ec4862608e61b218a65dbd50716bc6f09ce0a18477f4"
  },
  "outputs": {
   "timed": {
@@ -9199,14 +9199,14 @@
   "python": null,
   "machine": {
    "system": "Linux",
-   "release": "6.8.0-139-generic",
+   "release": "7.0.0-44-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 256,
+   "cpus": 20,
    "libc": "glibc",
    "cpu": {
-    "vendor": "AuthenticAMD",
-    "model": "AMD EPYC 7763 64-Core Processor",
+    "vendor": "GenuineIntel",
+    "model": "12th Gen Intel(R) Core(TM) i7-12700",
     "features": [
      "sse4_2",
      "avx",
@@ -9226,6 +9226,12 @@
     "vcs": "git",
     "commit": "edc2a7bb292cdf1879a542a613813718ce3eeb73",
     "requested_revision": "edc2a7bb292cdf1879a542a613813718ce3eeb73"
+   },
+   "sbmlsim-compare-native": {
+    "kind": "directory",
+    "editable": false,
+    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "dirty": true
    }
   }
  }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" metaid="_153818" level="3" version="2">
-  <model metaid="_000001" id="BIOMD0000000012" name="Elowitz2000 - Repressilator" substanceUnits="substance" timeUnits="time" volumeUnits="volume" areaUnits="area" lengthUnits="metre" extentUnits="substance">
+<sbml xmlns="http://www.sbml.org/sbml/level2/version3" metaid="_153818" level="2" version="3">
+  <model metaid="_000001" id="BIOMD0000000012" name="Elowitz2000 - Repressilator">
     <notes>
       <body xmlns="http://www.w3.org/1999/xhtml">
         <div class="dc:title">Elowitz2000 - Repressilator</div>
@@ -283,27 +283,22 @@
     <listOfUnitDefinitions>
       <unitDefinition metaid="metaid_0000029" id="volume" name="cubic microns">
         <listOfUnits>
-          <unit metaid="_420934" kind="litre" exponent="1" scale="-15" multiplier="1"/>
+          <unit metaid="_420934" kind="litre" scale="-15"/>
         </listOfUnits>
       </unitDefinition>
       <unitDefinition metaid="metaid_1000000" id="substance" name="item">
         <listOfUnits>
-          <unit metaid="_420947" kind="item" exponent="1" scale="0" multiplier="1"/>
+          <unit metaid="_420947" kind="item"/>
         </listOfUnits>
       </unitDefinition>
       <unitDefinition metaid="metaid_0000030" id="time" name="minute">
         <listOfUnits>
-          <unit metaid="_420960" kind="second" exponent="1" scale="0" multiplier="60"/>
-        </listOfUnits>
-      </unitDefinition>
-      <unitDefinition id="area">
-        <listOfUnits>
-          <unit kind="metre" exponent="2" scale="0" multiplier="1"/>
+          <unit metaid="_420960" kind="second" multiplier="60"/>
         </listOfUnits>
       </unitDefinition>
     </listOfUnitDefinitions>
     <listOfCompartments>
-      <compartment metaid="_000002" sboTerm="SBO:0000290" id="cell" spatialDimensions="3" size="1" units="volume" constant="true">
+      <compartment metaid="_000002" sboTerm="SBO:0000290" id="cell" size="1">
         <annotation>
           <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:bqmodel="http://biomodels.net/model-qualifiers/" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/">
             <rdf:Description rdf:about="#_000002">
@@ -318,7 +313,7 @@
       </compartment>
     </listOfCompartments>
     <listOfSpecies>
-      <species metaid="PX" sboTerm="SBO:0000252" id="PX" name="LacI protein" compartment="cell" initialAmount="0" substanceUnits="substance" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false">
+      <species metaid="PX" sboTerm="SBO:0000252" id="PX" name="LacI protein" compartment="cell" initialAmount="0" hasOnlySubstanceUnits="true">
         <notes>
           <p xmlns="http://www.w3.org/1999/xhtml">
         lacI inhibitor</p>
@@ -335,7 +330,7 @@
           </rdf:RDF>
         </annotation>
       </species>
-      <species metaid="PY" sboTerm="SBO:0000252" id="PY" name="TetR protein" compartment="cell" initialAmount="0" substanceUnits="substance" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false">
+      <species metaid="PY" sboTerm="SBO:0000252" id="PY" name="TetR protein" compartment="cell" initialAmount="0" hasOnlySubstanceUnits="true">
         <notes>
           <p xmlns="http://www.w3.org/1999/xhtml">
         Tet repressor protein</p>
@@ -352,7 +347,7 @@
           </rdf:RDF>
         </annotation>
       </species>
-      <species metaid="PZ" sboTerm="SBO:0000252" id="PZ" name="cI protein" compartment="cell" initialAmount="0" substanceUnits="substance" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false">
+      <species metaid="PZ" sboTerm="SBO:0000252" id="PZ" name="cI protein" compartment="cell" initialAmount="0" hasOnlySubstanceUnits="true">
         <notes>
           <p xmlns="http://www.w3.org/1999/xhtml">
         lambda repressor</p>
@@ -369,7 +364,7 @@
           </rdf:RDF>
         </annotation>
       </species>
-      <species metaid="_905769" sboTerm="SBO:0000250" id="X" name="LacI mRNA" compartment="cell" initialAmount="0" substanceUnits="substance" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false">
+      <species metaid="_905769" sboTerm="SBO:0000250" id="X" name="LacI mRNA" compartment="cell" initialAmount="0" hasOnlySubstanceUnits="true">
         <annotation>
           <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:bqmodel="http://biomodels.net/model-qualifiers/" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/">
             <rdf:Description rdf:about="#_905769">
@@ -388,7 +383,7 @@
           </rdf:RDF>
         </annotation>
       </species>
-      <species metaid="_905781" sboTerm="SBO:0000250" id="Y" name="TetR mRNA" compartment="cell" initialAmount="20" substanceUnits="substance" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false">
+      <species metaid="_905781" sboTerm="SBO:0000250" id="Y" name="TetR mRNA" compartment="cell" initialAmount="20" hasOnlySubstanceUnits="true">
         <annotation>
           <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:bqmodel="http://biomodels.net/model-qualifiers/" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/">
             <rdf:Description rdf:about="#_905781">
@@ -407,7 +402,7 @@
           </rdf:RDF>
         </annotation>
       </species>
-      <species metaid="_905802" sboTerm="SBO:0000250" id="Z" name="cI mRNA" compartment="cell" initialAmount="0" substanceUnits="substance" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false">
+      <species metaid="_905802" sboTerm="SBO:0000250" id="Z" name="cI mRNA" compartment="cell" initialAmount="0" hasOnlySubstanceUnits="true">
         <annotation>
           <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:bqmodel="http://biomodels.net/model-qualifiers/" xmlns:bqbiol="http://biomodels.net/biology-qualifiers/">
             <rdf:Description rdf:about="#_905802">
@@ -446,26 +441,26 @@
         Protein copies per promoter and cell</p>
         </notes>
       </parameter>
-      <parameter metaid="metaid_0000025" id="eff" name="translation efficiency" value="20" constant="true">
+      <parameter metaid="metaid_0000025" id="eff" name="translation efficiency" value="20">
         <notes>
           <p xmlns="http://www.w3.org/1999/xhtml">
         Average number of proteins per transcript</p>
         </notes>
       </parameter>
-      <parameter metaid="metaid_0000026" sboTerm="SBO:0000190" id="n" name="n" value="2" constant="true">
+      <parameter metaid="metaid_0000026" sboTerm="SBO:0000190" id="n" name="n" value="2">
         <notes>
           <p xmlns="http://www.w3.org/1999/xhtml">
         Hill coefficient</p>
         </notes>
       </parameter>
-      <parameter metaid="metaid_0000027" sboTerm="SBO:0000288" id="KM" name="KM" value="40" constant="true">
+      <parameter metaid="metaid_0000027" sboTerm="SBO:0000288" id="KM" name="KM" value="40">
         <notes>
           <p xmlns="http://www.w3.org/1999/xhtml">
         Number of repressor molecules per cell giving half maximal repression, in monomers per cell</p>
         </notes>
       </parameter>
-      <parameter metaid="metaid_0000028" sboTerm="SBO:0000332" id="tau_mRNA" name="mRNA half life" value="2" constant="true"/>
-      <parameter metaid="metaid_0000128" sboTerm="SBO:0000332" id="tau_prot" name="protein half life" value="10" constant="true"/>
+      <parameter metaid="metaid_0000028" sboTerm="SBO:0000332" id="tau_mRNA" name="mRNA half life" value="2"/>
+      <parameter metaid="metaid_0000128" sboTerm="SBO:0000332" id="tau_prot" name="protein half life" value="10"/>
       <parameter metaid="metaid_0000032" sboTerm="SBO:0000348" id="t_ave" name="average mRNA life time" constant="false"/>
       <parameter metaid="metaid_0000132" sboTerm="SBO:0000356" id="kd_mRNA" name="kd_mRNA" constant="false">
         <notes>
@@ -491,13 +486,13 @@
         Transcription rate from free promotor minus a0_tr</p>
         </notes>
       </parameter>
-      <parameter metaid="metaid_0800235" sboTerm="SBO:0000186" id="ps_a" name="tps_active" value="0.5" constant="true">
+      <parameter metaid="metaid_0800235" sboTerm="SBO:0000186" id="ps_a" name="tps_active" value="0.5">
         <notes>
           <p xmlns="http://www.w3.org/1999/xhtml">
         Transcrition from free promotor in transcripts per second and promotor</p>
         </notes>
       </parameter>
-      <parameter metaid="metaid_0500235" sboTerm="SBO:0000485" id="ps_0" name="tps_repr" value="0.0005" constant="true">
+      <parameter metaid="metaid_0500235" sboTerm="SBO:0000485" id="ps_0" name="tps_repr" value="0.0005">
         <notes>
           <p xmlns="http://www.w3.org/1999/xhtml">
         Transcrition from fully repressed promotor in transcripts per second and promotor</p>
@@ -644,7 +639,7 @@
           </rdf:RDF>
         </annotation>
         <listOfReactants>
-          <speciesReference metaid="_420973" species="X" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_420973" species="X"/>
         </listOfReactants>
         <kineticLaw metaid="_420986" sboTerm="SBO:0000049">
           <math xmlns="http://www.w3.org/1998/Math/MathML">
@@ -669,7 +664,7 @@
           </rdf:RDF>
         </annotation>
         <listOfReactants>
-          <speciesReference metaid="_420999" species="Y" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_420999" species="Y"/>
         </listOfReactants>
         <kineticLaw metaid="_421012" sboTerm="SBO:0000049">
           <math xmlns="http://www.w3.org/1998/Math/MathML">
@@ -694,7 +689,7 @@
           </rdf:RDF>
         </annotation>
         <listOfReactants>
-          <speciesReference metaid="_421025" species="Z" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421025" species="Z"/>
         </listOfReactants>
         <kineticLaw metaid="_421038" sboTerm="SBO:0000049">
           <math xmlns="http://www.w3.org/1998/Math/MathML">
@@ -719,7 +714,7 @@
           </rdf:RDF>
         </annotation>
         <listOfProducts>
-          <speciesReference metaid="_421051" species="PX" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421051" species="PX"/>
         </listOfProducts>
         <listOfModifiers>
           <modifierSpeciesReference metaid="_421064" sboTerm="SBO:0000461" species="X"/>
@@ -747,7 +742,7 @@
           </rdf:RDF>
         </annotation>
         <listOfProducts>
-          <speciesReference metaid="_421088" species="PY" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421088" species="PY"/>
         </listOfProducts>
         <listOfModifiers>
           <modifierSpeciesReference metaid="_421100" sboTerm="SBO:0000461" species="Y"/>
@@ -775,7 +770,7 @@
           </rdf:RDF>
         </annotation>
         <listOfProducts>
-          <speciesReference metaid="_421124" species="PZ" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421124" species="PZ"/>
         </listOfProducts>
         <listOfModifiers>
           <modifierSpeciesReference metaid="_421136" sboTerm="SBO:0000461" species="Z"/>
@@ -803,7 +798,7 @@
           </rdf:RDF>
         </annotation>
         <listOfReactants>
-          <speciesReference metaid="_421160" species="PX" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421160" species="PX"/>
         </listOfReactants>
         <kineticLaw metaid="_421172" sboTerm="SBO:0000049">
           <math xmlns="http://www.w3.org/1998/Math/MathML">
@@ -828,7 +823,7 @@
           </rdf:RDF>
         </annotation>
         <listOfReactants>
-          <speciesReference metaid="_421184" species="PY" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421184" species="PY"/>
         </listOfReactants>
         <kineticLaw metaid="_421196" sboTerm="SBO:0000049">
           <math xmlns="http://www.w3.org/1998/Math/MathML">
@@ -853,7 +848,7 @@
           </rdf:RDF>
         </annotation>
         <listOfReactants>
-          <speciesReference metaid="_421208" species="PZ" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421208" species="PZ"/>
         </listOfReactants>
         <kineticLaw metaid="_421220" sboTerm="SBO:0000049">
           <math xmlns="http://www.w3.org/1998/Math/MathML">
@@ -878,7 +873,7 @@
           </rdf:RDF>
         </annotation>
         <listOfProducts>
-          <speciesReference metaid="_421232" species="X" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421232" species="X"/>
         </listOfProducts>
         <listOfModifiers>
           <modifierSpeciesReference metaid="_421244" sboTerm="SBO:0000536" species="PZ"/>
@@ -930,7 +925,7 @@
           </rdf:RDF>
         </annotation>
         <listOfProducts>
-          <speciesReference metaid="_421268" species="Y" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421268" species="Y"/>
         </listOfProducts>
         <listOfModifiers>
           <modifierSpeciesReference metaid="_421280" sboTerm="SBO:0000536" species="PX"/>
@@ -982,7 +977,7 @@
           </rdf:RDF>
         </annotation>
         <listOfProducts>
-          <speciesReference metaid="_421304" species="Z" stoichiometry="1" constant="true"/>
+          <speciesReference metaid="_421304" species="Z"/>
         </listOfProducts>
         <listOfModifiers>
           <modifierSpeciesReference metaid="_421317" sboTerm="SBO:0000536" species="PY"/>
