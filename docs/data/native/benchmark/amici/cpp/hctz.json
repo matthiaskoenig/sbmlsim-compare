@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T13:57:39+00:00",
+ "created": "2026-12-04T10:45:33+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -145,25 +145,25 @@
  },
  "timings": {
   "load": {
-   "median": 1.9554999999999998e-05,
+   "median": 1.9974999999999998e-05,
    "rounds": [
-    1.8575e-05,
-    1.807e-05,
-    1.9745500000000003e-05,
-    1.9554999999999998e-05,
-    1.9635e-05
+    2.115e-05,
+    2.00445e-05,
+    1.9974999999999998e-05,
+    1.979e-05,
+    1.94295e-05
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.010490260000000001,
+   "median": 0.0118629645,
    "rounds": [
-    0.010462454999999999,
-    0.010506155,
-    0.010490260000000001,
-    0.0104825505,
-    0.01049456
+    0.011855945,
+    0.011878789,
+    0.0118629645,
+    0.011871855,
+    0.011851829500000001
    ],
    "calls": 20,
    "warmups": 3
@@ -195,7 +195,7 @@
    "processor": "x86_64",
    "cpus": 256,
    "libc": "glibc",
-   "runner": "local",
+   "runner": "github-self-hosted",
    "cpu": {
     "vendor": "AuthenticAMD",
     "model": "AMD EPYC 7763 64-Core Processor",
@@ -207,15 +207,17 @@
     ]
    },
    "affinity": "120-127",
-   "load": 1.54
+   "load": 29.83
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.68.0",
-   "sbmlsim-core": "0.67.0",
-   "libroadrunner": "2.12.0.dev757",
+   "sbmlsim": "0.69.4",
+   "sbmlsim-core": "0.68.0",
+   "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
+   "libopencor": "2.20261202.0",
+   "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
    "petab": "0.10.0",
@@ -228,15 +230,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "52deebfa1ebc75c027da65961d19f5f75d06367f",
+    "commit": "f30b8f897dfc76e96834613b0718efc5a03ea1a4",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "e06930f3f271d803fbe0bd38a6fb173e2fa47824",
-    "requested_revision": "develop"
+    "commit": "b21de779519b91a139514b812fec45704047a8f3",
+    "requested_revision": "b21de779519b91a139514b812fec45704047a8f3"
    }
   }
  },

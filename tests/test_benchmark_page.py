@@ -14,7 +14,8 @@ PAGE = ROOT / "docs" / "benchmarks.md"
 
 def test_the_measurements_of_the_page_are_valid_and_its_tables() -> None:
     documents = list(m.read(ROOT / "docs" / "data" / "benchmarks"))
-    assert len(documents) == 20
+    # five models on five engines
+    assert len(documents) == 25
     for document in documents:
         m.validate(document)
         assert document["environment"]["sources"]["sbmlsim"]["commit"]

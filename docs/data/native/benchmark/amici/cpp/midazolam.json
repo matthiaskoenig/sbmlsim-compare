@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T13:57:40+00:00",
+ "created": "2026-12-04T10:45:35+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -145,25 +145,25 @@
  },
  "timings": {
   "load": {
-   "median": 1.7185e-05,
+   "median": 1.963e-05,
    "rounds": [
-    1.8123999999999998e-05,
-    1.73745e-05,
-    1.711e-05,
-    1.7055e-05,
-    1.7185e-05
+    2.1154500000000002e-05,
+    1.9945e-05,
+    1.963e-05,
+    1.95995e-05,
+    1.9384999999999998e-05
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0098725015,
+   "median": 0.011206711500000001,
    "rounds": [
-    0.009892531,
-    0.0098725015,
-    0.009844311500000001,
-    0.009914556500000001,
-    0.0098652465
+    0.0112233665,
+    0.011181721,
+    0.0112061215,
+    0.011220006000000001,
+    0.011206711500000001
    ],
    "calls": 20,
    "warmups": 3
@@ -195,7 +195,7 @@
    "processor": "x86_64",
    "cpus": 256,
    "libc": "glibc",
-   "runner": "local",
+   "runner": "github-self-hosted",
    "cpu": {
     "vendor": "AuthenticAMD",
     "model": "AMD EPYC 7763 64-Core Processor",
@@ -207,15 +207,17 @@
     ]
    },
    "affinity": "120-127",
-   "load": 1.54
+   "load": 29.83
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.68.0",
-   "sbmlsim-core": "0.67.0",
-   "libroadrunner": "2.12.0.dev757",
+   "sbmlsim": "0.69.4",
+   "sbmlsim-core": "0.68.0",
+   "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
+   "libopencor": "2.20261202.0",
+   "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
    "petab": "0.10.0",
@@ -228,15 +230,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "52deebfa1ebc75c027da65961d19f5f75d06367f",
+    "commit": "f30b8f897dfc76e96834613b0718efc5a03ea1a4",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "e06930f3f271d803fbe0bd38a6fb173e2fa47824",
-    "requested_revision": "develop"
+    "commit": "b21de779519b91a139514b812fec45704047a8f3",
+    "requested_revision": "b21de779519b91a139514b812fec45704047a8f3"
    }
   }
  },

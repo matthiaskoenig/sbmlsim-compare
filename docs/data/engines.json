@@ -1,0 +1,39 @@
+{
+ "engines": "release",
+ "versions": {
+  "sbmlsim": {
+   "version": "0.69.4 (git b21de779)",
+   "source": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "b21de779519b91a139514b812fec45704047a8f3",
+    "requested_revision": "b21de779519b91a139514b812fec45704047a8f3"
+   }
+  },
+  "sbmlsim-core": {
+   "version": "0.68.0",
+   "source": null
+  },
+  "libroadrunner": {
+   "version": "2.12.0.dev780",
+   "source": null
+  },
+  "python-copasi": {
+   "version": "4.49.312",
+   "source": null
+  },
+  "amici": {
+   "version": "1.2.0",
+   "source": null
+  },
+  "libopencor": {
+   "version": "2.20261202.0",
+   "source": null
+  },
+  "sbml2cellml": {
+   "version": "0.6.2",
+   "source": null
+  }
+ }
+}
