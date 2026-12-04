@@ -15,6 +15,7 @@ import {
   defaultRun,
   runOf,
   DEFAULT_STATE,
+  corpusFilter,
   datasetLabel,
   decode,
   filterRows,
@@ -240,6 +241,19 @@ test("the controls of the timings are kept in the URL", () => {
   assert.equal(parseState("?phase=boot").phase, "simulate");
   assert.equal(parseState("?paths=java").paths, "all");
   assert.equal(parseState("?ref=nonsense").ref, "");
+});
+
+test("every corpus together is corpus=all of the URL, which keeps every row of the agreement", () => {
+  const state = { ...DEFAULT_STATE, corpus: "all", sel: "biomodels:BIOMD0000000012" };
+  const search = stateToSearch(state);
+  assert.equal(search, "?corpus=all&sel=biomodels%3ABIOMD0000000012");
+  assert.deepEqual(parseState(search), state);
+  // the timings stay the tab of such a link
+  assert.equal(parseState(search).tab, "timings");
+  assert.equal(corpusFilter(state), "");
+  assert.equal(corpusFilter({ ...DEFAULT_STATE, corpus: "biomodels" }), "biomodels");
+  assert.deepEqual(filterRows(rows, state), filterRows(rows, DEFAULT_STATE));
+  assert.deepEqual(historyRows(index, state), historyRows(index, DEFAULT_STATE));
 });
 
 test("the timings are the view without a tab, a link of the agreement keeps the agreement", () => {

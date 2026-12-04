@@ -498,7 +498,8 @@ input:disabled,
   vertical-align: baseline;
 }
 
-.table tbody tr:last-child td {
+.table tbody tr:last-child td,
+.table tbody tr:last-child th {
   border-bottom: 0;
 }
 
@@ -898,6 +899,16 @@ input:disabled,
   color: var(--ink-2);
 }
 
+/* a read-out of the timings wraps within its width, e.g. the models of a bin */
+.figure .timing-tooltip {
+  white-space: normal;
+}
+
+.figure .timing-tooltip .sbmlsim-tooltip-row {
+  padding-left: 1em;
+  text-indent: -1em;
+}
+
 /* the comparison of the run times: the controls, the engines and paths, the plots */
 
 .tc {
@@ -1035,6 +1046,37 @@ input:disabled,
   cursor: pointer;
 }
 
+/* the rings of the highlighted models, over the figure in its coordinates */
+.tfig > svg.timing-marks {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.tfig > svg.timing-marks circle {
+  fill: none;
+}
+
+.tfig > svg.timing-marks .halo {
+  stroke: var(--surface);
+  stroke-width: 4;
+  stroke-opacity: 0.85;
+}
+
+.tfig > svg.timing-marks .ring {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+/* the many models of a bin: smaller rings without a halo, which would cover the points */
+.tfig > svg.timing-marks.many .halo {
+  display: none;
+}
+
+.tfig > svg.timing-marks.many .ring {
+  stroke-width: 1.5;
+}
+
 .sbmlsim-figure [data-element="tmuted"] text {
   fill: var(--ink-2);
 }
@@ -1123,6 +1165,28 @@ input:disabled,
 
 .table tr.is-hidden td {
   opacity: 0.5;
+}
+
+.table td.is-hidden,
+.table th.is-hidden {
+  opacity: 0.5;
+}
+
+/* every corpus of a pool per engine and path: a ratio over the models it is taken on */
+.corpus-table tbody th[scope="row"] {
+  font-weight: 500;
+  font-size: 13px;
+  /* a long name of a corpus wraps, so a phone shows the first engines beside it */
+  white-space: normal;
+  min-width: 7em;
+}
+
+.corpus-table td.corpus-cell .sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 12px;
 }
 
 .run-notes:not(:empty) {

@@ -448,7 +448,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
           const rect = (s) => document.querySelector(s).getBoundingClientRect();
           return { scroll: document.documentElement.scrollWidth, inner: innerWidth, search: location.search,
             tab: document.querySelector("#tab-timings").getAttribute("aria-selected"),
-            first: document.querySelector('.tabs [role="tab"]').id,
+            firstTab: document.querySelector('.tabs [role="tab"]').id,
             filters: document.querySelector("#filters").hidden,
             dist: 'drawn' in document.querySelector("#t-dist").dataset, scatter: 'drawn' in document.querySelector("#t-scatter").dataset,
             bottom: Math.max(rect("#t-dist").bottom, rect("#t-scatter").bottom), top: rect("#t-dist").top,
@@ -456,6 +456,8 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
             phase: document.querySelector('[data-phase][aria-pressed="true"]').textContent,
             phases: [...document.querySelectorAll(".tc [data-phase]")].map((b) => b.textContent),
             reference: document.querySelector("#tc-ref").value, dataset: document.querySelector("#tc-dataset").value,
+            first: document.querySelector("#tc-dataset option").textContent,
+            corpora: [...document.querySelectorAll("#t-corpora tbody th")].map((th) => th.textContent),
             chips: [...document.querySelectorAll("[data-series]")].map((c) => c.dataset.series),
             cut: [...document.querySelectorAll(".tc .segment, .chip")].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
             fits: [...document.querySelectorAll(".tfig > svg")].every((svg) => svg.getBoundingClientRect().width <= svg.parentElement.clientWidth + 0.5) };
@@ -463,7 +465,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
         assert.ok(found.scroll <= width && found.inner === width, `the page scrolls sideways: ${found.scroll} > ${width}`);
         assert.equal(found.search, "", "the default view writes no query");
         assert.equal(found.tab, "true");
-        assert.equal(found.first, "tab-timings");
+        assert.equal(found.firstTab, "tab-timings");
         assert.equal(found.filters, true, "the filters of the agreement are hidden");
         assert.ok(found.dist && found.scatter, "the distribution and the scatter plot are drawn");
         // the first screen of a desktop shows the comparison without scrolling
@@ -472,8 +474,11 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
         assert.equal(found.phase, "Simulate");
         assert.deepEqual(found.phases, ["Simulate", "Load + simulate", "Compile + load + simulate", "Compile", "Load"]);
         assert.equal(found.reference, "core/python");
-        assert.equal(found.dataset, "native-benchmark");
-        assert.deepEqual(found.chips, ["core/python", "core/rust", "roadrunner/python", "roadrunner/cpp"]);
+        // a run of the corpora opens on every corpus together, the overall comparison
+        assert.equal(found.dataset, "all");
+        assert.equal(found.first, "All corpora");
+        assert.deepEqual(found.corpora, ["BioModels", "Complex models", "PEtab benchmark collection", "PEtab test suite", "SBML Test Suite"]);
+        assert.deepEqual(found.chips, ["core/python", "roadrunner/python", "copasi/python", "amici/python"]);
         assert.deepEqual(found.cut, [], "a control is cut off");
         assert.ok(found.fits, "a figure fits its box");
         if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
@@ -512,7 +517,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
   test("the reference is chosen, every distribution is relative to it and the line at 1× is it", async () => {
     browser.errors.length = 0;
     await browser.view(1440, "dark");
-    await openVariant("sized");
+    await openVariant("sized", "?corpus=native-benchmark");
     await heroDrawn();
     await browser.evaluate(`(() => { const s = document.querySelector("#tc-ref"); s.value = "roadrunner/cpp"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     await browser.until("location.search.includes('ref=roadrunner%2Fcpp')", "the reference in the URL");
@@ -536,7 +541,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
   test("a phase is chosen, the one an engine does not separate is named and not drawn", async () => {
     browser.errors.length = 0;
     await browser.view(1440, "light");
-    await openVariant("sized");
+    await openVariant("sized", "?corpus=native-benchmark");
     await heroDrawn();
     await browser.evaluate(`document.querySelector('.tc [data-phase="compile"]').click()`);
     await browser.until("location.search.includes('phase=compile')", "the phase in the URL");
@@ -562,7 +567,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     test(`a model is read out, selected in every plot and hidden engines leave every plot at ${width} px, ${scheme}`, async () => {
       browser.errors.length = 0;
       await browser.view(width, scheme);
-      await openVariant("sized");
+      await openVariant("sized", "?corpus=native-benchmark");
       await heroDrawn();
       // the pointer on a point of the scatter plot reads out its model, engine and path, time and ratio
       const point = `(() => {
@@ -586,15 +591,14 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       // a click selects the model in every plot and opens its times
       await browser.evaluate(`(() => { const { figure, x, y } = ${point}; figure.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y })); })()`);
       await browser.until(`location.search.includes("sel=${encodeURIComponent(readout.model)}")`, "the selection in the URL");
-      await browser.until(`document.querySelectorAll('[id^="scatter/highlight"], .tfig svg').length > 0 && !document.querySelector("#t-selected").hidden`, "the selected model");
+      await browser.until(`document.querySelector("#t-scatter").dataset.marks > 0 && !document.querySelector("#t-selected").hidden`, "the selected model");
       const selected = await browser.evaluate(`({ text: document.querySelector("#t-selected").textContent,
-        rows: document.querySelectorAll("#t-selected tbody tr").length,
-        rings: [...document.querySelectorAll(".tfig svg")].filter((svg) => svg.querySelector('[data-element]') !== null).length })`);
+        rows: document.querySelectorAll("#t-selected tbody tr").length })`);
       assert.match(selected.text, new RegExp(`Selected model ${readout.model}`));
       assert.equal(selected.rows, 4);
-      // Escape clears the selection
+      // Escape clears the selection and its rings
       await browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
-      await browser.until(`!location.search.includes("sel=") && document.querySelector("#t-selected").hidden`, "the selection cleared");
+      await browser.until(`!location.search.includes("sel=") && document.querySelector("#t-selected").hidden && document.querySelector("#t-scatter").dataset.marks === "0"`, "the selection cleared");
       // a chip hides an engine and path in every plot and keeps it in the URL
       await browser.evaluate(`document.querySelector('[data-series="roadrunner/python"]').click()`);
       await browser.until("location.search.includes('hide=roadrunner%2Fpython')", "the hidden engine in the URL");
@@ -608,10 +612,133 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     });
   }
 
-  test("the scatter plot names the slope of every trend and switches its scale", async () => {
+  test("every corpus together is kept in the URL and a single corpus is one choice away", async () => {
     browser.errors.length = 0;
     await browser.view(1440, "light");
     await openVariant("sized");
+    await heroDrawn();
+    const choose = (value) => browser.evaluate(`(() => { const s = document.querySelector("#tc-dataset"); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    const view = () =>
+      browser.evaluate(`({ dataset: document.querySelector("#tc-dataset").value, search: location.search,
+        sub: document.querySelector("#t-scatter-title").parentElement.parentElement.querySelector(".fig-sub").textContent,
+        heading: document.querySelector("#t-stats-heading").textContent, corpora: document.querySelectorAll("#t-corpora tbody tr").length,
+        column: [...document.querySelectorAll("#table thead th")].some((th) => th.textContent.startsWith("Corpus")) })`);
+    const all = await view();
+    assert.equal(all.dataset, "all");
+    assert.match(all.sub, /^\d+ models in 5 corpora, a model of several once per corpus/);
+    assert.match(all.heading, /all 5 corpora/);
+    assert.equal(all.corpora, 5);
+    assert.ok(all.column, "the table of the measurements names the corpus of every row");
+    await choose("biomodels");
+    await browser.until("location.search.includes('corpus=biomodels')", "a single corpus in the URL");
+    await heroDrawn();
+    const one = await view();
+    assert.equal(one.dataset, "biomodels");
+    assert.equal(one.corpora, 0, "a single corpus has no table per corpus");
+    assert.ok(!one.column);
+    assert.match(one.heading, /BioModels/);
+    await choose("all");
+    await browser.until("location.search.includes('corpus=all')", "every corpus in the URL");
+    await heroDrawn();
+    // the link opens every corpus together again, also where the default would not
+    await openVariant("sized", "?corpus=all&paths=python");
+    await heroDrawn();
+    assert.equal((await view()).dataset, "all");
+    // the agreement of every corpus together lists every corpus
+    await browser.evaluate(`document.querySelector("#tab-agreement").click()`);
+    await browser.until(`document.querySelector("#tab-agreement").getAttribute("aria-selected") === "true" && document.querySelector("#f-corpus").value === ""`, "the agreement of every corpus");
+    assert.ok(await browser.evaluate("location.search.includes('corpus=all')"));
+    assert.deepEqual(browser.errors, []);
+  });
+
+  for (const [width, scheme] of [
+    [1440, "dark"],
+    [390, "light"],
+  ]) {
+    test(`a model of every corpus together is a task, ringed in every plot and carried to its corpus at ${width} px, ${scheme}`, async () => {
+      browser.errors.length = 0;
+      await browser.view(width, scheme);
+      await openVariant("sized");
+      await heroDrawn();
+      const point = `(() => {
+        const figure = document.querySelector("#t-scatter");
+        const mark = figure.querySelector('[data-legend="roadrunner/python"] .charton-mark-point *');
+        const r = mark.getBoundingClientRect();
+        return { figure, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      })()`;
+      const readout = await browser.evaluate(`new Promise((done) => {
+        const { figure, x, y } = ${point};
+        figure.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y }));
+        setTimeout(() => {
+          const tip = figure.querySelector(".timing-tooltip");
+          done({ text: tip?.textContent ?? "", model: tip?.firstChild?.textContent });
+        }, 200);
+      })`);
+      // the read-out names the corpus of the model
+      const corpus = readout.text.match(/^.+?corpus: (.+?)engine and path:/)?.[1];
+      assert.ok(corpus, readout.text);
+      await browser.evaluate(`(() => { const { figure, x, y } = ${point}; figure.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y })); })()`);
+      await browser.until(`/[?&]sel=[^&]+%3A/.test(location.search) && !document.querySelector("#t-selected").hidden`, "the task in the URL");
+      const sel = decodeURIComponent(await browser.evaluate(`new URLSearchParams(location.search).get("sel")`));
+      const [dataset, model] = [sel.slice(0, sel.indexOf(":")), sel.slice(sel.indexOf(":") + 1)];
+      assert.equal(model, readout.model);
+      const selected = await browser.evaluate(`({ text: document.querySelector("#t-selected").textContent.replace(/\\s+/g, " "),
+        marks: Number(document.querySelector("#t-scatter").dataset.marks), label: document.querySelector('#tc-dataset option[value="' + ${JSON.stringify(dataset)} + '"]').textContent })`);
+      assert.match(selected.text, new RegExp(`Selected model ${model} in ${selected.label}`));
+      assert.equal(selected.label, corpus);
+      assert.ok(selected.marks >= 1, "the model is ringed in the scatter plot");
+      // its corpus alone keeps it selected, by its model
+      await browser.evaluate(`(() => { const s = document.querySelector("#tc-dataset"); s.value = ${JSON.stringify(dataset)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      await browser.until(`location.search.includes("corpus=${dataset}") && new URLSearchParams(location.search).get("sel") === ${JSON.stringify(model)}`, "the model in its corpus");
+      await heroDrawn();
+      await browser.until(`document.querySelector("#t-scatter").dataset.marks > 0 && !document.querySelector("#t-selected").hidden`, "the ring in its corpus");
+      // and every corpus together again by its task
+      await browser.evaluate(`(() => { const s = document.querySelector("#tc-dataset"); s.value = "all"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      await browser.until(`new URLSearchParams(location.search).get("sel") === ${JSON.stringify(sel)}`, "the task again");
+      await heroDrawn();
+      // a bin highlights its models of every corpus in every plot
+      await browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      const bin = await browser.evaluate(`new Promise((done) => {
+        const figure = document.querySelector("#t-dist");
+        const area = figure.querySelector('[data-element$="/area"]');
+        const r = area.getBoundingClientRect();
+        for (let k = 1; k < 200; k += 1) {
+          const x = r.left + (r.width * k) / 200, y = r.bottom - 3;
+          figure.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y }));
+        }
+        // the read-out waits for a frame: find a bin, then click it
+        const tryAt = (k) => {
+          if (k >= 200) return done(null);
+          const x = r.left + (r.width * k) / 200, y = r.bottom - 3;
+          figure.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y }));
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const tip = figure.querySelector(".timing-tooltip");
+            if (tip && !tip.hidden && tip.textContent.includes("models: ")) {
+              figure.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
+              done({ text: tip.textContent, models: Number(tip.textContent.match(/models: (\\d+)/)[1]) });
+            } else tryAt(k + 1);
+          }));
+        };
+        tryAt(1);
+      })`);
+      assert.ok(bin, "a bin of a histogram");
+      assert.match(bin.text, /corpora: /);
+      await browser.until(`/^\\d+ models? highlighted/.test(document.querySelector("#t-selected").textContent.trim())`, "the models of the bin");
+      const brushed = await browser.evaluate(`({ count: Number(document.querySelector("#t-selected strong").textContent.replace(/\\D/g, "")),
+        dist: Number(document.querySelector("#t-dist").dataset.marks), scatter: Number(document.querySelector("#t-scatter").dataset.marks) })`);
+      assert.equal(brushed.count, bin.models);
+      assert.ok(brushed.dist >= bin.models && brushed.scatter >= 1, JSON.stringify(brushed));
+      await browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await browser.until(`document.querySelector("#t-dist").dataset.marks === "0"`, "the highlight cleared");
+      if (width < 600) assert.deepEqual(await browser.evaluate(SMALL_TEXT(11)), []);
+      assert.deepEqual(browser.errors, []);
+    });
+  }
+
+  test("the scatter plot names the slope of every trend and switches its scale", async () => {
+    browser.errors.length = 0;
+    await browser.view(1440, "light");
+    await openVariant("sized", "?corpus=native-benchmark");
     await heroDrawn();
     const legend = await browser.evaluate(`[...document.querySelectorAll("#t-scatter + .scatter-legend li")].map((li) => li.textContent)`);
     assert.equal(legend.length, 4);

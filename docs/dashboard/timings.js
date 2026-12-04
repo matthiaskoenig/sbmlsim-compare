@@ -7,6 +7,10 @@
 // `sbmlsim_compare.timings`); a run published before them is read with `PHASE_TABLE`, the table of
 // the package, which `tests/test_timings.py` keeps equal to it. Both compute the relative times and
 // the trends alike on the vectors of `tests/data/timing_vectors.json`.
+//
+// A model is a task of its corpus: the comparison of all corpora of a run together (`poolDatasets`)
+// draws a model of several corpora once per corpus and takes its relative time against the
+// reference on the same task (`taskKey`), so a ratio never mixes two corpora.
 
 import { ENGINES, ENGINE_MARKERS, PATHS, engineColor, formatSeconds } from "./data.js";
 
@@ -505,16 +509,21 @@ export function chooseReference(groups, requested, paths) {
 const DATASET_PREFERENCE = ["benchmark", "biomodels", "complex-models", "petab-benchmark", "sbml-testsuite", "petab-testsuite", "dosing"];
 
 /**
- * The dataset the comparison shows: the one asked for when it has timings, else the one of the
- * most engines and paths of the choice of the paths, the corpora in `DATASET_PREFERENCE`.
+ * The dataset the comparison shows: the one asked for when it has timings, `ALL_CORPORA` when
+ * asked for and the run has a pool of its corpora; without a choice the pool when it has an
+ * engine and path of the choice of the paths (the overall comparison first), else the one of the
+ * most engines and paths of the choice, the corpora in `DATASET_PREFERENCE`.
  *
  * @param {{id: string, groups: string[]}[]} datasets the datasets with timings
- * @param {string} requested the dataset asked for, empty for none
+ * @param {string} requested the dataset asked for, `ALL_CORPORA`, empty for none
  * @param {string} paths the choice of the paths
- * @returns {string|null} the dataset
+ * @param {{groups: string[]}|null} [pool] the corpora of the run together (`poolDatasets`)
+ * @returns {string|null} the dataset, or `ALL_CORPORA`
  */
-export function chooseDataset(datasets, requested, paths) {
-  if (requested && datasets.some((d) => d.id === requested)) return requested;
+export function chooseDataset(datasets, requested, paths, pool = null) {
+  if (requested === ALL_CORPORA && pool) return ALL_CORPORA;
+  if (requested && requested !== ALL_CORPORA && datasets.some((d) => d.id === requested)) return requested;
+  if (pool && pool.groups.some((g) => matchesPaths(g, paths))) return ALL_CORPORA;
   const corpus = (id) => (id.startsWith("native-") ? id.slice("native-".length) : id);
   const rank = (id) => {
     const k = DATASET_PREFERENCE.indexOf(corpus(id));
@@ -523,6 +532,61 @@ export function chooseDataset(datasets, requested, paths) {
   const score = (d) => d.groups.filter((g) => matchesPaths(g, paths)).length;
   const sorted = [...datasets].sort((a, b) => score(b) - score(a) || rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
   return sorted[0]?.id ?? null;
+}
+
+/** The choice of every corpus of a run together, `corpus=all` of the URL. */
+export const ALL_CORPORA = "all";
+
+/** The key of a model in its corpus, a task: `<dataset>:<model>`. */
+export function taskKey(row) {
+  return `${row.dataset}:${row.model}`;
+}
+
+/**
+ * The datasets of a run which the comparison of all corpora pools: the runs of the corpora,
+ * which time one cold load and one simulation each, so their times are of one kind; a native
+ * benchmark and the benchmark of the engines time warm rounds in another harness and stay apart.
+ *
+ * @param {{id: string, meta: {table: string}}[]} datasets the datasets with timings
+ * @returns {object[]} the datasets it pools
+ */
+export function pooledDatasets(datasets) {
+  return datasets.filter((d) => !d.id.startsWith("native-") && d.meta.table === "cold");
+}
+
+/**
+ * Every corpus of a run together: the rows of all of them, a model once per corpus, and the
+ * definitions of the phases of every engine and path, from the first corpus which has a time of
+ * the phase for it; `byDataset` keeps the definitions of every corpus, so a corpus whose engine
+ * does not measure a phase leaves its rows out of that phase (`comparePhase`).
+ *
+ * @param {{id: string, rows: object[], meta: object, groups: string[]}[]} datasets the datasets
+ *   with timings, in their order
+ * @returns {object|null} a dataset of the id `ALL_CORPORA` with `members`, the ids it pools, or
+ *   `null` for fewer than two corpora
+ */
+export function poolDatasets(datasets) {
+  const members = pooledDatasets(datasets);
+  if (members.length < 2) return null;
+  const rows = members.flatMap((d) => d.rows);
+  const groups = seriesOf(rows);
+  const definitions = {};
+  for (const group of groups) {
+    const phases = {};
+    for (const phase of PHASE_ORDER) {
+      const all = members.map((d) => d.meta.definitions[group]?.[phase]).filter(Boolean);
+      phases[phase] = all.find((d) => !d.not) ?? all[0] ?? { not: NOT_MEASURED, why: "no measurement of the phase" };
+    }
+    definitions[group] = phases;
+  }
+  const byDataset = new Map(members.map((d) => [d.id, d.meta.definitions]));
+  return {
+    id: ALL_CORPORA,
+    members: members.map((d) => d.id),
+    rows,
+    groups,
+    meta: { table: members[0].meta.table, definitions, byDataset, published: members.every((d) => d.meta.published) },
+  };
 }
 
 /** The geometric mean of positive numbers, `null` for none. */
@@ -628,25 +692,33 @@ export function modelSize(size) {
 export const SIZE_LABEL = "species + parameters";
 
 /**
- * The comparison of a phase on the rows of one dataset: per engine and path of the choice the
- * time of every model, its time relative to the reference on the same model, their statistics
- * and the trend of the time over the size of the models, and what is left out and why.
+ * The comparison of a phase on the rows of one dataset, or of the corpora of a run together: per
+ * engine and path of the choice the time of every model of every corpus (a task), its time
+ * relative to the reference on the same task, their statistics, the trend of the time over the
+ * size of the models and the counts per corpus, and what is left out and why.
  *
- * @param {object[]} rows the rows of one dataset with their phases (`withPhases`)
- * @param {object} definitions the definitions of its phases (`withPhases`)
+ * @param {object[]} rows the rows with their phases (`withPhases`) and their `dataset`
+ * @param {object} definitions the definitions of the phases (`withPhases`, `poolDatasets`)
  * @param {string} phase the phase
- * @param {{groups: string[], reference: string|null}} options the engines and paths shown, in
- *   their order, and the reference
+ * @param {{groups: string[], reference: string|null, byDataset?: Map<string, object>}} options
+ *   the engines and paths shown, in their order, the reference, and the definitions of every
+ *   corpus of a pool, which leave out the rows of a corpus whose engine does not time the phase
  * @returns {object} the comparison
  */
-export function comparePhase(rows, definitions, phase, { groups, reference }) {
+export function comparePhase(rows, definitions, phase, { groups, reference, byDataset = null }) {
   const byGroup = new Map(groups.map((g) => [g, []]));
   const referenceTimes = {};
+  const timed = (row, group) => {
+    if (!byDataset) return true;
+    const definition = byDataset.get(row.dataset)?.[group]?.[phase];
+    return Boolean(definition && !definition.not);
+  };
   for (const row of rows) {
     const group = seriesKey(row.engine, row.path);
+    if (!timed(row, group)) continue;
     if (group === reference) {
       const t = timeOf(row, phase);
-      if (t != null) referenceTimes[row.model] = t;
+      if (t != null) referenceTimes[taskKey(row)] = t;
     }
     byGroup.get(group)?.push(row);
   }
@@ -661,14 +733,24 @@ export function comparePhase(rows, definitions, phase, { groups, reference }) {
     }
     const items = [];
     const failed = {};
+    const corpora = new Map();
+    const corpus = (dataset) => {
+      if (!corpora.has(dataset)) corpora.set(dataset, { dataset, items: [], ratios: [], failed: 0 });
+      return corpora.get(dataset);
+    };
     for (const row of byGroup.get(group)) {
       const seconds = timeOf(row, phase);
       if (seconds == null) {
         failed[row.result] = (failed[row.result] ?? 0) + 1;
+        corpus(row.dataset).failed += 1;
         continue;
       }
-      const base = referenceTimes[row.model];
-      items.push({ row, model: row.model, seconds, ratio: base != null ? seconds / base : null, size: modelSize(row.size) });
+      const task = taskKey(row);
+      const base = referenceTimes[task];
+      const item = { row, model: row.model, dataset: row.dataset, task, seconds, ratio: base != null ? seconds / base : null, size: modelSize(row.size) };
+      items.push(item);
+      corpus(row.dataset).items.push(item);
+      if (item.ratio != null && group !== reference) corpus(row.dataset).ratios.push(item.ratio);
     }
     const ratios = group === reference ? [] : items.filter((i) => i.ratio != null).map((i) => i.ratio);
     const fit = trend(items.filter((i) => i.size != null).map((i) => [i.size, i.seconds]));
@@ -682,6 +764,9 @@ export function comparePhase(rows, definitions, phase, { groups, reference }) {
       seconds: medianOf(items.map((i) => i.seconds)),
       relative: relativeStats(ratios),
       faster: ratios.length ? ratios.filter((r) => r < 1).length / ratios.length : null,
+      // the models with a time but no time of the reference on the same task
+      withoutReference: group === reference || !referenceAvailable ? 0 : items.length - ratios.length,
+      corpora: [...corpora.values()].map((c) => ({ ...c, relative: relativeStats(c.ratios) })),
       fit,
     });
   }
@@ -724,9 +809,9 @@ export function jitter(text) {
   return ((h >>> 0) % 1000) / 1000;
 }
 
-/** Where a model is drawn as a point in its band: low beneath a histogram, else in the middle. */
-export function pointOffset(band, model) {
-  return band.histogram ? 0.06 + 0.16 * jitter(model) : 0.12 + 0.3 * jitter(model);
+/** Where a model (its task, `taskKey`) is drawn as a point in its band: low beneath a histogram, else in the middle. */
+export function pointOffset(band, task) {
+  return band.histogram ? 0.06 + 0.16 * jitter(task) : 0.12 + 0.3 * jitter(task);
 }
 
 /**
@@ -841,13 +926,12 @@ const BAND_FILL = 0.62;
  * @param {object} model the distributions (`distributions`)
  * @param {number} width the width in pixels
  * @param {"light"|"dark"} theme the theme
- * @param {{highlight?: Set<string>, compact?: boolean, referenceLabel?: string, phaseLabel?: string}} [options]
+ * @param {{compact?: boolean, referenceLabel?: string, phaseLabel?: string, height?: number}} [options]
  * @returns {object|null} the `figure/1` spec
  */
 export function distributionSpec(model, width, theme = "light", options = {}) {
   if (!model) return null;
   const { ink, ink2 } = inks(theme);
-  const highlight = options.highlight ?? new Set();
   const n = model.bands.length;
   const narrow = width < 560;
   const height = Math.max(options.height ?? 0, n * bandHeight(width, options.compact) + AXIS_ROOM);
@@ -896,7 +980,7 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
         kind: "curve",
         legend: band.group,
         x: points.map((i) => i.ratio),
-        y: points.map((i) => base + pointOffset(band, i.model)),
+        y: points.map((i) => base + pointOffset(band, i.task)),
         style: { color, opacity: 0.9, line: { type: "none" }, marker: seriesMarker(band.group, theme, narrow ? 6 : 7) },
       });
     }
@@ -918,16 +1002,6 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
         x: [band.relative.median, band.relative.median],
         y: [base, top],
         style: { color: ink, opacity: 1, line: { type: "dashed", width: 1.5 } },
-      });
-    }
-    const marked = band.ratioItems.filter((i) => highlight.has(i.model));
-    if (marked.length) {
-      elements.push({
-        id: `band/${band.group}/highlight`,
-        kind: "curve",
-        x: marked.map((i) => i.ratio),
-        y: marked.map((i) => base + (band.ratioItems.length <= POINT_MODELS ? pointOffset(band, i.model) : 0.12)),
-        style: { color: ink, opacity: 1, line: { type: "none" }, marker: { type: "circle", size: 13, fill: "none", edge: ink, edge_width: 2 } },
       });
     }
     // the name of the band and its statistics, above its histogram
@@ -1012,7 +1086,7 @@ export function scatter(comparison, hidden = new Set(), scale = "seconds") {
   if (scale === "overhead") {
     for (const s of comparison.series) {
       if (!s.native) continue;
-      for (const i of s.items) natives.set(`${s.engine}\u0000${i.model}`, i.seconds);
+      for (const i of s.items) natives.set(`${s.engine}\u0000${i.task}`, i.seconds);
     }
   }
   const series = [];
@@ -1030,7 +1104,7 @@ export function scatter(comparison, hidden = new Set(), scale = "seconds") {
       let y = item.seconds;
       if (scale === "relative") y = item.ratio;
       if (scale === "overhead") {
-        const native = natives.get(`${s.engine}\u0000${item.model}`);
+        const native = natives.get(`${s.engine}\u0000${item.task}`);
         y = native ? item.seconds / native : null;
       }
       if (y == null || !(y > 0)) continue;
@@ -1057,13 +1131,12 @@ export function slopeText(fit) {
  * @param {number} width the width in pixels
  * @param {number} height the height in pixels
  * @param {"light"|"dark"} theme the theme
- * @param {{highlight?: Set<string>, referenceLabel?: string, phaseLabel?: string, legend?: boolean}} [options]
+ * @param {{referenceLabel?: string, phaseLabel?: string}} [options]
  * @returns {object|null} the `figure/1` spec
  */
 export function scatterSpec(model, width, height, theme = "light", options = {}) {
   if (!model) return null;
-  const { ink, ink2 } = inks(theme);
-  const highlight = options.highlight ?? new Set();
+  const { ink2 } = inks(theme);
   const narrow = width < 560;
   const relative = model.scale !== "seconds";
   const elements = [];
@@ -1103,16 +1176,6 @@ export function scatterSpec(model, width, height, theme = "light", options = {})
       });
     }
     swatches[s.group] = { color, line: { type: s.fit ? pathLine(s.path) : "none", width: 2.25 }, marker };
-  }
-  const marked = model.series.flatMap((s) => s.points.filter((p) => highlight.has(p.item.model)));
-  if (marked.length) {
-    elements.push({
-      id: "scatter/highlight",
-      kind: "curve",
-      x: marked.map((p) => p.x),
-      y: marked.map((p) => p.y),
-      style: { color: ink, opacity: 1, line: { type: "none" }, marker: { type: "circle", size: 14, fill: "none", edge: ink, edge_width: 2 } },
-    });
   }
   const xs = model.series.flatMap((s) => s.points.map((p) => p.x));
   const ys = model.series.flatMap((s) => [...s.points.map((p) => p.y), ...(s.fit ? [trendAt(s.fit, s.fit.low), trendAt(s.fit, s.fit.high)] : [])]);
@@ -1185,7 +1248,7 @@ export function hitDistribution(geometry, model, x, y, radius = 8) {
     const base = n - 1 - k;
     if (band.ratioItems.length > POINT_MODELS) return;
     for (const item of band.ratioItems) {
-      const offset = pointOffset(band, item.model);
+      const offset = pointOffset(band, item.task);
       const d = (place(drawn.x, item.ratio, rect.x, rect.width) - x) ** 2 + (py(base + offset) - y) ** 2;
       if (d <= bestDistance) {
         bestDistance = d;
@@ -1230,6 +1293,60 @@ export function hitScatter(geometry, model, x, y, radius = 8) {
     }
   }
   return best;
+}
+
+/** The radius of the ring of a highlighted model, in pixels of its figure. */
+export const RING_RADIUS = 7;
+
+/**
+ * Where the highlighted models of a distribution are, in pixels of its figure (`geometry` of the
+ * renderer, the coordinates of its SVG): every model of a band of points at its point, else at
+ * the foot of its band. The page draws their rings over the figure, so a selection draws no
+ * figure again, however many points it has.
+ *
+ * @param {object} geometry the geometry of the figure
+ * @param {object} model the distributions (`distributions`)
+ * @param {Set<string>} highlight the tasks highlighted (`taskKey`)
+ * @returns {{x: number, y: number, task: string}[]} the rings
+ */
+export function distributionMarks(geometry, model, highlight) {
+  const drawn = geometry.plots[0];
+  if (!drawn || !highlight.size) return [];
+  const { rect } = drawn;
+  const n = model.bands.length;
+  const marks = [];
+  model.bands.forEach((band, k) => {
+    const base = n - 1 - k;
+    const points = band.ratioItems.length <= POINT_MODELS;
+    for (const item of band.ratioItems) {
+      if (!highlight.has(item.task)) continue;
+      const value = base + (points ? pointOffset(band, item.task) : 0.12);
+      marks.push({ x: place(drawn.x, item.ratio, rect.x, rect.width), y: rect.y + rect.height - place(drawn.y, value, 0, rect.height), task: item.task });
+    }
+  });
+  return marks;
+}
+
+/**
+ * Where the highlighted models of a scatter plot are, in pixels of its figure (`distributionMarks`).
+ *
+ * @param {object} geometry the geometry of the figure
+ * @param {object} model the scatter (`scatter`)
+ * @param {Set<string>} highlight the tasks highlighted (`taskKey`)
+ * @returns {{x: number, y: number, task: string}[]} the rings
+ */
+export function scatterMarks(geometry, model, highlight) {
+  const drawn = geometry.plots[0];
+  if (!drawn || !highlight.size) return [];
+  const { rect } = drawn;
+  const marks = [];
+  for (const s of model.series) {
+    for (const point of s.points) {
+      if (!highlight.has(point.item.task)) continue;
+      marks.push({ x: place(drawn.x, point.x, rect.x, rect.width), y: rect.y + rect.height - place(drawn.y, point.y, 0, rect.height), task: point.item.task });
+    }
+  }
+  return marks;
 }
 
 /** The dashes of the line of a path in a swatch of the page, as `stroke-dasharray`. */

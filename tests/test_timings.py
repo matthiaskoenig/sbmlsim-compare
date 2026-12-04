@@ -124,3 +124,42 @@ def dashboard_table() -> dict:
 def test_the_dashboard_carries_the_table_of_the_phases() -> None:
     """The runs published before the phases are shown with the same definitions."""
     assert dashboard_table() == json.loads(json.dumps(tp.PHASE_TABLE))
+
+
+def test_the_corpora_pooled_take_a_ratio_on_the_same_task() -> None:
+    """A model of two corpora is a task of each, the trend is fitted to all of them."""
+    from sbmlsim_compare import publish
+
+    vector = VECTORS["pooled"]
+    phase = vector["phase"]
+    timings: dict[str, dict] = {}
+    sizes: dict[tuple[str, str], dict[str, int]] = {}
+    for row in vector["rows"]:
+        timing = timings.setdefault(
+            row["dataset"], {"times": {}, "phases": {"table": "cold"}}
+        )
+        timing["times"][(row["model"], row["engine"], row["path"])] = {
+            f"p:{p}": row["seconds"] if p == phase else None for p in tp.PHASES
+        }
+        sizes[(row["dataset"], row["model"])] = {
+            "species": row["size"],
+            "parameters": 0,
+        }
+    # a native benchmark is measured apart, warm, and is not pooled
+    timings["native-biomodels"] = {"times": {}, "phases": {"table": "warm"}}
+    pooled = publish.pooled_phases(timings, sizes)
+    assert pooled is not None
+    assert pooled["datasets"] == ["biomodels", "sbml-testsuite"]
+    assert pooled["reference"] == tp.REFERENCE
+    for series, expected in vector["relative"].items():
+        got = pooled["relative"][phase][series]
+        assert got["models"] == expected["models"]
+        assert _close(got["geometric_mean"], expected["geometric_mean"])
+        assert _close(got["median"], expected["median"])
+    assert pooled["counts"][phase] == vector["counts"]
+    for series, expected in vector["trends"].items():
+        got = pooled["trends"][phase][series]
+        for key, value in expected.items():
+            assert _close(got[key], value), (series, key, got[key], value)
+    # one corpus is no pool
+    assert publish.pooled_phases({"biomodels": timings["biomodels"]}, sizes) is None

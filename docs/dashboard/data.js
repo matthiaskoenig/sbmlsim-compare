@@ -231,6 +231,14 @@ export function phasesOf(rows) {
   return [...known, ...others];
 }
 
+/**
+ * The corpus a state filters by: none for every corpus, also for `all`, the choice of every corpus
+ * together of the comparison of the run times (`corpus=all`).
+ */
+export function corpusFilter(state) {
+  return state.corpus === "all" ? "" : state.corpus;
+}
+
 /** The state of a view without a choice: every corpus, engine, path and status. */
 export const DEFAULT_STATE = Object.freeze({
   run: null,
@@ -439,9 +447,10 @@ function hasStatus(row, status) {
  */
 export function filterRows(rows, state) {
   const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const corpus = corpusFilter(state);
   return rows.filter(
     (row) =>
-      (!state.corpus || row.dataset === state.corpus) &&
+      (!corpus || row.dataset === corpus) &&
       (!state.engine || row.engine === state.engine) &&
       (!state.path || row.path === state.path) &&
       hasStatus(row, state.status) &&
@@ -706,9 +715,10 @@ export function timecourseSpec(model, width, theme = "light") {
 export function historyRows(index, state, last = Infinity) {
   const runs = (index.runs ?? []).slice(-last);
   const keys = new Map();
+  const corpus = corpusFilter(state);
   for (const run of runs) {
     for (const [dataset, counts] of Object.entries(run.counts ?? {})) {
-      if (state.corpus && dataset !== state.corpus) continue;
+      if (corpus && dataset !== corpus) continue;
       for (const key of Object.keys(counts)) {
         const [engine, path] = key.split("/");
         if ((state.engine && engine !== state.engine) || (state.path && path !== state.path)) continue;
@@ -742,7 +752,7 @@ export function historySpec(index, state, width, theme = "light") {
   const runs = index.runs ?? [];
   const datasets = sortDatasets(
     new Set(runs.flatMap((run) => Object.keys(run.counts ?? {}))),
-  ).filter((id) => !state.corpus || id === state.corpus);
+  ).filter((id) => !corpusFilter(state) || id === corpusFilter(state));
   const keep = (key) => {
     const [engine, path] = key.split("/");
     return (!state.engine || engine === state.engine) && (!state.path || path === state.path);

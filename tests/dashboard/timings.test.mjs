@@ -10,6 +10,7 @@ import { test } from "node:test";
 
 import { rowsOf } from "../../docs/dashboard/data.js";
 import {
+  ALL_CORPORA,
   NATIVE_REFERENCE,
   DEFAULT_REFERENCE,
   PHASE_ORDER,
@@ -17,6 +18,7 @@ import {
   chooseReference,
   comparePhase,
   compareSeries,
+  distributionMarks,
   distributionSpec,
   distributions,
   entryOf,
@@ -26,14 +28,18 @@ import {
   matchesPaths,
   modelSize,
   phaseTimes,
+  poolDatasets,
+  pooledDatasets,
   ratioTicks,
   relativeStats,
   relativeTimes,
   scatter,
+  scatterMarks,
   scatterSpec,
   seriesLabel,
   seriesOf,
   swatchSvg,
+  taskKey,
   trend,
   withPhases,
 } from "../../docs/dashboard/timings.js";
@@ -204,7 +210,7 @@ test("the distributions and the scatter plots are specs the renderer draws, and 
     const model = distributions(comparison);
     for (const width of [390, 1440]) {
       for (const theme of ["light", "dark"]) {
-        const spec = distributionSpec(model, width, theme, { highlight: new Set([rows[0].model]), referenceLabel: seriesLabel(reference) });
+        const spec = distributionSpec(model, width, theme, { referenceLabel: seriesLabel(reference) });
         const svg = plot.render(spec);
         assert.ok(svg.startsWith("<svg"));
         // the line at 1× is the reference
@@ -220,6 +226,10 @@ test("the distributions and the scatter plots are specs the renderer draws, and 
         const hit = hitDistribution(geometry, model, x, y);
         assert.equal(hit?.kind, "point");
         assert.equal(hit.item.model, item.model);
+        // the ring of a highlighted model is drawn where a pixel finds it
+        const [ring] = distributionMarks(geometry, model, new Set([item.task]));
+        assert.equal(hitDistribution(geometry, model, ring.x, ring.y)?.item.task, item.task);
+        assert.deepEqual(distributionMarks(geometry, model, new Set()), []);
       }
     }
     for (const scale of ["seconds", "relative", "overhead"]) {
@@ -227,7 +237,7 @@ test("the distributions and the scatter plots are specs the renderer draws, and 
       assert.ok(model2, scale);
       if (scale === "overhead") assert.ok(model2.series.every((s) => !s.native));
       if (scale === "relative") assert.ok(model2.series.every((s) => s.group !== reference));
-      const spec = scatterSpec(model2, 600, 420, "light", { highlight: new Set([rows[0].model]) });
+      const spec = scatterSpec(model2, 600, 420, "light");
       assert.ok(plot.render(spec).startsWith("<svg"));
       const geometry = plot.geometry(spec);
       const [series] = model2.series;
@@ -237,6 +247,10 @@ test("the distributions and the scatter plots are specs the renderer draws, and 
       const py = drawn.rect.y + drawn.rect.height * (1 - (Math.log10(point.y) - Math.log10(drawn.y.low)) / (Math.log10(drawn.y.high) - Math.log10(drawn.y.low)));
       const hit = hitScatter(geometry, model2, px, py);
       assert.equal(hit.point.item.model, point.item.model);
+      // a ring for the model of every engine and path, at its point
+      const rings = scatterMarks(geometry, model2, new Set([point.item.task]));
+      assert.equal(rings.length, model2.series.filter((s) => s.points.some((q) => q.item.task === point.item.task)).length);
+      assert.ok(Math.abs(rings[0].x - px) < 1e-6 && Math.abs(rings[0].y - py) < 1e-6);
       // the trend of every engine and path of three sizes or more is drawn in its colour
       for (const s of model2.series.filter((s) => s.fit)) {
         const line = spec.plots[0].elements.find((e) => e.id === `scatter/${s.group}/trend`);
@@ -251,4 +265,73 @@ test("a native path is hollow in every swatch, the Python path filled", () => {
   assert.match(swatchSvg("core/python", "light"), /fill="#1a71e6"/);
   assert.match(swatchSvg("core/rust", "light"), /stroke-dasharray/);
   assert.doesNotMatch(swatchSvg("core/python", "light", false), /<line/);
+});
+
+/** The rows of the pooled vector as rows of their summaries, a dataset each. */
+function pooledVector() {
+  const vector = VECTORS.pooled;
+  const byDataset = new Map();
+  for (const r of vector.rows) {
+    const row = { dataset: r.dataset, model: r.model, engine: r.engine, path: r.path, result: "pass", size: { species: r.size, parameters: 0 } };
+    for (const p of PHASE_ORDER) row[`p:${p}`] = p === vector.phase ? r.seconds : null;
+    if (!byDataset.has(r.dataset)) byDataset.set(r.dataset, []);
+    byDataset.get(r.dataset).push(row);
+  }
+  const definition = Object.fromEntries(PHASE_ORDER.map((p) => [p, p === vector.phase ? { sum: [p] } : { not: "separable", why: "a corpus run times one load" }]));
+  return [...byDataset].map(([id, rows]) => {
+    const groups = seriesOf(rows);
+    return { id, rows, groups, meta: { table: "cold", published: true, definitions: Object.fromEntries(groups.map((g) => [g, definition])) } };
+  });
+}
+
+test("every corpus together takes a ratio on the same task and fits the trend to all of them", () => {
+  const vector = VECTORS.pooled;
+  const datasets = pooledVector();
+  const pool = poolDatasets(datasets);
+  assert.equal(pool.id, ALL_CORPORA);
+  assert.deepEqual(pool.members, ["biomodels", "sbml-testsuite"]);
+  assert.equal(pool.rows.length, vector.rows.length);
+  const comparison = comparePhase(pool.rows, pool.meta.definitions, vector.phase, { groups: pool.groups, reference: DEFAULT_REFERENCE, byDataset: pool.meta.byDataset });
+  for (const [group, expected] of Object.entries(vector.relative)) {
+    const s = comparison.series.find((x) => x.group === group);
+    assert.equal(s.relative.models, expected.models);
+    close(s.relative.geometric_mean, expected.geometric_mean, `${group}: geometric mean`);
+    close(s.relative.median, expected.median, `${group}: median`);
+  }
+  for (const [group, counts] of Object.entries(vector.counts)) {
+    const s = comparison.series.find((x) => x.group === group);
+    const got = Object.fromEntries(s.corpora.map((c) => [c.dataset, { models: c.items.length, relative: c.ratios.length }]));
+    assert.deepEqual(got, counts, group);
+  }
+  // m1 is a point of each corpus, each relative to its own reference
+  const rr = comparison.series.find((x) => x.group === "roadrunner/python");
+  assert.deepEqual(rr.items.filter((i) => i.model === "m1").map((i) => [i.task, i.ratio]), [["biomodels:m1", 2], ["sbml-testsuite:m1", 0.5]]);
+  assert.equal(rr.withoutReference, 1);
+  const plotted = scatter(comparison);
+  for (const [group, expected] of Object.entries(vector.trends)) {
+    const fit = plotted.series.find((x) => x.group === group).fit;
+    for (const [key, value] of Object.entries(expected)) close(fit[key], value, `${group}: ${key}`);
+  }
+  assert.equal(taskKey({ dataset: "biomodels", model: "m1" }), "biomodels:m1");
+});
+
+test("the pool is every run of a corpus, chosen first when it has an engine and path of the choice", () => {
+  const datasets = pooledVector();
+  const native = { id: "native-biomodels", rows: [], groups: ["core/rust", "roadrunner/cpp"], meta: { table: "warm", definitions: {} } };
+  const benchmark = { id: "benchmark", rows: [], groups: ["core/python"], meta: { table: "warm", definitions: {} } };
+  assert.deepEqual(pooledDatasets([...datasets, native, benchmark]).map((d) => d.id), ["biomodels", "sbml-testsuite"]);
+  // a run of the benchmark has one corpus, so no pool
+  assert.equal(poolDatasets([benchmark, native]), null);
+  assert.equal(poolDatasets(datasets.slice(0, 1)), null);
+  const pool = poolDatasets(datasets);
+  const all = [...datasets, native];
+  assert.equal(chooseDataset(all, "", "all", pool), ALL_CORPORA);
+  assert.equal(chooseDataset(all, "", "python", pool), ALL_CORPORA);
+  // without a choice, the native paths are the native benchmark of the run
+  assert.equal(chooseDataset(all, "", "native", pool), "native-biomodels");
+  // all of them, asked for, stay all of them
+  assert.equal(chooseDataset(all, ALL_CORPORA, "native", pool), ALL_CORPORA);
+  assert.equal(chooseDataset(all, "sbml-testsuite", "all", pool), "sbml-testsuite");
+  // without a pool, `all` is the choice of the comparison
+  assert.equal(chooseDataset([benchmark, native], ALL_CORPORA, "all", null), "native-biomodels");
 });
