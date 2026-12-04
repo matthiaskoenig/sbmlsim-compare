@@ -30,18 +30,26 @@ def _course(scale: float) -> dict[str, np.ndarray]:
     }
 
 
-def _corpus_run(model: str = "m1", difference: float = 1e-3) -> list[dict]:
+def _corpus_run(
+    model: str = "m1",
+    difference: float = 1e-3,
+    corpus: str = "biomodels",
+    simulate: tuple[float, float] = (0.002, 0.002),
+) -> list[dict]:
     """The core and roadrunner on one model of a corpus, with their time courses."""
     measured = []
     core = _course(1.0)
-    for engine, columns in (("core", core), ("roadrunner", _course(1.0 + difference))):
+    for engine, columns, seconds in (
+        ("core", core, simulate[0]),
+        ("roadrunner", _course(1.0 + difference), simulate[1]),
+    ):
         agreement = (
             None
             if engine == "core"
             else m.scaled_agreement(core, columns, absolute=1e-12)
         )
         document = m.measurement(
-            corpus="biomodels",
+            corpus=corpus,
             corpus_version="v1",
             model_id=model,
             source=f"{model}.xml",
@@ -56,7 +64,7 @@ def _corpus_run(model: str = "m1", difference: float = 1e-3) -> list[dict]:
             ),
             timings={
                 "load": m.timing([0.01], calls=1),
-                "simulate": m.timing([0.002], calls=1),
+                "simulate": m.timing([seconds], calls=1),
             },
             agreement_core=agreement,
         )
@@ -691,3 +699,43 @@ def test_a_corpus_run_has_the_load_and_the_simulation_of_one_call(
         assert row["p:simulate"] == pytest.approx(0.002)
         assert row["p:compile_load_simulate"] == pytest.approx(0.012)
     assert summary["phases"]["definitions"]["core/python"]["load"]["not"] == "separable"
+
+
+def test_the_corpora_of_a_run_are_published_together_task_by_task(
+    tmp_path: Path,
+) -> None:
+    # m1 in two corpora: roadrunner twice the core on BioModels and half of it
+    # on the SBML Test Suite, so a ratio taken by the model alone would mix
+    # the two; the native benchmark is measured apart and not pooled
+    documents = [
+        *_corpus_run("m1", simulate=(0.002, 0.004)),
+        *_corpus_run("m1", corpus="sbml-testsuite", simulate=(0.008, 0.004)),
+    ]
+    measurements = _write(documents, tmp_path / "in")
+    native = _write(
+        [_native("core", "python"), _native("core", "rust")], tmp_path / "native"
+    )
+    published = publish.publish(
+        [measurements, native], tmp_path / "published", "90", created=_created(29)
+    )
+    pooled = published.run["pooled"]
+    assert pooled["datasets"] == ["biomodels", "sbml-testsuite"]
+    relative = pooled["relative"]["simulate"]["roadrunner/python"]
+    assert relative["models"] == 2
+    assert relative["geometric_mean"] == pytest.approx(1.0)
+    assert relative["median"] == pytest.approx(1.25)
+    assert pooled["counts"]["simulate"]["roadrunner/python"] == {
+        "biomodels": {"models": 1, "relative": 1},
+        "sbml-testsuite": {"models": 1, "relative": 1},
+    }
+    assert "core/rust" not in pooled["counts"]["simulate"]
+    stored = json.loads((published.directory / "run.json").read_text())
+    assert stored["pooled"] == json.loads(json.dumps(pooled))
+    # a run of one corpus has no pool
+    one = publish.publish(
+        [_write(_corpus_run(), tmp_path / "one")],
+        tmp_path / "published",
+        "91",
+        created=_created(29),
+    )
+    assert "pooled" not in one.run

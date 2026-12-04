@@ -52,7 +52,10 @@ Every row of a summary also has the phases of the comparison of the engines,
 the measured phases it is defined by, not measured as one, and the summary
 their definitions for every engine and path, the times relative to sbmlsim-core
 through Python and the trend of every phase over the size of the models
-(`phases`, `timing_phases`).
+(`phases`, `timing_phases`). The `run.json` of a run of two corpora or more
+has the same comparison over all of them together (`pooled`, `pooled_phases`),
+which the dashboard opens on: a model of several corpora is a task of each, and
+its time is relative to the reference on the same task.
 """
 
 from __future__ import annotations
@@ -63,7 +66,7 @@ import json
 import math
 import shutil
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
@@ -642,13 +645,19 @@ def model_sizes(entries: Iterable[_Entry]) -> dict[tuple[str, str], dict[str, in
     return sizes
 
 
+def _kind_of(dataset: str) -> str:
+    """Get the kind of a dataset, `native` for the native benchmark, else `corpus`."""
+    return "native" if dataset.startswith("native-") else "corpus"
+
+
 def _summary(
     dataset: str,
     entries: Sequence[_Entry],
     timecourses: Mapping[str, bool],
     sizes: Mapping[tuple[str, str], dict[str, int]] | None = None,
+    timing: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Get the summary of a dataset."""
+    """Get the summary of a dataset, with its phases (`timing_phases`) when given."""
     sizes = sizes or {}
     phases = _ordered_phases(
         p.removeprefix("t:") for e in entries for p in e.row if p.startswith("t:")
@@ -661,8 +670,9 @@ def _summary(
     models = sorted({e.model for e in entries})
     index = {model: k for k, model in enumerate(models)}
     first = entries[0]
-    kind = "native" if dataset.startswith("native-") else "corpus"
-    timing = timing_phases(dataset, first.corpus, kind, entries, sizes)
+    kind = _kind_of(dataset)
+    if timing is None:
+        timing = timing_phases(dataset, first.corpus, kind, entries, sizes)
     rows = []
     for entry in sorted(
         entries, key=lambda e: (index[e.model], *_sort_key(e.engine, e.path))
@@ -745,28 +755,9 @@ def timing_phases(
     for (model, engine, path), phases in times.items():
         for p in tp.PHASES:
             by_series[f"{engine}/{path}"][p][model] = phases[f"p:{p}"]
-    relative: dict[str, dict[str, Any]] = {}
-    trends: dict[str, dict[str, Any]] = {}
-    for p in tp.PHASES:
-        reference = by_series.get(tp.REFERENCE, {}).get(p, {})
-        relative[p] = {
-            s: tp.relative_stats(tp.relative_times(by_series[s][p], reference).values())
-            for s in series
-            if s != tp.REFERENCE and reference
-        }
-        trends[p] = {}
-        for s in series:
-            points = []
-            for model, value in by_series[s][p].items():
-                size = sizes.get((dataset, model))
-                count = (size or {}).get("species", 0) + (size or {}).get(
-                    "parameters", 0
-                )
-                if value is not None and count > 0:
-                    points.append((float(count), value))
-            fit = tp.trend(points)
-            if fit is not None:
-                trends[p][s] = fit
+    relative, trends = _phase_statistics(
+        by_series, lambda model: _size_count(sizes.get((dataset, model)))
+    )
     return {
         "times": times,
         "phases": {
@@ -778,6 +769,142 @@ def timing_phases(
             "relative": relative,
             "trends": trends,
         },
+    }
+
+
+def _size_count(size: Mapping[str, int] | None) -> int:
+    """Get the size of a model the timings are drawn over: its species and parameters."""
+    return (size or {}).get("species", 0) + (size or {}).get("parameters", 0)
+
+
+def _phase_statistics(
+    by_series: Mapping[str, Mapping[str, Mapping[str, float | None]]],
+    size_of: Callable[[str], int],
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Get the relative times and the trends of every phase and series.
+
+    Args:
+        by_series: the time of every phase of every model (or task) by series
+            and phase.
+        size_of: the size of a model (or task), 0 without one.
+
+    Returns:
+        The relative statistics against `timings.REFERENCE` on the same
+        models, by phase and series without the reference, and the trend of
+        every phase and series of a size, `timings.trend`.
+    """
+    relative: dict[str, dict[str, Any]] = {}
+    trends: dict[str, dict[str, Any]] = {}
+    for p in tp.PHASES:
+        reference = by_series.get(tp.REFERENCE, {}).get(p, {})
+        relative[p] = {
+            s: tp.relative_stats(tp.relative_times(times[p], reference).values())
+            for s, times in by_series.items()
+            if s != tp.REFERENCE and reference
+        }
+        trends[p] = {}
+        for s, times in by_series.items():
+            points = []
+            for key, value in times[p].items():
+                count = size_of(key)
+                if value is not None and count > 0:
+                    points.append((float(count), value))
+            fit = tp.trend(points)
+            if fit is not None:
+                trends[p][s] = fit
+    return relative, trends
+
+
+def task_key(dataset: str, model: str) -> str:
+    """Get the key of a model in its dataset, a task: `<dataset>:<model>`."""
+    return f"{dataset}:{model}"
+
+
+def pooled_datasets(timings: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """Get the datasets the comparison of all corpora of a run pools.
+
+    The runs of the corpora, which time one cold load and one simulation
+    each; a native benchmark and the benchmark of the engines time warm
+    rounds in another harness and stay apart.
+
+    Args:
+        timings: the phases of every dataset (`timing_phases`) by its id.
+
+    Returns:
+        The ids of the datasets, sorted.
+    """
+    return sorted(
+        d
+        for d, timing in timings.items()
+        if _kind_of(d) == "corpus" and timing["phases"]["table"] == "cold"
+    )
+
+
+def pooled_phases(
+    timings: Mapping[str, Mapping[str, Any]],
+    sizes: Mapping[tuple[str, str], dict[str, int]],
+) -> dict[str, Any] | None:
+    """Get the comparison of the phases over all corpora of a run together.
+
+    A model is a task of its corpus: a model of several corpora counts once
+    per corpus, and its time is relative to the reference on the same task,
+    so a ratio never mixes two corpora; the trends are fitted to the points
+    of every corpus.
+
+    Args:
+        timings: the phases of every dataset (`timing_phases`) by its id.
+        sizes: the size of every model by its dataset and id (`model_sizes`).
+
+    Returns:
+        `datasets` (the corpora pooled, `pooled_datasets`), `reference`,
+        `relative` and `trends` as in the `phases` of a summary, and `counts`:
+        by phase, series and corpus the models with a time (`models`) and
+        with a time relative to the reference (`relative`); `None` for fewer
+        than two corpora.
+    """
+    datasets = pooled_datasets(timings)
+    if len(datasets) < 2:
+        return None
+    by_series: dict[str, dict[str, dict[str, float | None]]] = {}
+    for dataset in datasets:
+        for (model, engine, path), phases in timings[dataset]["times"].items():
+            series = by_series.setdefault(
+                f"{engine}/{path}", {p: {} for p in tp.PHASES}
+            )
+            for p in tp.PHASES:
+                series[p][task_key(dataset, model)] = phases[f"p:{p}"]
+    by_series = {
+        s: by_series[s]
+        for s in sorted(by_series, key=lambda s: _sort_key(*s.split("/")))
+    }
+
+    def size_of(task: str) -> int:
+        dataset, _, model = task.partition(":")
+        return _size_count(sizes.get((dataset, model)))
+
+    relative, trends = _phase_statistics(by_series, size_of)
+    counts: dict[str, dict[str, dict[str, dict[str, int]]]] = {}
+    for p in tp.PHASES:
+        reference = by_series.get(tp.REFERENCE, {}).get(p, {})
+        counts[p] = {}
+        for s, times in by_series.items():
+            ratios = tp.relative_times(times[p], reference) if s != tp.REFERENCE else {}
+            per: dict[str, dict[str, int]] = {}
+            for task, value in times[p].items():
+                if value is None or not value > 0:
+                    continue
+                count = per.setdefault(
+                    task.partition(":")[0], {"models": 0, "relative": 0}
+                )
+                count["models"] += 1
+                count["relative"] += task in ratios
+            counts[p][s] = per
+    return {
+        "datasets": datasets,
+        "reference": tp.REFERENCE,
+        "relative": relative,
+        "trends": trends,
+        "counts": counts,
     }
 
 
@@ -889,6 +1016,7 @@ def publish(
         by_dataset[entry.dataset].append(entry)
     sizes: dict[str, dict[str, int]] = {}
     model_size = model_sizes(found.entries.values())
+    timings: dict[str, dict[str, Any]] = {}
     datasets = []
     for dataset in sorted(by_dataset):
         entries = by_dataset[dataset]
@@ -903,7 +1031,12 @@ def publish(
                 dataset, group, directory / "models" / dataset
             )
             model_bytes += size
-        summary = _summary(dataset, entries, with_timecourses, model_size)
+        timings[dataset] = timing_phases(
+            dataset, entries[0].corpus, _kind_of(dataset), entries, model_size
+        )
+        summary = _summary(
+            dataset, entries, with_timecourses, model_size, timings[dataset]
+        )
         summary_bytes = _write_json(directory / "summary" / f"{dataset}.json", summary)
         sizes[dataset] = {"summary": summary_bytes, "models": model_bytes}
         datasets.append(
@@ -954,6 +1087,9 @@ def publish(
         "notes": {"timings": timings_note_of(machines), "run": timings_note},
         "bytes": total,
     }
+    pooled = pooled_phases(timings, model_size)
+    if pooled is not None:
+        content["pooled"] = pooled
     _write_json(directory / "run.json", content)
     index = read_index(root)
     runs = [r for r in index["runs"] if r.get("id") != run_id]

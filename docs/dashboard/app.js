@@ -14,6 +14,7 @@ import {
   TIMING_SCALES,
   BENCHMARK_RUN,
   KIND_LABELS,
+  corpusFilter,
   cpuText,
   datasetLabel,
   defaultRun,
@@ -45,6 +46,7 @@ import {
   channelOf,
 } from "./data.js";
 import {
+  ALL_CORPORA,
   PATH_FILTER_LABELS,
   PHASE_LABELS,
   SIZE_LABEL,
@@ -52,6 +54,7 @@ import {
   chooseReference,
   compareSeries,
   comparePhase,
+  distributionMarks,
   distributionSpec,
   distributions,
   formatRatio,
@@ -60,13 +63,17 @@ import {
   isNative,
   matchesPaths,
   modelSize,
+  poolDatasets,
+  RING_RADIUS,
   scatter,
+  scatterMarks,
   scatterSpec,
   slopeText,
   swatchSvg,
   seriesKey,
   seriesLabel,
   seriesOf,
+  taskKey,
   timeOf,
   withPhases,
 } from "./timings.js";
@@ -262,7 +269,7 @@ async function summary(run, dataset) {
 
 /** The rows of the datasets of the run of the state. */
 async function rowsOfState() {
-  const datasets = data.run.datasets.map((d) => d.id).filter((id) => !state.corpus || id === state.corpus);
+  const datasets = data.run.datasets.map((d) => d.id).filter((id) => !corpusFilter(state) || id === corpusFilter(state));
   const parts = await Promise.all(datasets.map((id) => summary(data.run.id, id)));
   return parts.flat();
 }
@@ -402,8 +409,8 @@ function renderCorpusOptions() {
   select.innerHTML =
     '<option value="">All corpora</option>' +
     options.map((id) => `<option value="${escape(id)}">${escape(datasetLabel(id))}</option>`).join("");
-  if (state.corpus && !options.includes(state.corpus)) state.corpus = "";
-  select.value = state.corpus;
+  if (state.corpus && state.corpus !== ALL_CORPORA && !options.includes(state.corpus)) state.corpus = "";
+  select.value = corpusFilter(state);
 }
 
 function renderStatusOptions(rows) {
@@ -419,7 +426,7 @@ function renderStatusOptions(rows) {
 }
 
 function syncControls() {
-  $("#f-corpus").value = state.corpus;
+  $("#f-corpus").value = corpusFilter(state);
   $("#f-engine").value = state.engine;
   $("#f-path").value = state.path;
   $("#f-status").value = state.status;
@@ -613,31 +620,99 @@ function hideTooltip(container) {
   container.classList.remove("timing-hit");
 }
 
-/** The models the page highlights in every plot: the selected one, else the ones of a bin. */
+/**
+ * The models the page highlights in every plot, by their tasks (`taskKey`): the selected one,
+ * else the ones of a bin.
+ */
 const brushed = { models: new Set(), label: "" };
 
 function highlighted() {
   if (brushed.models.size) return brushed.models;
-  return state.sel ? new Set([state.sel]) : new Set();
+  const task = selectedTask();
+  return task ? new Set([task]) : new Set();
 }
 
-/** Draws every figure of the timings again, e.g. with other models highlighted. */
+/**
+ * The task of the selected model: `sel` of the URL is a model of the corpus shown, or of every
+ * corpus together a task `<corpus>:<model>` (a model alone is its first corpus).
+ */
+function selectedTask() {
+  const view = comparisonView;
+  if (!state.sel || !view) return null;
+  if (!view.pooled) return `${view.dataset}:${state.sel}`;
+  if (view.tasks.has(state.sel)) return state.sel;
+  const row = view.rows.find((r) => r.model === state.sel);
+  return row ? taskKey(row) : null;
+}
+
+/** The `sel` of a model of the comparison: its task where every corpus is shown together. */
+function selOf(item) {
+  if (!item) return "";
+  return comparisonView?.pooled ? item.task : item.model;
+}
+
+/**
+ * The selection kept when the corpus changes: the model of a corpus stays selected in every
+ * corpus together and the other way round, and is cleared in another corpus.
+ */
+function carriedSelection(corpus) {
+  const task = selectedTask();
+  if (!task) return "";
+  const at = task.indexOf(":");
+  const dataset = task.slice(0, at);
+  if (corpus === ALL_CORPORA) return comparisonView.poolMembers.includes(dataset) ? task : "";
+  return corpus === dataset ? task.slice(at + 1) : "";
+}
+
+/** The rings of a figure above which they are drawn smaller, without a halo. */
+const MANY_RINGS = 40;
+
+/** Rings the highlighted models in every figure of the timings, without drawing a figure again. */
 function redrawTimings() {
-  for (const figure of figures) {
-    if (!figure.container.classList.contains("tfig")) continue;
-    figure.width = 0;
-    scheduleDraw(figure);
-  }
+  for (const figure of figures) figure.options.marked?.();
 }
 
 /**
  * Draws a figure of the timings and makes it explorable: the pointer reads out a model or a bin,
  * a click on a model selects it in every plot and a click on a bin highlights its models.
  */
-function showTimingFigure(container, build, hit, describe, select) {
+function showTimingFigure(container, build, hit, describe, select, marks) {
   let geometry = null;
+  // the rings of the highlighted models, an SVG over the one of the renderer in its coordinates
+  let overlay = null;
+  const marked = () => {
+    const svg = container.querySelector(":scope > svg:not(.timing-marks)");
+    if (!geometry || !svg) return;
+    const rings = marks(geometry, highlighted());
+    if (!overlay) {
+      overlay = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      overlay.setAttribute("class", "timing-marks");
+      overlay.setAttribute("aria-hidden", "true");
+    }
+    if (overlay.parentNode !== container || overlay !== container.lastElementChild) container.append(overlay);
+    overlay.setAttribute("viewBox", `0 0 ${geometry.width} ${geometry.height}`);
+    // an SVG has no offsets: its box relative to the padding box of the container
+    const box = container.getBoundingClientRect();
+    const at = svg.getBoundingClientRect();
+    overlay.style.left = `${at.left - box.left - container.clientLeft}px`;
+    overlay.style.top = `${at.top - box.top - container.clientTop}px`;
+    overlay.style.width = `${at.width}px`;
+    overlay.style.height = `${at.height}px`;
+    // a ring on a halo of the surface, which keeps it apart from the points beneath it; the many
+    // models of a bin smaller rings, which leave the points beneath them visible
+    const many = rings.length > MANY_RINGS;
+    overlay.classList.toggle("many", many);
+    const radius = many ? RING_RADIUS - 2 : RING_RADIUS;
+    overlay.innerHTML = rings
+      .map((r) => {
+        const at = `cx="${r.x.toFixed(2)}" cy="${r.y.toFixed(2)}" r="${radius}"`;
+        return `<circle class="halo" ${at}/><circle class="ring" ${at}/>`;
+      })
+      .join("");
+    container.dataset.marks = String(rings.length);
+  };
   const at = (event) => {
-    const svg = container.querySelector(":scope > svg");
+    const svg = container.querySelector(":scope > svg:not(.timing-marks)");
     if (!geometry || !svg) return null;
     const rect = svg.getBoundingClientRect();
     const x = ((event.clientX - rect.left) * geometry.width) / rect.width;
@@ -667,6 +742,7 @@ function showTimingFigure(container, build, hit, describe, select) {
   container.addEventListener("click", click);
   showFigure(container, build, {
     figure: { readout: false, select: false, toggle: false },
+    marked,
     drawn: (renderer, spec) => {
       geometry = renderer.geometry(spec);
       // the names of the bands in the colour of their engine, which the style of the page would
@@ -676,6 +752,7 @@ function showTimingFigure(container, build, hit, describe, select) {
         for (const text of group.querySelectorAll("text")) text.style.fill = color;
       }
       hideTooltip(container);
+      marked();
     },
     dispose: () => {
       if (frame) cancelAnimationFrame(frame);
@@ -686,21 +763,22 @@ function showTimingFigure(container, build, hit, describe, select) {
   });
 }
 
-/** Selects a model in every plot (`sel` of the URL), or clears the selection for `null`. */
-function selectModel(model) {
+/** Selects a model (an item of a comparison) in every plot (`sel` of the URL), or clears the selection for `null`. */
+function selectModel(item) {
   const wasBrushed = brushed.models.size > 0;
   brushed.models = new Set();
   brushed.label = "";
-  if ((model ?? "") === state.sel && !wasBrushed) return;
-  state = { ...state, sel: model ?? "" };
+  const sel = selOf(item);
+  if (sel === state.sel && !wasBrushed) return;
+  state = { ...state, sel };
   writeUrl();
   renderSelection();
   redrawTimings();
 }
 
-/** Highlights the models of a bin of a distribution in every plot. */
-function brushModels(models, label) {
-  brushed.models = new Set(models);
+/** Highlights the models of a bin of a distribution in every plot, by their tasks. */
+function brushModels(tasks, label) {
+  brushed.models = new Set(tasks);
   brushed.label = label;
   renderSelection();
   redrawTimings();
@@ -713,14 +791,16 @@ let comparisonView = null;
 function renderSelection() {
   const element = $("#t-selected");
   if (!element || !comparisonView) return;
-  const { rows, groups, reference, dataset, definitions } = comparisonView;
+  const { rows, groups, reference, definitions, pooled } = comparisonView;
   if (brushed.models.size) {
     element.hidden = false;
     element.innerHTML = `<div class="selected-head"><p><strong>${brushed.models.size.toLocaleString("en")} ${brushed.models.size === 1 ? "model" : "models"}</strong> highlighted: ${escape(brushed.label)}</p><button type="button" class="button" data-clear-selection>Clear</button></div>`;
     return;
   }
-  const model = state.sel;
-  const of = rows.filter((r) => r.model === model);
+  const task = selectedTask();
+  const of = task ? rows.filter((r) => taskKey(r) === task) : [];
+  const model = of[0]?.model;
+  const dataset = of[0]?.dataset;
   if (!model || !of.length) {
     element.hidden = true;
     element.innerHTML = "";
@@ -746,7 +826,7 @@ function renderSelection() {
   const href = stateToSearch({ ...state, model: { dataset, id: model } }) || "?";
   element.hidden = false;
   element.innerHTML = `<div class="selected-head">
-      <p><span class="count">Selected model</span> <strong class="mono">${escape(model)}</strong>${size ? ` <span class="count">${size.toLocaleString("en")} ${escape(SIZE_LABEL)}</span>` : ""}</p>
+      <p><span class="count">Selected model</span> <strong class="mono">${escape(model)}</strong>${pooled ? ` <span class="count">in ${escape(datasetLabel(dataset))}</span>` : ""}${size ? ` <span class="count">${size.toLocaleString("en")} ${escape(SIZE_LABEL)}</span>` : ""}</p>
       <div class="selected-actions"><a class="button button-link model-link-detail" href="${escape(href)}" data-dataset="${escape(dataset)}" data-model="${escape(model)}">Time courses and agreement →</a><button type="button" class="button" data-clear-selection aria-label="Clear the selection">Clear</button></div>
     </div>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Times of the selected model">
@@ -762,6 +842,7 @@ function describeDistribution(found, view) {
     return {
       title: item.model,
       lines: [
+        ...(view.pooled ? [["corpus", datasetLabel(item.dataset)]] : []),
         ["engine and path", seriesLabel(band.group)],
         [PHASE_LABELS[view.phase], formatSeconds(item.seconds)],
         [`÷ ${ref}`, formatRelative(item.ratio)],
@@ -780,10 +861,20 @@ function describeDistribution(found, view) {
     lines: [
       [`÷ ${ref}`, `${formatRatio(low)} to ${formatRatio(high)}`],
       ["models", `${members.length.toLocaleString("en")} (${((100 * members.length) / band.ratioItems.length).toFixed(1)} %)`],
+      ...(view.pooled ? [["corpora", corpusCounts(members)]] : []),
       ["e.g.", `${names}${members.length > 5 ? ", …" : ""}`],
       ["click", "highlight them in every plot"],
     ],
   };
+}
+
+/** The models of a bin per corpus, the most first, e.g. `BioModels 12, SBML Test Suite 3`. */
+function corpusCounts(items) {
+  const counts = new Map();
+  for (const item of items) counts.set(item.dataset, (counts.get(item.dataset) ?? 0) + 1);
+  const sorted = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const shown = sorted.slice(0, 3).map(([d, n]) => `${datasetLabel(d)} ${n.toLocaleString("en")}`);
+  return `${shown.join(", ")}${sorted.length > 3 ? `, ${sorted.length - 3} more` : ""}`;
 }
 
 /** The read-out of a point of a scatter plot. */
@@ -791,6 +882,7 @@ function describeScatter(found, view, model) {
   const { point, series } = found;
   const { item } = point;
   const lines = [
+    ...(view.pooled ? [["corpus", datasetLabel(item.dataset)]] : []),
     ["engine and path", seriesLabel(series.group)],
     [PHASE_LABELS[view.phase], formatSeconds(item.seconds)],
   ];
@@ -832,7 +924,6 @@ function showPhaseFigures(view, comparison, distId, scatterId, compact) {
         dist,
         (width, theme) =>
           distributionSpec(distribution, width, theme, {
-            highlight: highlighted(),
             compact,
             referenceLabel: reference,
             phaseLabel,
@@ -842,13 +933,14 @@ function showPhaseFigures(view, comparison, distId, scatterId, compact) {
         (found) => describeDistribution(found, plotView),
         (found) => {
           if (!found) return selectModel(null);
-          if (found.kind === "point") return selectModel(found.item.model);
+          if (found.kind === "point") return selectModel(found.item);
           const members = found.band.members[found.bin];
           brushModels(
-            members.map((i) => i.model),
+            members.map((i) => i.task),
             `${seriesLabel(found.band.group)}, ${formatRatio(10 ** distribution.edges[found.bin])} to ${formatRatio(10 ** distribution.edges[found.bin + 1])} of ${reference} (${phaseLabel.toLowerCase()})`,
           );
         },
+        (geometry, highlight) => distributionMarks(geometry, distribution, highlight),
       );
     }
   }
@@ -867,14 +959,14 @@ function showPhaseFigures(view, comparison, distId, scatterId, compact) {
         (width, theme) => {
           const height = width < 560 ? 380 : figureHeight(view, compact) - 44;
           return scatterSpec(scatterModel, width, height, theme, {
-            highlight: highlighted(),
             referenceLabel: reference,
             phaseLabel: `${phaseLabel.toLowerCase()}`,
           });
         },
         (geometry, x, y) => hitScatter(geometry, scatterModel, x, y),
         (found) => describeScatter(found, plotView, scatterModel),
-        (found) => selectModel(found ? found.point.item.model : null),
+        (found) => selectModel(found ? found.point.item : null),
+        (geometry, highlight) => scatterMarks(geometry, scatterModel, highlight),
       );
       const legend = document.createElement("ul");
       legend.className = "scatter-legend";
@@ -913,6 +1005,39 @@ function statsTable(comparison, view) {
     <tbody>${body}${na}</tbody></table></div>`;
 }
 
+/**
+ * The table of every corpus of a pool per engine and path: the geometric mean of the times
+ * relative to the reference on the same tasks, with the models it is taken on, the models
+ * without a time of the reference and the ones not drawn.
+ */
+function corpusTable(comparison, view) {
+  const ref = view.reference;
+  const hidden = new Set(state.hide);
+  const series = comparison.series;
+  const head = series
+    .map((s) => `<th scope="col" class="num${hidden.has(s.group) ? " is-hidden" : ""}">${seriesName(s.group)}${s.group === ref ? ' <span class="count">reference</span>' : ""}</th>`)
+    .join("");
+  const cell = (s, c) => {
+    const cls = `num corpus-cell${hidden.has(s.group) ? " is-hidden" : ""}`;
+    if (!c || (!c.items.length && !c.failed)) return `<td class="${cls}"><span class="na">-</span></td>`;
+    const notes = [];
+    const withoutReference = s.group === ref || !comparison.referenceAvailable ? 0 : c.items.length - c.ratios.length;
+    if (withoutReference) notes.push(`${withoutReference.toLocaleString("en")} without reference`);
+    if (c.failed) notes.push(`${c.failed.toLocaleString("en")} not drawn`);
+    // the reference is 1× on its models, every other engine and path its ratio on the models of both
+    const isRef = s.group === ref;
+    const n = isRef || !comparison.referenceAvailable ? c.items.length : c.ratios.length;
+    const ratio = isRef ? "1×" : comparison.referenceAvailable ? formatRelative(c.relative.geometric_mean) : "-";
+    const models = `${n.toLocaleString("en")} ${n === 1 ? "model" : "models"}`;
+    return `<td class="${cls}">${escape(ratio)}<span class="sub">${escape([models, ...notes].join(" · "))}</span></td>`;
+  };
+  const body = view.poolMembers
+    .map((dataset) => `<tr><th scope="row">${escape(datasetLabel(dataset))}</th>${series.map((s) => cell(s, s.corpora.find((c) => c.dataset === dataset))).join("")}</tr>`)
+    .join("");
+  return `<div class="table-wrap" tabindex="0" role="region" aria-labelledby="t-corpora-heading">
+    <table class="table compact corpus-table" id="t-corpora"><thead><tr><th scope="col">Corpus</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 /** What every phase of every engine and path of the dataset measures. */
 function definitionsTable(view) {
   const entryText = (group, phase) => {
@@ -933,6 +1058,7 @@ function timingTable(rows, view) {
   const raw = phasesOf(view.rows);
   const head = [
     sortHeader("model", "Model"),
+    ...(view.pooled ? [sortHeader("dataset", "Corpus")] : []),
     sortHeader("engine", "Engine"),
     sortHeader("path", "Path"),
     sortHeader("result", "Result"),
@@ -942,7 +1068,7 @@ function timingTable(rows, view) {
   const body = rows
     .map(
       (row) =>
-        `<tr><td><a class="model-link" href="${escape(modelHref(row))}" data-dataset="${escape(row.dataset)}" data-model="${escape(row.model)}">${escape(row.model)}</a></td><td>${engineCell(row.engine)}</td><td>${escape(row.path)}</td><td>${badge(row.result)}</td>${TIMING_PHASE_ORDER.map(
+        `<tr><td><a class="model-link" href="${escape(modelHref(row))}" data-dataset="${escape(row.dataset)}" data-model="${escape(row.model)}">${escape(row.model)}</a></td>${view.pooled ? `<td>${escape(datasetLabel(row.dataset))}</td>` : ""}<td>${engineCell(row.engine)}</td><td>${escape(row.path)}</td><td>${badge(row.result)}</td>${TIMING_PHASE_ORDER.map(
           (p) => {
             const d = view.definitions[seriesKey(row.engine, row.path)]?.[p];
             return d?.not ? '<td class="num na">n/a</td>' : `<td class="num">${escape(formatSeconds(row[`p:${p}`]))}</td>`;
@@ -951,7 +1077,7 @@ function timingTable(rows, view) {
     )
     .join("");
   return `<table class="table" id="table"><thead><tr>${head}</tr></thead><tbody>${
-    body || `<tr><td colspan="${4 + TIMING_PHASE_ORDER.length + raw.length}" class="empty">No measurement.</td></tr>`
+    body || `<tr><td colspan="${(view.pooled ? 5 : 4) + TIMING_PHASE_ORDER.length + raw.length}" class="empty">No measurement.</td></tr>`
   }</tbody></table>`;
 }
 
@@ -971,8 +1097,11 @@ async function renderTimings() {
     comparisonView = null;
     return;
   }
-  const datasetId = chooseDataset(datasets, state.corpus, state.paths);
-  const chosen = datasets.find((d) => d.id === datasetId);
+  // every corpus of the run together, the overall comparison, where it has two corpora or more
+  const pool = poolDatasets(datasets);
+  const datasetId = chooseDataset(datasets, state.corpus, state.paths, pool);
+  const chosen = datasetId === ALL_CORPORA ? pool : datasets.find((d) => d.id === datasetId);
+  const pooled = chosen === pool;
   const reference = chooseReference(chosen.groups, state.ref, state.paths);
   const groups = chosen.groups.filter((g) => matchesPaths(g, state.paths));
   const hidden = new Set(state.hide);
@@ -985,19 +1114,25 @@ async function renderTimings() {
     reference,
     definitions: chosen.meta.definitions,
     table: chosen.meta.table,
+    pooled,
+    poolMembers: pool?.members ?? [],
+    tasks: new Set(chosen.rows.map(taskKey)),
   };
+  const byDataset = chosen.meta.byDataset ?? null;
   const phase = state.phase;
-  const comparison = comparePhase(chosen.rows, view.definitions, phase, { groups: [...new Set([...groups, ...(reference ? [reference] : [])])].sort(compareSeries), reference });
+  const comparison = comparePhase(chosen.rows, view.definitions, phase, { groups: [...new Set([...groups, ...(reference ? [reference] : [])])].sort(compareSeries), reference, byDataset });
   // the comparison draws the engines and paths of the choice; the reference is a line at 1×
   comparison.series = comparison.series.filter((s) => groups.includes(s.group) || s.group === reference);
   const bands = comparison.series.filter((s) => s.group !== reference && !hidden.has(s.group)).length;
   view.bands = bands;
   comparisonView = view;
   const refLabel = reference ? seriesLabel(reference) : "the reference";
-  const models = new Set(chosen.rows.map((r) => r.model)).size;
-  const datasetOptions = datasets
-    .map((d) => `<option value="${escape(d.id)}"${d.id === chosen.id ? " selected" : ""}>${escape(datasetLabel(d.id))}</option>`)
-    .join("");
+  const models = view.tasks.size;
+  const corpusName = pooled ? `all ${pool.members.length} corpora` : datasetLabel(chosen.id);
+  const datasetOptions = [
+    ...(pool ? [`<option value="${ALL_CORPORA}"${pooled ? " selected" : ""}>All corpora</option>`] : []),
+    ...datasets.map((d) => `<option value="${escape(d.id)}"${d.id === chosen.id ? " selected" : ""}>${escape(datasetLabel(d.id))}</option>`),
+  ].join("");
   const referenceOptions = chosen.groups
     .map((g) => `<option value="${escape(g)}"${g === reference ? " selected" : ""}>${escape(seriesLabel(g))}</option>`)
     .join("");
@@ -1012,7 +1147,7 @@ async function renderTimings() {
   const compareGroups = comparison.series.map((s) => s.group);
   const others = TIMING_PHASE_ORDER.filter((p) => p !== phase).map((p) => ({
     phase: p,
-    comparison: comparePhase(chosen.rows, view.definitions, p, { groups: [...new Set([...groups, ...(reference ? [reference] : [])])].sort(compareSeries), reference }),
+    comparison: comparePhase(chosen.rows, view.definitions, p, { groups: [...new Set([...groups, ...(reference ? [reference] : [])])].sort(compareSeries), reference, byDataset }),
   }));
   for (const other of others) other.comparison.series = other.comparison.series.filter((s) => compareGroups.includes(s.group));
   const naText = (c) => {
@@ -1057,16 +1192,24 @@ async function renderTimings() {
       </section>
       <section class="fig-card" aria-labelledby="t-scatter-title">
         <header class="fig-head"><div class="fig-head-row"><h2 class="fig-title" id="t-scatter-title">${escape(phaseTitle)} time over model size</h2>${segmented("timing", "Scale of the scatter plots", TIMING_SCALES, state.timing, SCALE_LABELS)}</div>
-        <p class="fig-sub">${models.toLocaleString("en")} ${models === 1 ? "model" : "models"} · native paths hollow · lines: least squares trends in log-log, the slope is the exponent of the size</p></header>
+        <p class="fig-sub">${models.toLocaleString("en")} ${models === 1 ? "model" : "models"}${pooled ? ` in ${pool.members.length} corpora, a model of several once per corpus` : ""} · native paths hollow · lines: least squares trends in log-log, the slope is the exponent of the size</p></header>
         <div class="figure tfig" id="t-scatter"><p class="figure-placeholder">Drawing…</p></div>
       </section>
     </div>
     <p class="phase-na hero-note" id="t-hero-na"></p>
     <section class="selected" id="t-selected" hidden aria-live="polite"></section>
     <section class="t-stats" aria-labelledby="t-stats-heading">
-      <h2 class="section-title" id="t-stats-heading">${escape(phaseTitle)} per engine and path <span class="count count-wrap">relative to ${escape(refLabel)}, ${escape(datasetLabel(chosen.id))}</span></h2>
+      <h2 class="section-title" id="t-stats-heading">${escape(phaseTitle)} per engine and path <span class="count count-wrap">relative to ${escape(refLabel)}, ${escape(corpusName)}</span></h2>
       ${statsTable(comparison, view)}
     </section>
+    ${
+      pooled
+        ? `<section class="t-stats t-corpora" aria-labelledby="t-corpora-heading">
+      <h2 class="section-title" id="t-corpora-heading">${escape(phaseTitle)} per corpus <span class="count count-wrap">geometric mean of time ÷ ${escape(refLabel)} on the same models of a corpus, and the models it is taken on</span></h2>
+      ${corpusTable(comparison, view)}
+    </section>`
+        : ""
+    }
     <div class="run-notes" id="t-notes"></div>
     <section class="every-phase" aria-labelledby="t-every-heading">
       <h2 class="section-title" id="t-every-heading">The other phases <span class="count count-wrap">a title shows its phase above</span></h2>
@@ -1081,18 +1224,23 @@ async function renderTimings() {
   $("#t-notes").innerHTML = $("#notes").innerHTML;
   if (!groups.length) {
     // no engine and path of the choice in the run, e.g. a run of the corpora without native paths
+    const kind = state.paths === "native" ? "native" : "Python";
+    // a dataset of the run apart from the corpora which has them, e.g. its native benchmark
+    const apart = pooled ? datasets.find((d) => !pool.members.includes(d.id) && d.groups.some((g) => matchesPaths(g, state.paths))) : null;
     const benchmark = data.runs.find((r) => r.kind === "benchmark");
     const link = benchmark ? stateToSearch({ ...state, run: benchmark.id, corpus: "", ref: "", sel: "", hide: [] }) : "";
-    $("#t-hero").innerHTML = `<div class="hero-na"><p><strong>This run has no ${state.paths === "native" ? "native" : "Python"} path.</strong> ${
-      state.paths === "native" ? "The native paths (the Rust crates of sbmlsim-core, the C++ of roadrunner and AMICI) are measured by the native benchmark." : ""
-    }</p><p>${link ? `<a href="${escape(link)}" data-run="${escape(benchmark.id)}">Open the latest run of the benchmark</a> or ` : ""}<button type="button" class="linkish" data-paths="all">show all paths</button>.</p></div>`;
-    for (const id of ["#t-hero-na", ".t-stats", ".every-phase", "#t-definitions", "#t-table"]) $(id)?.remove();
+    $("#t-hero").innerHTML = apart
+      ? `<div class="hero-na"><p><strong>The corpora of this run have no ${kind} path.</strong> ${escape(datasetLabel(apart.id))} has them, measured apart from the corpora.</p><p><button type="button" class="linkish" data-corpus="${escape(apart.id)}">Show ${escape(datasetLabel(apart.id))}</button> or <button type="button" class="linkish" data-paths="all">show all paths</button>.</p></div>`
+      : `<div class="hero-na"><p><strong>This run has no ${kind} path.</strong> ${
+          state.paths === "native" ? "The native paths (the Rust crates of sbmlsim-core, the C++ of roadrunner and AMICI) are measured by the native benchmark." : ""
+        }</p><p>${link ? `<a href="${escape(link)}" data-run="${escape(benchmark.id)}">Open the latest run of the benchmark</a> or ` : ""}<button type="button" class="linkish" data-paths="all">show all paths</button>.</p></div>`;
+    for (const id of ["#t-hero-na", ".t-stats", ".t-corpora", ".every-phase", "#t-definitions", "#t-table"]) $(id)?.remove();
     renderSelection();
     return;
   } else if (comparison.series.length) {
     showPhaseFigures(view, comparison, "t-dist", "t-scatter", false);
   } else {
-    $("#t-hero").innerHTML = `<div class="hero-na"><p><strong>${escape(phaseTitle)}</strong> has no time of its own in ${escape(datasetLabel(chosen.id))} for the engines and paths of the choice.</p><p>${heroNa}</p></div>`;
+    $("#t-hero").innerHTML = `<div class="hero-na"><p><strong>${escape(phaseTitle)}</strong> has no time of its own in ${escape(pooled ? "the corpora" : datasetLabel(chosen.id))} for the engines and paths of the choice.</p><p>${heroNa}</p></div>`;
   }
   $("#t-hero-na").innerHTML = comparison.series.length ? heroNa : "";
   for (const { phase: p, comparison: c } of others) {
@@ -1181,8 +1329,8 @@ function renderHistory() {
     })
     .join("");
   const runHeads = series.runs.map((run) => `<th scope="col" class="num">${escape(run.created.slice(0, 10))}</th>`).join("");
-  $("#panel").innerHTML = `${datasetNote(state.corpus)}
-    <div class="panel-bar"><p>The models which pass per engine and path in every run${state.corpus || state.engine || state.path ? ", for the filters" : ""}: a colour and a marker per engine, a line per path; the table below lists every series at every run.</p></div>
+  $("#panel").innerHTML = `${datasetNote(corpusFilter(state))}
+    <div class="panel-bar"><p>The models which pass per engine and path in every run${corpusFilter(state) || state.engine || state.path ? ", for the filters" : ""}: a colour and a marker per engine, a line per path; the table below lists every series at every run.</p></div>
     <div class="figure" id="history-figure"><p class="figure-placeholder">Drawing the history…</p></div>
     <h3 class="section-title runs-title" id="series-heading">Passed per run</h3>
     <div class="table-wrap" tabindex="0" role="region" aria-labelledby="series-heading">
@@ -1217,8 +1365,8 @@ async function renderResults() {
   const sorted = sortRows(filtered, state.sort, state.dir);
   const { rows, page, pages } = pageOf(sorted, state.page);
   state.page = page;
-  const showDataset = !state.corpus;
-  $("#panel").innerHTML = `${datasetNote(state.corpus)}${overviewHtml(filtered)}
+  const showDataset = !corpusFilter(state);
+  $("#panel").innerHTML = `${datasetNote(corpusFilter(state))}${overviewHtml(filtered)}
     <h2 class="section-title">Agreement</h2>
     <div class="panel-bar">${pager(page, pages, filtered.length)}</div>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Agreement">${agreementTable(rows, filtered, showDataset)}</div>`;
@@ -1513,6 +1661,11 @@ function bind() {
       if (state[name] !== value) update({ [name]: value, ...(name === "paths" ? { ref: "" } : {}) }, false, focus);
       return;
     }
+    const corpusButton = event.target.closest("[data-corpus]");
+    if (corpusButton) {
+      update({ corpus: corpusButton.dataset.corpus, sel: "", page: 1, sort: "", dir: "asc" }, false, "#tc-dataset");
+      return;
+    }
     const chip = event.target.closest("[data-series]");
     if (chip) {
       const group = chip.dataset.series;
@@ -1553,7 +1706,10 @@ function bind() {
     if (event.target.id === "tc-ref") {
       update({ ref: event.target.value }, false, "#tc-ref");
     } else if (event.target.id === "tc-dataset") {
-      update({ corpus: event.target.value, sel: "", page: 1, sort: "", dir: "asc" }, false, "#tc-dataset");
+      // the highlight of a bin is of the corpus it was drawn for; a selected model is carried over
+      brushed.models = new Set();
+      brushed.label = "";
+      update({ corpus: event.target.value, sel: carriedSelection(event.target.value), page: 1, sort: "", dir: "asc" }, false, "#tc-dataset");
     }
   });
   document.addEventListener("keydown", (event) => {
