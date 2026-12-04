@@ -134,6 +134,10 @@ def test_the_page_names_the_run_it_was_written_from() -> None:
     # the times of the first and the last measurement, as `measured` of run.json
     assert f"{first[:10]} {first[11:16]} to {last[11:16]} UTC" in text
     assert f"the CPUs {conditions['cpus']}" in text
+    assert "after its wait for a quiet machine" in text
+    unverified = heads.run_markdown(release, {"cpus": conditions["cpus"]}, engines)
+    assert f"the CPUs {conditions['cpus']}" in unverified
+    assert "quiet machine" not in unverified
     for name, entry in engines["versions"].items():
         assert f"{name} {entry['version']}" in text
     # a run which records the id of its workflow run is named by it

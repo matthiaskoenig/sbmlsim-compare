@@ -1,11 +1,11 @@
 {
   "package": "sbmlsim-core",
-  "version": "0.67.0",
-  "integrity": "sha512-pp+zLxu5Mwhc6J8FhY7eSX64M5aWcja4+xBf5FCTjmfbwc8vgiFGL9kRr81NGGsW9uKoNP0gtQdzF5KeqozWQg==",
+  "version": "0.69.1",
+  "integrity": "sha512-XYGvt2brgQUN81qT2GXfNtBLosy7Q4fz4pFPjJjxB4h7tkH2oXEduR3/a6lzRVGCLd9eWYbU5gMZHMzUorzYyQ==",
   "files": {
     "plot.mjs": "3d131772ca46f895f679c721905b2bdf7401ecc823e4beab93ea72842c2fbac0",
     "figure.mjs": "2e8be467557da660244cef908db29037f2c6adbb8107bea8940e381056b9dca8",
-    "plot.wasm": "0b34b97449c00d92beb727348c3ab4f2278cd55b9f0848f075174541c8d9f6a8",
+    "plot.wasm": "35a8016fab7b8d39cd578e6bd2433eff5b31fd9f059769949ad8863d8499b487",
     "LICENSE": "9b4452ddb1d6f89f5e50e765e1d5eec8bd845a1333ffc2987e7e296f22ab978b"
   }
 }

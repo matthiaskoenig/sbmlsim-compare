@@ -459,6 +459,14 @@ def test_the_note_of_the_timings_names_the_runner_of_the_measurements(
     assert "GitHub Actions" in both and "a local machine" in both
 
 
+def test_a_run_with_mixed_cpu_affinity_has_provisional_timings() -> None:
+    machines = [
+        {"runner": "local", "cpus": 4, "affinity": "0-1"},
+        {"runner": "local", "cpus": 4, "affinity": "0-3"},
+    ]
+    assert "provisional" in publish.timings_note_of(machines)
+
+
 def test_a_run_of_the_benchmark_is_published_as_its_kind_and_pinned(
     tmp_path: Path,
 ) -> None:
@@ -481,11 +489,15 @@ def test_a_run_of_the_benchmark_is_published_as_its_kind_and_pinned(
     assert len(run["machines"]) == 1
     assert "load" not in run["machines"][0]
     assert "pinned to the CPUs 120-127" in run["notes"]["timings"]
+    assert "wait" not in run["notes"]["timings"]
     index = json.loads((tmp_path / "published" / "index.json").read_text())
     assert index["runs"][-1]["kind"] == "benchmark"
     # a run of the corpora is its kind too, and a kind is one of the kinds
+    ordinary = _corpus_run()
+    for document in ordinary:
+        document["environment"]["machine"].pop("affinity", None)
     corpora = publish.publish(
-        [_write(_corpus_run(), tmp_path / "corpora")],
+        [_write(ordinary, tmp_path / "corpora")],
         tmp_path / "published",
         "78",
         created=_created(30),

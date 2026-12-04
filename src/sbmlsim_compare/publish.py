@@ -193,26 +193,20 @@ def timings_note_of(machines: Sequence[Mapping[str, Any]]) -> str:
             named.append(text)
         where = " and ".join(named)
     named = [machine for machine in machines if machine.get("runner")]
-    pinned = sorted(
-        {
-            str(machine["affinity"])
-            for machine in named
-            if machine.get("affinity")
-            and len(parse_cpus(str(machine["affinity"])))
-            < int(machine.get("cpus") or 0)
-        }
-    )
-    if named and pinned and all(machine.get("affinity") for machine in named):
+    pinned = [
+        str(machine["affinity"])
+        for machine in named
+        if machine.get("affinity")
+        and len(parse_cpus(str(machine["affinity"]))) < int(machine.get("cpus") or 0)
+    ]
+    if named and len(pinned) == len(named):
         return (
             f"The timings are measured on {where}, pinned to the CPUs "
-            f"{' or '.join(pinned)}, after the run waited for those CPUs and their "
-            "siblings to be idle and the load of the machine to be low; the load "
-            "of every measurement is recorded with it (docs/benchmarks.md, The run)."
+            f"{' or '.join(sorted(set(pinned)))}."
         )
     return (
-        f"The timings are provisional: they are measured on {where}, not idle "
-        "and not pinned, one model after the other in a pool of processes; the "
-        "speed benchmarks run on a fixed machine (docs/benchmarks.md, The run)."
+        f"The timings are provisional. The measurements on {where} do not all "
+        "record a restricted CPU affinity."
     )
 
 

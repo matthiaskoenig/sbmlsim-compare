@@ -474,6 +474,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "fastrand"
+version = "2.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1227,8 +1233,8 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "sbmlsim-abi"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1236,8 +1242,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-codegen"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "sbmlsim-abi",
  "sbmlsim-ir",
@@ -1260,8 +1266,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-compiler"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "sbmlsim-abi",
  "sbmlsim-codegen",
@@ -1272,16 +1278,16 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-csolvers"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "sbmlsim-engine"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "rand_pcg",
  "sbmlsim-abi",
@@ -1290,21 +1296,24 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-host"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "anyhow",
  "sbmlsim-abi",
+ "sbmlsim-compiler",
  "sbmlsim-engine",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
  "wasmtime",
 ]
 
 [[package]]
 name = "sbmlsim-ir"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "libm",
  "sbmlsim-abi",
@@ -1319,16 +1328,16 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-mathlib"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "sbmlsim-sbml"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "roxmltree",
  "thiserror 2.0.21",
@@ -1336,13 +1345,13 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-structural"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 
 [[package]]
 name = "sbmlsim-units"
-version = "0.67.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.67.0#b1e344606fa3f5c6e6a685409bcba25bad75c108"
+version = "0.69.1"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.69.1#bf423b47ad34bfe4f71e9f5887e35e37c991732f"
 dependencies = [
  "libm",
  "thiserror 2.0.21",
@@ -1513,6 +1522,19 @@ name = "target-lexicon"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
+
+[[package]]
+name = "tempfile"
+version = "3.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+dependencies = [
+ "fastrand",
+ "getrandom 0.3.4",
+ "once_cell",
+ "rustix",
+ "windows-sys",
+]
 
 [[package]]
 name = "termcolor"

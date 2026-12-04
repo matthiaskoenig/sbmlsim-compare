@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T12:20:58+00:00",
+ "created": "2026-12-04T21:53:49+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -146,25 +146,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.05135002359747887,
+   "median": 0.02364394500000344,
    "rounds": [
-    0.053327301517128944,
-    0.04796416452154517,
-    0.04864092916250229,
-    0.05135002359747887,
-    0.052044388838112354
+    0.02364394500000344,
+    0.023680357000557706,
+    0.023945982498844387,
+    0.02272617199923843,
+    0.02281234600013704
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0019010133109986782,
+   "median": 0.0015814444996067323,
    "rounds": [
-    0.0019222134724259377,
-    0.00187577772885561,
-    0.0019420422613620758,
-    0.0019010133109986782,
-    0.0018418878316879272
+    0.001648561001275084,
+    0.001519173498309101,
+    0.0014958114988985471,
+    0.0015814444996067323,
+    0.0016868350012373412
    ],
    "calls": 20,
    "warmups": 3
@@ -178,15 +178,15 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "6.8.0-139-generic",
+   "release": "7.0.0-44-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 256,
+   "cpus": 20,
    "libc": "glibc",
    "runner": "local",
    "cpu": {
-    "vendor": "AuthenticAMD",
-    "model": "AMD EPYC 7763 64-Core Processor",
+    "vendor": "GenuineIntel",
+    "model": "12th Gen Intel(R) Core(TM) i7-12700",
     "features": [
      "sse4_2",
      "avx",
@@ -194,16 +194,18 @@
      "fma"
     ]
    },
-   "affinity": "0-255",
-   "load": 106.67
+   "affinity": "0-3",
+   "load": 5.57
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.68.0",
-   "sbmlsim-core": "0.67.0",
+   "sbmlsim": "0.69.5",
+   "sbmlsim-core": "0.69.1",
    "libroadrunner": "2.12.0.dev757",
    "python-copasi": "4.49.312",
    "amici": null,
+   "libopencor": "2.20261202.0",
+   "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
    "petab": "0.10.0",
@@ -215,7 +217,9 @@
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
-    "editable": true
+    "editable": true,
+    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "dirty": true
    }
   }
  },
@@ -226,7 +230,7 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "c0a860e188e712965ad1a472a593fbc8a16b8a197a3171a7cf31bccacea1c7fa"
+  "sha256": "1dc08fce5814c0acbd63ec4862608e61b218a65dbd50716bc6f09ce0a18477f4"
  },
  "outputs": {
   "timed": {

@@ -257,7 +257,9 @@ def run_markdown(
     loads = run.loads()
     start = (conditions or {}).get("load")
     if cpus:
-        text += f", pinned to the CPUs {cpus} after its wait for a quiet machine"
+        text += f", pinned to the CPUs {cpus}"
+        if conditions and conditions.get("quiet") is True:
+            text += " after its wait for a quiet machine"
     if start:
         text += (
             f": the load average of the last minute was {start[0]:g} when the "
