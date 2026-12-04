@@ -21,6 +21,7 @@
 #   OUT/conditions.json    the CPUs, the load and every look of the wait, before the measurement
 #   OUT/conditions-models.json   the same before every model of the engine benchmark
 #   OUT/conditions-native.json   the same before the native benchmark
+#   OUT/conditions-native-cpp.json   the same before its native paths, after the AMICI harnesses
 #   OUT/after.json         the conditions after it
 #   OUT/uv.lock, OUT/Cargo.lock   the exact versions the run measured
 #
@@ -202,14 +203,17 @@ pinned uv run --no-sync python -m sbmlsim_compare.benchmark --workers "$workers"
     --conditions "$out/conditions-models.json"
 
 step "the native benchmark: the Python paths, Rust, the C++ of roadrunner, of AMICI and of OpenCOR"
-# the harnesses of AMICI and of OpenCOR are built before the wait, so their compilation is no part
-# of a timing and loads no CPU the measurement runs on
-uv run --no-sync python -m sbmlsim_compare native amici "$out/tasks" --out "$out/native" \
-    --build "$BENCHMARK_CACHE/amici" --build-only
+# the harnesses are built before a wait, so their compilation is no part of a timing and loads no
+# CPU the measurement runs on: the ones of OpenCOR before the first wait, the ones of AMICI, which
+# replay the calls the Python path of AMICI made and so need its measurements, after it and before
+# a second wait
 uv run --no-sync python -m sbmlsim_compare native opencor "$out/tasks" --out "$out/native" \
     "${opencor_option[@]}" --build "$BENCHMARK_CACHE/opencor/build" --build-only
 wait_quiet "$out/conditions-native.json"
 pinned uv run --no-sync python -m sbmlsim_compare native python "$out/tasks" --out "$out/native"
+uv run --no-sync python -m sbmlsim_compare native amici "$out/tasks" --out "$out/native" \
+    --build "$BENCHMARK_CACHE/amici" --build-only
+wait_quiet "$out/conditions-native-cpp.json"
 pinned "$CARGO_TARGET_DIR/release/sbmlsim-compare-native" --out "$out/native" "$out/tasks"
 pinned native/cpp/build/sbmlsim-compare-cpp --out "$out/native" "$out/tasks"
 pinned uv run --no-sync python -m sbmlsim_compare native amici "$out/tasks" --out "$out/native" \
