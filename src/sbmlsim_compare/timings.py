@@ -166,6 +166,24 @@ PHASE_TABLE: Final[dict[str, dict[str, dict[str, dict[str, Any]]]]] = {
                 "what": "the generation and the build of the C++ of the model are not measured",
             },
         },
+        "opencor/*": {
+            "compile": {
+                "not": NOT_SEPARABLE,
+                "what": "libOpenCOR generates and compiles the code of the model inside its load, the instantiation of the CellML",
+            },
+            "load": {
+                "sum": ["load"],
+                "what": "the conversion of the SBML to CellML by sbml2cellml (convert) and the load of the CellML in libOpenCOR with its instantiation, which compiles the model (instantiate); every load converts and compiles, there is no cache",
+            },
+            "simulate": {
+                "sum": ["simulate"],
+                "what": "the segments of the plan integrated by libOpenCOR, runs of its uniform time course",
+            },
+            "compile_load": {
+                "sum": ["load"],
+                "what": "the load, which converts and compiles the model",
+            },
+        },
         "*": {
             "compile": {"sum": ["compile"], "what": "the compilation of the model"},
             "load": {"sum": ["load"], "what": "the load of the model"},
@@ -177,6 +195,24 @@ PHASE_TABLE: Final[dict[str, dict[str, dict[str, dict[str, Any]]]]] = {
         },
     },
     "cold": {
+        "opencor/*": {
+            "compile": {
+                "not": NOT_SEPARABLE,
+                "what": "libOpenCOR generates and compiles the code of the model inside its load, the instantiation of the CellML",
+            },
+            "load": {
+                "sum": ["load"],
+                "what": "the one load of the model: the conversion of the SBML to CellML by sbml2cellml (convert) and the load of the CellML in libOpenCOR, which compiles it (instantiate), as every load of OpenCOR",
+            },
+            "simulate": {
+                "sum": ["simulate"],
+                "what": "the first simulation of the loaded model",
+            },
+            "compile_load": {
+                "sum": ["load"],
+                "what": "the one load of the model, which converts and compiles it",
+            },
+        },
         "amici/*": {
             "compile": {
                 "not": NOT_SEPARABLE,
