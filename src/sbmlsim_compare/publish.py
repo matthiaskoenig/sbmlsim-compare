@@ -39,11 +39,20 @@ The models of the latest `KEEP_MODELS` runs are published; an older run
 keeps its `run.json` and its summaries, which every run keeps for good.
 
 The result of a measurement is the outcome of its corpus, the word of its
-baseline (`pass`, `differs`, `not_read`, ...); the native benchmark records
-none, so a measurement of it is `pass` when every agreement it carries passed,
-`unstable` when an agreement which failed is listed as unstable by its
-baseline (`agreement.<name>.unstable`, the reason, which is its message), and
-`differs` otherwise.
+baseline (`pass`, `differs`, `not_read`, ...); the native benchmark and the
+Python benchmark of the engines record none, so a measurement of them which
+ran is `pass` when every agreement it carries passed, `unstable` when an
+agreement which failed is listed as unstable by its baseline
+(`agreement.<name>.unstable`, the reason, which is its message), and `differs`
+otherwise.
+
+Every row of a summary also has the phases of the comparison of the engines,
+`p:<phase>` (compile, load, simulate and the sums load + simulate and compile
++ load + simulate, `sbmlsim_compare.timings`), each the sum of the medians of
+the measured phases it is defined by, not measured as one, and the summary
+their definitions for every engine and path, the times relative to sbmlsim-core
+through Python and the trend of every phase over the size of the models
+(`phases`, `timing_phases`).
 """
 
 from __future__ import annotations
@@ -62,6 +71,7 @@ from typing import Any, Final
 import numpy as np
 
 from sbmlsim_compare import measurement as m
+from sbmlsim_compare import timings as tp
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.corpora.timecourse import TIMECOURSE_COLUMNS, shown_columns
 from sbmlsim_compare.machine import parse_cpus
@@ -231,7 +241,7 @@ def model_key(model_id: str) -> str:
 def result_of(document: Mapping[str, Any]) -> str:
     """Get the result of a measurement, see the module."""
     status = document["status"]
-    if "task" not in document:
+    if "task" not in document and (status.get("outcome") or status["code"] != m.OK):
         return str(status.get("outcome") or status["code"])
     if status["code"] != m.OK:
         return str(status.get("outcome") or status["code"])
@@ -643,23 +653,34 @@ def _summary(
     phases = _ordered_phases(
         p.removeprefix("t:") for e in entries for p in e.row if p.startswith("t:")
     )
-    columns = [*SUMMARY_COLUMNS, *(f"t:{p}" for p in phases)]
+    columns = [
+        *SUMMARY_COLUMNS,
+        *(f"t:{p}" for p in phases),
+        *(f"p:{p}" for p in tp.PHASES),
+    ]
     models = sorted({e.model for e in entries})
     index = {model: k for k, model in enumerate(models)}
+    first = entries[0]
+    kind = "native" if dataset.startswith("native-") else "corpus"
+    timing = timing_phases(dataset, first.corpus, kind, entries, sizes)
     rows = []
     for entry in sorted(
         entries, key=lambda e: (index[e.model], *_sort_key(e.engine, e.path))
     ):
-        values = {**entry.row, "model": index[entry.model]}
+        values = {
+            **entry.row,
+            **timing["times"][(entry.model, entry.engine, entry.path)],
+            "model": index[entry.model],
+        }
         rows.append([values.get(c) for c in columns])
-    first = entries[0]
     content: dict[str, Any] = {
         "contract": SUMMARY_CONTRACT,
         "dataset": dataset,
         "corpus": first.corpus,
-        "kind": "native" if dataset.startswith("native-") else "corpus",
+        "kind": kind,
         "version": first.version,
         "columns": columns,
+        "phases": timing["phases"],
         "models": [
             {
                 "id": model,
@@ -674,6 +695,90 @@ def _summary(
     if dataset in DATASET_NOTES:
         content["note"] = DATASET_NOTES[dataset]
     return content
+
+
+def timing_phases(
+    dataset: str,
+    corpus: str,
+    kind: str,
+    entries: Sequence[_Entry],
+    sizes: Mapping[tuple[str, str], dict[str, int]],
+) -> dict[str, Any]:
+    """Get the phases of the comparison of a dataset (`sbmlsim_compare.timings`).
+
+    Args:
+        dataset: the dataset.
+        corpus: its corpus.
+        kind: its kind, `corpus` or `native`.
+        entries: its measurements.
+        sizes: the size of every model by its dataset and id (`model_sizes`).
+
+    Returns:
+        `times`, the time of every phase of a measurement as `p:<phase>` by
+        its model, engine and path, and `phases`: `table` (`warm` or `cold`),
+        `order` (the phases), `labels`, `reference` (the engine and path the
+        relative times are taken against), `definitions` (every phase of every
+        engine and path, `timings.phase_definitions`), `relative` (the models,
+        geometric mean and median of the times relative to the reference, by
+        phase and series, the reference itself left out) and `trends` (the
+        least squares line of the time over the size of the models in log-log
+        space, by phase and series, `timings.trend`).
+    """
+    table = tp.table_of(corpus, kind)
+    times: dict[tuple[str, str, str], dict[str, float | None]] = {}
+    measured: dict[tuple[str, str], list[dict[str, float | None]]] = defaultdict(list)
+    ordered = sorted(entries, key=lambda e: _sort_key(e.engine, e.path))
+    for entry in ordered:
+        raw = {
+            k.removeprefix("t:"): v for k, v in entry.row.items() if k.startswith("t:")
+        }
+        measured[(entry.engine, entry.path)].append(raw)
+        phases = tp.phase_times(raw, tp.entry_of(table, entry.engine, entry.path))
+        times[(entry.model, entry.engine, entry.path)] = {
+            f"p:{p}": v for p, v in phases.items()
+        }
+    definitions = tp.phase_definitions(table, measured)
+    series = list(definitions)
+    by_series: dict[str, dict[str, dict[str, float | None]]] = {
+        s: {p: {} for p in tp.PHASES} for s in series
+    }
+    for (model, engine, path), phases in times.items():
+        for p in tp.PHASES:
+            by_series[f"{engine}/{path}"][p][model] = phases[f"p:{p}"]
+    relative: dict[str, dict[str, Any]] = {}
+    trends: dict[str, dict[str, Any]] = {}
+    for p in tp.PHASES:
+        reference = by_series.get(tp.REFERENCE, {}).get(p, {})
+        relative[p] = {
+            s: tp.relative_stats(tp.relative_times(by_series[s][p], reference).values())
+            for s in series
+            if s != tp.REFERENCE and reference
+        }
+        trends[p] = {}
+        for s in series:
+            points = []
+            for model, value in by_series[s][p].items():
+                size = sizes.get((dataset, model))
+                count = (size or {}).get("species", 0) + (size or {}).get(
+                    "parameters", 0
+                )
+                if value is not None and count > 0:
+                    points.append((float(count), value))
+            fit = tp.trend(points)
+            if fit is not None:
+                trends[p][s] = fit
+    return {
+        "times": times,
+        "phases": {
+            "table": table,
+            "order": list(tp.PHASES),
+            "labels": dict(tp.PHASE_LABELS),
+            "reference": tp.REFERENCE,
+            "definitions": definitions,
+            "relative": relative,
+            "trends": trends,
+        },
+    }
 
 
 def _counts(entries: Iterable[_Entry]) -> dict[str, list[int]]:

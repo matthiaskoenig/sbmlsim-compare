@@ -11,6 +11,7 @@ import pytest
 
 from sbmlsim_compare import cli, publish
 from sbmlsim_compare import measurement as m
+from sbmlsim_compare import timings as tp
 from sbmlsim_compare.corpora.timecourse import record_timecourses
 from sbmlsim_compare.native.outputs import encode
 
@@ -550,3 +551,141 @@ def test_the_engines_of_an_environment_are_its_exact_versions_and_sources() -> N
     )
     with pytest.raises(ValueError, match="Unknown engines"):
         m.engines_record("nightly")
+
+
+def _benchmark(engine: str, model: str, size: int, timings: dict[str, float]) -> dict:
+    """A measurement of the Python benchmark of the engines, without an outcome."""
+    document = m.measurement(
+        corpus="benchmark",
+        corpus_version="1",
+        model_id=model,
+        source=f"{model}.xml",
+        sha256=None,
+        simulation={"kind": "timecourse", "start": 0.0, "end": 10.0},
+        engine=engine,
+        status=m.status(m.OK),
+        timings={phase: m.timing([value], calls=1) for phase, value in timings.items()},
+        agreement_core=None
+        if engine == "core"
+        else {
+            "max_abs": 0.0,
+            "max_rel": 0.0,
+            "worst": None,
+            "criterion": {"kind": "scaled", "relative": 1e-6},
+            "passed": True,
+        },
+    )
+    document["model"]["size"] = {
+        "species": size,
+        "parameters": size,
+        "compartments": 1,
+        "reactions": 1,
+        "events": 0,
+    }
+    return document
+
+
+def test_the_phases_of_the_comparison_are_published_with_their_sums(
+    tmp_path: Path,
+) -> None:
+    # the core separates every phase, roadrunner compiles in its first load;
+    # the sizes 5, 50 and 500 give the core a time growing with the size and
+    # roadrunner twice its time on every model
+    documents = []
+    for model, size in (("a", 5), ("b", 50), ("c", 500)):
+        scale = size / 5
+        documents.append(
+            _benchmark(
+                "core",
+                model,
+                size,
+                {
+                    "compile": 0.004 * scale,
+                    "load": 0.001 * scale,
+                    "instantiate": 0.0005,
+                    "simulate": 0.002 * scale,
+                },
+            )
+        )
+        documents.append(
+            _benchmark(
+                "roadrunner",
+                model,
+                size,
+                {
+                    "load": 0.003 * scale,
+                    "first_compile": 0.05 * scale,
+                    "simulate": 0.004 * scale,
+                },
+            )
+        )
+    published = publish.publish(
+        [_write(documents, tmp_path / "in")],
+        tmp_path / "published",
+        "80",
+        created=_created(29),
+        kind="benchmark",
+    )
+    summary = json.loads(
+        (published.directory / "summary" / "benchmark.json").read_text()
+    )
+    rows = [dict(zip(summary["columns"], row, strict=True)) for row in summary["rows"]]
+    # a measurement which ran without an outcome passes with its agreements
+    assert {row["result"] for row in rows} == {"pass"}
+    core = next(r for r in rows if r["engine"] == "core" and r["model"] == 0)
+    assert core["p:compile"] == pytest.approx(0.004)
+    assert core["p:load"] == pytest.approx(0.001)
+    assert core["p:simulate"] == pytest.approx(0.002)
+    assert core["p:load_simulate"] == pytest.approx(0.003)
+    assert core["p:compile_load_simulate"] == pytest.approx(0.007)
+    roadrunner = next(
+        r for r in rows if r["engine"] == "roadrunner" and r["model"] == 0
+    )
+    assert roadrunner["p:compile"] is None
+    assert roadrunner["p:compile_load_simulate"] == pytest.approx(0.054)
+    phases = summary["phases"]
+    assert phases["table"] == "warm"
+    assert phases["order"] == list(tp.PHASES)
+    assert phases["reference"] == "core/python"
+    definitions = phases["definitions"]
+    assert definitions["core/python"]["compile_load_simulate"] == {
+        "sum": ["compile", "load", "simulate"]
+    }
+    assert definitions["roadrunner/python"]["compile"]["not"] == "separable"
+    assert definitions["roadrunner/python"]["compile_load_simulate"] == {
+        "sum": ["first_compile", "simulate"]
+    }
+    # roadrunner is twice the core on every model, the reference has no row
+    relative = phases["relative"]["simulate"]
+    assert set(relative) == {"roadrunner/python"}
+    assert relative["roadrunner/python"]["models"] == 3
+    assert relative["roadrunner/python"]["geometric_mean"] == pytest.approx(2.0)
+    assert relative["roadrunner/python"]["median"] == pytest.approx(2.0)
+    # the time is proportional to the size (species + parameters): slope 1
+    trend = phases["trends"]["simulate"]["core/python"]
+    assert trend["slope"] == pytest.approx(1.0)
+    assert trend["points"] == 3
+    assert trend["low"] == pytest.approx(10)
+    assert trend["high"] == pytest.approx(1000)
+    assert "roadrunner/python" not in phases["trends"]["compile"]
+
+
+def test_a_corpus_run_has_the_load_and_the_simulation_of_one_call(
+    tmp_path: Path,
+) -> None:
+    published = publish.publish(
+        [_write(_corpus_run(), tmp_path / "in")],
+        tmp_path / "published",
+        "81",
+        created=_created(29),
+    )
+    summary = json.loads(
+        (published.directory / "summary" / "biomodels.json").read_text()
+    )
+    assert summary["phases"]["table"] == "cold"
+    rows = [dict(zip(summary["columns"], row, strict=True)) for row in summary["rows"]]
+    for row in rows:
+        assert row["p:load"] is None
+        assert row["p:simulate"] == pytest.approx(0.002)
+        assert row["p:compile_load_simulate"] == pytest.approx(0.012)
+    assert summary["phases"]["definitions"]["core/python"]["load"]["not"] == "separable"

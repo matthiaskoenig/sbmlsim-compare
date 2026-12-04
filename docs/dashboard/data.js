@@ -107,6 +107,13 @@ export function rowsOf(summary) {
     row.key = model.key;
     row.timecourses = model.timecourses;
     row.size = model.size ?? null;
+    // a measurement which ran without an outcome of its corpus (the Python benchmark of the
+    // engines, published before its result was the one of its agreements) passes when every
+    // agreement it carries passed
+    if (row.result === "ok") {
+      const agreements = ["core", "reference", "python"].map((name) => row[`${name}_passed`]).filter((p) => p != null);
+      row.result = agreements.every(Boolean) ? "pass" : "differs";
+    }
     return row;
   });
 }
@@ -232,16 +239,41 @@ export const DEFAULT_STATE = Object.freeze({
   path: "",
   status: "",
   q: "",
-  tab: "agreement",
+  tab: "timings",
   sort: "",
   dir: "asc",
   page: 1,
   model: null,
   timing: "seconds",
+  paths: "all",
+  phase: "simulate",
+  ref: "",
+  hide: [],
+  sel: "",
 });
 
-/** The tabs of the results. */
-export const TABS = ["agreement", "timings", "history"];
+/** The tabs of the results, the comparison of the run times first. */
+export const TABS = ["timings", "agreement", "history"];
+
+/** The tab of a link which names none: the comparison of the run times. */
+export const DEFAULT_TAB = "timings";
+
+/**
+ * The parameters of the agreement: a link without a tab which has one of them is a link of the
+ * agreement, which was the first tab before the comparison of the run times, so it keeps working.
+ */
+const AGREEMENT_PARAMS = ["engine", "path", "status", "q", "sort", "dir", "page"];
+
+/** The choices of the paths of the timings: native, Python, all. */
+export const PATHS_FILTERS = ["native", "python", "all"];
+
+/** The phases of the timings, the simulation first. */
+export const TIMING_PHASE_ORDER = ["simulate", "load_simulate", "compile_load_simulate", "compile", "load"];
+
+/** The tab a query implies without a `tab`: the agreement for a parameter of it, else the timings. */
+function impliedTab(params) {
+  return AGREEMENT_PARAMS.some((name) => params.get(name)) ? "agreement" : DEFAULT_TAB;
+}
 
 /** The id of a link to the latest run of the speed benchmarks on the releases, e.g. `?run=benchmark`. */
 export const BENCHMARK_RUN = "benchmark";
@@ -342,12 +374,23 @@ export function parseState(search) {
     const value = params.get(name);
     if (value) state[name] = value;
   }
-  if (state.engine && !ENGINES.includes(state.engine)) state.engine = "";
+  if (state.engine && !/^[\w.-]+$/.test(state.engine)) state.engine = "";
   if (state.path && !PATHS.includes(state.path)) state.path = "";
   const tab = params.get("tab");
-  if (TABS.includes(tab)) state.tab = tab;
+  state.tab = TABS.includes(tab) ? tab : impliedTab(params);
   const timing = params.get("timing");
   if (TIMING_SCALES.includes(timing)) state.timing = timing;
+  const paths = params.get("paths");
+  if (PATHS_FILTERS.includes(paths)) state.paths = paths;
+  else if (state.tab === "timings" && state.path) state.paths = state.path === "python" ? "python" : "native";
+  const phase = params.get("phase");
+  if (TIMING_PHASE_ORDER.includes(phase)) state.phase = phase;
+  const ref = params.get("ref");
+  if (ref && /^[\w.-]+\/[\w.-]+$/.test(ref)) state.ref = ref;
+  const hide = params.get("hide");
+  if (hide) state.hide = hide.split(",").filter((g) => /^[\w.-]+\/[\w.-]+$/.test(g));
+  const sel = params.get("sel");
+  if (sel) state.sel = sel;
   if (params.get("dir") === "desc") state.dir = "desc";
   const page = Number.parseInt(params.get("page") ?? "", 10);
   if (Number.isFinite(page) && page > 1) state.page = page;
@@ -367,12 +410,17 @@ export function parseState(search) {
  */
 export function stateToSearch(state) {
   const params = new URLSearchParams();
-  for (const name of ["run", "corpus", "engine", "path", "status", "q", "tab", "timing", "sort", "dir"]) {
+  for (const name of ["run", "corpus", "engine", "path", "status", "q", "tab", "timing", "paths", "phase", "ref", "sort", "dir"]) {
     const value = state[name];
+    if (name === "tab") continue;
     if (value != null && value !== "" && value !== DEFAULT_STATE[name]) params.set(name, value);
   }
+  if (state.hide?.length) params.set("hide", state.hide.join(","));
+  if (state.sel) params.set("sel", state.sel);
   if (state.page > 1) params.set("page", String(state.page));
   if (state.model) params.set("model", `${state.model.dataset}:${state.model.id}`);
+  // the tab where the other parameters do not imply it
+  if (state.tab !== impliedTab(params)) params.set("tab", state.tab);
   const text = params.toString();
   return text ? `?${text}` : "";
 }
@@ -757,402 +805,6 @@ export function historySpec(index, state, width, theme = "light") {
     legend: { scope: "plot", position: "bottom" },
     plots,
   };
-}
-
-/** The phases the timing plots draw, in their order, with the titles of their plots. */
-export const TIMING_PHASES = [
-  { phase: "simulate", title: "Simulation time" },
-  { phase: "load", title: "Load time" },
-];
-
-/** The label of the x axis of the timing plots, the measure of the size of a model. */
-export const SIZE_LABEL = "species + parameters";
-
-/**
- * The size of a model the timing plots draw it at: its species and global parameters, `null`
- * for a model without a recorded size or of none, which a log axis cannot place.
- *
- * @param {object|null} size the `size` of the model of a summary
- * @returns {number|null} the size
- */
-export function modelSize(size) {
-  if (!size) return null;
-  const n = (size.species ?? 0) + (size.parameters ?? 0);
-  return n > 0 ? n : null;
-}
-
-/** The order of an engine and a path, the engine core first. */
-function seriesOrder(a, b) {
-  return ENGINES.indexOf(a.engine) - ENGINES.indexOf(b.engine) || PATHS.indexOf(a.path) - PATHS.indexOf(b.path);
-}
-
-/** The engine and path every time relative to sbmlsim-core is taken against. */
-export const REFERENCE = { engine: "core", path: "python" };
-
-/** The label of the line at 1 of a plot of times relative to sbmlsim-core through python. */
-export const REFERENCE_LABEL = "sbmlsim-core (Python) = 1";
-
-/** The label of the y axis of a plot of times relative to sbmlsim-core. */
-export const RELATIVE_LABEL = "time relative to sbmlsim-core";
-
-/** The key of a model of a dataset. */
-function modelKey(row) {
-  return `${row.dataset}\u0000${row.model}`;
-}
-
-/**
- * The times of sbmlsim-core (`REFERENCE`) of a phase by model: the time of the engine core
- * through python on every model of the rows which has a positive one.
- *
- * @param {object[]} rows the rows, of any datasets; every engine, not only the filtered ones
- * @param {string} phase the phase, e.g. `simulate`
- * @returns {Map<string, number>} the time of the core by dataset and model
- */
-export function referenceTimes(rows, phase) {
-  const times = new Map();
-  for (const row of rows) {
-    if (row.engine !== REFERENCE.engine || row.path !== REFERENCE.path) continue;
-    const t = row[`t:${phase}`];
-    if (t > 0 && Number.isFinite(t)) times.set(modelKey(row), t);
-  }
-  return times;
-}
-
-/**
- * The time of a row relative to the time of sbmlsim-core on the same model and phase:
- * `t(row) / t(sbmlsim-core)`, exactly 1 for the core itself, `null` without either time.
- *
- * @param {object} row a row
- * @param {string} phase the phase
- * @param {Map<string, number>} reference the times of the core (`referenceTimes`)
- * @returns {number|null} the ratio
- */
-export function relativeTime(row, phase, reference) {
-  const t = row[`t:${phase}`];
-  const core = reference.get(modelKey(row));
-  if (!(t > 0) || !Number.isFinite(t) || core == null) return null;
-  return t / core;
-}
-
-/**
- * The geometric mean of ratios, the mean ratios are averaged with: half the time of the core on
- * one model and twice it on another is 1, where the arithmetic mean, 1.25, would make each side
- * slower than the other.
- *
- * @param {number[]} values the ratios, every one positive and finite
- * @returns {number|null} `exp(mean(log(values)))`, exactly 1 for ratios which are all 1, `null`
- *   for no ratio
- */
-export function geometricMean(values) {
-  if (!values.length) return null;
-  if (!values.every((v) => v > 0 && Number.isFinite(v))) throw new RangeError(`no positive ratios: ${values}`);
-  return Math.exp(values.reduce((sum, v) => sum + Math.log(v), 0) / values.length);
-}
-
-/** The native path of every engine which has one, which its Python path is compared with. */
-export const NATIVE_PATHS = { core: "rust", roadrunner: "cpp", amici: "cpp" };
-
-/** The label of the y axis of a plot of the overhead of the Python bindings. */
-export const OVERHEAD_LABEL = "Python ÷ native";
-
-/** The label of the line at 1 of a plot of the overhead of the Python bindings. */
-export const NO_OVERHEAD_LABEL = "no overhead = 1";
-
-/**
- * The phase of the native path of an engine which a phase of its Python path is compared with:
- * the load of sbmlsim-core through python (`load_model`, which finds the model compiled) is the
- * instantiation of the compiled module on its Rust path, every other phase is itself.
- */
-export function nativePhase(engine, phase) {
-  return engine === "core" && phase === "load" ? "instantiate" : phase;
-}
-
-/**
- * The times of the native paths of a phase by model and engine (`NATIVE_PATHS`, `nativePhase`).
- *
- * @param {object[]} rows the rows, every engine and path whatever the filters
- * @param {string} phase the phase of the Python path, e.g. `load`
- * @returns {Map<string, number>} the time of the native path by dataset, model and engine
- */
-export function nativeTimes(rows, phase) {
-  const times = new Map();
-  for (const row of rows) {
-    if (NATIVE_PATHS[row.engine] !== row.path) continue;
-    const t = row[`t:${nativePhase(row.engine, phase)}`];
-    if (t > 0 && Number.isFinite(t)) times.set(`${modelKey(row)}\u0000${row.engine}`, t);
-  }
-  return times;
-}
-
-/**
- * The overhead of the Python bindings of a row of a Python path: its time over the time of the
- * native path of its engine on the same model (`nativeTimes`), `null` for a native row, an engine
- * without a native path or without either time.
- *
- * @param {object} row a row
- * @param {string} phase the phase
- * @param {Map<string, number>} natives the times of the native paths
- * @returns {number|null} `t(python) / t(native)`
- */
-export function overheadRatio(row, phase, natives) {
-  if (row.path !== "python" || !NATIVE_PATHS[row.engine]) return null;
-  const t = row[`t:${phase}`];
-  const native = natives.get(`${modelKey(row)}\u0000${row.engine}`);
-  if (!(t > 0) || !Number.isFinite(t) || native == null) return null;
-  return t / native;
-}
-
-/** The phases of the rows which have an overhead of the Python bindings on some row. */
-export function overheadPhases(rows) {
-  return phasesOf(rows).filter((phase) => {
-    const natives = nativeTimes(rows, phase);
-    return rows.some((row) => overheadRatio(row, phase, natives) != null);
-  });
-}
-
-/**
- * The phases of the rows whose times are compared with sbmlsim-core: the phases both the core
- * through python and another engine or path have a time of, e.g. not the runtime of the core.
- */
-export function relativePhases(rows) {
-  const isReference = (row) => row.engine === REFERENCE.engine && row.path === REFERENCE.path;
-  return phasesOf(rows).filter(
-    (phase) =>
-      rows.some((row) => row[`t:${phase}`] != null && isReference(row)) &&
-      rows.some((row) => row[`t:${phase}`] != null && !isReference(row)),
-  );
-}
-
-/**
- * The points of a timing plot: per engine and path the rows which have a time of the phase and
- * a size, and the rows which are not drawn, counted by engine and path with their results, so a
- * failed or timed-out run is never mixed in silently. With the times of sbmlsim-core
- * (`referenceTimes`) a point is the time relative to the core on its model, and a model without
- * a time of the core is not drawn and counted (`uncored`, its models; `uncoredRows`, its rows).
- *
- * @param {object[]} rows the rows of one dataset (`rowsOf`)
- * @param {string} phase the phase, e.g. `simulate`
- * @param {Map<string, number>|null} [reference] the times of the core, `null` for seconds
- * @returns {{series: {engine: string, path: string, group: string, points: {x: number, y: number, seconds: number, row: object}[]}[],
- *   missing: {engine: string, path: string, count: number, results: Object<string, number>}[], unsized: number, drawn: number,
- *   uncored: number, uncoredRows: number, means: {engine: string, path: string, group: string, mean: number, models: number}[]}}
- */
-export function timingPoints(rows, phase, reference = null) {
-  // a ratio of a row: relative to the times of the core of a map, or of a function
-  const ratioOf =
-    typeof reference === "function" ? reference : reference ? (row) => relativeTime(row, phase, reference) : null;
-  const series = new Map();
-  const missing = new Map();
-  const uncored = new Set();
-  let uncoredRows = 0;
-  let unsized = 0;
-  let drawn = 0;
-  for (const row of rows) {
-    const group = `${row.engine}/${row.path}`;
-    const seconds = row[`t:${phase}`];
-    if (seconds == null || !(seconds > 0)) {
-      if (!missing.has(group)) missing.set(group, { engine: row.engine, path: row.path, count: 0, results: {} });
-      const entry = missing.get(group);
-      entry.count += 1;
-      entry.results[row.result] = (entry.results[row.result] ?? 0) + 1;
-      continue;
-    }
-    const x = modelSize(row.size);
-    if (x == null) {
-      unsized += 1;
-      continue;
-    }
-    const y = ratioOf ? ratioOf(row) : seconds;
-    if (y == null) {
-      uncored.add(row.model);
-      uncoredRows += 1;
-      continue;
-    }
-    if (!series.has(group)) series.set(group, { engine: row.engine, path: row.path, group, points: [] });
-    series.get(group).points.push({ x, y, seconds, row });
-    drawn += 1;
-  }
-  const sorted = [...series.values()].sort(seriesOrder);
-  return {
-    series: sorted,
-    missing: [...missing.values()].sort(seriesOrder),
-    unsized,
-    drawn,
-    uncored: uncored.size,
-    uncoredRows,
-    means: reference
-      ? sorted.map((s) => ({
-          engine: s.engine,
-          path: s.path,
-          group: s.group,
-          mean: geometricMean(s.points.map((p) => p.y)),
-          models: s.points.length,
-        }))
-      : [],
-  };
-}
-
-/**
- * The height of a timing plot on a page of a width, its title, axes and panel; a plot of a few
- * models, e.g. the models of the native benchmark, is lower.
- */
-export function timingPlotHeight(width, models = Infinity) {
-  const height = width < 560 ? 460 : width < 880 ? 480 : 580;
-  return models < FEW_MODELS ? Math.round(height * 0.66) : height;
-}
-
-/** The models below which a timing plot is lower. */
-const FEW_MODELS = 20;
-
-/**
- * The marker of an engine and a path in a timing plot: the shape of the engine, a native path
- * hollow, smaller on a narrow page, where the points of a corpus lie closer.
- */
-function timingMarker(engine, path, theme, width) {
-  const color = engineColor(engine, theme);
-  const type = ENGINE_MARKERS[engine]?.type ?? "circle";
-  const base = width < 560 ? 5 : width < 880 ? 6 : 7;
-  // a triangle and a diamond cover less than a circle of their size
-  const size = type === "circle" || type === "square" ? base : base + 1.5;
-  return path === "python"
-    ? { type, size, fill: color, edge: color, edge_width: 1 }
-    : { type, size, fill: "none", edge: color, edge_width: 1.5 };
-}
-
-/**
- * The timing plots of the rows of one dataset: a plot per phase of `TIMING_PHASES` the rows
- * have a time of, each with its points (`timingPoints`), in seconds or relative to sbmlsim-core.
- *
- * @param {object[]} rows the rows of one dataset
- * @param {"seconds"|"relative"} [scale] the scale of the times
- * @param {object[]} [all] the rows the times of sbmlsim-core are read from, every row of the
- *   dataset whatever the filters, so a filter of an engine keeps its times relative to the core
- * @returns {{id: string, phase: string, title: string, scale: string, data: object}[]} the plots
- */
-export function timingPlots(rows, scale = "seconds", all = rows) {
-  // the overhead of the bindings is a ratio of the Python path of an engine with a native path
-  const shown = scale === "overhead" ? rows.filter((row) => row.path === "python" && NATIVE_PATHS[row.engine]) : rows;
-  return TIMING_PHASES.filter(({ phase }) => shown.some((row) => row[`t:${phase}`] != null)).map(({ phase, title }) => {
-    let reference = null;
-    if (scale === "relative") reference = referenceTimes(all, phase);
-    if (scale === "overhead") {
-      const natives = nativeTimes(all, phase);
-      reference = (row) => overheadRatio(row, phase, natives);
-    }
-    return { id: `timing-${phase}`, phase, title, scale, data: timingPoints(shown, phase, reference) };
-  });
-}
-
-/**
- * The figure of a timing plot: the time of every measurement over the size of its model, both
- * on log axes; a colour and a marker per engine, a native path hollow, the engine core drawn on
- * top and listed first.
- *
- * @param {{id: string, phase: string, title: string, data: object}} plot a plot of `timingPlots`
- * @param {number} width the width in pixels
- * @param {"light"|"dark"} theme the theme the colours are for
- * @returns {object|null} the `figure/1` spec, `null` for a plot without a point
- */
-export function timingSpec(plot, width, theme = "light") {
-  const { series, drawn } = plot.data;
-  if (!drawn) return null;
-  const overhead = plot.scale === "overhead";
-  const relative = plot.scale === "relative" || overhead;
-  const rule = relative
-    ? [
-        {
-          id: `${plot.id}/reference`,
-          kind: "rule",
-          label: overhead ? NO_OVERHEAD_LABEL : REFERENCE_LABEL,
-          legend: "reference",
-          axis: "y",
-          orientation: "horizontal",
-          value: 1,
-          style: { color: theme === "dark" ? "#a3a9b2" : "#555b65", opacity: 1, line: { type: "dashed", width: 1.25 } },
-          z: -1,
-        },
-      ]
-    : [];
-  return {
-    contract: "figure/1",
-    width: Math.max(240, Math.floor(width)),
-    height: timingPlotHeight(width, new Set(series.flatMap((s) => s.points.map((p) => p.row.model))).size),
-    grid: { rows: 1, columns: 1 },
-    legend: { scope: "plot", position: "bottom" },
-    plots: [
-      {
-        id: plot.id,
-        row: 0,
-        column: 0,
-        title: plot.title,
-        legend_order: [...series.map((s) => s.group), ...(relative ? ["reference"] : [])],
-        x: { label: SIZE_LABEL, scale: "log", max_decades: 12 },
-        y: relative
-          ? { label: `${plot.phase}, ${overhead ? OVERHEAD_LABEL : RELATIVE_LABEL}`, scale: "log", max_decades: 12 }
-          : { label: plot.phase, unit: "s", scale: "log", max_decades: 12 },
-        // the line at 1 beneath the points, the engine core last, so it is drawn on top
-        elements: [...rule, ...[...series].reverse().map((s) => ({
-          id: `${plot.id}/${s.group}`,
-          kind: "curve",
-          label: lineLabel(s.engine, s.path),
-          legend: s.group,
-          x: s.points.map((p) => p.x),
-          y: s.points.map((p) => p.y),
-          style: {
-            color: engineColor(s.engine, theme),
-            opacity: 0.85,
-            line: { type: "none" },
-            marker: timingMarker(s.engine, s.path, theme, width),
-          },
-        }))],
-      },
-    ],
-  };
-}
-
-/**
- * The point of a timing plot nearest to a pixel within a reach: the scales of the drawn plots
- * (`geometry` of the renderer) place every point of the shown series.
- *
- * @param {{plots: object[]}} geometry the geometry of the drawn figure
- * @param {{id: string, data: object}[]} plots the plots of `timingSpec`
- * @param {number} x the pixel of the figure
- * @param {number} y the pixel of the figure
- * @param {Set<string>} hidden the legend groups which are hidden
- * @param {number} [radius] the reach in pixels
- * @returns {{plot: string, group: string, point: object}|null} the point
- */
-export function nearestTimingPoint(geometry, plots, x, y, hidden, radius = 8) {
-  const place = (scale, value, low, length) => {
-    if (!scale) return NaN;
-    const at =
-      scale.kind === "log"
-        ? (Math.log10(value) - Math.log10(scale.low)) / (Math.log10(scale.high) - Math.log10(scale.low))
-        : (value - scale.low) / (scale.high - scale.low);
-    return low + (scale.reverse ? 1 - at : at) * length;
-  };
-  let best = null;
-  let bestDistance = radius * radius;
-  for (const drawn of geometry.plots) {
-    const { rect } = drawn;
-    if (x < rect.x - radius || x > rect.x + rect.width + radius || y < rect.y - radius || y > rect.y + rect.height + radius) continue;
-    const plot = plots.find((p) => p.id === drawn.id);
-    if (!plot) continue;
-    for (const s of plot.data.series) {
-      if (hidden.has(s.group)) continue;
-      for (const point of s.points) {
-        const px = place(drawn.x, point.x, rect.x, rect.width);
-        // the y axis grows upwards
-        const py = rect.y + rect.height - (place(drawn.y, point.y, 0, rect.height));
-        const distance = (px - x) ** 2 + (py - y) ** 2;
-        if (distance <= bestDistance) {
-          bestDistance = distance;
-          best = { plot: plot.id, group: s.group, point };
-        }
-      }
-    }
-  }
-  return best;
 }
 
 /**

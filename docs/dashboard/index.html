@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="The results of the scheduled runs of sbmlsim-compare: the agreement and the timings of sbmlsim-core, libroadrunner, COPASI and AMICI on every corpus.">
+<meta name="description" content="The run times and the agreement of SBML simulators in the scheduled runs of sbmlsim-compare: sbmlsim-core, libroadrunner, COPASI and AMICI on every corpus, through Python and natively.">
 <title>Results dashboard - sbmlsim-compare</title>
 <script>
   // the theme before the first paint: the choice of the viewer, else the one of the system
@@ -58,10 +58,6 @@
       <span class="field-label">Engine</span>
       <select id="f-engine" name="engine" disabled>
         <option value="">All engines</option>
-        <option value="core">core</option>
-        <option value="roadrunner">roadrunner</option>
-        <option value="copasi">copasi</option>
-        <option value="amici">amici</option>
       </select>
     </label>
     <label class="field">
@@ -93,11 +89,11 @@
 
   <section class="results" id="results" aria-label="Results">
     <div class="tabs" role="tablist" aria-label="Views">
-      <button type="button" role="tab" id="tab-agreement" aria-controls="panel" aria-selected="true">Agreement</button>
-      <button type="button" role="tab" id="tab-timings" aria-controls="panel" aria-selected="false" tabindex="-1">Timings</button>
+      <button type="button" role="tab" id="tab-timings" aria-controls="panel" aria-selected="true">Timings</button>
+      <button type="button" role="tab" id="tab-agreement" aria-controls="panel" aria-selected="false" tabindex="-1">Agreement</button>
       <button type="button" role="tab" id="tab-history" aria-controls="panel" aria-selected="false" tabindex="-1">History</button>
     </div>
-    <div id="panel" role="tabpanel" aria-labelledby="tab-agreement" class="panel">
+    <div id="panel" role="tabpanel" aria-labelledby="tab-timings" class="panel">
       <p class="empty">Loading the results…</p>
     </div>
   </section>

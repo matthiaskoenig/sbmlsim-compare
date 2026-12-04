@@ -2,7 +2,11 @@
 
 [![ci](https://github.com/matthiaskoenig/sbmlsim-compare/actions/workflows/ci.yml/badge.svg)](https://github.com/matthiaskoenig/sbmlsim-compare/actions/workflows/ci.yml) [![lint](https://github.com/matthiaskoenig/sbmlsim-compare/actions/workflows/lint.yml/badge.svg)](https://github.com/matthiaskoenig/sbmlsim-compare/actions/workflows/lint.yml) [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-`sbmlsim-compare` compares and benchmarks simulators of models in the [Systems Biology Markup Language](https://sbml.org) (SBML): the Rust engine [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), through [sbmlsim](https://github.com/matthiaskoenig/sbmlsim), against [libroadrunner](https://libroadrunner.org), [COPASI](https://copasi.org) and [AMICI](https://github.com/AMICI-dev/AMICI).
+`sbmlsim-compare` compares simulators of models in the [Systems Biology Markup Language](https://sbml.org) (SBML) in two things: the **numerical results** they compute and the **speed of their integration**. It runs the Rust engine [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), through [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) and natively, against [libroadrunner](https://libroadrunner.org), [COPASI](https://copasi.org) and [AMICI](https://github.com/AMICI-dev/AMICI), each through Python and, where it has one, through its native API.
+
+[Open the dashboard](dashboard/){ .md-button .md-button--primary } [The agreement of the model packages](agreement/pkdb_models/index.md){ .md-button } [The benchmarks](benchmarks.md){ .md-button }
+
+The [dashboard](dashboard/) compares the run times of the engines on every corpus first: the time of every model relative to a reference engine of your choice as a distribution per engine and path, and the time over the size of the models with the trend of every engine, for the simulation, for load + simulate, for compile + load + simulate and for the compilation and the load alone. Its second view is the agreement of the results of every engine with sbmlsim-core, and the [agreement reports](agreement/pkdb_models/index.md) and the [benchmarks](benchmarks.md) give both in depth.
 
 Every engine runs the plans which sbmlsim compiles (the planner of sbmlsim-core), so every engine simulates exactly what sbmlsim specifies: the changes at given times, the events at the changes, the steady states and the rows of the output. A difference between two engines is then a difference of their integrators and not of how each of them reads a simulation, see [The engines](engines.md).
 
@@ -28,6 +32,7 @@ difference = abs(copasi["Cve_hctz"] - roadrunner["Cve_hctz"]).max()
 
 ## What is here
 
+- [The dashboard](dashboard/) and [the published results](published-results.md): the results of every scheduled run of the corpora and of the benchmark on every engine and path, the comparison of their run times, their agreement and their time courses, kept on the branch `results`.
 - [Installation](installation.md): the package, its extras, sbmlsim without engines and the builds of libroadrunner it runs on.
 - [The engines](engines.md): roadrunner, COPASI and AMICI, their executors and the python scan path, which moved here from sbmlsim 0.59.0, and the engine core of sbmlsim they are compared with.
 - [Corpora](corpora.md): the SBML Test Suite, the PEtab test suite and the PEtab benchmark collection on every engine, pinned to the commits sbmlsim pins, the curated entries of BioModels with a SED-ML time course and the complex models, with the baselines of every engine and the continuous runs.
@@ -36,5 +41,4 @@ difference = abs(copasi["Cve_hctz"] - roadrunner["Cve_hctz"]).max()
 - [Measurements](measurement.md): the measurement JSON every corpus and benchmark writes, and its schema.
 - [Benchmarks](benchmarks.md): the load, one simulation and the scans of four packaged models and one large model in every engine, measured weekly on a fixed machine on the newest versions, with the agreement of the engines with the engine core and the native speed of every engine next to its Python bindings.
 - [Native benchmarks](native.md): one simulation through Python and natively, the Rust crates of sbmlsim-core, the C++ API of libroadrunner and the generated C++ of AMICI, with the check that the paths of an engine simulated the same, bit for bit.
-- [The dashboard](dashboard/) and [the published results](published-results.md): the results of every scheduled run of the corpora on every engine and path, their agreement, timings and time courses, kept on the branch `results`.
 - [The public API of sbmlsim](public-api.md): the rule that this package builds on the stable names of sbmlsim only, and the list of the names it uses.
