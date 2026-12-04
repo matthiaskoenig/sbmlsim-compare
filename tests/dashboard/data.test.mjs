@@ -15,19 +15,6 @@ import {
   defaultRun,
   runOf,
   DEFAULT_STATE,
-  NATIVE_PATHS,
-  NO_OVERHEAD_LABEL,
-  OVERHEAD_LABEL,
-  nativePhase,
-  nativeTimes,
-  overheadPhases,
-  overheadRatio,
-  REFERENCE_LABEL,
-  RELATIVE_LABEL,
-  geometricMean,
-  referenceTimes,
-  relativePhases,
-  relativeTime,
   datasetLabel,
   decode,
   filterRows,
@@ -36,8 +23,6 @@ import {
   historyRows,
   historySpec,
   indexProblems,
-  modelSize,
-  nearestTimingPoint,
   overview,
   pageOf,
   parseState,
@@ -50,10 +35,6 @@ import {
   sortRows,
   stateToSearch,
   timecourseSpec,
-  timingPlotHeight,
-  timingPlots,
-  timingPoints,
-  timingSpec,
 } from "../../docs/dashboard/data.js";
 import { loadPlot } from "../../docs/dashboard/vendor/sbmlsim-core/plot.mjs";
 
@@ -88,7 +69,10 @@ test("the state of a view goes into its URL and back", () => {
   const search = stateToSearch(state);
   assert.deepEqual(parseState(search), state);
   assert.equal(stateToSearch(DEFAULT_STATE), "");
-  assert.deepEqual(parseState("?engine=nonsense&path=java&tab=x&page=-2"), DEFAULT_STATE);
+  // a value which is not one is the default; a parameter of the agreement keeps its tab
+  assert.deepEqual(parseState("?engine=no%20engine&path=java&tab=x&page=-2"), { ...DEFAULT_STATE, tab: "agreement" });
+  // an engine is any engine a run measured, e.g. one added after the dashboard
+  assert.equal(parseState("?engine=opencor").engine, "opencor");
 });
 
 test("the filters keep the rows of a corpus, engine, path, status and search", () => {
@@ -247,201 +231,52 @@ function sizedRows(dataset) {
   return rowsOf({ ...summary, models });
 }
 
-test("the size of a model is its species and parameters, none for a model without", () => {
-  assert.equal(modelSize({ species: 3, parameters: 4, compartments: 1, reactions: 2, events: 0 }), 7);
-  assert.equal(modelSize({ species: 0, parameters: 0, compartments: 1, reactions: 0, events: 0 }), null);
-  assert.equal(modelSize(null), null);
-  // a summary of a run before the sizes has none
-  assert.ok(rows.every((r) => r.size === null));
-});
-
-test("a timing plot draws every timed measurement and counts the others", () => {
-  const sized = sizedRows("sbml-testsuite");
-  const { series, missing, unsized, drawn } = timingPoints(sized, "simulate");
-  assert.equal(unsized, 0);
-  const timed = sized.filter((r) => r["t:simulate"] > 0);
-  assert.equal(drawn, timed.length);
-  assert.equal(drawn + missing.reduce((n, m) => n + m.count, 0), sized.length);
-  // the engine core first, every point at the size of its model
-  assert.equal(series[0].engine, "core");
-  for (const s of series) {
-    for (const p of s.points) {
-      assert.equal(p.x, modelSize(p.row.size));
-      assert.equal(p.y, p.row["t:simulate"]);
-      assert.equal(`${p.row.engine}/${p.row.path}`, s.group);
-    }
-  }
-  for (const m of missing) {
-    assert.equal(Object.values(m.results).reduce((n, c) => n + c, 0), m.count);
-  }
-  // without the sizes nothing is drawn and every timed row is counted
-  const bare = timingPoints(rows.filter((r) => r.dataset === "sbml-testsuite"), "simulate");
-  assert.equal(bare.drawn, 0);
-  assert.equal(bare.unsized, timed.length);
-});
-
-test("the timing plots of a dataset are the phases it has, on log axes", () => {
-  const plots = timingPlots(sizedRows("native-benchmark"));
-  assert.deepEqual(plots.map((p) => p.phase), ["simulate", "load"]);
-  const load = plots.find((p) => p.phase === "load");
-  // the Rust path has no load
-  assert.ok(load.data.missing.some((m) => m.engine === "core" && m.path === "rust"));
-  const spec = timingSpec(plots[0], 1200, "dark");
-  const [figure] = spec.plots;
-  assert.equal(figure.x.scale, "log");
-  assert.equal(figure.y.scale, "log");
-  assert.equal(figure.y.unit, "s");
-  assert.deepEqual(figure.legend_order, plots[0].data.series.map((s) => s.group));
-  // the engine core is drawn last, on top; a native path is hollow
-  assert.equal(figure.elements.at(-1).legend, "core/python");
-  const rust = figure.elements.find((e) => e.legend === "core/rust");
-  assert.equal(rust.style.marker.fill, "none");
-  assert.equal(rust.style.color, figure.elements.at(-1).style.color);
-  assert.equal(spec.height, timingPlotHeight(1200, 5));
-  assert.ok(spec.height < timingPlotHeight(1200));
-  assert.equal(timingSpec({ ...plots[0], data: { ...plots[0].data, drawn: 0 } }, 1200), null);
-});
-
-test("every timing plot is a spec the renderer draws, and a pixel finds its measurement", () => {
-  for (const dataset of run.datasets.map((d) => d.id)) {
-    for (const timing of timingPlots(sizedRows(dataset)).filter((p) => p.data.drawn)) {
-      for (const width of [358, 1300]) {
-        const spec = timingSpec(timing, width);
-        assert.match(plot.render(spec), /^<svg/);
-        const geometry = plot.geometry(spec);
-        // the pixel of the first point of the engine core picks it
-        const [first] = timing.data.series[0].points;
-        const drawn = geometry.plots[0];
-        const at = (scale, value, low, length) =>
-          low + ((Math.log10(value) - Math.log10(scale.low)) / (Math.log10(scale.high) - Math.log10(scale.low))) * length;
-        const x = at(drawn.x, first.x, drawn.rect.x, drawn.rect.width);
-        const y = drawn.rect.y + drawn.rect.height - at(drawn.y, first.y, 0, drawn.rect.height);
-        const hit = nearestTimingPoint(geometry, [timing], x, y, new Set());
-        assert.equal(hit.point.x, first.x);
-        assert.equal(hit.point.y, first.y);
-        // the renderer places it there too
-        const picked = plot.pick(spec, x, y, 2);
-        assert.ok(picked, `${dataset}: the renderer has a point at the pixel`);
-        // a hidden group is not found
-        const hidden = new Set(timing.data.series.map((s) => s.group));
-        assert.equal(nearestTimingPoint(geometry, [timing], x, y, hidden), null);
-      }
-    }
-  }
-});
-
-test("a time relative to sbmlsim-core is exactly 1 for the core and none without its time", () => {
-  const sized = sizedRows("sbml-testsuite");
-  const reference = referenceTimes(sized, "simulate");
-  const cores = sized.filter((r) => r.engine === "core" && r.path === "python" && r["t:simulate"] > 0);
-  assert.equal(reference.size, cores.length);
-  for (const row of cores) assert.equal(relativeTime(row, "simulate", reference), 1);
-  const other = sized.find((r) => r.engine === "roadrunner" && r["t:simulate"] > 0);
-  const core = cores.find((r) => r.model === other.model);
-  assert.equal(relativeTime(other, "simulate", reference), other["t:simulate"] / core["t:simulate"]);
-  // a model without a time of the core, and a row without a time, have none
-  assert.equal(relativeTime(other, "simulate", new Map()), null);
-  assert.equal(relativeTime({ ...other, "t:simulate": null }, "simulate", reference), null);
-  // only the phases the core and another engine or path both have are compared, not its runtime
-  assert.deepEqual(relativePhases(sizedRows("native-benchmark")), ["load", "compile", "instantiate", "simulate"]);
-});
-
-test("the geometric mean is the mean of ratios", () => {
-  assert.equal(geometricMean([2, 0.5]), 1);
-  assert.equal(geometricMean([1, 1, 1]), 1);
-  assert.ok(Math.abs(geometricMean([2, 8]) - 4) < 1e-15);
-  assert.equal(geometricMean([]), null);
-  assert.throws(() => geometricMean([1, 0]), RangeError);
-  assert.throws(() => geometricMean([1, Number.NaN]), RangeError);
-});
-
-test("a relative timing plot draws the ratios with the line at 1 and counts the models without the core", () => {
-  const sized = sizedRows("sbml-testsuite");
-  // the core of one model is missing: its models are counted and not drawn
-  const [dropped] = sized.filter((r) => r.engine === "core" && r.path === "python" && r["t:simulate"] > 0);
-  const all = sized.filter((r) => r !== dropped);
-  const [relative] = timingPlots(all, "relative", all);
-  const seconds = timingPlots(all, "seconds", all)[0];
-  assert.equal(relative.scale, "relative");
-  assert.equal(relative.data.uncored, 1);
-  const others = all.filter((r) => r.model === dropped.model && r["t:simulate"] > 0).length;
-  assert.equal(relative.data.uncoredRows, others);
-  assert.equal(relative.data.drawn, seconds.data.drawn - others);
-  for (const s of relative.data.series) {
-    for (const p of s.points) {
-      assert.equal(p.seconds, p.row["t:simulate"]);
-      if (s.group === "core/python") assert.equal(p.y, 1);
-    }
-  }
-  // the geometric mean of every series, the core exactly 1
-  const core = relative.data.means.find((m) => m.group === "core/python");
-  assert.equal(core.mean, 1);
-  assert.equal(core.models, relative.data.series[0].points.length);
-  assert.deepEqual(seconds.data.means, []);
-  // a filter of an engine keeps its times relative to the core of every row
-  const roadrunner = timingPlots(all.filter((r) => r.engine === "roadrunner"), "relative", all)[0];
-  assert.ok(roadrunner.data.drawn > 0);
-  for (const theme of ["light", "dark"]) {
-    const spec = timingSpec(relative, 1200, theme);
-    const [figure] = spec.plots;
-    assert.equal(figure.y.scale, "log");
-    assert.equal(figure.y.unit, undefined);
-    assert.ok(figure.y.label.endsWith(RELATIVE_LABEL));
-    const rule = figure.elements[0];
-    assert.equal(rule.kind, "rule");
-    assert.equal(rule.value, 1);
-    assert.equal(rule.label, REFERENCE_LABEL);
-    assert.equal(figure.legend_order.at(-1), "reference");
-    assert.match(plot.render(spec), /^<svg/);
-    assert.match(plot.render(spec), /sbmlsim-core \(Python\) = 1/);
-  }
-});
-
-test("the overhead of the bindings is the Python path over the native path of its engine", () => {
-  const rows = sizedRows("native-benchmark");
-  assert.equal(nativePhase("core", "load"), "instantiate");
-  assert.equal(nativePhase("roadrunner", "load"), "load");
-  const natives = nativeTimes(rows, "simulate");
-  const python = rows.filter((r) => r.path === "python" && NATIVE_PATHS[r.engine] && r["t:simulate"] > 0);
-  assert.ok(python.length > 0);
-  for (const row of python) {
-    const native = rows.find((r) => r.model === row.model && r.engine === row.engine && r.path === NATIVE_PATHS[row.engine]);
-    if (!(native?.["t:simulate"] > 0)) continue;
-    assert.equal(overheadRatio(row, "simulate", natives), row["t:simulate"] / native["t:simulate"]);
-    // a native row has no overhead, nor a model without a native time
-    assert.equal(overheadRatio(native, "simulate", natives), null);
-    assert.equal(overheadRatio(row, "simulate", new Map()), null);
-  }
-  // the load of the core is compared with the instantiation of its Rust path
-  const core = python.find((r) => r.engine === "core" && r["t:load"] > 0);
-  const rust = rows.find((r) => r.model === core.model && r.engine === "core" && r.path === "rust");
-  assert.equal(overheadRatio(core, "load", nativeTimes(rows, "load")), core["t:load"] / rust["t:instantiate"]);
-  assert.ok(overheadPhases(rows).includes("simulate"));
-  assert.deepEqual(overheadPhases(sizedRows("sbml-testsuite")), []);
-});
-
-test("an overhead plot draws the Python paths with the line at 1", () => {
-  const rows = sizedRows("native-benchmark");
-  const [overhead] = timingPlots(rows, "overhead", rows);
-  assert.equal(overhead.scale, "overhead");
-  assert.ok(overhead.data.drawn > 0);
-  assert.ok(overhead.data.series.every((s) => s.path === "python"));
-  assert.ok(overhead.data.means.every((m) => m.mean > 0));
-  const spec = timingSpec(overhead, 1200, "light");
-  const [figure] = spec.plots;
-  assert.ok(figure.y.label.endsWith(OVERHEAD_LABEL));
-  assert.equal(figure.elements[0].label, NO_OVERHEAD_LABEL);
-  assert.match(plot.render(spec), /no overhead = 1/);
-  const state = { ...DEFAULT_STATE, tab: "timings", timing: "overhead" };
-  assert.equal(stateToSearch(state), "?tab=timings&timing=overhead");
-  assert.deepEqual(parseState("?tab=timings&timing=overhead"), state);
-});
-
-test("the scale of the timings is kept in the URL", () => {
-  const state = { ...DEFAULT_STATE, tab: "timings", timing: "relative" };
-  assert.equal(stateToSearch(state), "?tab=timings&timing=relative");
-  assert.deepEqual(parseState("?tab=timings&timing=relative"), state);
+test("the controls of the timings are kept in the URL", () => {
+  const state = { ...DEFAULT_STATE, timing: "relative", paths: "native", phase: "load_simulate", ref: "roadrunner/cpp", hide: ["amici/cpp", "core/python"], sel: "hctz" };
+  const search = stateToSearch(state);
+  assert.equal(search, "?timing=relative&paths=native&phase=load_simulate&ref=roadrunner%2Fcpp&hide=amici%2Fcpp%2Ccore%2Fpython&sel=hctz");
+  assert.deepEqual(parseState(search), state);
   assert.equal(parseState("?timing=minutes").timing, "seconds");
+  assert.equal(parseState("?phase=boot").phase, "simulate");
+  assert.equal(parseState("?paths=java").paths, "all");
+  assert.equal(parseState("?ref=nonsense").ref, "");
+});
+
+test("the timings are the view without a tab, a link of the agreement keeps the agreement", () => {
+  assert.equal(parseState("").tab, "timings");
+  assert.equal(parseState("?run=benchmark").tab, "timings");
+  assert.equal(parseState("?corpus=biomodels").tab, "timings");
+  // a link before the timings were the first tab: a filter or a sort of the agreement
+  for (const search of ["?status=fail", "?q=BIOMD", "?engine=copasi", "?path=rust", "?sort=core_rel&dir=desc", "?page=2"]) {
+    assert.equal(parseState(search).tab, "agreement", search);
+  }
+  assert.equal(parseState("?tab=timings&path=rust").paths, "native");
+  assert.equal(parseState("?tab=timings&path=python").paths, "python");
+  assert.equal(parseState("?tab=history").tab, "history");
+  // the agreement writes its tab only where nothing else implies it
+  assert.equal(stateToSearch({ ...DEFAULT_STATE, tab: "agreement" }), "?tab=agreement");
+  assert.equal(stateToSearch({ ...DEFAULT_STATE, tab: "agreement", status: "fail" }), "?status=fail");
+  assert.equal(stateToSearch({ ...DEFAULT_STATE, tab: "timings", status: "fail" }), "?status=fail&tab=timings");
+  for (const state of [{ ...DEFAULT_STATE, tab: "agreement", status: "fail" }, { ...DEFAULT_STATE, status: "fail" }, { ...DEFAULT_STATE, tab: "history" }]) {
+    assert.deepEqual(parseState(stateToSearch(state)), state);
+  }
+});
+
+test("a measurement which ran without an outcome passes with its agreements", () => {
+  const summary = {
+    contract: "comparesummary/1",
+    dataset: "benchmark",
+    corpus: "benchmark",
+    kind: "corpus",
+    columns: ["model", "engine", "path", "result", "core_passed"],
+    models: [{ id: "demo", key: "0".repeat(16), timecourses: false, size: null }],
+    rows: [
+      [0, "core", "python", "ok", null],
+      [0, "roadrunner", "python", "ok", true],
+      [0, "copasi", "python", "ok", false],
+    ],
+  };
+  assert.deepEqual(rowsOf(summary).map((r) => r.result), ["pass", "pass", "differs"]);
 });
 
 test("a view shows the latest run of the corpora unless a link names a run of the benchmark", () => {

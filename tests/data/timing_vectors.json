@@ -1,0 +1,105 @@
+{
+  "description": "Vectors of the phases of the comparison, the relative times and the trend lines, which tests/test_timings.py and tests/dashboard/data.test.mjs both check, so the publication and the dashboard compute the same; written by hand, every expected value derived on paper.",
+  "phases": [
+    {
+      "case": "sbmlsim-core through Python in a benchmark: every phase separate, the sums of the parts",
+      "table": "warm",
+      "engine": "core",
+      "path": "python",
+      "timings": {"load": 0.002, "first_compile": 0.012, "compile": 0.008, "instantiate": 0.0005, "simulate": 0.001},
+      "expected": {"simulate": 0.001, "load_simulate": 0.003, "compile_load_simulate": 0.011, "compile": 0.008, "load": 0.002}
+    },
+    {
+      "case": "sbmlsim-core through Rust: the load is the instantiation, the runtime is not counted",
+      "table": "warm",
+      "engine": "core",
+      "path": "rust",
+      "timings": {"compile": 0.008, "instantiate": 0.0005, "runtime": 1.5, "simulate": 0.001},
+      "expected": {"simulate": 0.001, "load_simulate": 0.0015, "compile_load_simulate": 0.0095, "compile": 0.008, "load": 0.0005}
+    },
+    {
+      "case": "roadrunner through C++: no compile of its own, its first load compiles",
+      "table": "warm",
+      "engine": "roadrunner",
+      "path": "cpp",
+      "timings": {"load": 0.004, "first_compile": 0.04, "simulate": 0.002},
+      "expected": {"simulate": 0.002, "load_simulate": 0.006, "compile_load_simulate": 0.042, "compile": null, "load": 0.004}
+    },
+    {
+      "case": "COPASI compiles on every load",
+      "table": "warm",
+      "engine": "copasi",
+      "path": "python",
+      "timings": {"load": 0.05, "first_compile": 0.06, "simulate": 0.002},
+      "expected": {"simulate": 0.002, "load_simulate": 0.052, "compile_load_simulate": 0.052, "compile": null, "load": 0.05}
+    },
+    {
+      "case": "AMICI: its compilation is not measured",
+      "table": "warm",
+      "engine": "amici",
+      "path": "cpp",
+      "timings": {"load": 0.000005, "simulate": 0.002},
+      "expected": {"simulate": 0.002, "load_simulate": 0.002005, "compile_load_simulate": null, "compile": null, "load": 0.000005}
+    },
+    {
+      "case": "an engine the table does not name, e.g. a new one: the phases it measures",
+      "table": "warm",
+      "engine": "newengine",
+      "path": "python",
+      "timings": {"load": 0.25, "first_compile": 0.75, "simulate": 0.5},
+      "expected": {"simulate": 0.5, "load_simulate": 0.75, "compile_load_simulate": 1.25, "compile": null, "load": 0.25}
+    },
+    {
+      "case": "a corpus run: one load which compiles, one simulation",
+      "table": "cold",
+      "engine": "roadrunner",
+      "path": "python",
+      "timings": {"load": 0.25, "simulate": 0.5},
+      "expected": {"simulate": 0.5, "load_simulate": null, "compile_load_simulate": 0.75, "compile": null, "load": null}
+    },
+    {
+      "case": "AMICI in a corpus run: its load reads the cache of compiled models",
+      "table": "cold",
+      "engine": "amici",
+      "path": "python",
+      "timings": {"load": 0.25, "simulate": 0.5},
+      "expected": {"simulate": 0.5, "load_simulate": null, "compile_load_simulate": null, "compile": null, "load": null}
+    },
+    {
+      "case": "a measurement which failed in its simulation has no simulate and no sum with it",
+      "table": "warm",
+      "engine": "core",
+      "path": "python",
+      "timings": {"load": 0.002, "compile": 0.008, "simulate": null},
+      "expected": {"simulate": null, "load_simulate": null, "compile_load_simulate": null, "compile": 0.008, "load": 0.002}
+    }
+  ],
+  "relative": {
+    "times": {"a": 0.5, "b": 4.0, "c": 1.0, "d": null, "e": 2.0},
+    "reference": {"a": 1.0, "b": 2.0, "c": 4.0, "d": 1.0},
+    "ratios": {"a": 0.5, "b": 2.0, "c": 0.25},
+    "stats": {"models": 3, "geometric_mean": 0.6299605249474366, "median": 0.5}
+  },
+  "trends": [
+    {
+      "case": "a power law: the slope is its exponent",
+      "points": [[4, 0.0016], [16, 0.0128], [64, 0.1024], [256, 0.8192]],
+      "expected": {"slope": 1.5, "intercept": -3.6989700043360187, "points": 4, "low": 4, "high": 256}
+    },
+    {
+      "case": "points off a line: the least squares line of the logarithms",
+      "points": [[1, 1], [10, 100], [100, 100]],
+      "expected": {"slope": 1.0, "intercept": 0.3333333333333333, "points": 3, "low": 1, "high": 100}
+    },
+    {
+      "case": "a point which is not positive is left out, two points are too few",
+      "points": [[1, 1], [10, 0], [100, 100]],
+      "expected": null
+    },
+    {
+      "case": "a single size has no trend",
+      "points": [[10, 1], [10, 2], [10, 4]],
+      "expected": null
+    }
+  ]
+}

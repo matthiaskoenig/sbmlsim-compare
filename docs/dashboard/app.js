@@ -8,9 +8,15 @@ import { loadPlot } from "./vendor/sbmlsim-core/plot.mjs";
 import {
   DEFAULT_STATE,
   ENGINE_MARKERS,
+  PATHS_FILTERS,
   TABS,
+  TIMING_PHASE_ORDER,
+  TIMING_SCALES,
+  BENCHMARK_RUN,
+  KIND_LABELS,
   cpuText,
   datasetLabel,
+  defaultRun,
   engineColor,
   filterRows,
   formatBytes,
@@ -19,9 +25,7 @@ import {
   historyRows,
   historySpec,
   indexProblems,
-  KIND_LABELS,
   kindOf,
-  nearestTimingPoint,
   overview,
   pageOf,
   parseState,
@@ -29,31 +33,43 @@ import {
   resultStyle,
   resultText,
   rowsOf,
+  runOf,
   runProblems,
-  SIZE_LABEL,
   sortDatasets,
   sortRows,
   stateToSearch,
   timecourseSpec,
-  timingPlots,
-  timingSpec,
-  REFERENCE_LABEL,
-  TIMING_SCALES,
-  referenceTimes,
-  relativePhases,
-  BENCHMARK_RUN,
   BENCHMARK_DEVELOP_RUN,
   CHANNEL_LABELS,
   benchmarkChannels,
   channelOf,
-  defaultRun,
-  runOf,
-  relativeTime,
-  NO_OVERHEAD_LABEL,
-  nativeTimes,
-  overheadPhases,
-  overheadRatio,
 } from "./data.js";
+import {
+  PATH_FILTER_LABELS,
+  PHASE_LABELS,
+  SIZE_LABEL,
+  chooseDataset,
+  chooseReference,
+  compareSeries,
+  comparePhase,
+  distributionSpec,
+  distributions,
+  formatRatio,
+  hitDistribution,
+  hitScatter,
+  isNative,
+  matchesPaths,
+  modelSize,
+  scatter,
+  scatterSpec,
+  slopeText,
+  swatchSvg,
+  seriesKey,
+  seriesLabel,
+  seriesOf,
+  timeOf,
+  withPhases,
+} from "./timings.js";
 
 /** Where the published results are, relative to the page. */
 const RESULTS = new URL("../results/", document.baseURI);
@@ -116,7 +132,9 @@ function setTheme(choice) {
     // a page without storage keeps the choice until it is left
   }
   showTheme();
-  redrawFigures();
+  // the swatches of the comparison carry the colours of the theme, so it is drawn again
+  if (data.run && !state.model && state.tab === "timings") renderResults().catch(fail);
+  else redrawFigures();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -216,8 +234,17 @@ const data = {
   // the id of a run the URL names which the index does not list, shown with a note
   unknownRun: null,
   summaries: new Map(),
+  // the phases of the comparison of every dataset of a run, by `<run>/<dataset>` (`withPhases`)
+  phases: new Map(),
   rows: [],
 };
+
+/** The rows of a summary with the phases of the comparison, which are kept in `data.phases`. */
+function readSummary(run, dataset, content) {
+  const rows = rowsOf(content);
+  data.phases.set(`${run}/${dataset}`, withPhases(rows, content));
+  return rows;
+}
 
 let state = parseState(location.search);
 
@@ -227,7 +254,7 @@ async function summary(run, dataset) {
   if (!data.summaries.has(key)) {
     data.summaries.set(
       key,
-      fetchJson(new URL(`runs/${run}/summary/${dataset}.json`, RESULTS)).then((s) => (s ? rowsOf(s) : [])),
+      fetchJson(new URL(`runs/${run}/summary/${dataset}.json`, RESULTS)).then((s) => (s ? readSummary(run, dataset, s) : [])),
     );
   }
   return data.summaries.get(key);
@@ -358,6 +385,15 @@ function renderNotes() {
 function datasetNote(id) {
   const note = id ? data.notes.get(id) : null;
   return note ? `<p class="note panel-note"><strong>${escape(datasetLabel(id))}.</strong> ${escape(note)}</p>` : "";
+}
+
+/** The engines of the filter: every engine the run measured, the engine core first. */
+function renderEngineOptions() {
+  const select = $("#f-engine");
+  const engines = [...new Set(data.run.engines.map((e) => e.engine))].sort((a, b) => compareSeries(`${a}/python`, `${b}/python`));
+  if (state.engine && !engines.includes(state.engine)) engines.push(state.engine);
+  select.innerHTML = '<option value="">All engines</option>' + engines.map((e) => `<option value="${escape(e)}">${escape(e)}</option>`).join("");
+  select.value = state.engine;
 }
 
 function renderCorpusOptions() {
@@ -498,92 +534,14 @@ function agreementTable(rows, all, showDataset) {
 }
 
 /** A time relative to sbmlsim-core, e.g. `1.69×`, `-` without one. */
+// ------------------------------------------------------------------------------------------------
+// the comparison of the run times
+
+/** A ratio with 3 significant digits and its sign of a multiple, `-` without one. */
 function formatRelative(value) {
   if (value == null || !Number.isFinite(value)) return "-";
   return `${Number(value.toPrecision(3))}×`;
 }
-
-function timingTable(rows, all, showDataset, scale, everything = all) {
-  const phases = phasesOf(all);
-  // relative to sbmlsim-core, a column after the seconds of every phase another engine has; the
-  // overhead of the bindings, a column after the seconds of every phase a native path has
-  const relative = scale === "relative" ? relativePhases(all) : [];
-  const overhead = scale === "overhead" ? overheadPhases(everything) : [];
-  const references = new Map(relative.map((p) => [p, referenceTimes(everything, p)]));
-  const natives = new Map(overhead.map((p) => [p, nativeTimes(everything, p)]));
-  const lead = leadColumns(showDataset);
-  const head = [
-    ...lead.map((c) => sortHeader(c.key, c.label)),
-    ...phases.flatMap((p) => [
-      sortHeader(`t:${p}`, p.replaceAll("_", " "), true),
-      ...(relative.includes(p) ? [sortHeader(`r:${p}`, `${p.replaceAll("_", " ")} ÷ core`, true)] : []),
-      ...(overhead.includes(p) ? [sortHeader(`o:${p}`, `${p.replaceAll("_", " ")} Python ÷ native`, true)] : []),
-    ]),
-  ].join("");
-  const body = rows
-    .map(
-      (row) =>
-        `<tr>${leadCells(row, showDataset)}${phases
-          .map((p) => {
-            const seconds = `<td class="num">${escape(formatSeconds(row[`t:${p}`]))}</td>`;
-            if (overhead.includes(p)) {
-              return `${seconds}<td class="num">${escape(formatRelative(overheadRatio(row, p, natives.get(p))))}</td>`;
-            }
-            if (!relative.includes(p)) return seconds;
-            return `${seconds}<td class="num">${escape(formatRelative(relativeTime(row, p, references.get(p))))}</td>`;
-          })
-          .join("")}</tr>`,
-    )
-    .join("");
-  return `<table class="table" id="table"><thead><tr>${head}</tr></thead><tbody>${
-    body ||
-    `<tr><td colspan="${lead.length + phases.length + relative.length + overhead.length}" class="empty">No measurement matches the filters.</td></tr>`
-  }</tbody></table>`;
-}
-
-/**
- * The rows with their times relative to sbmlsim-core as `r:<phase>`, which the table sorts by;
- * the times of the core are read from every row of the run, whatever the filters.
- */
-function withRelative(rows, everything) {
-  const phases = relativePhases(rows);
-  if (!phases.length) return rows;
-  const references = new Map(phases.map((p) => [p, referenceTimes(everything, p)]));
-  return rows.map((row) => {
-    const out = { ...row };
-    for (const p of phases) out[`r:${p}`] = relativeTime(row, p, references.get(p));
-    return out;
-  });
-}
-
-/** The rows with the overhead of the bindings as `o:<phase>`, which the table sorts by. */
-function withOverhead(rows, everything) {
-  const phases = overheadPhases(everything);
-  if (!phases.length) return rows;
-  const natives = new Map(phases.map((p) => [p, nativeTimes(everything, p)]));
-  return rows.map((row) => {
-    const out = { ...row };
-    for (const p of phases) out[`o:${p}`] = overheadRatio(row, p, natives.get(p));
-    return out;
-  });
-}
-
-/** Milliseconds of a time, e.g. `0.412 ms`. */
-function formatMilliseconds(seconds) {
-  if (seconds == null || !Number.isFinite(seconds)) return "-";
-  return `${Number((seconds * 1e3).toPrecision(3))} ms`;
-}
-
-/** The median of numbers, `null` for none. */
-function medianOf(values) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-
-// ------------------------------------------------------------------------------------------------
-// the timing plots
 
 /** The results of rows as a short text, the most frequent first, e.g. `not read 35, time limit 2`. */
 function resultsText(results) {
@@ -593,46 +551,34 @@ function resultsText(results) {
     .join(", ");
 }
 
-/** What a timing plot leaves out: the rows without a time of its phase and the models without a size. */
-function timingNotes(plots) {
-  return plots
-    .map((plot) => {
-      const { missing, unsized, drawn, uncored, uncoredRows, means } = plot.data;
-      const left = [];
-      if (missing.length) {
-        const parts = missing.map((m) => `${lineText(m.engine, m.path)} ${m.count.toLocaleString("en")} (${resultsText(m.results)})`);
-        left.push(`without a ${plot.phase} time, not drawn: ${parts.join("; ")}`);
-      }
-      if (unsized) left.push(`of a model without a recorded size, not drawn: ${unsized.toLocaleString("en")}`);
-      const overhead = plot.scale === "overhead";
-      if (uncored) {
-        left.push(
-          `of ${uncored.toLocaleString("en")} ${uncored === 1 ? "model" : "models"} without a ${plot.phase} time ${overhead ? "of its native path" : "of sbmlsim-core"}, not drawn: ${uncoredRows.toLocaleString("en")}`,
-        );
-      }
-      const count = `${drawn.toLocaleString("en")} ${drawn === 1 ? "measurement" : "measurements"} drawn`;
-      let average = "";
-      if (means?.length && overhead) {
-        // the ratio and what the bindings add, the median over the models of `python - native`
-        const added = (m) =>
-          medianOf(plot.data.series.find((s) => s.group === m.group).points.map((p) => p.seconds * (1 - 1 / p.y)));
-        average = ` Geometric mean of Python ÷ native over the models, and the median of Python − native: ${means
-          .map((m) => `${m.engine} ${formatRelative(m.mean)}, ${formatMilliseconds(added(m))}`)
-          .join("; ")}.`;
-      } else if (means?.length) {
-        average = ` Geometric mean relative to sbmlsim-core (Python): ${means.map((m) => `${lineText(m.engine, m.path)} ${formatRelative(m.mean)}`).join(", ")}.`;
-      }
-      return `<li><strong>${escape(plot.title)}</strong>: ${escape([count, ...left].join("; "))}.${escape(average)}</li>`;
-    })
-    .join("");
+/** The marker of an engine and path as a symbol of the text, filled for Python, hollow for a native path. */
+function seriesSymbol(group) {
+  const [engine, path] = group.split("/");
+  const type = ENGINE_MARKERS[engine]?.type ?? "circle";
+  const filled = { circle: "●", square: "■", triangle: "▲", diamond: "◆" };
+  const hollow = { circle: "○", square: "□", triangle: "△", diamond: "◇" };
+  return (isNative(path) ? hollow : filled)[type] ?? "●";
 }
 
-function lineText(engine, path) {
-  return path === "python" ? engine : `${engine} (${path})`;
+function seriesName(group) {
+  return `<span class="marker" style="color:${engineColor(group.split("/")[0], currentTheme())}" aria-hidden="true">${seriesSymbol(group)}</span>${escape(seriesLabel(group))}`;
 }
 
-/** The tooltip of a timing plot, in the style of the read-out of the renderer. */
-function timingTooltip(container) {
+/** The datasets of the run with timings: their rows with the phases and the engines and paths. */
+async function timingDatasets() {
+  const out = [];
+  for (const dataset of sortDatasets(data.run.datasets.map((d) => d.id))) {
+    const rows = await summary(data.run.id, dataset);
+    const meta = data.phases.get(`${data.run.id}/${dataset}`);
+    if (!rows.length || !meta) continue;
+    if (!rows.some((r) => TIMING_PHASE_ORDER.some((p) => timeOf(r, p) != null))) continue;
+    out.push({ id: dataset, rows, meta, groups: seriesOf(rows) });
+  }
+  return out;
+}
+
+/** The tooltip of a figure of the timings, in the style of the read-out of the renderer. */
+function tooltipOf(container) {
   let tooltip = container.querySelector(":scope > .timing-tooltip");
   if (!tooltip) {
     tooltip = document.createElement("div");
@@ -644,29 +590,9 @@ function timingTooltip(container) {
   return tooltip;
 }
 
-function showTimingTooltip(container, hit, plot, event) {
-  const tooltip = timingTooltip(container);
-  const { row } = hit.point;
-  const lines = [
-    ["simulator", lineText(row.engine, row.path)],
-    ...(plot.scale === "relative"
-      ? [
-          ["relative to sbmlsim-core (Python)", formatRelative(hit.point.y)],
-          [plot.phase, formatSeconds(hit.point.seconds)],
-          ["sbmlsim-core (Python)", formatSeconds(hit.point.seconds / hit.point.y)],
-        ]
-      : plot.scale === "overhead"
-        ? [
-            ["Python ÷ native", formatRelative(hit.point.y)],
-            [`${plot.phase}, Python`, formatSeconds(hit.point.seconds)],
-            [`${plot.phase}, native`, formatSeconds(hit.point.seconds / hit.point.y)],
-            ["Python − native", formatMilliseconds(hit.point.seconds * (1 - 1 / hit.point.y))],
-          ]
-        : [[plot.phase, formatSeconds(hit.point.y)]]),
-    [SIZE_LABEL, hit.point.x.toLocaleString("en")],
-    ["result", resultText(row.result)],
-  ];
-  tooltip.innerHTML = `<div class="sbmlsim-tooltip-label">${escape(row.model)}</div>${lines
+function showTooltip(container, title, lines, event) {
+  const tooltip = tooltipOf(container);
+  tooltip.innerHTML = `<div class="sbmlsim-tooltip-label">${escape(title)}</div>${lines
     .map(([name, value]) => `<div class="sbmlsim-tooltip-row"><span class="sbmlsim-tooltip-name">${escape(name)}: </span>${escape(value)}</div>`)
     .join("")}`;
   tooltip.hidden = false;
@@ -675,166 +601,505 @@ function showTimingTooltip(container, hit, plot, event) {
   const top = event.clientY - box.top - container.clientTop;
   const width = tooltip.offsetWidth;
   const height = tooltip.offsetHeight;
-  const x = left + 12 + width > container.clientWidth ? Math.max(0, left - 12 - width) : left + 12;
-  const y = top - 12 - height >= 0 ? top - 12 - height : top + 12;
+  const x = left + 14 + width > container.clientWidth ? Math.max(0, left - 14 - width) : left + 14;
+  const y = top - 14 - height >= 0 ? top - 14 - height : top + 14;
   tooltip.style.left = `${Math.round(x)}px`;
   tooltip.style.top = `${Math.round(y)}px`;
 }
 
+function hideTooltip(container) {
+  const tooltip = container.querySelector(":scope > .timing-tooltip");
+  if (tooltip) tooltip.hidden = true;
+  container.classList.remove("timing-hit");
+}
+
+/** The models the page highlights in every plot: the selected one, else the ones of a bin. */
+const brushed = { models: new Set(), label: "" };
+
+function highlighted() {
+  if (brushed.models.size) return brushed.models;
+  return state.sel ? new Set([state.sel]) : new Set();
+}
+
+/** Draws every figure of the timings again, e.g. with other models highlighted. */
+function redrawTimings() {
+  for (const figure of figures) {
+    if (!figure.container.classList.contains("tfig")) continue;
+    figure.width = 0;
+    scheduleDraw(figure);
+  }
+}
+
 /**
- * Draws a timing plot into a container: the renderer draws the figure, whose legend toggles an
- * engine and path (in the other plots of the dataset too); the page reads out the measurement
- * under the pointer (its model, simulator, time and result) and opens its model on a click.
+ * Draws a figure of the timings and makes it explorable: the pointer reads out a model or a bin,
+ * a click on a model selects it in every plot and a click on a bin highlights its models.
  */
-function showTimingFigure(container, plot) {
+function showTimingFigure(container, build, hit, describe, select) {
   let geometry = null;
-  let figure = null;
-  const hitAt = (event) => {
+  const at = (event) => {
     const svg = container.querySelector(":scope > svg");
-    if (!geometry || !svg || !figure?.handle) return null;
+    if (!geometry || !svg) return null;
     const rect = svg.getBoundingClientRect();
     const x = ((event.clientX - rect.left) * geometry.width) / rect.width;
     const y = ((event.clientY - rect.top) * geometry.height) / rect.height;
-    return nearestTimingPoint(geometry, [plot], x, y, new Set(figure.handle.hidden()), 8);
-  };
-  const hide = () => {
-    const tooltip = container.querySelector(":scope > .timing-tooltip");
-    if (tooltip) tooltip.hidden = true;
-    container.classList.remove("timing-hit");
+    return hit(geometry, x, y);
   };
   let frame = null;
   const move = (event) => {
     if (frame) cancelAnimationFrame(frame);
-    const at = { clientX: event.clientX, clientY: event.clientY, target: event.target };
+    const where = { clientX: event.clientX, clientY: event.clientY };
     frame = requestAnimationFrame(() => {
       frame = null;
-      if (at.target.closest?.(".sbmlsim-legend-entry")) return hide();
-      const hit = hitAt(at);
-      if (!hit) return hide();
+      const found = at(where);
+      if (!found) return hideTooltip(container);
       container.classList.add("timing-hit");
-      showTimingTooltip(container, hit, plot, at);
+      const { title, lines } = describe(found);
+      showTooltip(container, title, lines, where);
     });
   };
+  const leave = () => hideTooltip(container);
   const click = (event) => {
-    if (event.target.closest?.(".sbmlsim-legend-entry")) {
-      // the renderer toggled the group; the other plots of the dataset follow
-      setTimeout(() => syncTimingLegends(container), 0);
-      return;
-    }
-    const hit = hitAt(event);
-    if (!hit) return;
-    const { row } = hit.point;
-    update({ model: { dataset: row.dataset, id: row.model } }, true);
-    window.scrollTo({ top: 0 });
-  };
-  const key = (event) => {
-    if (event.target.closest?.(".sbmlsim-legend-entry") && ["Enter", " ", "Spacebar"].includes(event.key)) {
-      setTimeout(() => syncTimingLegends(container), 0);
-    }
+    const found = at(event);
+    select(found);
   };
   container.addEventListener("pointermove", move);
-  container.addEventListener("pointerleave", hide);
+  container.addEventListener("pointerleave", leave);
   container.addEventListener("click", click);
-  container.addEventListener("keydown", key);
-  showFigure(container, (width, theme) => timingSpec(plot, width, theme), {
-    // the page reads out a measurement and a click opens its model, so the renderer neither
-    // reads out the series nor selects one
-    figure: { readout: false, select: false },
+  showFigure(container, build, {
+    figure: { readout: false, select: false, toggle: false },
     drawn: (renderer, spec) => {
       geometry = renderer.geometry(spec);
-      figure = [...figures].find((f) => f.container === container);
-      hide();
+      // the names of the bands in the colour of their engine, which the style of the page would
+      // otherwise give the colour of the text
+      for (const group of container.querySelectorAll('[data-element^="tlabel/"]')) {
+        const color = engineColor(group.dataset.element.slice("tlabel/".length).split("/")[0], currentTheme());
+        for (const text of group.querySelectorAll("text")) text.style.fill = color;
+      }
+      hideTooltip(container);
     },
     dispose: () => {
       if (frame) cancelAnimationFrame(frame);
       container.removeEventListener("pointermove", move);
-      container.removeEventListener("pointerleave", hide);
+      container.removeEventListener("pointerleave", leave);
       container.removeEventListener("click", click);
-      container.removeEventListener("keydown", key);
     },
   });
 }
 
-/** Hides and shows in the other timing plots of a dataset the groups one of them hides. */
-function syncTimingLegends(source) {
-  const of = (container) => [...figures].find((f) => f.container === container);
-  const hidden = new Set(of(source)?.handle?.hidden() ?? []);
-  for (const container of document.querySelectorAll(".timing-figure")) {
-    if (container === source || container.dataset.dataset !== source.dataset.dataset) continue;
-    const handle = of(container)?.handle;
-    if (!handle) continue;
-    const theirs = new Set(handle.hidden());
-    for (const entry of container.querySelectorAll(".sbmlsim-legend-entry[data-legend]")) {
-      const group = entry.dataset.legend;
-      if (hidden.has(group) !== theirs.has(group)) entry.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+/** Selects a model in every plot (`sel` of the URL), or clears the selection for `null`. */
+function selectModel(model) {
+  const wasBrushed = brushed.models.size > 0;
+  brushed.models = new Set();
+  brushed.label = "";
+  if ((model ?? "") === state.sel && !wasBrushed) return;
+  state = { ...state, sel: model ?? "" };
+  writeUrl();
+  renderSelection();
+  redrawTimings();
+}
+
+/** Highlights the models of a bin of a distribution in every plot. */
+function brushModels(models, label) {
+  brushed.models = new Set(models);
+  brushed.label = label;
+  renderSelection();
+  redrawTimings();
+}
+
+/** The current comparison, which the selection card and the figures read. */
+let comparisonView = null;
+
+/** The card of the selected model: its times in every phase per engine and path, and their ratios. */
+function renderSelection() {
+  const element = $("#t-selected");
+  if (!element || !comparisonView) return;
+  const { rows, groups, reference, dataset, definitions } = comparisonView;
+  if (brushed.models.size) {
+    element.hidden = false;
+    element.innerHTML = `<div class="selected-head"><p><strong>${brushed.models.size.toLocaleString("en")} ${brushed.models.size === 1 ? "model" : "models"}</strong> highlighted: ${escape(brushed.label)}</p><button type="button" class="button" data-clear-selection>Clear</button></div>`;
+    return;
+  }
+  const model = state.sel;
+  const of = rows.filter((r) => r.model === model);
+  if (!model || !of.length) {
+    element.hidden = true;
+    element.innerHTML = "";
+    return;
+  }
+  const byGroup = new Map(of.map((r) => [seriesKey(r.engine, r.path), r]));
+  const base = byGroup.get(reference);
+  const size = modelSize(of[0].size);
+  const cell = (group, phase) => {
+    const definition = definitions[group]?.[phase];
+    if (!definition || definition.not) return `<td class="num na">${definition?.not === "separable" ? "not separable" : "not measured"}</td>`;
+    const row = byGroup.get(group);
+    const t = row ? timeOf(row, phase) : null;
+    if (t == null) return `<td class="num">-</td>`;
+    const b = base ? timeOf(base, phase) : null;
+    const ratio = b && group !== reference ? ` <span class="ratio">${escape(formatRelative(t / b))}</span>` : "";
+    return `<td class="num">${escape(formatSeconds(t))}${ratio}</td>`;
+  };
+  const body = groups
+    .filter((g) => byGroup.has(g))
+    .map((g) => `<tr><td>${seriesName(g)}${g === reference ? ' <span class="count">reference</span>' : ""}</td>${TIMING_PHASE_ORDER.map((p) => cell(g, p)).join("")}<td>${badge(byGroup.get(g).result)}</td></tr>`)
+    .join("");
+  const href = stateToSearch({ ...state, model: { dataset, id: model } }) || "?";
+  element.hidden = false;
+  element.innerHTML = `<div class="selected-head">
+      <p><span class="count">Selected model</span> <strong class="mono">${escape(model)}</strong>${size ? ` <span class="count">${size.toLocaleString("en")} ${escape(SIZE_LABEL)}</span>` : ""}</p>
+      <div class="selected-actions"><a class="button button-link model-link-detail" href="${escape(href)}" data-dataset="${escape(dataset)}" data-model="${escape(model)}">Time courses and agreement →</a><button type="button" class="button" data-clear-selection aria-label="Clear the selection">Clear</button></div>
+    </div>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Times of the selected model">
+      <table class="table compact"><thead><tr><th scope="col">Engine and path</th>${TIMING_PHASE_ORDER.map((p) => `<th scope="col" class="num">${escape(PHASE_LABELS[p])}</th>`).join("")}<th scope="col">Result</th></tr></thead><tbody>${body}</tbody></table>
+    </div>`;
+}
+
+/** The read-out of a hit of a distribution. */
+function describeDistribution(found, view) {
+  const ref = seriesLabel(view.reference);
+  if (found.kind === "point") {
+    const { item, band } = found;
+    return {
+      title: item.model,
+      lines: [
+        ["engine and path", seriesLabel(band.group)],
+        [PHASE_LABELS[view.phase], formatSeconds(item.seconds)],
+        [`÷ ${ref}`, formatRelative(item.ratio)],
+        [ref, formatSeconds(item.seconds / item.ratio)],
+        ...(item.size ? [[SIZE_LABEL, item.size.toLocaleString("en")]] : []),
+      ],
+    };
+  }
+  const { band, bin } = found;
+  const low = 10 ** view.distribution.edges[bin];
+  const high = 10 ** view.distribution.edges[bin + 1];
+  const members = band.members[bin];
+  const names = members.slice(0, 5).map((i) => i.model).join(", ");
+  return {
+    title: seriesLabel(band.group),
+    lines: [
+      [`÷ ${ref}`, `${formatRatio(low)} to ${formatRatio(high)}`],
+      ["models", `${members.length.toLocaleString("en")} (${((100 * members.length) / band.ratioItems.length).toFixed(1)} %)`],
+      ["e.g.", `${names}${members.length > 5 ? ", …" : ""}`],
+      ["click", "highlight them in every plot"],
+    ],
+  };
+}
+
+/** The read-out of a point of a scatter plot. */
+function describeScatter(found, view, model) {
+  const { point, series } = found;
+  const { item } = point;
+  const lines = [
+    ["engine and path", seriesLabel(series.group)],
+    [PHASE_LABELS[view.phase], formatSeconds(item.seconds)],
+  ];
+  if (item.ratio != null && series.group !== view.reference) lines.push([`÷ ${seriesLabel(view.reference)}`, formatRelative(item.ratio)]);
+  if (model.scale === "overhead") lines.push(["Python ÷ native", formatRelative(point.y)]);
+  lines.push([SIZE_LABEL, item.size.toLocaleString("en")], ["result", resultText(item.row.result)]);
+  return { title: item.model, lines };
+}
+
+/** The labels of the scales of the scatter plots. */
+const SCALE_LABELS = { seconds: "Seconds", relative: "÷ reference", overhead: "Python ÷ native" };
+
+function segmented(name, label, values, current, labels, unavailable = new Set()) {
+  return `<div class="segmented" role="group" aria-label="${escape(label)}">${values
+    .map((v) => {
+      const na = unavailable.has(v);
+      return `<button type="button" class="segment${na ? " is-na" : ""}" data-${name}="${escape(v)}" aria-pressed="${v === current}"${na ? ` title="${escape(labels[v])}: no engine and path of the choice has a time of its own in this corpus"` : ""}>${escape(labels[v])}</button>`;
+    })
+    .join("")}</div>`;
+}
+
+/** The figures of a phase, a distribution and a scatter plot, into their containers. */
+function showPhaseFigures(view, comparison, distId, scatterId, compact) {
+  const hidden = new Set(state.hide);
+  const reference = seriesLabel(view.reference);
+  const phaseLabel = PHASE_LABELS[comparison.phase];
+  const distribution = distributions(comparison, hidden);
+  const plotView = { ...view, phase: comparison.phase, distribution };
+  const dist = document.getElementById(distId);
+  if (dist) {
+    if (!distribution) {
+      dist.innerHTML = `<p class="figure-placeholder">${
+        comparison.referenceAvailable
+          ? "No other engine and path of the choice has a time of this phase on the models of the reference."
+          : `${escape(reference)} has no time of this phase, so nothing is relative to it; choose another reference.`
+      }</p>`;
+    } else {
+      showTimingFigure(
+        dist,
+        (width, theme) =>
+          distributionSpec(distribution, width, theme, {
+            highlight: highlighted(),
+            compact,
+            referenceLabel: reference,
+            phaseLabel,
+            height: width < 560 ? 0 : figureHeight(view, compact),
+          }),
+        (geometry, x, y) => hitDistribution(geometry, distribution, x, y),
+        (found) => describeDistribution(found, plotView),
+        (found) => {
+          if (!found) return selectModel(null);
+          if (found.kind === "point") return selectModel(found.item.model);
+          const members = found.band.members[found.bin];
+          brushModels(
+            members.map((i) => i.model),
+            `${seriesLabel(found.band.group)}, ${formatRatio(10 ** distribution.edges[found.bin])} to ${formatRatio(10 ** distribution.edges[found.bin + 1])} of ${reference} (${phaseLabel.toLowerCase()})`,
+          );
+        },
+      );
+    }
+  }
+  const scatterModel = scatter(comparison, hidden, state.timing);
+  const sc = document.getElementById(scatterId);
+  if (sc) {
+    if (!scatterModel) {
+      sc.innerHTML = `<p class="figure-placeholder">${
+        state.timing === "overhead"
+          ? "No Python path of the choice has a native path of its engine on its models: the native benchmark measures both."
+          : "No measurement of the choice has a time of this phase and a size of its model."
+      }</p>`;
+    } else {
+      showTimingFigure(
+        sc,
+        (width, theme) => {
+          const height = width < 560 ? 380 : figureHeight(view, compact) - 44;
+          return scatterSpec(scatterModel, width, height, theme, {
+            highlight: highlighted(),
+            referenceLabel: reference,
+            phaseLabel: `${phaseLabel.toLowerCase()}`,
+          });
+        },
+        (geometry, x, y) => hitScatter(geometry, scatterModel, x, y),
+        (found) => describeScatter(found, plotView, scatterModel),
+        (found) => selectModel(found ? found.point.item.model : null),
+      );
+      const legend = document.createElement("ul");
+      legend.className = "scatter-legend";
+      legend.setAttribute("aria-label", "Engines and paths with the slope of their trend");
+      legend.innerHTML = scatterModel.series
+        .map((s) => `<li>${swatchSvg(s.group, currentTheme(), Boolean(s.fit))}<span>${escape(seriesLabel(s.group))}</span><span class="count">${escape(slopeText(s.fit))}</span></li>`)
+        .join("");
+      sc.after(legend);
     }
   }
 }
 
-/** The control of the scale of the timings: the seconds, or the times relative to sbmlsim-core. */
-function timingScaleHtml() {
-  const labels = { seconds: "Seconds", relative: "Relative to sbmlsim-core", overhead: "Python ÷ native" };
-  return `<div class="segmented" role="group" aria-label="Scale of the timings">${TIMING_SCALES.map(
-    (scale) =>
-      `<button type="button" class="segment" data-timing="${scale}" aria-pressed="${state.timing === scale}">${escape(labels[scale])}</button>`,
-  ).join("")}</div>`;
+/** The table of a phase per engine and path: models, times, relative times and the trend. */
+function statsTable(comparison, view) {
+  const ref = view.reference;
+  const hidden = new Set(state.hide);
+  const body = comparison.series
+    .map((s) => {
+      const failed = Object.values(s.failed).reduce((n, c) => n + c, 0);
+      const isRef = s.group === ref;
+      return `<tr class="${hidden.has(s.group) ? "is-hidden" : ""}"><td>${seriesName(s.group)}${isRef ? ' <span class="count">reference</span>' : ""}</td>
+        <td class="num">${s.items.length.toLocaleString("en")}</td>
+        <td class="num">${escape(formatSeconds(s.seconds))}</td>
+        <td class="num">${isRef ? "1×" : escape(formatRelative(s.relative.geometric_mean))}</td>
+        <td class="num">${isRef ? "1×" : escape(formatRelative(s.relative.median))}</td>
+        <td class="num">${isRef || s.faster == null ? "-" : `${(100 * s.faster).toFixed(0)} %`}</td>
+        <td class="num">${s.fit ? escape(s.fit.slope.toFixed(2)) : "-"}</td>
+        <td class="others">${failed ? escape(resultsText(s.failed)) : "-"}</td></tr>`;
+    })
+    .join("");
+  const na = comparison.unavailable
+    .map((u) => `<tr class="is-na"><td>${seriesName(u.group)}</td><td colspan="7" class="na">${u.not === "separable" ? "not separable" : "not measured"}: ${escape(u.why)}</td></tr>`)
+    .join("");
+  return `<div class="table-wrap" tabindex="0" role="region" aria-labelledby="t-stats-heading">
+    <table class="table compact" id="t-stats"><thead><tr><th scope="col">Engine and path</th><th scope="col" class="num">Models</th><th scope="col" class="num">Median time</th><th scope="col" class="num">÷ reference, geometric mean</th><th scope="col" class="num">÷ reference, median</th><th scope="col" class="num">Faster than the reference</th><th scope="col" class="num">Trend slope</th><th scope="col">Not drawn</th></tr></thead>
+    <tbody>${body}${na}</tbody></table></div>`;
+}
+
+/** What every phase of every engine and path of the dataset measures. */
+function definitionsTable(view) {
+  const entryText = (group, phase) => {
+    const d = view.definitions[group]?.[phase];
+    if (!d) return "-";
+    if (d.not) return `<span class="na">${d.not === "separable" ? "not separable" : "not measured"}</span>: ${escape(d.why)}`;
+    return d.sum.map((s) => `<code>${escape(s)}</code>`).join(" + ");
+  };
+  const body = view.groups
+    .map((g) => `<tr><td>${seriesName(g)}</td>${TIMING_PHASE_ORDER.map((p) => `<td class="message">${entryText(g, p)}</td>`).join("")}</tr>`)
+    .join("");
+  return `<div class="table-wrap" tabindex="0" role="region" aria-label="What the phases measure">
+    <table class="table compact"><thead><tr><th scope="col">Engine and path</th>${TIMING_PHASE_ORDER.map((p) => `<th scope="col">${escape(PHASE_LABELS[p])}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+/** The table of the measurements of the dataset: its phases and the measured phases. */
+function timingTable(rows, view) {
+  const raw = phasesOf(view.rows);
+  const head = [
+    sortHeader("model", "Model"),
+    sortHeader("engine", "Engine"),
+    sortHeader("path", "Path"),
+    sortHeader("result", "Result"),
+    ...TIMING_PHASE_ORDER.map((p) => sortHeader(`p:${p}`, PHASE_LABELS[p], true)),
+    ...raw.map((p) => sortHeader(`t:${p}`, `measured ${p.replaceAll("_", " ")}`, true)),
+  ].join("");
+  const body = rows
+    .map(
+      (row) =>
+        `<tr><td><a class="model-link" href="${escape(modelHref(row))}" data-dataset="${escape(row.dataset)}" data-model="${escape(row.model)}">${escape(row.model)}</a></td><td>${engineCell(row.engine)}</td><td>${escape(row.path)}</td><td>${badge(row.result)}</td>${TIMING_PHASE_ORDER.map(
+          (p) => {
+            const d = view.definitions[seriesKey(row.engine, row.path)]?.[p];
+            return d?.not ? '<td class="num na">n/a</td>' : `<td class="num">${escape(formatSeconds(row[`p:${p}`]))}</td>`;
+          },
+        ).join("")}${raw.map((p) => `<td class="num">${escape(formatSeconds(row[`t:${p}`]))}</td>`).join("")}</tr>`,
+    )
+    .join("");
+  return `<table class="table" id="table"><thead><tr>${head}</tr></thead><tbody>${
+    body || `<tr><td colspan="${4 + TIMING_PHASE_ORDER.length + raw.length}" class="empty">No measurement.</td></tr>`
+  }</tbody></table>`;
 }
 
 /**
- * The timing plots of the datasets of filtered rows: per dataset a figure per phase, the times
- * relative to sbmlsim-core read from every row of a dataset (`all`), whatever the filters.
+ * The height of the figures of a phase side by side, the distribution and the scatter plot: as
+ * high as the bands of the distribution need, and as the first screen of a desktop holds.
  */
-function timingPlotsHtml(rows, all = rows) {
-  const datasets = sortDatasets(new Set(rows.map((r) => r.dataset)));
-  if (!datasets.length) return { html: "", plots: [] };
-  const shown = [];
-  const sections = datasets
-    .map((dataset, k) => {
-      const of = rows.filter((r) => r.dataset === dataset);
-      const plots = timingPlots(
-        of,
-        state.timing,
-        all.filter((r) => r.dataset === dataset),
-      ).filter((plot) => plot.data.drawn > 0);
-      const sized = new Set(of.filter((r) => r.size).map((r) => r.model)).size;
-      const models = new Set(of.map((r) => r.model)).size;
-      const figuresHtml = plots
-        .map((plot) => {
-          shown.push({ id: `timing-${k}-${plot.phase}`, plot });
-          return `<div class="figure timing-figure" id="timing-${k}-${plot.phase}" data-dataset="${escape(dataset)}"><p class="figure-placeholder">Drawing the ${escape(plot.title.toLowerCase())}…</p></div>`;
-        })
-        .join("");
-      const body = plots.length
-        ? `<div class="timing-figures">${figuresHtml}</div><ul class="timing-notes">${timingNotes(plots)}</ul>`
-        : `<p class="empty timing-empty">${
-            sized
-              ? state.timing === "relative"
-                ? "No measurement of the filters has a time, a size and a time of sbmlsim-core on its model."
-                : state.timing === "overhead"
-                  ? "No measurement of the filters has a Python path with a native path on its model: the native benchmark measures both."
-                  : "No measurement of the filters has a time and a size."
-              : `This run records no size of its ${models === 1 ? "model" : "models"}; the runs which record it draw their timings here.`
-          }</p>`;
-      return `<section class="timing-dataset" aria-labelledby="timing-heading-${k}">
-        <h3 class="section-title" id="timing-heading-${k}">${escape(datasetLabel(dataset))} <span class="count">${models.toLocaleString("en")} ${models === 1 ? "model" : "models"}</span></h3>
-        ${body}</section>`;
+function figureHeight(view, compact) {
+  const bands = Math.max(1, view.bands);
+  return compact ? Math.max(300, bands * 46 + 64) : Math.min(560, Math.max(400, bands * 62 + 64));
+}
+
+async function renderTimings() {
+  const datasets = await timingDatasets();
+  if (!datasets.length) {
+    $("#panel").innerHTML = '<p class="empty">No measurement of this run has a time.</p>';
+    comparisonView = null;
+    return;
+  }
+  const datasetId = chooseDataset(datasets, state.corpus, state.paths);
+  const chosen = datasets.find((d) => d.id === datasetId);
+  const reference = chooseReference(chosen.groups, state.ref, state.paths);
+  const groups = chosen.groups.filter((g) => matchesPaths(g, state.paths));
+  const hidden = new Set(state.hide);
+  const shownGroups = groups.filter((g) => !hidden.has(g) || g === reference);
+  const view = {
+    dataset: chosen.id,
+    rows: chosen.rows,
+    groups: chosen.groups,
+    shown: groups,
+    reference,
+    definitions: chosen.meta.definitions,
+    table: chosen.meta.table,
+  };
+  const phase = state.phase;
+  const comparison = comparePhase(chosen.rows, view.definitions, phase, { groups: [...new Set([...groups, ...(reference ? [reference] : [])])].sort(compareSeries), reference });
+  // the comparison draws the engines and paths of the choice; the reference is a line at 1×
+  comparison.series = comparison.series.filter((s) => groups.includes(s.group) || s.group === reference);
+  const bands = comparison.series.filter((s) => s.group !== reference && !hidden.has(s.group)).length;
+  view.bands = bands;
+  comparisonView = view;
+  const refLabel = reference ? seriesLabel(reference) : "the reference";
+  const models = new Set(chosen.rows.map((r) => r.model)).size;
+  const datasetOptions = datasets
+    .map((d) => `<option value="${escape(d.id)}"${d.id === chosen.id ? " selected" : ""}>${escape(datasetLabel(d.id))}</option>`)
+    .join("");
+  const referenceOptions = chosen.groups
+    .map((g) => `<option value="${escape(g)}"${g === reference ? " selected" : ""}>${escape(seriesLabel(g))}</option>`)
+    .join("");
+  const chips = groups
+    .map((g) => {
+      const on = !hidden.has(g);
+      return `<button type="button" class="chip" data-series="${escape(g)}" aria-pressed="${on}" title="${on ? "Hide" : "Show"} ${escape(seriesLabel(g))} in every plot">${seriesName(g)}</button>`;
     })
     .join("");
-  const html = `<section class="timing-plots" aria-labelledby="timing-plots-heading">
-    <div class="timing-head"><h2 class="section-title" id="timing-plots-heading">Timings over the size of the models</h2>${timingScaleHtml()}</div>
-    ${
-      shown.length
-        ? `<p class="timing-intro">${
-            state.timing === "overhead"
-              ? `The overhead of the Python bindings of every engine which has a native path: the time of its Python path over the time of its native path on the same model and phase (sbmlsim-core through sbmlsim against its Rust crates, roadrunner and AMICI through sbmlsim-compare against their C++), over the species and parameters of the model, both on log scales. 1 is no overhead, on the dashed line (${escape(NO_OVERHEAD_LABEL)}), and a point above it is that many times its native time; the load of sbmlsim-core is compared with the instantiation of its compiled module. The geometric mean of every engine over the models, the mean of ratios, and the median of what the bindings add are given below the plots; the pointer reads out both times. A model without a time of the native path is not drawn and is counted below the plots.`
-              : state.timing === "relative"
-              ? `The time of every measurement relative to the time of sbmlsim-core (through python) on the same model and phase, over the species and parameters of its model, both on log scales: sbmlsim-core is 1, on the dashed line (${escape(REFERENCE_LABEL)}), and a point above it is that many times slower. The geometric mean of every engine and path over the models, the mean of ratios, is given below the plots. A colour and a marker per engine, a native path hollow; the pointer reads out the ratio and both times and a click opens its model. A model without a time of sbmlsim-core, and a measurement without a time of the phase, are not drawn and are counted below the plots.`
-              : "The median time of every measurement over the species and parameters of its model, both on log scales: a colour and a marker per engine, a native path hollow. A legend entry hides or shows an engine and path in the plots of its corpus; the pointer reads out a measurement and a click opens its model. A measurement without a time of the phase (it failed, timed out or was not read) is not drawn and is counted below the plots."
-          }</p>`
-        : ""
+  const phaseTitle = PHASE_LABELS[phase];
+  const unavailablePhases = new Set(TIMING_PHASE_ORDER.filter((p) => !groups.some((g) => view.definitions[g]?.[p] && !view.definitions[g][p].not)));
+  const compareGroups = comparison.series.map((s) => s.group);
+  const others = TIMING_PHASE_ORDER.filter((p) => p !== phase).map((p) => ({
+    phase: p,
+    comparison: comparePhase(chosen.rows, view.definitions, p, { groups: [...new Set([...groups, ...(reference ? [reference] : [])])].sort(compareSeries), reference }),
+  }));
+  for (const other of others) other.comparison.series = other.comparison.series.filter((s) => compareGroups.includes(s.group));
+  const naText = (c) => {
+    const na = c.unavailable.filter((u) => groups.includes(u.group) || u.group === reference);
+    if (!na.length) return "";
+    // the engines and paths of one reason together, e.g. every engine of a corpus run
+    const reasons = new Map();
+    for (const u of na) {
+      const key = `${u.not}\u0000${u.why}`;
+      if (!reasons.has(key)) reasons.set(key, { ...u, groups: [] });
+      reasons.get(key).groups.push(u.group);
     }
-    ${sections}</section>`;
-  return { html, plots: shown };
+    return [...reasons.values()]
+      .map((r) => `<strong>${r.not === "separable" ? "Not separable" : "Not measured"}</strong> for ${r.groups.map((g) => escape(seriesLabel(g))).join(", ")}: ${escape(r.why)}.`)
+      .join(" ");
+  };
+  const everyPhase = others
+    .map(({ phase: p, comparison: c }) => {
+      const drawn = c.series.length > 0;
+      return `<section class="phase-card${drawn ? "" : " phase-card-na"}" aria-labelledby="t-phase-${p}"><h3 class="section-title" id="t-phase-${p}"><button type="button" class="phase-link" data-phase="${p}" aria-label="Show ${escape(PHASE_LABELS[p])} above">${escape(PHASE_LABELS[p])}</button></h3>
+      ${drawn ? `<div class="phase-figures"><div class="phase-cell"><div class="figure tfig" id="t-dist-${p}"><p class="figure-placeholder">Drawing…</p></div></div><div class="phase-cell"><div class="figure tfig" id="t-scatter-${p}"><p class="figure-placeholder">Drawing…</p></div></div></div>` : ""}
+      <p class="phase-na">${naText(c)}</p></section>`;
+    })
+    .join("");
+  const heroNa = naText(comparison);
+  const sorted = sortRows(chosen.rows, state.sort, state.dir);
+  const { rows: pageRows, page, pages } = pageOf(sorted, state.page);
+  state.page = page;
+  $("#panel").innerHTML = `${datasetNote(chosen.id)}
+    <div class="tc" role="group" aria-label="The comparison">
+      <div class="tc-field"><span class="field-label" id="tc-paths-label">Engines</span>${segmented("paths", "Engines: native, Python or all paths", PATHS_FILTERS, state.paths, PATH_FILTER_LABELS)}</div>
+      <div class="tc-field tc-phase"><span class="field-label">Phase</span>${segmented("phase", "Phase", TIMING_PHASE_ORDER, phase, PHASE_LABELS, unavailablePhases)}</div>
+      <label class="field tc-field"><span class="field-label">Reference</span><select id="tc-ref">${referenceOptions}</select></label>
+      <label class="field tc-field"><span class="field-label">Corpus</span><select id="tc-dataset">${datasetOptions}</select></label>
+      <div class="chips" role="group" aria-label="Engines and paths in every plot, a click hides or shows one">${chips}</div>
+    </div>
+    <div class="hero" id="t-hero">
+      <section class="fig-card" aria-labelledby="t-dist-title">
+        <header class="fig-head"><h2 class="fig-title" id="t-dist-title">${escape(phaseTitle)} time relative to ${escape(refLabel)}</h2>
+        <p class="fig-sub">The time of every model ÷ the time of the reference on it · solid line: geometric mean · dashed: median</p></header>
+        <div class="figure tfig" id="t-dist"><p class="figure-placeholder">Drawing…</p></div>
+      </section>
+      <section class="fig-card" aria-labelledby="t-scatter-title">
+        <header class="fig-head"><div class="fig-head-row"><h2 class="fig-title" id="t-scatter-title">${escape(phaseTitle)} time over model size</h2>${segmented("timing", "Scale of the scatter plots", TIMING_SCALES, state.timing, SCALE_LABELS)}</div>
+        <p class="fig-sub">${models.toLocaleString("en")} ${models === 1 ? "model" : "models"} · native paths hollow · lines: least squares trends in log-log, the slope is the exponent of the size</p></header>
+        <div class="figure tfig" id="t-scatter"><p class="figure-placeholder">Drawing…</p></div>
+      </section>
+    </div>
+    <p class="phase-na hero-note" id="t-hero-na"></p>
+    <section class="selected" id="t-selected" hidden aria-live="polite"></section>
+    <section class="t-stats" aria-labelledby="t-stats-heading">
+      <h2 class="section-title" id="t-stats-heading">${escape(phaseTitle)} per engine and path <span class="count count-wrap">relative to ${escape(refLabel)}, ${escape(datasetLabel(chosen.id))}</span></h2>
+      ${statsTable(comparison, view)}
+    </section>
+    <div class="run-notes" id="t-notes"></div>
+    <section class="every-phase" aria-labelledby="t-every-heading">
+      <h2 class="section-title" id="t-every-heading">The other phases <span class="count count-wrap">a title shows its phase above</span></h2>
+      <div class="phase-grid">${everyPhase}</div>
+    </section>
+    <details class="more" id="t-definitions"><summary>What the phases measure</summary>
+      <p class="more-intro">Every phase of every engine and path from the phases its measurements record (<code>${escape(view.table === "warm" ? "the benchmarks, in rounds after warm ups" : "a corpus run, one load and one simulation")}</code>); a sum is the sum of the medians of its measured parts, not measured as one. A phase an engine does not separate from another, or does not measure, is not drawn.</p>
+      ${definitionsTable(view)}</details>
+    <details class="more" id="t-table"${state.sort || state.page > 1 ? " open" : ""}><summary>Table of the measurements <span class="count">${chosen.rows.length.toLocaleString("en")}</span></summary>
+      <div class="panel-bar">${pager(page, pages, chosen.rows.length)}</div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Timings">${timingTable(pageRows, view)}</div></details>`;
+  $("#t-notes").innerHTML = $("#notes").innerHTML;
+  if (!groups.length) {
+    // no engine and path of the choice in the run, e.g. a run of the corpora without native paths
+    const benchmark = data.runs.find((r) => r.kind === "benchmark");
+    const link = benchmark ? stateToSearch({ ...state, run: benchmark.id, corpus: "", ref: "", sel: "", hide: [] }) : "";
+    $("#t-hero").innerHTML = `<div class="hero-na"><p><strong>This run has no ${state.paths === "native" ? "native" : "Python"} path.</strong> ${
+      state.paths === "native" ? "The native paths (the Rust crates of sbmlsim-core, the C++ of roadrunner and AMICI) are measured by the native benchmark." : ""
+    }</p><p>${link ? `<a href="${escape(link)}" data-run="${escape(benchmark.id)}">Open the latest run of the benchmark</a> or ` : ""}<button type="button" class="linkish" data-paths="all">show all paths</button>.</p></div>`;
+    for (const id of ["#t-hero-na", ".t-stats", ".every-phase", "#t-definitions", "#t-table"]) $(id)?.remove();
+    renderSelection();
+    return;
+  } else if (comparison.series.length) {
+    showPhaseFigures(view, comparison, "t-dist", "t-scatter", false);
+  } else {
+    $("#t-hero").innerHTML = `<div class="hero-na"><p><strong>${escape(phaseTitle)}</strong> has no time of its own in ${escape(datasetLabel(chosen.id))} for the engines and paths of the choice.</p><p>${heroNa}</p></div>`;
+  }
+  $("#t-hero-na").innerHTML = comparison.series.length ? heroNa : "";
+  for (const { phase: p, comparison: c } of others) {
+    if (c.series.length) showPhaseFigures(view, c, `t-dist-${p}`, `t-scatter-${p}`, true);
+  }
+  renderSelection();
+  void shownGroups;
 }
 
 function pager(page, pages, total) {
@@ -940,31 +1205,23 @@ function renderHistory() {
 async function renderResults() {
   if (!data.run) return;
   disposeFigures();
-  const all = data.rows;
-  const filtered = filterRows(all, state);
   if (state.tab === "history") {
     renderHistory();
     return;
   }
-  const onTimings = state.tab === "timings";
-  const timed =
-    onTimings && state.timing === "relative"
-      ? withRelative(filtered, all)
-      : onTimings && state.timing === "overhead"
-        ? withOverhead(filtered, all)
-        : filtered;
-  const sorted = sortRows(timed, state.sort, state.dir);
+  if (state.tab === "timings") {
+    await renderTimings();
+    return;
+  }
+  const filtered = filterRows(data.rows, state);
+  const sorted = sortRows(filtered, state.sort, state.dir);
   const { rows, page, pages } = pageOf(sorted, state.page);
   state.page = page;
   const showDataset = !state.corpus;
-  const timings = state.tab === "timings";
-  const table = timings ? timingTable(rows, filtered, showDataset, state.timing, all) : agreementTable(rows, filtered, showDataset);
-  const timing = timings ? timingPlotsHtml(filtered, all) : { html: "", plots: [] };
-  $("#panel").innerHTML = `${datasetNote(state.corpus)}${overviewHtml(filtered)}${timing.html}
-    <h2 class="section-title">${timings ? "Timings" : "Agreement"}</h2>
+  $("#panel").innerHTML = `${datasetNote(state.corpus)}${overviewHtml(filtered)}
+    <h2 class="section-title">Agreement</h2>
     <div class="panel-bar">${pager(page, pages, filtered.length)}</div>
-    <div class="table-wrap" tabindex="0" role="region" aria-label="${timings ? "Timings" : "Agreement"}">${table}</div>`;
-  for (const { id, plot } of timing.plots) showTimingFigure(document.getElementById(id), plot);
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Agreement">${agreementTable(rows, filtered, showDataset)}</div>`;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1095,8 +1352,11 @@ async function render() {
   const detail = Boolean(state.model);
   $("#detail").hidden = !detail;
   $("#results").hidden = detail;
-  $("#filters").hidden = detail;
+  // the comparison of the run times has its own controls, the filters are the agreement's
+  $("#filters").hidden = detail || state.tab === "timings";
   renderNotes();
+  // the notes of the run follow the plots of the comparison, which come first
+  $("#notes").hidden = !detail && state.tab === "timings";
   if (detail) {
     await renderDetail();
     return;
@@ -1131,7 +1391,7 @@ async function selectRun(id) {
     run.datasets.map(async (d) => {
       const s = await fetchJson(new URL(`runs/${run.id}/summary/${d.id}.json`, RESULTS));
       if (s?.note) notes.set(d.id, s.note);
-      if (s) data.summaries.set(`${run.id}/${d.id}`, Promise.resolve(rowsOf(s)));
+      if (s) data.summaries.set(`${run.id}/${d.id}`, Promise.resolve(readSummary(run.id, d.id, s)));
     }),
   );
   if (ticket !== selecting) return false;
@@ -1143,14 +1403,23 @@ async function selectRun(id) {
   renderRuns();
   renderRunMeta();
   renderChannels();
+  renderEngineOptions();
   renderCorpusOptions();
   return true;
 }
 
-function update(changes, push = false) {
+/**
+ * Changes the state, writes it into the URL and shows it; the control of a selector gets the
+ * focus once it is drawn again, so a keyboard keeps its place.
+ */
+function update(changes, push = false, focus = null) {
   state = { ...state, ...changes };
   writeUrl(push);
-  render().catch(fail);
+  return render()
+    .then(() => {
+      if (focus) document.querySelector(focus)?.focus();
+    })
+    .catch(fail);
 }
 
 /** The run controls without a run: none to choose and no versions to show. */
@@ -1179,7 +1448,7 @@ function bind() {
   });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     redrawFigures();
-    if (!state.model) renderResults();
+    if (!state.model) renderResults().catch(fail);
   });
   $("#run").addEventListener("change", (event) => {
     selectRun(event.target.value).then((shown) => shown && update({ run: state.run, page: 1, model: null }, true), fail);
@@ -1230,18 +1499,36 @@ function bind() {
       const key = sort.dataset.sort;
       const numeric = sort.closest("th").classList.contains("num");
       const dir = state.sort === key ? (state.dir === "asc" ? "desc" : "asc") : numeric ? "desc" : "asc";
-      update({ sort: key, dir, page: 1 });
-      document.querySelector(`[data-sort="${CSS.escape(key)}"]`)?.focus();
+      update({ sort: key, dir, page: 1 }, false, `[data-sort="${CSS.escape(key)}"]`);
       return;
     }
-    const timing = event.target.closest("[data-timing]");
-    if (timing) {
-      const scale = timing.dataset.timing;
-      // a sort by a relative column or an overhead has nothing to sort in another scale
-      const drop =
-        (scale !== "relative" && state.sort.startsWith("r:")) || (scale !== "overhead" && state.sort.startsWith("o:"));
-      update({ timing: scale, ...(drop ? { sort: "", dir: "asc" } : {}), page: 1 });
-      document.querySelector(`[data-timing="${CSS.escape(scale)}"]`)?.focus();
+    // the controls of the comparison of the run times, each kept in the URL
+    for (const name of ["timing", "paths", "phase"]) {
+      const control = event.target.closest(`[data-${name}]`);
+      if (!control) continue;
+      const value = control.dataset[name];
+      if (control.classList.contains("phase-link")) document.querySelector(".tc")?.scrollIntoView({ block: "start" });
+      const focus = `${control.classList.contains("phase-link") ? ".tc " : ""}[data-${name}="${CSS.escape(value)}"]`;
+      // a reference chosen for one choice of the paths is chosen again for another
+      if (state[name] !== value) update({ [name]: value, ...(name === "paths" ? { ref: "" } : {}) }, false, focus);
+      return;
+    }
+    const chip = event.target.closest("[data-series]");
+    if (chip) {
+      const group = chip.dataset.series;
+      const hide = state.hide.includes(group) ? state.hide.filter((g) => g !== group) : [...state.hide, group];
+      update({ hide }, false, `[data-series="${CSS.escape(group)}"]`);
+      return;
+    }
+    if (event.target.closest("[data-clear-selection]")) {
+      selectModel(null);
+      return;
+    }
+    const detailLink = event.target.closest(".model-link-detail");
+    if (detailLink && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
+      event.preventDefault();
+      update({ model: { dataset: detailLink.dataset.dataset, id: detailLink.dataset.model } }, true);
+      window.scrollTo({ top: 0 });
       return;
     }
     const page = event.target.closest("[data-page]");
@@ -1261,6 +1548,16 @@ function bind() {
       update({ model: { dataset: link.dataset.dataset, id: link.dataset.model } }, true);
       window.scrollTo({ top: 0 });
     }
+  });
+  $("#panel").addEventListener("change", (event) => {
+    if (event.target.id === "tc-ref") {
+      update({ ref: event.target.value }, false, "#tc-ref");
+    } else if (event.target.id === "tc-dataset") {
+      update({ corpus: event.target.value, sel: "", page: 1, sort: "", dir: "asc" }, false, "#tc-dataset");
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.tab === "timings" && (state.sel || highlighted().size)) selectModel(null);
   });
   $("#detail").addEventListener("click", (event) => {
     const back = event.target.closest("#back");

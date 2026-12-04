@@ -1,0 +1,254 @@
+// The comparison of the run times: the phases of every engine and path, the times relative to a
+// reference, their distributions and the trends, on the vectors the package checks too
+// (`tests/data/timing_vectors.json`) and on the committed fixture of published results.
+//
+//   node --test --test-force-exit 'tests/dashboard/*.test.mjs'
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { rowsOf } from "../../docs/dashboard/data.js";
+import {
+  NATIVE_REFERENCE,
+  DEFAULT_REFERENCE,
+  PHASE_ORDER,
+  chooseDataset,
+  chooseReference,
+  comparePhase,
+  compareSeries,
+  distributionSpec,
+  distributions,
+  entryOf,
+  formatRatio,
+  hitDistribution,
+  hitScatter,
+  matchesPaths,
+  modelSize,
+  phaseTimes,
+  ratioTicks,
+  relativeStats,
+  relativeTimes,
+  scatter,
+  scatterSpec,
+  seriesLabel,
+  seriesOf,
+  swatchSvg,
+  trend,
+  withPhases,
+} from "../../docs/dashboard/timings.js";
+import { loadPlot } from "../../docs/dashboard/vendor/sbmlsim-core/plot.mjs";
+
+const VECTORS = JSON.parse(readFileSync(new URL("../data/timing_vectors.json", import.meta.url), "utf8"));
+const FIXTURE = new URL("../data/published/", import.meta.url);
+const read = (path) => JSON.parse(readFileSync(new URL(path, FIXTURE), "utf8"));
+const latest = read("index.json").runs.at(-1);
+const plot = await loadPlot(new URL("../../docs/dashboard/vendor/sbmlsim-core/plot.wasm", import.meta.url));
+
+const close = (actual, expected, what) => {
+  if (expected === null) return assert.equal(actual, null, what);
+  assert.ok(Math.abs(actual - expected) <= 1e-12 * Math.abs(expected), `${what}: ${actual} != ${expected}`);
+};
+
+/** The rows of a summary of the fixture with the phases, every model of a size. */
+function dataset(id, sized = true) {
+  const summary = read(`runs/${latest.id}/summary/${id}.json`);
+  if (sized) summary.models = summary.models.map((m, k) => ({ ...m, size: { species: 3 + 7 * k, parameters: 2 + 11 * k, compartments: 1, reactions: 1, events: 0 } }));
+  const rows = rowsOf(summary);
+  return { rows, meta: withPhases(rows, summary) };
+}
+
+test("every phase is the sum of the measured phases the table names", () => {
+  for (const vector of VECTORS.phases) {
+    const times = phaseTimes(vector.timings, entryOf(vector.table, vector.engine, vector.path));
+    assert.deepEqual(Object.keys(times), PHASE_ORDER, vector.case);
+    for (const [phase, expected] of Object.entries(vector.expected)) close(times[phase], expected, `${vector.case}: ${phase}`);
+  }
+});
+
+test("the relative times are taken on the models of both, with the geometric mean and the median", () => {
+  const { times, reference, ratios, stats } = VECTORS.relative;
+  const got = relativeTimes(times, reference);
+  assert.deepEqual(Object.keys(got).sort(), Object.keys(ratios).sort());
+  for (const [model, ratio] of Object.entries(ratios)) close(got[model], ratio, model);
+  const s = relativeStats(Object.values(got));
+  assert.equal(s.models, stats.models);
+  assert.ok(Math.abs(s.geometric_mean - stats.geometric_mean) < 1e-14);
+  assert.equal(s.median, stats.median);
+  assert.deepEqual(relativeStats([]), { models: 0, geometric_mean: null, median: null });
+});
+
+test("the trend is the least squares line of the logarithms", () => {
+  for (const vector of VECTORS.trends) {
+    const fit = trend(vector.points);
+    if (vector.expected === null) {
+      assert.equal(fit, null, vector.case);
+      continue;
+    }
+    for (const [key, value] of Object.entries(vector.expected)) {
+      assert.ok(Math.abs(fit[key] - value) <= 1e-12 * Math.max(1, Math.abs(value)), `${vector.case}: ${key} ${fit[key]} != ${value}`);
+    }
+  }
+});
+
+test("a run published before the phases gets them from the table", () => {
+  const { rows, meta } = dataset("native-benchmark");
+  assert.equal(meta.published, false);
+  assert.equal(meta.table, "warm");
+  const core = rows.find((r) => r.engine === "core" && r.path === "python");
+  close(core["p:load_simulate"], core["t:load"] + core["t:simulate"], "load + simulate");
+  close(core["p:compile_load_simulate"], core["t:compile"] + core["t:load"] + core["t:simulate"], "compile + load + simulate");
+  const rust = rows.find((r) => r.engine === "core" && r.path === "rust");
+  close(rust["p:load"], rust["t:instantiate"], "the load of the Rust path is its instantiation");
+  assert.equal(meta.definitions["roadrunner/python"].compile.not, "separable");
+  // roadrunner through Python measures no first load in the native benchmark
+  assert.equal(meta.definitions["roadrunner/python"].compile_load_simulate.not, "measured");
+  assert.deepEqual(meta.definitions["roadrunner/cpp"].compile_load_simulate, { sum: ["first_compile", "simulate"] });
+  // a corpus run times one load, which compiles
+  const corpus = dataset("biomodels");
+  assert.equal(corpus.meta.table, "cold");
+  assert.equal(corpus.meta.definitions["core/python"].load.not, "separable");
+  assert.ok(corpus.rows.every((r) => r["p:load"] === null));
+});
+
+test("published phases are read as they are", () => {
+  const summary = {
+    contract: "comparesummary/1",
+    dataset: "benchmark",
+    corpus: "benchmark",
+    kind: "corpus",
+    columns: ["model", "engine", "path", "result", "t:simulate", ...PHASE_ORDER.map((p) => `p:${p}`)],
+    models: [{ id: "a", key: "0".repeat(16), timecourses: false, size: null }],
+    rows: [[0, "core", "python", "pass", 2, 1, 2, 3, 4, 5]],
+    phases: { table: "warm", definitions: { "core/python": { simulate: { sum: ["simulate"] } } } },
+  };
+  const rows = rowsOf(summary);
+  const meta = withPhases(rows, summary);
+  assert.equal(meta.published, true);
+  assert.equal(rows[0]["p:simulate"], 1);
+  assert.deepEqual(meta.definitions, summary.phases.definitions);
+});
+
+test("the engines and paths are ordered, named and chosen by their paths", () => {
+  assert.deepEqual(["opencor/python", "amici/cpp", "core/rust", "core/python", "roadrunner/cpp"].sort(compareSeries), [
+    "core/python",
+    "core/rust",
+    "amici/cpp",
+    "opencor/python",
+    "roadrunner/cpp",
+  ].sort(compareSeries));
+  assert.deepEqual(["opencor/python", "amici/cpp", "core/rust", "core/python"].sort(compareSeries), ["core/python", "core/rust", "amici/cpp", "opencor/python"]);
+  assert.equal(seriesLabel("core/rust"), "sbmlsim-core (Rust)");
+  assert.equal(seriesLabel("roadrunner/cpp"), "roadrunner (C++)");
+  assert.equal(seriesLabel("newengine/python"), "newengine (Python)");
+  assert.ok(matchesPaths("core/rust", "native") && !matchesPaths("core/rust", "python") && matchesPaths("core/rust", "all"));
+  const groups = ["core/python", "core/rust", "roadrunner/python"];
+  assert.equal(chooseReference(groups, "", "all"), DEFAULT_REFERENCE);
+  assert.equal(chooseReference(groups, "", "native"), NATIVE_REFERENCE);
+  assert.equal(chooseReference(groups, "roadrunner/python", "native"), "roadrunner/python");
+  assert.equal(chooseReference(groups, "amici/cpp", "python"), DEFAULT_REFERENCE);
+  assert.equal(chooseReference(["roadrunner/cpp"], "", "all"), "roadrunner/cpp");
+  const datasets = [
+    { id: "sbml-testsuite", groups: ["core/python", "roadrunner/python"] },
+    { id: "biomodels", groups: ["core/python", "roadrunner/python"] },
+    { id: "native-benchmark", groups: ["core/python", "core/rust", "roadrunner/python", "roadrunner/cpp"] },
+  ];
+  assert.equal(chooseDataset(datasets, "", "all"), "native-benchmark");
+  assert.equal(chooseDataset(datasets, "", "native"), "native-benchmark");
+  assert.equal(chooseDataset(datasets.slice(0, 2), "", "all"), "biomodels");
+  assert.equal(chooseDataset(datasets, "sbml-testsuite", "native"), "sbml-testsuite");
+  assert.equal(chooseDataset(datasets, "unknown", "all"), "native-benchmark");
+});
+
+test("a comparison draws a band per engine and path but the reference and leaves out what is not separable", () => {
+  const { rows, meta } = dataset("native-benchmark");
+  const groups = seriesOf(rows);
+  const comparison = comparePhase(rows, meta.definitions, "simulate", { groups, reference: DEFAULT_REFERENCE });
+  assert.ok(comparison.referenceAvailable);
+  assert.deepEqual(comparison.series.map((s) => s.group), groups);
+  const rr = comparison.series.find((s) => s.group === "roadrunner/python");
+  const ratios = rr.items.filter((i) => i.ratio != null);
+  assert.equal(rr.relative.models, ratios.length);
+  const model = distributions(comparison);
+  assert.deepEqual(model.bands.map((b) => b.group), groups.filter((g) => g !== DEFAULT_REFERENCE));
+  // every bin edge is a multiple of the width, so 1× is an edge
+  assert.ok(model.edges.some((e) => Math.abs(e) < 1e-9));
+  assert.ok(model.lo <= -1 && model.hi >= 1);
+  for (const band of model.bands) assert.equal(band.counts.reduce((n, c) => n + c, 0), band.ratioItems.length);
+  // a hidden engine and path has no band
+  assert.ok(!distributions(comparison, new Set(["core/rust"])).bands.some((b) => b.group === "core/rust"));
+  const compile = comparePhase(rows, meta.definitions, "compile", { groups, reference: DEFAULT_REFERENCE });
+  assert.deepEqual(compile.unavailable.map((u) => [u.group, u.not]), [["roadrunner/python", "separable"], ["roadrunner/cpp", "separable"]]);
+  // a reference without a time of the phase draws no distribution
+  const none = comparePhase(rows, meta.definitions, "compile", { groups, reference: "roadrunner/cpp" });
+  assert.equal(none.referenceAvailable, false);
+  assert.equal(distributions(none), null);
+});
+
+test("the axis of the multiples is labelled in multiples", () => {
+  assert.deepEqual(ratioTicks(-1, 1).labels, ["0.1×", "0.2×", "0.5×", "1×", "2×", "5×", "10×"]);
+  assert.deepEqual(ratioTicks(-2, 2).labels, ["0.01×", "0.1×", "1×", "10×", "100×"]);
+  assert.deepEqual(ratioTicks(-1.5, 1.5).labels, ["0.1×", "1×", "10×"]);
+  assert.equal(formatRatio(0.4213), "0.42×");
+  assert.equal(formatRatio(12.34), "12.3×");
+  assert.equal(formatRatio(1234), "1,234×");
+  assert.equal(modelSize({ species: 3, parameters: 4 }), 7);
+  assert.equal(modelSize({ species: 0, parameters: 0 }), null);
+});
+
+test("the distributions and the scatter plots are specs the renderer draws, and a pixel finds its model", () => {
+  const { rows, meta } = dataset("native-benchmark");
+  const groups = seriesOf(rows);
+  for (const reference of [DEFAULT_REFERENCE, NATIVE_REFERENCE]) {
+    const comparison = comparePhase(rows, meta.definitions, "simulate", { groups, reference });
+    const model = distributions(comparison);
+    for (const width of [390, 1440]) {
+      for (const theme of ["light", "dark"]) {
+        const spec = distributionSpec(model, width, theme, { highlight: new Set([rows[0].model]), referenceLabel: seriesLabel(reference) });
+        const svg = plot.render(spec);
+        assert.ok(svg.startsWith("<svg"));
+        // the line at 1× is the reference
+        assert.deepEqual(spec.plots[0].elements[0], { id: "reference", kind: "rule", orientation: "vertical", value: 1, style: spec.plots[0].elements[0].style });
+        const geometry = plot.geometry(spec);
+        const band = model.bands[0];
+        const item = band.ratioItems[0];
+        const drawn = geometry.plots[0];
+        const x = drawn.rect.x + ((Math.log10(item.ratio) - model.lo) / (model.hi - model.lo)) * drawn.rect.width;
+        const element = spec.plots[0].elements.find((e) => e.id === `band/${band.group}/points`);
+        const y0 = element.y[0];
+        const y = drawn.rect.y + drawn.rect.height * (1 - (y0 - drawn.y.low) / (drawn.y.high - drawn.y.low));
+        const hit = hitDistribution(geometry, model, x, y);
+        assert.equal(hit?.kind, "point");
+        assert.equal(hit.item.model, item.model);
+      }
+    }
+    for (const scale of ["seconds", "relative", "overhead"]) {
+      const model2 = scatter(comparison, new Set(), scale);
+      assert.ok(model2, scale);
+      if (scale === "overhead") assert.ok(model2.series.every((s) => !s.native));
+      if (scale === "relative") assert.ok(model2.series.every((s) => s.group !== reference));
+      const spec = scatterSpec(model2, 600, 420, "light", { highlight: new Set([rows[0].model]) });
+      assert.ok(plot.render(spec).startsWith("<svg"));
+      const geometry = plot.geometry(spec);
+      const [series] = model2.series;
+      const [point] = series.points;
+      const drawn = geometry.plots[0];
+      const px = drawn.rect.x + ((Math.log10(point.x) - Math.log10(drawn.x.low)) / (Math.log10(drawn.x.high) - Math.log10(drawn.x.low))) * drawn.rect.width;
+      const py = drawn.rect.y + drawn.rect.height * (1 - (Math.log10(point.y) - Math.log10(drawn.y.low)) / (Math.log10(drawn.y.high) - Math.log10(drawn.y.low)));
+      const hit = hitScatter(geometry, model2, px, py);
+      assert.equal(hit.point.item.model, point.item.model);
+      // the trend of every engine and path of three sizes or more is drawn in its colour
+      for (const s of model2.series.filter((s) => s.fit)) {
+        const line = spec.plots[0].elements.find((e) => e.id === `scatter/${s.group}/trend`);
+        assert.equal(line.x.length, 2);
+      }
+    }
+  }
+});
+
+test("a native path is hollow in every swatch, the Python path filled", () => {
+  assert.match(swatchSvg("core/rust", "light"), /fill="none"/);
+  assert.match(swatchSvg("core/python", "light"), /fill="#1a71e6"/);
+  assert.match(swatchSvg("core/rust", "light"), /stroke-dasharray/);
+  assert.doesNotMatch(swatchSvg("core/python", "light", false), /<line/);
+});

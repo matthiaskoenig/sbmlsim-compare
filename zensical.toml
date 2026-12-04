@@ -1,7 +1,7 @@
 [project]
 site_name = "sbmlsim-compare"
 site_url = "https://matthiaskoenig.github.io/sbmlsim-compare/"
-site_description = "Comparison and benchmarking of SBML simulators: sbmlsim-core against libroadrunner, COPASI and AMICI"
+site_description = "Comparison of SBML simulators, their numerical results and their speed of integration: sbmlsim-core against libroadrunner, COPASI and AMICI"
 site_author = "Matthias König"
 
 copyright = 'Copyright &copy; 2026 <a href="https://livermetabolism.com">Matthias König</a>'
@@ -12,13 +12,13 @@ edit_uri = "edit/develop/docs/"
 
 nav = [
   { "Home" = "index.md" },
+  { "Dashboard" = "dashboard/" },
   { "Installation" = "installation.md" },
   { "The engines" = "engines.md" },
   { "Corpora" = "corpora.md" },
   { "Measurements" = "measurement.md" },
   { "Benchmarks" = "benchmarks.md" },
   { "Native benchmarks" = "native.md" },
-  { "Dashboard" = "dashboard/" },
   { "Published results" = "published-results.md" },
   { "Agreement of the model packages" = [
     { "pkdb_models" = "agreement/pkdb_models/index.md" },
@@ -41,6 +41,7 @@ nav = [
     { "palette" = "api/palette.md" },
     { "native" = "api/native.md" },
     { "publish" = "api/publish.md" },
+    { "timings" = "api/timings.md" },
   ] },
 ]
 
@@ -52,7 +53,6 @@ features = [
   "content.code.copy",
   "content.tooltips",
   "navigation.footer",
-  "navigation.indexes",
   "navigation.instant",
   "navigation.instant.prefetch",
   "navigation.sections",
