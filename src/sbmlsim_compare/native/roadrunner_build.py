@@ -4,7 +4,7 @@ The wheels of the builds of `develop` of libroadrunner are releases of
 matthiaskoenig/roadrunner-wheels, one per version (`v2.12.0.dev742`), whose
 text names the commit of sys-bio/roadrunner they were built from. The C++
 path builds libroadrunner from that commit (`native/cpp/build_roadrunner.sh
--c <commit>`), so both paths of roadrunner run one build: the weekly run asks
+-c <commit>`), so both paths of roadrunner run one build: the run asks
 `python -m sbmlsim_compare native roadrunner-commit` for it.
 """
 

@@ -1,6 +1,6 @@
 """The published results of a run of the corpora or of the benchmark: the data of the dashboard.
 
-A run of the workflow `corpora` (weekly and on demand) measures every corpus on
+A run of the workflow `corpora` (on demand) measures every corpus on
 every engine and path, a run of the workflow `benchmark` the speed of the
 engines on the benchmark machine (the kind `benchmark` of a run, `RUN_KINDS`),
 on their releases or on the heads of their development branches (its
@@ -85,13 +85,13 @@ RUN_CONTRACT: Final = "comparerun/1"
 SUMMARY_CONTRACT: Final = "comparesummary/1"
 MODEL_CONTRACT: Final = "comparemodel/1"
 
-#: the kinds of a run: of the corpora (weekly, the hosted runners) and of the
-#: speed benchmarks (weekly, the benchmark machine, `.github/workflows/benchmark.yml`)
+#: the kinds of a run: of the corpora (the hosted runners) and of the
+#: speed benchmarks (the benchmark machine, `.github/workflows/benchmark.yml`)
 RUN_KINDS: Final = ("corpora", "benchmark")
 
 #: the engines of a run of the benchmark (`channel` of its `run.json` and of its
 #: entry of the index): the newest release of every engine, the headline of the
-#: benchmark and of the weekly runs, or the heads of their development branches
+#: benchmark and of the runs, or the heads of their development branches
 #: built from source (`scripts/benchmark/run.sh`, `BENCHMARK_ENGINES`), which
 #: the dashboard shows next to the latest run of the releases
 CHANNELS: Final = m.CHANNELS
@@ -221,7 +221,7 @@ DATASET_NOTES: Final[dict[str, str]] = {
     "native-biomodels": (
         "BioModels has no baseline of the C++ path yet: the agreement of the "
         "C++ path with the engine core on BioModels is new in every run until "
-        "a weekly run writes its baseline (baselines/native)."
+        "a run writes its baseline (baselines/native)."
     ),
     "petab-testsuite": "A PEtab problem has no time course: its values are the "
     "simulations of its measurements and its log-likelihood.",

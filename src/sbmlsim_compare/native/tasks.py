@@ -94,7 +94,7 @@ class Measure:
     rounds: int = benchmark.ROUNDS
 
 
-#: the measurement of a model of BioModels, hundreds of which the weekly run
+#: the measurement of a model of BioModels, hundreds of which the run
 #: measures: fewer calls than the models of the benchmark
 BIOMODELS_MEASURE: Final = Measure(
     repetitions=5, warmups=1, rounds=benchmark.MIN_ROUNDS

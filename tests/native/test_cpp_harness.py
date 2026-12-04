@@ -1,6 +1,6 @@
 """The C++ harness itself, where it is built, against the Python path of roadrunner.
 
-The binary is given by `SBMLSIM_COMPARE_CPP` (the weekly run of the corpora
+The binary is given by `SBMLSIM_COMPARE_CPP` (the run of the corpora
 builds it from the commit of the installed wheel of libroadrunner); without
 it the test is skipped, since a build of libroadrunner from source is no part
 of a test run. The tasks of a model of the benchmark and of a repeated dose

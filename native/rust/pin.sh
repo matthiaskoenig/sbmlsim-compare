@@ -2,7 +2,7 @@
 # Pins the crates of sbmlsim-core the Rust path is built on to a revision and locks it.
 #
 #   native/rust/pin.sh v0.51.1    # a release, the tag of the bindings the python path runs
-#   native/rust/pin.sh develop    # the head of the develop branch, as the weekly run builds
+#   native/rust/pin.sh develop    # the head of the develop branch, as the run builds
 #   native/rust/pin.sh 7d011dde...   # a commit (40 hex digits), the one of the bindings built
 #                                    # from source (the benchmark on the heads of the engines)
 #

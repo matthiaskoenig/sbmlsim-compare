@@ -307,7 +307,7 @@ def test_another_build_of_the_engine_differs_unless_allowed(
     row = _row(result, "rust")
     assert row.outcome == "differs"
     assert "--allow-other-build" in _message(row)
-    # the weekly run compares it as another engine and says so
+    # the run compares it as another engine and says so
     allowed = _check(documents, allow_other_build=True)
     assert allowed.passed, check.markdown(allowed)
     row = _row(allowed, "rust")

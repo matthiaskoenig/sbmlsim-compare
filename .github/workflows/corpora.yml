@@ -1,6 +1,6 @@
 name: corpora
 
-# The full corpora on every engine, weekly and on demand, on the newest
+# The full corpora on every engine, on demand, on the newest
 # versions of every package: the lock is resolved fresh (`uv lock --upgrade`)
 # and sbmlsim follows the head of its branch, so a change of any engine or of
 # sbmlsim shows up as a change between two runs; every measurement records
@@ -19,8 +19,6 @@ name: corpora
 # and deploys the documentation again, whose dashboard reads them.
 
 on:
-  schedule:
-    - cron: "41 2 * * 0"
   workflow_dispatch:
     inputs:
       sbmlsim-branch:

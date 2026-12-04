@@ -16,7 +16,7 @@ python -m sbmlsim_compare.machine conditions --cpus 120-127
 ```
 
 The exit code of `wait` is 0 when the machine became quiet and 75 (`EX_TEMPFAIL`) when it did not
-within the time, so a scheduled run fails visibly instead of measuring a busy machine.
+within the time, so a run fails visibly instead of measuring a busy machine.
 """
 
 from __future__ import annotations

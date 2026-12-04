@@ -1,7 +1,7 @@
 """The releases of the engines and the heads of their development branches, side by side.
 
 The benchmark machine measures the engines on their newest releases (the
-weekly run, the headline of the page of the benchmark) and, by hand, on the
+run, the headline of the page of the benchmark) and, by hand, on the
 heads of their development branches built from source (`engines: develop`
 of the workflow `benchmark`, `scripts/benchmark/run.sh`): sbmlsim-core,
 libroadrunner and AMICI each with their native path from the same commit,
