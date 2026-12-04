@@ -1,4 +1,4 @@
-"""The engines of the comparison: roadrunner, COPASI and AMICI.
+"""The engines of the comparison: roadrunner, COPASI, AMICI and OpenCOR.
 
 The models of the engines are loaded by `sbmlsim_compare.model.model_engine.load_model`
 and the plans they run are compiled by sbmlsim (sbmlsim-core), see
@@ -28,6 +28,7 @@ __all__ = [
     "check_roadrunner",
     "import_amici",
     "import_copasi",
+    "import_opencor",
     "kept_encoding",
     "resolve_engine",
     "using_amici_cache",
@@ -199,6 +200,7 @@ class Engine(StrEnum):
     ROADRUNNER = "roadrunner"
     COPASI = "copasi"
     AMICI = "amici"
+    OPENCOR = "opencor"
 
 
 #: the engine of a simulator which names none
@@ -347,6 +349,27 @@ def import_amici() -> ModuleType:
         "needs a C++ compiler, a BLAS library and the headers of HDF5 (e.g. "
         "`apt install build-essential libopenblas-dev libhdf5-dev`).",
     )
+
+
+def import_opencor() -> ModuleType:
+    """Import libOpenCOR and sbml2cellml, the optional extra `opencor`.
+
+    libOpenCOR simulates CellML, which sbml2cellml converts the SBML of a
+    model to when the model is loaded, see
+    `sbmlsim_compare.model.model_opencor`; both come as wheels.
+
+    Returns:
+        The module `libopencor`.
+
+    Raises:
+        ImportError: when libOpenCOR or sbml2cellml is not installed.
+    """
+    message = (
+        "The engine 'opencor' needs libOpenCOR and sbml2cellml, install them "
+        "with `pip install sbmlsim-compare[opencor]`."
+    )
+    _import_optional("sbml2cellml.rust", message)
+    return _import_optional("libopencor", message)
 
 
 def amici_cache(engine: Engine, models: Iterable[object]) -> str | None:

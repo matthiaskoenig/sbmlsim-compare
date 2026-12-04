@@ -592,7 +592,7 @@ def load_model(
     Raises:
         ValueError: for a name which is no engine.
         ImportError: for the engine COPASI without python-copasi, AMICI without
-            AMICI.
+            AMICI, OpenCOR without libOpenCOR and sbml2cellml.
     """
     engine = resolve_engine(engine)
     if isinstance(model, EngineModel):
@@ -626,6 +626,14 @@ def load_model(
         if isinstance(model, AbstractModel):
             return AmiciSBMLModel.from_abstract_model(abstract_model=model, ureg=ureg)
         return AmiciSBMLModel(source=model, ureg=ureg)
+    if engine is Engine.OPENCOR:
+        # libOpenCOR and sbml2cellml are an optional extra, imported when a
+        # model is loaded in it
+        from sbmlsim_compare.model.model_opencor import OpencorSBMLModel
+
+        if isinstance(model, AbstractModel):
+            return OpencorSBMLModel.from_abstract_model(abstract_model=model, ureg=ureg)
+        return OpencorSBMLModel(source=model, ureg=ureg)
     raise ValueError(f"The engine '{engine}' loads no models.")
 
 

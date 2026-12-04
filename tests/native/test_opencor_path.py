@@ -1,0 +1,272 @@
+"""The two paths of OpenCOR of the native benchmark: the replay, the result of the harness, the check."""
+
+import copy
+import json
+import math
+import os
+import shutil
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from sbmlsim_compare import backends
+from sbmlsim_compare import measurement as m
+from sbmlsim_compare.native import check, opencor_path, outputs, python_path, tasks
+
+DATA = Path(__file__).resolve().parents[1] / "data" / "native"
+
+MEASURE = {"repetitions": 20, "warmups": 3, "rounds": 5}
+
+
+def _record() -> opencor_path.Recording:
+    return opencor_path.Recording(
+        documents=["<model 0/>", "<model 1/>"],
+        names=["time", "A", "k"],
+        calls=[
+            opencor_path.Call(
+                document=0,
+                changes=[("k", "0.30000000000000004")],
+                start=0.0,
+                end=0.5,
+                steps=1,
+                steady=False,
+                solver=(1e-10, 1.0e-12 / 3, 20000, 0.0),
+                rows=np.array([[0.0, 2.0, 0.3], [0.5, 1.0 / 3, 0.3]]),
+            ),
+            opencor_path.Call(
+                document=1,
+                changes=[("A", "1.0"), ("k", "2.0")],
+                start=0.5,
+                end=1.5,
+                steps=2,
+                steady=False,
+                solver=(1e-10, 1.0e-12 / 3, 20000, 0.0),
+                rows=np.array([[0.5, 1.0, 2.0], [1.0, 0.5, 2.0], [1.5, 0.25, 2.0]]),
+            ),
+        ],
+    )
+
+
+def test_a_replay_writes_every_number_exactly() -> None:
+    text = opencor_path.replay_text(
+        _record(), MEASURE, "demo"
+    ) + opencor_path.notes_text("abc", ["time", "A", "k"], "2.20261202.0")
+    lines = text.splitlines()
+    assert lines[:6] == [
+        opencor_path.REPLAY_SCHEMA,
+        "measure 20 3 5",
+        "documents 2",
+        "document 0 demo.0.cellml",
+        "document 1 demo.1.cellml",
+        "calls 2",
+    ]
+    run = next(line for line in lines if line.startswith("run 1"))
+    _, _document, start, end, steps, steady = run.split()
+    assert (float.fromhex(start), float.fromhex(end), int(steps), steady) == (
+        0.5,
+        1.5,
+        2,
+        "0",
+    )
+    solver = next(line for line in lines if line.startswith("solver"))
+    # hexadecimal floats, which the harness reads with strtod bit for bit
+    assert float.fromhex(solver.split()[2]) == 1.0e-12 / 3
+    # a change is the text libOpenCOR read
+    assert "k 0.30000000000000004" in lines
+    notes = opencor_path.read_notes(text)
+    assert (notes.task, notes.names, notes.version) == (
+        "abc",
+        ["time", "A", "k"],
+        "2.20261202.0",
+    )
+
+
+def test_the_result_of_the_harness_is_read_bit_for_bit() -> None:
+    third = float(1.0 / 3)
+    text = "\n".join(
+        [
+            opencor_path.RESULT_SCHEMA,
+            "version 2.20261202.0",
+            f"instantiate {(0.01).hex()} {(0.02).hex()}",
+            f"simulate {(0.003).hex()}",
+            "call 0 2 2",
+            f"{(0.0).hex()} {(2.0).hex()}",
+            f"{(0.5).hex()} {float.hex(third)}",
+        ]
+    )
+    result = opencor_path.read_result(text)
+    assert result.version == "2.20261202.0"
+    assert result.timings == {"instantiate": [0.01, 0.02], "simulate": [0.003]}
+    assert result.calls[0].tolist() == [[0.0, 2.0], [0.5, third]]
+    with pytest.raises(ValueError, match="not opencorreplay-result/1"):
+        opencor_path.read_result("another\n")
+
+
+def test_the_output_of_the_runs_is_one_row_per_row_of_a_run() -> None:
+    record = _record()
+    values = opencor_path.output_values([c.rows for c in record.calls], [False, True])
+    assert values.shape == (5, 5)
+    assert values[:, 1].tolist() == [0.0, 0.0, 1.0, 1.0, 1.0]
+    assert values[1].tolist() == [0.5, 0.0, 0.5, 1.0 / 3, 0.3]
+    # a steady state has no time
+    assert all(math.isnan(v) for v in values[2:, 0])
+    assert opencor_path.output_columns(["time", "A"]) == [
+        "time",
+        "run",
+        "v:time",
+        "v:A",
+    ]
+
+
+def test_the_replay_and_its_documents_are_written_beside_the_python_path(
+    tmp_path: Path,
+) -> None:
+    file = opencor_path.replay_file("benchmark", "demo", tmp_path)
+    assert file == tmp_path / "benchmark" / "opencor" / "python" / "demo.replay"
+    replay = opencor_path.Replay(text="replay\n", documents=["<a/>", "<b/>"])
+    opencor_path.write_replay(replay, file)
+    assert opencor_path.document_file(file, 1).read_text() == "<b/>"
+    opencor_path.write_replay(
+        opencor_path.Replay(text="replay\n", documents=["<a/>"]), file
+    )
+    assert not opencor_path.document_file(file, 1).exists()
+    opencor_path.write_replay(None, file)
+    assert not file.exists()
+    assert not opencor_path.document_file(file, 0).exists()
+
+
+def _pair(**changes: Any) -> list[dict[str, Any]]:
+    """The two paths of OpenCOR on the task of the repressilator, the C++ path its copy."""
+    task = tasks.read_task(
+        DATA / "tasks" / "benchmark" / "repressilator" / tasks.TASK_FILE
+    )
+    record = _record()
+    output = outputs.encode(
+        opencor_path.output_columns(record.names),
+        opencor_path.output_values([c.rows for c in record.calls], [False, False]),
+    )
+    status = m.status(m.OK, outcome="ok")
+    python = opencor_path._document(
+        task, None, "python", status, {}, output, "2.20261202.0"
+    )
+    python["timings"] = {
+        "load": m.timing([0.06], calls=20, warmups=0),
+        "convert": m.timing([0.01], calls=20, warmups=0),
+        "instantiate": m.timing([0.05], calls=20, warmups=0),
+        "simulate": m.timing([0.004], calls=20, warmups=3),
+    }
+    cpp = copy.deepcopy(python)
+    cpp["path"] = "cpp"
+    cpp["environment"]["python"] = None
+    cpp["timings"] = {
+        "instantiate": m.timing([0.05], calls=20, warmups=0),
+        "simulate": m.timing([0.002], calls=20, warmups=3),
+    }
+    for key, value in changes.items():
+        cpp[key] = value
+    return [python, cpp]
+
+
+def _opencor_row(result: check.CheckResult) -> check.Row:
+    return next(r for r in result.rows if (r.engine, r.path) == ("opencor", "cpp"))
+
+
+def test_the_check_compares_the_cpp_path_of_opencor_with_its_python_path() -> None:
+    documents = _pair()
+    for document in documents:
+        m.validate(document)
+    result = check.check(
+        documents,
+        paths=["python", "cpp"],
+        tasks_directory=DATA / "tasks" / "benchmark",
+        engines=["opencor"],
+    )
+    row = _opencor_row(result)
+    assert (row.outcome, row.against, result.compared) == ("pass", "opencor python", 1)
+    assert result.passed
+    # without the engine OpenCOR is not read, an extra a run may not measure
+    assert not any(r.engine == "opencor" for r in check.check(documents).rows)
+
+
+def test_one_bit_of_the_cpp_path_of_opencor_is_a_finding() -> None:
+    python, cpp = _pair()
+    values = cpp["outputs"]["timed"]["values"]
+    values[1][3] = float(np.nextafter(values[1][3], math.inf))
+    result = check.check([python, cpp], paths=["python", "cpp"], engines=["opencor"])
+    assert _opencor_row(result).outcome == "differs"
+    assert not result.passed
+
+
+def test_another_version_of_libopencor_is_a_finding() -> None:
+    python, cpp = _pair()
+    cpp["engine"]["options"] = {"libopencor": "2.20261126.0"}
+    row = _opencor_row(check.check([python, cpp], paths=["cpp"], engines=["opencor"]))
+    assert row.outcome == "differs"
+
+
+def test_a_task_the_python_path_of_opencor_did_not_simulate_is_not_compared() -> None:
+    python, cpp = _pair()
+    python["status"] = m.status(m.UNSUPPORTED, "events", m.UNSUPPORTED)
+    cpp["status"] = m.status(m.UNSUPPORTED, opencor_path.NO_REPLAY, m.UNSUPPORTED)
+    del python["outputs"], cpp["outputs"]
+    row = _opencor_row(check.check([python, cpp], paths=["cpp"], engines=["opencor"]))
+    assert row.outcome == "not_compared"
+
+
+def test_the_cpp_path_without_a_replay_is_unsupported(tmp_path: Path) -> None:
+    task = DATA / "tasks" / "benchmark" / "repressilator" / tasks.TASK_FILE
+    document = opencor_path.measure_cpp(task, tmp_path, tmp_path / "harness")
+    m.validate(document)
+    assert document["status"]["code"] == m.UNSUPPORTED
+    assert document["status"]["message"] == opencor_path.NO_REPLAY
+    assert document["environment"]["python"] is None
+
+
+def test_a_replay_of_another_task_is_refused(tmp_path: Path) -> None:
+    task = DATA / "tasks" / "benchmark" / "repressilator" / tasks.TASK_FILE
+    replay = opencor_path.replay_file("benchmark", "repressilator", tmp_path)
+    record = opencor_path.Recording(documents=[], names=[], calls=[])
+    opencor_path.write_replay(
+        opencor_path.Replay(
+            text=opencor_path.replay_text(record, MEASURE, replay.stem)
+            + opencor_path.notes_text("another", [], "2.20261202.0"),
+            documents=[],
+        ),
+        replay,
+    )
+    with pytest.raises(tasks.TaskError, match="the replay is of the task another"):
+        opencor_path.measure_cpp(task, tmp_path, tmp_path / "harness")
+
+
+@pytest.mark.network
+@pytest.mark.skipif(
+    backends.missing("opencor") is not None or shutil.which("cmake") is None,
+    reason="libOpenCOR, the download of its C++ library and CMake build and run the harness",
+)
+def test_the_cpp_path_of_opencor_is_its_python_path_bit_for_bit(tmp_path: Path) -> None:
+    # the task of the demo on both paths: the harness built against the C++
+    # library of the installed release of libOpenCOR replays its runs, bit for
+    # bit; the task is written in this environment
+    directory = tmp_path / "tasks"
+    tasks.write_tasks("benchmark", directory, ["demo"])
+    out = tmp_path / "results"
+    python_path.run(directory, out, ["demo"])
+    libraries = Path(
+        os.environ.get("SBMLSIM_COMPARE_OPENCOR_LIBRARIES", tmp_path / "lib")
+    )
+    harness = opencor_path.prepare_harness(libraries, tmp_path / "build")
+    opencor_path.run_cpp(directory, out, harness, ["demo"])
+    documents = [d for d in m.read(out) if d["engine"]["name"] == "opencor"]
+    result = check.check(
+        documents,
+        paths=["python", "cpp"],
+        tasks_directory=directory,
+        engines=["opencor"],
+    )
+    assert result.passed, check.markdown(result)
+    cpp = json.loads(
+        m.file_of(next(d for d in documents if d["path"] == "cpp"), out).read_text()
+    )
+    assert set(cpp["timings"]) == {"instantiate", "simulate"}

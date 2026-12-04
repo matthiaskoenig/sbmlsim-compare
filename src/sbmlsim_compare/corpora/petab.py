@@ -400,8 +400,10 @@ class Evaluation:
         curves: the observable and the experiment of every measurement.
         llh: the log-likelihood.
         chi2: the chi2.
-        timings: the seconds of the phases, `load` (read and compile) and
-            `simulate`.
+        timings: the seconds of the phases, `load` (read and compile), the
+            sub-steps of the load of an engine which times them
+            (`backends.load_phases`, `convert` and `instantiate` of OpenCOR)
+            and `simulate`.
     """
 
     simulations: np.ndarray
@@ -625,6 +627,7 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
     simulator = backends.simulator(engine, n_workers=1, **settings)
     loaded: dict[str, Any] = {}
     load = time.perf_counter() - started
+    phases: dict[str, float] = {}
     simulate = 0.0
     results: dict[str, tuple[np.ndarray, list[str]]] = {}
     for experiment, needed in symbols.items():
@@ -632,6 +635,8 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
         started = time.perf_counter()
         if model_id not in loaded:
             loaded[model_id] = simulator.load(models[model_id])
+            for phase, seconds in backends.load_phases(loaded[model_id]).items():
+                phases[phase] = phases.get(phase, 0.0) + seconds
         load += time.perf_counter() - started
         model = loaded[model_id]
         simulation = simulations[experiment]
@@ -710,7 +715,7 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
         curves=[(m_.observable_id, m_.experiment_id or "") for m_ in measurements],
         llh=llh,
         chi2=chi2,
-        timings={"load": load, "simulate": simulate},
+        timings={"load": load, **phases, "simulate": simulate},
     )
 
 

@@ -47,7 +47,7 @@ SCHEMA_VERSION = "measurement/1"
 SCHEMA_FILE = "measurement-1.schema.json"
 
 #: the engines a measurement names
-ENGINE_NAMES: tuple[str, ...] = ("core", "roadrunner", "copasi", "amici")
+ENGINE_NAMES: tuple[str, ...] = ("core", "roadrunner", "copasi", "amici", "opencor")
 
 #: the paths an engine is driven through
 PATHS: tuple[str, ...] = ("python", "rust", "cpp")
@@ -63,6 +63,7 @@ ENGINE_DISTRIBUTIONS: dict[str, str] = {
     "roadrunner": "libroadrunner",
     "copasi": "python-copasi",
     "amici": "amici",
+    "opencor": "libopencor",
 }
 
 #: the packages whose versions the environment of a measurement records
@@ -73,6 +74,8 @@ PACKAGES: tuple[str, ...] = (
     "libroadrunner",
     "python-copasi",
     "amici",
+    "libopencor",
+    "sbml2cellml",
     "python-libsbml",
     "sbmlutils",
     "petab",
@@ -241,15 +244,16 @@ def engines_record(channel: str) -> dict[str, Any]:
         channel: the engines of the run (`CHANNELS`).
 
     Returns:
-        The channel and, of sbmlsim and of the distribution of every engine,
-        the exact version (`exact_version`) and the source (`source_of`).
+        The channel and, of sbmlsim, of the distribution of every engine and
+        of sbml2cellml, the converter of OpenCOR, the exact version (`exact_version`) and the source (`source_of`).
 
     Raises:
         ValueError: for an unknown channel.
     """
     if channel not in CHANNELS:
         raise ValueError(f"Unknown engines '{channel}', they are {CHANNELS}.")
-    names = ("sbmlsim", *ENGINE_DISTRIBUTIONS.values())
+    # sbml2cellml converts the models of OpenCOR to CellML, part of its engine
+    names = ("sbmlsim", *ENGINE_DISTRIBUTIONS.values(), "sbml2cellml")
     return {
         "engines": channel,
         "versions": {

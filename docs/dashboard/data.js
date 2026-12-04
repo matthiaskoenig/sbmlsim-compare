@@ -590,6 +590,7 @@ export const ENGINE_COLORS = {
   roadrunner: { light: "#a95117", dark: "#cc6320" },
   copasi: { light: "#219d7e", dark: "#43be9c" },
   amici: { light: "#be7e09", dark: "#f3a129" },
+  opencor: { light: "#6c2c74", dark: "#e4acfc" },
 };
 
 /** The line of a path, so the paths of an engine are told apart without colour. */

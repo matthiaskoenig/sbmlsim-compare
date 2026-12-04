@@ -35,6 +35,7 @@ uv run pre-commit install
 |---|---|
 | `copasi` | [python-copasi](https://pypi.org/project/python-copasi/), the engine `copasi`; `dev` installs it |
 | `amici` | [AMICI](https://github.com/AMICI-dev/AMICI) and ninja, the engine `amici` |
-| `dev` | the tests, the linters, the type checker and the documentation, and the extra `copasi` |
+| `opencor` | [libOpenCOR](https://pypi.org/project/libopencor/) and [sbml2cellml](https://pypi.org/project/sbml2cellml/), the engine `opencor`, both wheels; `dev` installs it |
+| `dev` | the tests, the linters, the type checker and the documentation, and the extras `copasi` and `opencor` |
 
 AMICI is built from source on installation: a C++ compiler, a BLAS library with `cblas.h` and the headers of HDF5 come from the system (e.g. `apt install build-essential libopenblas-dev libhdf5-dev`), CMake and SWIG from PyPI. It is not part of `dev`; a checkout adds it with `uv sync --extra dev --extra amici`, and a command which uses it afterwards is `uv run --no-sync`, so uv does not sync the environment back to `dev` alone. An engine whose extra is not installed raises an `ImportError` naming the extra when its simulator is created, and its tests are skipped.

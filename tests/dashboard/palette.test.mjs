@@ -1,6 +1,6 @@
 // The palette of the engines: every colour of a theme has a contrast of at least 3:1 against the
 // backgrounds of its theme (the surface of a figure, a table and a card, and the page), the
-// contrast WCAG 1.4.11 asks of a graphic, and the four engines stay apart for a reader with
+// contrast WCAG 1.4.11 asks of a graphic, and the five engines stay apart for a reader with
 // deuteranopia, protanopia or tritanopia.
 //
 //   node --test --test-force-exit 'tests/dashboard/*.test.mjs'
@@ -181,8 +181,14 @@ test("each engine keeps its hue family in both themes", () => {
     const [, a, b] = lab(hex, "normal");
     return ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
   };
-  // CIELAB hue angles: blue, orange, green, amber
-  const families = { core: [270, 310], roadrunner: [35, 70], copasi: [150, 200], amici: [65, 90] };
+  // CIELAB hue angles: blue, orange, green, amber, purple
+  const families = {
+    core: [270, 310],
+    roadrunner: [35, 70],
+    copasi: [150, 200],
+    amici: [65, 90],
+    opencor: [305, 335],
+  };
   for (const [engine, [low, high]] of Object.entries(families)) {
     for (const theme of ["light", "dark"]) {
       const h = hue(ENGINE_COLORS[engine][theme]);

@@ -72,8 +72,8 @@
       "additionalProperties": false,
       "required": ["name", "version"],
       "properties": {
-        "name": {"enum": ["core", "roadrunner", "copasi", "amici"]},
-        "version": {"type": ["string", "null"], "description": "the version of the engine, its distribution for the Python path (sbmlsim-core, libroadrunner, python-copasi, amici)"},
+        "name": {"enum": ["core", "roadrunner", "copasi", "amici", "opencor"]},
+        "version": {"type": ["string", "null"], "description": "the version of the engine, its distribution for the Python path (sbmlsim-core, libroadrunner, python-copasi, amici, libopencor)"},
         "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "the options the engine compiled the model with, e.g. the optimization level of the JIT of roadrunner (jit_optimization, O0 to O3), which a native path and the Python path of its engine must share"}
       }
     },

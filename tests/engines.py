@@ -16,7 +16,7 @@ from sbmlsim_compare.engine import Engine, import_copasi
 from sbmlsim_compare.model.model_engine import EngineModel
 
 #: the engines besides roadrunner, by their names
-OTHER_ENGINES: list[Engine] = [Engine.COPASI, Engine.AMICI]
+OTHER_ENGINES: list[Engine] = [Engine.COPASI, Engine.AMICI, Engine.OPENCOR]
 
 #: why a test of COPASI fails with python-copasi 4.49.312, which passed with
 #: 4.48.311: an event of the model which sets an operand of another trigger
@@ -49,6 +49,7 @@ COPASI_449_FIRST_START = (
 _MODULES: dict[Engine, str] = {
     Engine.COPASI: "COPASI",
     Engine.AMICI: "amici",
+    Engine.OPENCOR: "libopencor",
 }
 
 
@@ -62,12 +63,28 @@ def require(engine: Engine) -> None:
     pytest.importorskip(_MODULES[engine])
 
 
+#: the engines which do not simulate the events of a model and refuse a model
+#: with events when it is loaded: OpenCOR, whose libOpenCOR applies no reset
+#: of CellML, see `sbmlsim_compare.model.model_opencor`
+WITHOUT_EVENTS: frozenset[Engine] = frozenset({Engine.OPENCOR})
+
+
+def require_events(engine: Engine) -> None:
+    """Skip a test of the events of a model on an engine which refuses them."""
+    if engine in WITHOUT_EVENTS:
+        pytest.skip(f"the engine {engine.value} refuses a model with events")
+
+
 def model_class(engine: Engine) -> type[EngineModel]:
     """Get the class of the models of an engine besides roadrunner."""
     if engine is Engine.COPASI:
         from sbmlsim_compare.model.model_copasi import CopasiSBMLModel
 
         return CopasiSBMLModel
+    if engine is Engine.OPENCOR:
+        from sbmlsim_compare.model.model_opencor import OpencorSBMLModel
+
+        return OpencorSBMLModel
     from sbmlsim_compare.model.model_amici import AmiciSBMLModel
 
     return AmiciSBMLModel

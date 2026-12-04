@@ -3,9 +3,10 @@
 `execute_plan` runs a plan on a loaded model with the executor of its engine:
 `sbmlsim_compare.simulator.executor` for roadrunner,
 `sbmlsim_compare.simulator.executor_copasi` for COPASI,
-`sbmlsim_compare.simulator.executor_amici` for AMICI, which are imported
+`sbmlsim_compare.simulator.executor_amici` for AMICI,
+`sbmlsim_compare.simulator.executor_opencor` for OpenCOR, which are imported
 when a model of their engine runs, so a run of roadrunner never imports
-COPASI or AMICI. Every simulation of the package outside the executors runs
+COPASI, AMICI or OpenCOR. Every simulation of the package outside the executors runs
 through it: the simulator and the workers of a scan.
 """
 
@@ -25,6 +26,7 @@ from sbmlsim_compare.simulator import executor
 if TYPE_CHECKING:
     from sbmlsim_compare.model.model_amici import AmiciSBMLModel
     from sbmlsim_compare.model.model_copasi import CopasiSBMLModel
+    from sbmlsim_compare.model.model_opencor import OpencorSBMLModel
 
 
 def execute_plan(
@@ -60,6 +62,11 @@ def execute_plan(
         from sbmlsim_compare.simulator import executor_amici
 
         return executor_amici.execute(plan, _amici(model), selections)
+    if model.engine is Engine.OPENCOR:
+        # imports libOpenCOR, which only a model of OpenCOR needs
+        from sbmlsim_compare.simulator import executor_opencor
+
+        return executor_opencor.execute(plan, _opencor(model), selections)
     raise ValueError(f"The engine '{model.engine}' has no executor.")
 
 
@@ -73,7 +80,9 @@ def check_plan(plan: Plan, model: EngineModel) -> None:
     of the model in a plan which sets values between two runs, see
     `sbmlsim_compare.simulator.executor_copasi.check_supported`, and AMICI a change
     of a compartment it keeps out of its states, see
-    `sbmlsim_compare.simulator.executor_amici.check_supported`.
+    `sbmlsim_compare.simulator.executor_amici.check_supported`, and OpenCOR
+    a steady state after the end and a value which is not finite, see
+    `sbmlsim_compare.simulator.executor_opencor.check_supported`.
 
     Args:
         plan: the plan, compiled against the model, with the values of a point.
@@ -95,6 +104,11 @@ def check_plan(plan: Plan, model: EngineModel) -> None:
         from sbmlsim_compare.simulator import executor_amici
 
         executor_amici.check_supported(plan, _amici(model))
+        return
+    if model.engine is Engine.OPENCOR:
+        from sbmlsim_compare.simulator import executor_opencor
+
+        executor_opencor.check_supported(plan, _opencor(model))
         return
     raise ValueError(f"The engine '{model.engine}' has no executor.")
 
@@ -131,5 +145,20 @@ def _amici(model: EngineModel) -> AmiciSBMLModel:
     if not isinstance(model, AmiciSBMLModel):
         raise TypeError(
             f"The model '{model.label}' of the engine AMICI is no `AmiciSBMLModel`."
+        )
+    return model
+
+
+def _opencor(model: EngineModel) -> OpencorSBMLModel:
+    """Get a model of the engine OpenCOR as its class.
+
+    The module of the model does not import libOpenCOR, a model of OpenCOR
+    which is loaded has imported it.
+    """
+    from sbmlsim_compare.model.model_opencor import OpencorSBMLModel
+
+    if not isinstance(model, OpencorSBMLModel):
+        raise TypeError(
+            f"The model '{model.label}' of the engine OpenCOR is no `OpencorSBMLModel`."
         )
     return model

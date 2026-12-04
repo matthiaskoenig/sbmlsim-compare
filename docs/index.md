@@ -34,7 +34,7 @@ difference = abs(copasi["Cve_hctz"] - roadrunner["Cve_hctz"]).max()
 
 - [The dashboard](dashboard/) and [the published results](published-results.md): the results of every scheduled run of the corpora and of the benchmark on every engine and path, the comparison of their run times, their agreement and their time courses, kept on the branch `results`.
 - [Installation](installation.md): the package, its extras, sbmlsim without engines and the builds of libroadrunner it runs on.
-- [The engines](engines.md): roadrunner, COPASI and AMICI, their executors and the python scan path, which moved here from sbmlsim 0.59.0, and the engine core of sbmlsim they are compared with.
+- [The engines](engines.md): roadrunner, COPASI and AMICI, their executors and the python scan path, which moved here from sbmlsim 0.59.0, OpenCOR on the CellML sbml2cellml converts the SBML to, and the engine core of sbmlsim they are compared with.
 - [Corpora](corpora.md): the SBML Test Suite, the PEtab test suite and the PEtab benchmark collection on every engine, pinned to the commits sbmlsim pins, the curated entries of BioModels with a SED-ML time course and the complex models, with the baselines of every engine and the continuous runs.
 - Agreement of the model packages: [pkdb_models](agreement/pkdb_models/index.md) and [sbmlsim](agreement/sbmlsim/index.md), every model on every engine compared with the engine core, the code verification a release of a model cites (`agreement/<package>/`, its data `agreement/<package>/agreement.json`).
 - [Records before the switch](records.md): the evaluator which holds the results of sbmlsim, pkpdsim and pkdb_models on the engine core to the rules of their records of libroadrunner.

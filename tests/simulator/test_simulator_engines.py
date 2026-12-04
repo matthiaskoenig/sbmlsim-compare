@@ -31,7 +31,13 @@ from sbmlsim_compare.engine import DEFAULT_ENGINE, Engine
 from sbmlsim_compare.model import RoadrunnerSBMLModel
 from sbmlsim_compare.simulator import Simulator
 from sbmlsim_compare.simulator.worker import ModelSpec
-from tests.engines import COPASI_449_FIRST_START, OTHER_ENGINES, model_class, require
+from tests.engines import (
+    COPASI_449_FIRST_START,
+    OTHER_ENGINES,
+    model_class,
+    require,
+    require_events,
+)
 from tests.simulator.models import (
     PREINIT_FORMULAS,
     auc_of_c,
@@ -93,6 +99,9 @@ def _scaled_error(result: ScanResult, reference: ScanResult) -> float:
 ACCURACY_MARGIN: dict[Engine, float] = {
     Engine.COPASI: 1.0,
     Engine.AMICI: 1.0,
+    # OpenCOR has the error of roadrunner within its rounding (7.583e-8 against
+    # 7.577e-8 on HCTZ), at one absolute tolerance without a factor
+    Engine.OPENCOR: 1.01,
 }
 
 
@@ -389,6 +398,7 @@ def test_an_event_a_pre_initialization_makes_true_fires_at_the_start(
     Every engine fires it as raw libroadrunner after `resetAll` and the SBML
     Test Suite do, with a presimulation at its start, the time 0 (sbmlsim#439).
     """
+    require_events(engine)
     engine = _engine(engine)
     model = DOSE_EVENT.replace("RESET", reset)
     simulation = _start_simulation(case, times, {"dose": 10})
@@ -435,6 +445,7 @@ def test_a_pre_initialization_moves_an_event_of_the_start(
     before the pre-initialization was set, i.e. the first dose at 0 instead
     of at the moved time (sbmlsim#439).
     """
+    require_events(engine)
     res = _engine_run(
         _engine(engine), PERIODIC_DOSE, _start_simulation("start", times, {"tn": 1})
     )
@@ -457,6 +468,7 @@ def test_an_event_of_the_start_assigns_the_values_of_the_pre_initialization(
     engine: Engine,
 ) -> None:
     """The dose of an event of the start is the one of the pre-initialization (sbmlsim#439)."""
+    require_events(engine)
     res = _engine_run(
         _engine(engine),
         PERIODIC_DOSE,
@@ -485,6 +497,7 @@ def test_an_event_at_the_start_agrees_with_roadrunner(
     start, COPASI and AMICI at the start, so from a negative start the event
     fires when the time reaches 0, see the known differences.
     """
+    require_events(other_engine)
     model = TIME_EVENT.replace("RESET", reset)
     simulation = _start_simulation(case, times)
     res = _engine_run(other_engine, model, simulation)
@@ -612,6 +625,7 @@ def test_a_trigger_of_the_time_at_the_horizons_of_a_steady_state_fires_once(
     The horizons of a steady state of roadrunner end at 1, 10 and 100 after
     its start.
     """
+    require_events(other_engine)
     if other_engine is Engine.COPASI and operator == ">":
         request.applymarker(
             pytest.mark.xfail(strict=True, reason=COPASI_449_FIRST_START)

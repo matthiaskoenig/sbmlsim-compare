@@ -398,6 +398,8 @@ def run_case(
         started = time.perf_counter()
         model = simulator.load(sbml)
         timings["load"] = m.timing([time.perf_counter() - started], calls=1)
+        for phase, seconds in backends.load_phases(model).items():
+            timings[phase] = m.timing([seconds], calls=1)
     except Exception as err:  # every failure is the outcome of the case
         code = m.UNSUPPORTED if backends.is_unsupported(err) else m.FAILED
         return CaseRun(document(m.status(code, _first_line(err), NOT_READ)))

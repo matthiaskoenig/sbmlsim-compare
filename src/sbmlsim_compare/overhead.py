@@ -51,6 +51,7 @@ NATIVE_PATHS: Final[dict[str, str]] = {
     "core": "rust",
     "roadrunner": "cpp",
     "amici": "cpp",
+    "opencor": "cpp",
 }
 
 #: the name of a native path in a table and a figure
@@ -90,6 +91,12 @@ PHASES: Final[dict[str, tuple[Phase, ...]]] = {
         Phase("simulate", "simulate", "simulate"),
     ),
     "amici": (Phase("load", "load", "load"), Phase("simulate", "simulate", "simulate")),
+    # the C++ path reads the CellML the Python path converted, so the load of
+    # both is the load of the CellML in libOpenCOR, without the conversion
+    "opencor": (
+        Phase("load", "instantiate", "instantiate"),
+        Phase("simulate", "simulate", "simulate"),
+    ),
 }
 
 #: the names of the phases in the order of the tables

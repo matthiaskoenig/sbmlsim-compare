@@ -109,7 +109,7 @@ jobs:
       fail-fast: false
       matrix:
         corpus: [sbml-testsuite, petab-testsuite, petab-benchmark, biomodels, complex-models]
-        name: [core roadrunner copasi, amici]
+        name: [core roadrunner copasi, amici, opencor]
         exclude:
           # AMICI compiles every entry of BioModels from cold, about 3 hours on
           # eight workers of a workstation: eight shards of an eighth each, with
@@ -194,6 +194,12 @@ jobs:
             engines: core amici
             checked: amici
             extras: --extra dev --extra amici
+          # OpenCOR converts a model to CellML and compiles it when it loads
+          # it, in seconds and without a cache, so a corpus is one job
+          - name: opencor
+            engines: core opencor
+            checked: opencor
+            extras: --extra dev
     steps:
     - uses: actions/checkout@v7
       with:
@@ -305,7 +311,7 @@ jobs:
       if: ${{ always() }}
       uses: actions/upload-artifact@v7
       with:
-        name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'amici' && 'amici' || 'core-roadrunner-copasi' }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
+        name: measurements-${{ matrix.corpus }}-${{ matrix.name == 'core roadrunner copasi' && 'core-roadrunner-copasi' || matrix.name }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
         path: |
           results
           uv.lock
@@ -465,15 +471,19 @@ jobs:
         uv run --no-sync python -m sbmlsim_compare native python tasks --out results
         native/rust/target/release/sbmlsim-compare-native --out results tasks
         native/cpp/build/sbmlsim-compare-cpp --out results tasks
+        # the C++ path of OpenCOR on the C++ library of the installed release of libOpenCOR
+        uv run --no-sync python -m sbmlsim_compare native opencor tasks --out results \
+          --libraries "$RUNNER_TEMP/libopencor" --build "$RUNNER_TEMP/opencor-build"
     - name: Check that the paths agree
       # also after a path which failed, whose models the check names
       if: ${{ !cancelled() }}
       run: |
         # the directory of the results is missing when every path failed
         mkdir -p results
-        # the Rust path is the build of the bindings, compared bit for bit
+        # the Rust path is the build of the bindings, compared bit for bit, and
+        # the C++ path of OpenCOR with its Python path
         uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
-          --json results/native.json | tee results/native.md
+          --engines core roadrunner opencor --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
       if: ${{ always() }}

@@ -1,0 +1,26 @@
+{
+ "corpus": "complex-models",
+ "version": "67d043165c10",
+ "engine": "opencor",
+ "engine_versions": [
+  "2.20261202.0"
+ ],
+ "n_models": 14,
+ "n_passed": 13,
+ "outcomes": {
+  "benchmark/demo": "pass",
+  "benchmark/hctz": "pass",
+  "benchmark/midazolam": "pass",
+  "benchmark/perfusion": "differs",
+  "benchmark/repressilator": "pass",
+  "pkdb_models/hctz/hctz_body_flat/impairment": "pass",
+  "pkdb_models/icg/icg_body/plasma": "pass",
+  "pkdb_models/icg/icg_body_flat/plasma": "pass",
+  "pkdb_models/machine_perfusion/machine_perfusion_liver_flat/alt": "pass",
+  "pkdb_models/rapamycin/rapamycin_body_flat/cyp3a_early": "pass",
+  "pkdb_models/rapamycin/rapamycin_body_flat/dose_early": "pass",
+  "pkdb_models/rapamycin/rapamycin_body_flat/impairment_early": "pass",
+  "pkdb_models/rapamycin/rapamycin_body_flat/steady_state": "pass",
+  "pkdb_models/rapamycin/rapamycin_body_flat/weeks": "pass"
+ }
+}

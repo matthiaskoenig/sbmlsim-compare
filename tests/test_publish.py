@@ -545,6 +545,8 @@ def test_the_engines_of_an_environment_are_its_exact_versions_and_sources() -> N
         "libroadrunner",
         "python-copasi",
         "amici",
+        "libopencor",
+        "sbml2cellml",
     ]
     assert record["versions"]["sbmlsim-core"]["version"] == m.exact_version(
         "sbmlsim-core"
