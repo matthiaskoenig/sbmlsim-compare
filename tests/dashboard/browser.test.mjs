@@ -1,7 +1,10 @@
 // The dashboard in headless Chrome on the committed fixture of published results, at the width
-// of a desktop (1440 px) and of a phone (390 px), light and dark: no horizontal scroll of the
-// page, labels of at least 11 px on a phone, controls which do not move while the data loads,
-// the filters in the URL, the detail of a model with its figure, whose legend toggles a line.
+// of a desktop (1440 px) and of a phone (390 px), light and dark: the comparison of the run times
+// it opens on (the distributions and the scatter plots on the first screen of a desktop, the
+// filter of the paths, the reference, the phase, the read-out and the selection of a model, the
+// engines hidden in every plot), no horizontal scroll of the page, labels of at least 11 px on a
+// phone, controls which do not move while the data loads, the filters in the URL, the detail of a
+// model with its figure, whose legend toggles a line.
 //
 //   node --test --test-force-exit 'tests/dashboard/*.test.mjs'
 //   SITE=site node --test --test-force-exit 'tests/dashboard/*.test.mjs'   # the built site, with the fixture in site/results
@@ -712,7 +715,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       await browser.view(width, "light");
       // the default view is the latest run of the corpora, without the choice
       await openVariant("channels");
-      await browser.until("document.querySelectorAll('#table tbody tr').length > 1", "the table");
+      await browser.until("document.querySelector('#tc-ref') !== null", "the comparison of the run times");
       assert.equal(await browser.evaluate("document.querySelector('#channels').hidden"), true);
       assert.equal(await browser.evaluate(`document.querySelector("#run-heading").textContent`), "Scheduled runs of the corpora");
       // the link of the benchmark opens the releases, the headline
@@ -745,7 +748,9 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
       );
       assert.match(view.meta, /On the heads of the development branches of the engines/);
       assert.match(view.label, /benchmark, development heads$/);
-      assert.match(await browser.evaluate("location.search"), /tab=timings/);
+      // the tab stays the timings, the view without a tab in the URL
+      assert.doesNotMatch(await browser.evaluate("location.search"), /tab=/);
+      assert.equal(await browser.evaluate(`document.querySelector("#tab-timings").getAttribute("aria-selected")`), "true");
       // the link of the development heads opens it as well
       await openVariant("channels", "?run=benchmark-develop");
       await browser.until(`document.querySelector("#run").value === "${DEVELOP_RUN}"`, "the run of the link");

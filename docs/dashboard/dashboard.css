@@ -918,7 +918,7 @@ input:disabled,
 }
 
 .tc label.tc-field select {
-  width: 230px;
+  width: 228px;
 }
 
 .tc .segment {
@@ -1571,4 +1571,18 @@ input:disabled,
   color: var(--ink-2);
   font-size: 12px;
   margin-left: 4px;
+}
+
+/* a button which reads as a link, in a sentence */
+.linkish {
+  all: unset;
+  cursor: pointer;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.linkish:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }

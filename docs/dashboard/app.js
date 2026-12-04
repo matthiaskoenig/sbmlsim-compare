@@ -996,7 +996,7 @@ async function renderTimings() {
   const refLabel = reference ? seriesLabel(reference) : "the reference";
   const models = new Set(chosen.rows.map((r) => r.model)).size;
   const datasetOptions = datasets
-    .map((d) => `<option value="${escape(d.id)}"${d.id === chosen.id ? " selected" : ""}>${escape(datasetLabel(d.id))} (${new Set(d.rows.map((r) => r.model)).size.toLocaleString("en")})</option>`)
+    .map((d) => `<option value="${escape(d.id)}"${d.id === chosen.id ? " selected" : ""}>${escape(datasetLabel(d.id))}</option>`)
     .join("");
   const referenceOptions = chosen.groups
     .map((g) => `<option value="${escape(g)}"${g === reference ? " selected" : ""}>${escape(seriesLabel(g))}</option>`)
@@ -1079,7 +1079,17 @@ async function renderTimings() {
       <div class="panel-bar">${pager(page, pages, chosen.rows.length)}</div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Timings">${timingTable(pageRows, view)}</div></details>`;
   $("#t-notes").innerHTML = $("#notes").innerHTML;
-  if (comparison.series.length) {
+  if (!groups.length) {
+    // no engine and path of the choice in the run, e.g. a run of the corpora without native paths
+    const benchmark = data.runs.find((r) => r.kind === "benchmark");
+    const link = benchmark ? stateToSearch({ ...state, run: benchmark.id, corpus: "", ref: "", sel: "", hide: [] }) : "";
+    $("#t-hero").innerHTML = `<div class="hero-na"><p><strong>This run has no ${state.paths === "native" ? "native" : "Python"} path.</strong> ${
+      state.paths === "native" ? "The native paths (the Rust crates of sbmlsim-core, the C++ of roadrunner and AMICI) are measured by the native benchmark." : ""
+    }</p><p>${link ? `<a href="${escape(link)}" data-run="${escape(benchmark.id)}">Open the latest run of the benchmark</a> or ` : ""}<button type="button" class="linkish" data-paths="all">show all paths</button>.</p></div>`;
+    for (const id of ["#t-hero-na", ".t-stats", ".every-phase", "#t-definitions", "#t-table"]) $(id)?.remove();
+    renderSelection();
+    return;
+  } else if (comparison.series.length) {
     showPhaseFigures(view, comparison, "t-dist", "t-scatter", false);
   } else {
     $("#t-hero").innerHTML = `<div class="hero-na"><p><strong>${escape(phaseTitle)}</strong> has no time of its own in ${escape(datasetLabel(chosen.id))} for the engines and paths of the choice.</p><p>${heroNa}</p></div>`;
