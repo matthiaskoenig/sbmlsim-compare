@@ -225,6 +225,38 @@ def conditions(cpus: Sequence[int], looks: Sequence[Look] = ()) -> dict[str, Any
     }
 
 
+def wait(
+    cpus: Sequence[int],
+    *,
+    max_load: float,
+    timeout: float,
+    max_busy: float = MAX_BUSY,
+    window: float = WINDOW,
+) -> dict[str, Any]:
+    """Wait until pinned CPUs, their siblings and the machine are quiet, and get the conditions.
+
+    Args:
+        cpus: the pinned CPUs, whose siblings are watched with them.
+        max_load: the largest load average of the last minute.
+        timeout: the seconds to wait at most.
+        max_busy: the largest busy share of the CPUs and their siblings.
+        window: the seconds over which a look measures the busy share.
+
+    Returns:
+        The conditions (`conditions`) with every look and `quiet`, whether
+        the machine became quiet within the time.
+    """
+    watched = siblings(cpus)
+    quiet, looks = wait_quiet(
+        watched,
+        max_busy=max_busy,
+        max_load=max_load,
+        timeout=timeout,
+        look=lambda: Look(measure_busy(watched, window), os.getloadavg()[0]),
+    )
+    return {**conditions(cpus, looks), "quiet": quiet}
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m sbmlsim_compare.machine",
@@ -251,20 +283,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line."""
     arguments = _parser().parse_args(argv)
     cpus = parse_cpus(arguments.cpus)
-    watched = siblings(cpus)
-    looks: list[Look] = []
-    quiet = True
     if arguments.command == "wait":
-        quiet, looks = wait_quiet(
-            watched,
-            max_busy=arguments.max_busy,
+        found = wait(
+            cpus,
             max_load=arguments.max_load,
             timeout=arguments.timeout,
-            look=lambda: Look(
-                measure_busy(watched, arguments.window), os.getloadavg()[0]
-            ),
+            max_busy=arguments.max_busy,
+            window=arguments.window,
         )
-    found = {**conditions(cpus, looks), "quiet": quiet}
+    else:
+        found = {**conditions(cpus), "quiet": True}
+    quiet = found["quiet"]
     text = json.dumps(found, indent=1) + "\n"
     if arguments.out:
         arguments.out.parent.mkdir(parents=True, exist_ok=True)

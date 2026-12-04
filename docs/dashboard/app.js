@@ -42,6 +42,10 @@ import {
   referenceTimes,
   relativePhases,
   BENCHMARK_RUN,
+  BENCHMARK_DEVELOP_RUN,
+  CHANNEL_LABELS,
+  benchmarkChannels,
+  channelOf,
   defaultRun,
   runOf,
   relativeTime,
@@ -250,8 +254,31 @@ function writeUrl(push = false) {
 
 function runLabel(run) {
   const id = run.id.slice(11);
-  const kind = run.kind === "benchmark" ? " · benchmark" : "";
+  const channel = channelOf(run);
+  const kind = channel === null ? "" : channel === "develop" ? " · benchmark, development heads" : " · benchmark";
   return `${run.created.slice(0, 16).replace("T", " ")} UTC · ${id}${kind}`;
+}
+
+/**
+ * The choice between the latest run of the benchmark on the releases of the engines and the one on
+ * the heads of their development branches, beside a run of the benchmark when both are published.
+ */
+function renderChannels() {
+  const element = $("#channels");
+  const entries = benchmarkChannels(data.runs, data.indexEntry ?? data.run);
+  if (entries.length < 2) {
+    element.hidden = true;
+    element.innerHTML = "";
+    return;
+  }
+  const own = channelOf(data.run);
+  element.hidden = false;
+  element.innerHTML = `<span class="field-label" id="channels-label">Engines</span><div class="segmented" role="group" aria-labelledby="channels-label">${entries
+    .map(
+      ({ channel, run }) =>
+        `<button type="button" class="segment" data-channel-run="${escape(run.id)}" aria-pressed="${channel === own}">${escape(CHANNEL_LABELS[channel])}</button>`,
+    )
+    .join("")}</div>`;
 }
 
 function renderRuns() {
@@ -261,10 +288,18 @@ function renderRuns() {
   select.disabled = data.runs.length < 2;
 }
 
+/** The heading of a kind of run. */
+const RUN_HEADINGS = { corpora: "Scheduled runs of the corpora", benchmark: "Speed benchmarks of the benchmark machine" };
+
 function renderRunMeta() {
   const run = data.run;
+  $("#run-heading").textContent = RUN_HEADINGS[run.kind === "benchmark" ? "benchmark" : "corpora"];
   const parts = [
-    ...(run.kind === "benchmark" ? ["The speed benchmarks of the benchmark machine"] : []),
+    ...(channelOf(run) === "develop"
+      ? ["On the heads of the development branches of the engines"]
+      : channelOf(run) === "release"
+        ? ["On the releases of the engines"]
+        : []),
     `Measured ${escape(run.measured.first.slice(0, 16).replace("T", " "))} to ${escape(run.measured.last.slice(0, 16).replace("T", " "))} UTC`,
   ];
   if (run.commit) {
@@ -1082,7 +1117,7 @@ let selecting = 0;
 async function selectRun(id) {
   const ticket = ++selecting;
   const entry = runOf(data.runs, id);
-  const unknownRun = id && id !== BENCHMARK_RUN && entry.id !== id ? id : null;
+  const unknownRun = id && id !== BENCHMARK_RUN && id !== BENCHMARK_DEVELOP_RUN && entry.id !== id ? id : null;
   const url = new URL(`runs/${entry.id}/run.json`, RESULTS);
   const run = await fetchJson(url);
   if (ticket !== selecting) return false;
@@ -1107,6 +1142,7 @@ async function selectRun(id) {
   state.run = entry.id === defaultRun(data.runs).id ? null : entry.id;
   renderRuns();
   renderRunMeta();
+  renderChannels();
   renderCorpusOptions();
   return true;
 }
@@ -1147,6 +1183,16 @@ function bind() {
   });
   $("#run").addEventListener("change", (event) => {
     selectRun(event.target.value).then((shown) => shown && update({ run: state.run, page: 1, model: null }, true), fail);
+  });
+  $("#channels").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-channel-run]");
+    if (!button || button.getAttribute("aria-pressed") === "true") return;
+    const id = button.dataset.channelRun;
+    selectRun(id).then((shown) => {
+      if (!shown) return;
+      update({ run: state.run, page: 1, model: null }, true);
+      document.querySelector(`[data-channel-run="${CSS.escape(id)}"]`)?.focus();
+    }, fail);
   });
   for (const [id, name] of [
     ["#f-corpus", "corpus"],

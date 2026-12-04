@@ -82,6 +82,13 @@ PACKAGES: tuple[str, ...] = (
     "xarray",
 )
 
+#: the variable which declares the source of a distribution built from a
+#: repository outside of its installer and installed from its wheel, e.g. the
+#: bindings of libroadrunner built at a commit of its branch by the benchmark on
+#: the heads of the engines (`scripts/benchmark/run.sh`): a JSON object by
+#: distribution of `url`, `commit` and `requested_revision` (`source_of`)
+SOURCES_VARIABLE: Final = "SBMLSIM_COMPARE_SOURCES"
+
 #: the largest relative difference of a column at which two engines agree,
 #: at atol 1e-12 and rtol 1e-10: the agreement of the engines on the packaged
 #: models of sbmlsim (docs/benchmarks.md)
@@ -134,6 +141,13 @@ def source_of(distribution: str) -> dict[str, Any] | None:
     when it is a checkout of git, its commit and whether it has changes. The
     path of a directory is not recorded.
 
+    A distribution installed from a wheel (an archive) which `SOURCES_VARIABLE`
+    declares has the repository and the commit it declares, a source of the
+    kind `vcs`: the wheel was built from that commit outside of the installer,
+    whose record names the file of the wheel only. The declaration applies to
+    a distribution installed from an archive alone, so it never replaces the
+    record of a package index, of a repository or of a directory.
+
     Args:
         distribution: the name of the distribution.
 
@@ -148,6 +162,8 @@ def source_of(distribution: str) -> dict[str, Any] | None:
     if not text:
         return None
     info = json.loads(text)
+    if "archive_info" in info and (declared := declared_source(distribution)):
+        return declared
     if "vcs_info" in info:
         vcs = info["vcs_info"]
         return {
@@ -167,6 +183,80 @@ def source_of(distribution: str) -> dict[str, Any] | None:
             source.update(_git_state(Path(url.removeprefix("file://"))))
         return source
     return {"kind": "archive", "url": info.get("url")}
+
+
+def declared_source(
+    distribution: str, text: str | None = None
+) -> dict[str, Any] | None:
+    """Get the source `SOURCES_VARIABLE` declares for a distribution, `None` without one.
+
+    Args:
+        distribution: the name of the distribution.
+        text: the value of the variable, the one of the environment without.
+
+    Returns:
+        The source of the kind `vcs` of git, with the `url`, the `commit` and
+        the `requested_revision` of the declaration.
+
+    Raises:
+        ValueError: for a value which is no JSON object of declarations, or a
+            declaration without a commit of 40 hexadecimal digits.
+    """
+    if text is None:
+        text = os.environ.get(SOURCES_VARIABLE)
+    if not text:
+        return None
+    declared = json.loads(text)
+    if not isinstance(declared, dict) or not all(
+        isinstance(v, dict) for v in declared.values()
+    ):
+        raise ValueError(f"{SOURCES_VARIABLE} is no JSON object of sources: {text!r}")
+    source = declared.get(distribution)
+    if source is None:
+        return None
+    commit = str(source.get("commit") or "")
+    if len(commit) != 40 or any(c not in "0123456789abcdef" for c in commit):
+        raise ValueError(
+            f"The source of {distribution} in {SOURCES_VARIABLE} has no commit: {source!r}"
+        )
+    return {
+        "kind": "vcs",
+        "url": source.get("url"),
+        "vcs": "git",
+        "commit": commit,
+        "requested_revision": source.get("requested_revision"),
+    }
+
+
+#: the engines of a run of the benchmark: the newest release of every engine,
+#: or the heads of their development branches built from source
+#: (`scripts/benchmark/run.sh`, `BENCHMARK_ENGINES`)
+CHANNELS: Final[tuple[str, ...]] = ("release", "develop")
+
+
+def engines_record(channel: str) -> dict[str, Any]:
+    """Get the engines of this environment as a run of the benchmark records them.
+
+    Args:
+        channel: the engines of the run (`CHANNELS`).
+
+    Returns:
+        The channel and, of sbmlsim and of the distribution of every engine,
+        the exact version (`exact_version`) and the source (`source_of`).
+
+    Raises:
+        ValueError: for an unknown channel.
+    """
+    if channel not in CHANNELS:
+        raise ValueError(f"Unknown engines '{channel}', they are {CHANNELS}.")
+    names = ("sbmlsim", *ENGINE_DISTRIBUTIONS.values())
+    return {
+        "engines": channel,
+        "versions": {
+            name: {"version": exact_version(name), "source": source_of(name)}
+            for name in names
+        },
+    }
 
 
 def _git_state(directory: Path) -> dict[str, Any]:
@@ -700,7 +790,8 @@ def measurement(
         simulation: the simulation, see the schema.
         engine: the name of the engine.
         engine_version: its version, the one of its installed distribution by
-            default (Python path).
+            default (Python path) with the commit it was built from where
+            it was installed from a repository (`exact_version`).
         path: the path the engine was driven through.
         status: the status, see `status`.
         timings: the phases by name, see `timing`.
@@ -719,7 +810,7 @@ def measurement(
     if engine not in ENGINE_NAMES:
         raise ValueError(f"Unknown engine '{engine}', the engines are {ENGINE_NAMES}.")
     if engine_version is None and path == "python":
-        engine_version = version_of(ENGINE_DISTRIBUTIONS[engine])
+        engine_version = exact_version(ENGINE_DISTRIBUTIONS[engine])
     model: dict[str, Any] = {"id": model_id, "source": source, "sha256": sha256}
     tagged = sorted(tags)
     if tagged:

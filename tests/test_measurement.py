@@ -229,6 +229,45 @@ def test_a_directory_records_no_path_but_its_commit(
     assert m.source_of("y") == {"kind": "directory", "editable": True}
 
 
+def test_a_wheel_built_from_a_commit_has_the_source_its_build_declares(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commit = "5665dc669bc515db9c3449dd0a8c46e9f3f5fac8"
+    declared = json.dumps(
+        {
+            "y": {
+                "url": "https://github.com/x/y",
+                "commit": commit,
+                "requested_revision": "develop",
+            }
+        }
+    )
+    monkeypatch.setenv(m.SOURCES_VARIABLE, declared)
+    wheel = (
+        '{"url": "file:///cache/y-1.0-cp310-abi3-linux_x86_64.whl", "archive_info": {}}'
+    )
+    monkeypatch.setattr(m.metadata, "distribution", lambda name: _Distribution(wheel))
+    assert m.source_of("y") == {
+        "kind": "vcs",
+        "url": "https://github.com/x/y",
+        "vcs": "git",
+        "commit": commit,
+        "requested_revision": "develop",
+    }
+    assert m.source_of("z") == {
+        "kind": "archive",
+        "url": "file:///cache/y-1.0-cp310-abi3-linux_x86_64.whl",
+    }
+    # the declaration never replaces the record of an index or a repository
+    monkeypatch.setattr(m.metadata, "distribution", lambda name: _Distribution(None))
+    assert m.source_of("y") is None
+    # a declaration needs a commit
+    with pytest.raises(ValueError, match="has no commit"):
+        m.declared_source("y", json.dumps({"y": {"commit": "develop"}}))
+    with pytest.raises(ValueError, match="no JSON object"):
+        m.declared_source("y", "[1]")
+
+
 def test_the_exact_version_names_the_commit() -> None:
     env = {
         "packages": {"sbmlsim": "0.59.1", "numpy": "2.5.5"},

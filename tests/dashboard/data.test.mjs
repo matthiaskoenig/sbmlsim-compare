@@ -9,6 +9,9 @@ import { test } from "node:test";
 
 import {
   BENCHMARK_RUN,
+  BENCHMARK_DEVELOP_RUN,
+  benchmarkChannels,
+  channelOf,
   defaultRun,
   runOf,
   DEFAULT_STATE,
@@ -455,4 +458,34 @@ test("a view shows the latest run of the corpora unless a link names a run of th
   // only runs of the benchmark, or none of it
   assert.equal(defaultRun([runs[0]]).id, "2026-12-05-3");
   assert.equal(runOf(runs.slice(1), BENCHMARK_RUN).id, "2026-12-04-2");
+});
+
+test("a run of the benchmark measured the releases or the development heads of the engines", () => {
+  const runs = [
+    { id: "2026-12-07-5", kind: "benchmark", channel: "develop" },
+    { id: "2026-12-06-4", kind: "benchmark", channel: "release" },
+    { id: "2026-12-05-3", kind: "benchmark" },
+    { id: "2026-12-04-2", kind: "corpora" },
+  ];
+  assert.deepEqual(runs.map(channelOf), ["develop", "release", "release", null]);
+  // the link of the benchmark is the headline, the latest run of the releases
+  assert.equal(runOf(runs, BENCHMARK_RUN).id, "2026-12-06-4");
+  assert.equal(runOf(runs, BENCHMARK_DEVELOP_RUN).id, "2026-12-07-5");
+  assert.equal(runOf(runs, null).id, "2026-12-04-2");
+  // a channel without a run gives the latest run of the benchmark
+  assert.equal(runOf(runs.slice(1), BENCHMARK_DEVELOP_RUN).id, "2026-12-06-4");
+  assert.equal(runOf([runs[0], runs[3]], BENCHMARK_RUN).id, "2026-12-07-5");
+  // the choice beside a run: the run itself for its channel, the latest of the other
+  assert.deepEqual(
+    benchmarkChannels(runs, runs[2]).map((e) => [e.channel, e.run.id]),
+    [
+      ["release", "2026-12-05-3"],
+      ["develop", "2026-12-07-5"],
+    ],
+  );
+  assert.deepEqual(benchmarkChannels(runs, runs[3]), []);
+  assert.deepEqual(
+    benchmarkChannels(runs.slice(1), runs[1]).map((e) => e.channel),
+    ["release"],
+  );
 });

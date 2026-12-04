@@ -469,14 +469,19 @@ def build_harness(
 
 
 def _build_key(source: Path) -> str:
-    """Get the key of a build of the harness: the sha256 of its source and the version and place of AMICI, 12 digits."""
+    """Get the key of a build of the harness: the sha256 of its source and the version and place of AMICI, 12 digits.
+
+    The version is the one with the commit of an AMICI installed from its
+    repository (`measurement.exact_version`), so two commits of one version
+    are two builds.
+    """
     digest = hashlib.sha256()
     for file in sorted(
         p for p in source.rglob("*") if p.is_file() and "build" not in p.parts
     ):
         digest.update(file.relative_to(source).as_posix().encode())
         digest.update(file.read_bytes())
-    digest.update(f"{m.version_of('amici')} {amici_cmake_dir()}".encode())
+    digest.update(f"{m.exact_version('amici')} {amici_cmake_dir()}".encode())
     return digest.hexdigest()[:12]
 
 
@@ -514,7 +519,7 @@ def measure_cpp(
     """
     task = tasks.read_task(task_path)
     replay = replay_file(task["corpus"]["name"], str(task["model"]["id"]), out)
-    version = m.version_of("amici")
+    version = m.exact_version("amici")
     if not replay.is_file():
         status = m.status(m.UNSUPPORTED, NO_REPLAY, m.UNSUPPORTED)
         return _document(task, None, "cpp", status, {}, None, version)

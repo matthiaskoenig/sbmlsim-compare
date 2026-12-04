@@ -2,7 +2,9 @@
 
 A run of the workflow `corpora` (weekly and on demand) measures every corpus on
 every engine and path, a run of the workflow `benchmark` the speed of the
-engines on the benchmark machine (the kind `benchmark` of a run, `RUN_KINDS`);
+engines on the benchmark machine (the kind `benchmark` of a run, `RUN_KINDS`),
+on their releases or on the heads of their development branches (its
+`channel`, `CHANNELS`);
 `publish` turns its measurement JSON into the files the dashboard reads, one
 directory per run on the branch `results` of the repository, which the
 deployment of the documentation serves under `results/`:
@@ -73,6 +75,13 @@ MODEL_CONTRACT: Final = "comparemodel/1"
 #: the kinds of a run: of the corpora (weekly, the hosted runners) and of the
 #: speed benchmarks (weekly, the benchmark machine, `.github/workflows/benchmark.yml`)
 RUN_KINDS: Final = ("corpora", "benchmark")
+
+#: the engines of a run of the benchmark (`channel` of its `run.json` and of its
+#: entry of the index): the newest release of every engine, the headline of the
+#: benchmark and of the weekly runs, or the heads of their development branches
+#: built from source (`scripts/benchmark/run.sh`, `BENCHMARK_ENGINES`), which
+#: the dashboard shows next to the latest run of the releases
+CHANNELS: Final = m.CHANNELS
 
 #: the file of every run at the root of the published results
 INDEX_FILE: Final = "index.json"
@@ -720,6 +729,7 @@ def publish(
     timings_note: str | None = None,
     created: datetime.datetime | None = None,
     kind: str = "corpora",
+    channel: str | None = None,
 ) -> Published:
     """Publish the measurements of a run into the published results.
 
@@ -743,6 +753,8 @@ def publish(
         kind: the kind of the run (`RUN_KINDS`): a run of the corpora, or of
             the speed benchmarks on the benchmark machine, which the dashboard
             lists but does not show first.
+        channel: the engines of a run of the benchmark (`CHANNELS`), their
+            releases without; a run of the corpora has none.
 
     Returns:
         The directory of the run and its `run.json`.
@@ -752,6 +764,13 @@ def publish(
     """
     if kind not in RUN_KINDS:
         raise ValueError(f"Unknown kind of a run '{kind}', the kinds are {RUN_KINDS}.")
+    if channel is not None and channel not in CHANNELS:
+        raise ValueError(f"Unknown engines '{channel}', they are {CHANNELS}.")
+    if channel is not None and kind != "benchmark":
+        raise ValueError("Only a run of the benchmark has the engines of a channel.")
+    if kind == "benchmark" and channel is None:
+        channel = "release"
+    labels = {"channel": channel} if channel is not None else {}
     created = created or datetime.datetime.now(datetime.UTC)
     found = _collect(inputs)
     if not found.entries:
@@ -805,6 +824,7 @@ def publish(
         "contract": RUN_CONTRACT,
         "id": run_id,
         "kind": kind,
+        **labels,
         "created": created.astimezone(datetime.UTC).isoformat(timespec="seconds"),
         "measured": {"first": min(found.created), "last": max(found.created)},
         "commit": commit,
@@ -836,6 +856,7 @@ def publish(
         {
             "id": run_id,
             "kind": kind,
+            **labels,
             "created": content["created"],
             "commit": commit,
             "run_url": run_url,

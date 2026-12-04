@@ -3,8 +3,11 @@
 #
 #   native/rust/pin.sh v0.51.1    # a release, the tag of the bindings the python path runs
 #   native/rust/pin.sh develop    # the head of the develop branch, as the weekly run builds
+#   native/rust/pin.sh 7d011dde...   # a commit (40 hex digits), the one of the bindings built
+#                                    # from source (the benchmark on the heads of the engines)
 #
-# A revision which starts with `v` and a digit is a tag, any other one a branch. The locked
+# A revision which starts with `v` and a digit is a tag, one of 40 hexadecimal digits a commit
+# (`rev`), any other one a branch. The locked
 # commit is what every measurement of the Rust path records (`build.rs`).
 set -euo pipefail
 
@@ -16,6 +19,8 @@ revision=$1
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 if [[ $revision =~ ^v[0-9] ]]; then
     kind=tag
+elif [[ $revision =~ ^[0-9a-f]{40}$ ]]; then
+    kind=rev
 else
     kind=branch
 fi

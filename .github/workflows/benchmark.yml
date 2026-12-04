@@ -2,14 +2,17 @@ name: benchmark
 
 # The speed benchmarks on the fixed machine of the benchmark (docs/benchmarks.md, The run), weekly
 # and on demand, never for a pull request: the engine benchmark and the native benchmark of its
-# five models, on the newest release of every engine and the head of a branch of sbmlsim, with
-# the native paths (Rust, the C++ of roadrunner and of AMICI) built on the builds the Python paths
-# run, pinned to a set of CPUs of the machine after waiting for them to be quiet
-# (scripts/benchmark/run.sh). Its job `measure` runs on the self-hosted runner of the machine,
+# five models, on the newest release of every engine (the schedule, and `engines: release` by
+# hand) or on the heads of their development branches built from source (`engines: develop`, by
+# hand), and the head of a branch of sbmlsim, with the native paths (Rust, the C++ of roadrunner
+# and of AMICI) built on the builds the Python paths run, pinned to a set of CPUs of the machine
+# after waiting for them to be quiet (scripts/benchmark/run.sh). Its job `measure` runs on the self-hosted runner of the machine,
 # whose hook admits only a job of this workflow of develop started by its schedule or by hand
 # (scripts/benchmark/runner/job-started.sh), and gets a token which reads the repository only;
 # the measurements are published from a hosted runner as a run of the kind `benchmark` of the
-# branch `results`, which the dashboard reads, and the documentation is deployed again.
+# branch `results`, with the engines it measured as its `channel` (`release` or `develop`), which
+# the dashboard reads, and the documentation is deployed again. The input changes nothing of what
+# the hook of the runner admits.
 
 on:
   schedule:
@@ -20,6 +23,14 @@ on:
         description: the branch of sbmlsim the run follows
         required: false
         default: develop
+      engines:
+        description: "the engines: their newest releases, or the heads of their development branches built from source"
+        required: false
+        type: choice
+        options:
+          - release
+          - develop
+        default: release
 
 permissions:
   contents: read
@@ -44,10 +55,12 @@ jobs:
     - name: Measure
       env:
         SBMLSIM_BRANCH: ${{ inputs.sbmlsim-branch || 'develop' }}
+        BENCHMARK_ENGINES: ${{ inputs.engines || 'release' }}
       run: scripts/benchmark/run.sh results
     - name: Summary
       if: ${{ !cancelled() }}
       run: |
+        if [ -f results/engines.json ]; then { echo '## Engines'; echo; echo '```json'; cat results/engines.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
         if [ -f results/native.md ]; then cat results/native.md >> "$GITHUB_STEP_SUMMARY"; fi
         if [ -f results/conditions.json ]; then { echo '```json'; cat results/conditions.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
     - name: Upload the measurements
@@ -99,6 +112,7 @@ jobs:
       env:
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         TRIGGER: ${{ github.event_name }}
+        CHANNEL: ${{ inputs.engines || 'release' }}
       run: |
         set -o pipefail
         cd published
@@ -115,7 +129,7 @@ jobs:
         cd ..
         uv run --no-sync python -m sbmlsim_compare publish artifacts/benchmark artifacts/native \
           --out published --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA" --kind benchmark \
-          --run-url "$RUN_URL" --trigger "$TRIGGER" | tee published.txt
+          --channel "$CHANNEL" --run-url "$RUN_URL" --trigger "$TRIGGER" | tee published.txt
         { echo '## Published results'; echo; echo '```'; cat published.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         cd published
         git checkout --quiet --orphan next

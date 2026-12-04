@@ -322,6 +322,35 @@ def test_another_build_of_the_engine_differs_unless_allowed(
     )
 
 
+def test_bindings_built_from_a_commit_are_the_build_of_the_rust_path_of_that_commit(
+    documents: Documents,
+) -> None:
+    # the benchmark on the heads of the engines builds the bindings and the
+    # Rust crates of sbmlsim-core from one commit of its branch
+    rust = documents["core", "rust"]["environment"]["sources"]["sbmlsim-core"]
+    commit = "1" * 40
+    rust.update(requested_revision=commit, commit=commit)
+    documents["core", "python"]["environment"].setdefault("sources", {})[
+        "sbmlsim-core"
+    ] = {
+        "kind": "vcs",
+        "url": "https://github.com/matthiaskoenig/sbmlsim-core",
+        "vcs": "git",
+        "commit": commit,
+        "requested_revision": None,
+    }
+    result = _check(documents)
+    assert result.passed, check.markdown(result)
+    assert _agreement(_row(result, "rust"))["criterion"]["kind"] == "native"
+    # crates of another commit are another build, a tag of the version included
+    rust.update(
+        requested_revision=f"v{documents['core', 'python']['environment']['packages']['sbmlsim-core']}",
+        commit="2" * 40,
+    )
+    _shift(documents["core", "rust"], tasks.AGREEMENT, 1 + 1e-9)
+    assert _row(_check(documents), "rust").outcome == "differs"
+
+
 def test_the_optimization_level_of_the_jit_is_part_of_the_task(
     documents: Documents,
 ) -> None:

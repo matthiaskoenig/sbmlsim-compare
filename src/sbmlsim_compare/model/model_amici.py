@@ -1787,9 +1787,11 @@ def using_cache(root: Path | str | None) -> Generator[None]:
 def cache_key(sbml: str) -> str:
     """Get the key of a compiled model in the cache.
 
-    The SHA-256 of the SBML AMICI compiles, the version of AMICI, the
-    version and the implementation of python, the machine, the options and
-    the flags of the compilation (`compile_flags`) and `CACHE_FORMAT`.
+    The SHA-256 of the SBML AMICI compiles, the version of AMICI (and the
+    commit of an AMICI installed from its repository, whose commits share
+    their version), the version and the implementation of python, the
+    machine, the options and the flags of the compilation (`compile_flags`)
+    and `CACHE_FORMAT`.
 
     Args:
         sbml: the SBML AMICI compiles, see `amici_sbml`.
@@ -1808,10 +1810,19 @@ def cache_key(sbml: str) -> str:
         repr(sorted(IMPORT_OPTIONS.items())),
         repr(compile_flags()),
         str(CACHE_FORMAT),
+        *_source_commit(),
     ):
         digest.update(part.encode("utf-8"))
         digest.update(b"\0")
     return digest.hexdigest()
+
+
+def _source_commit() -> tuple[str, ...]:
+    """Get the commit of an AMICI installed from its repository, nothing for one of a package index."""
+    from sbmlsim_compare.measurement import source_of
+
+    commit = (source_of("amici") or {}).get("commit")
+    return (str(commit),) if commit else ()
 
 
 def module_name(key: str) -> str:
