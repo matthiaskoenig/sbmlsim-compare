@@ -244,15 +244,16 @@ def engines_record(channel: str) -> dict[str, Any]:
         channel: the engines of the run (`CHANNELS`).
 
     Returns:
-        The channel and, of sbmlsim and of the distribution of every engine,
-        the exact version (`exact_version`) and the source (`source_of`).
+        The channel and, of sbmlsim, of the distribution of every engine and
+        of sbml2cellml, the converter of OpenCOR, the exact version (`exact_version`) and the source (`source_of`).
 
     Raises:
         ValueError: for an unknown channel.
     """
     if channel not in CHANNELS:
         raise ValueError(f"Unknown engines '{channel}', they are {CHANNELS}.")
-    names = ("sbmlsim", *ENGINE_DISTRIBUTIONS.values())
+    # sbml2cellml converts the models of OpenCOR to CellML, part of its engine
+    names = ("sbmlsim", *ENGINE_DISTRIBUTIONS.values(), "sbml2cellml")
     return {
         "engines": channel,
         "versions": {
