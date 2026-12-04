@@ -39,7 +39,7 @@ from typing import Any, Final
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.baselines import outcome
 from sbmlsim_compare.measurement import AGREEMENT_RTOL, PATHS
-from sbmlsim_compare.palette import engine_colour
+from sbmlsim_compare.palette import engine_colour, engine_name, engine_path_name
 
 #: the version of the format of the data of a report
 AGREEMENT_SCHEMA: Final = "agreement/1"
@@ -253,7 +253,7 @@ def markdown(data: Mapping[str, Any]) -> str:
         version = ", ".join(data["versions"].get(column, []))
         outcomes = ", ".join(f"{k} {v}" for k, v in entry["outcomes"].items())
         lines.append(
-            f"| {engine} | {path} | {version} | {entry['simulations']} | {outcomes} |"
+            f"| {engine_name(engine)} | {path} | {version} | {entry['simulations']} | {outcomes} |"
         )
     suite = data.get("testsuite")
     lines += ["", "## The engine core on the SBML Test Suite", ""]
@@ -277,7 +277,10 @@ def markdown(data: Mapping[str, Any]) -> str:
         "",
         "| package | versions |",
         "| --- | --- |",
-        *(f"| {k} | {', '.join(v)} |" for k, v in data["versions"].items()),
+        *(
+            f"| {engine_path_name(k)} | {', '.join(v)} |"
+            for k, v in data["versions"].items()
+        ),
         "",
         "## Simulations",
         "",
@@ -287,7 +290,9 @@ def markdown(data: Mapping[str, Any]) -> str:
         "",
         "The outcome of every engine with its largest relative difference to the core.",
         "",
-        "| project | variant | simulation | " + " | ".join(engines) + " |",
+        "| project | variant | simulation | "
+        + " | ".join(map(engine_path_name, engines))
+        + " |",
         "| --- | --- | --- | " + " | ".join("---" for _ in engines) + " |",
     ]
     for run in data["simulations"]:
@@ -310,7 +315,7 @@ def markdown(data: Mapping[str, Any]) -> str:
             "| --- | --- | --- |",
         ]
         lines += [
-            f"| {rid} | {engine} | {str(message).replace('|', '/')} |"
+            f"| {rid} | {engine_path_name(engine)} | {str(message).replace('|', '/')} |"
             for rid, engine, message in messages
         ]
     return "\n".join(lines) + "\n"
@@ -349,13 +354,13 @@ def figure(data: Mapping[str, Any]) -> Any:
     chart = Chart(
         width=720,
         height=140 + 40 * max(1, len(engines)),
-        title=f"{data['package']}: the largest relative difference to the core",
+        title=f"{data['package']}: the largest relative difference to sbmlsim-core",
     )
     plot = chart.plot(
         0,
         0,
         x=ChartAxis(
-            label="max. relative difference to the core, logarithmic",
+            label="max. relative difference to sbmlsim-core, logarithmic",
             scale="log",
             grid=True,
             min=low,
@@ -363,7 +368,10 @@ def figure(data: Mapping[str, Any]) -> Any:
             max_decades=40.0,
         ),
         y=ChartAxis(
-            scale="category", categories=engines, reverse=True, label_visible=False
+            scale="category",
+            categories=[engine_path_name(e) for e in engines],
+            reverse=True,
+            label_visible=False,
         ),
         legend=False,
     )
@@ -371,7 +379,7 @@ def figure(data: Mapping[str, Any]) -> Any:
         if values[engine]:
             plot.curve(
                 values[engine],
-                [engine] * len(values[engine]),
+                [engine_path_name(engine)] * len(values[engine]),
                 line="none",
                 marker="circle",
                 size=5,
@@ -381,7 +389,7 @@ def figure(data: Mapping[str, Any]) -> Any:
     if engines:
         plot.curve(
             [AGREEMENT_RTOL, AGREEMENT_RTOL],
-            [engines[0], engines[-1]],
+            [engine_path_name(engines[0]), engine_path_name(engines[-1])],
             line="dashed",
             color="#777777",
         )

@@ -19,6 +19,8 @@ import {
   datasetLabel,
   defaultRun,
   engineColor,
+  engineName,
+  lineLabel,
   filterRows,
   formatBytes,
   formatNumber,
@@ -50,7 +52,7 @@ import {
   PATH_FILTER_LABELS,
   PHASE_LABELS,
   SIZE_LABEL,
-  chooseDataset,
+  datasetsForMode,
   chooseReference,
   compareSeries,
   comparePhase,
@@ -347,7 +349,7 @@ function renderRunMeta() {
   $("#run-meta").innerHTML = parts.join('<span class="sep" aria-hidden="true">·</span>');
 
   const engines = run.engines
-    .map((e) => `<dt>${escape(e.engine)} (${escape(e.path)})</dt><dd>${escape(e.versions.join(", "))}</dd>`)
+    .map((e) => `<dt>${escape(engineName(e.engine))} (${escape(e.path)})</dt><dd>${escape(e.versions.join(", "))}</dd>`)
     .join("");
   const corpora = run.datasets
     .map((d) => `<dt>${escape(datasetLabel(d.id))}</dt><dd>${escape(d.version)} · ${d.models} models</dd>`)
@@ -399,7 +401,7 @@ function renderEngineOptions() {
   const select = $("#f-engine");
   const engines = [...new Set(data.run.engines.map((e) => e.engine))].sort((a, b) => compareSeries(`${a}/python`, `${b}/python`));
   if (state.engine && !engines.includes(state.engine)) engines.push(state.engine);
-  select.innerHTML = '<option value="">All engines</option>' + engines.map((e) => `<option value="${escape(e)}">${escape(e)}</option>`).join("");
+  select.innerHTML = '<option value="">All engines</option>' + engines.map((e) => `<option value="${escape(e)}">${escape(engineName(e))}</option>`).join("");
   select.value = state.engine;
 }
 
@@ -455,7 +457,7 @@ function badge(result) {
 }
 
 function engineCell(engine) {
-  return `<span class="engine-swatch" style="background:${engineColor(engine, currentTheme())}" aria-hidden="true"></span>${escape(engine)}`;
+  return `<span class="engine-swatch" style="background:${engineColor(engine, currentTheme())}" aria-hidden="true"></span>${escape(engineName(engine))}`;
 }
 
 /** A difference with a mark when its agreement failed, so a failure is not told by colour alone. */
@@ -500,7 +502,7 @@ function leadCells(row, showDataset) {
 /** The agreements the rows have, in the order of the columns. */
 function agreementGroups(rows) {
   const groups = [
-    { name: "core", label: "Against the engine core" },
+    { name: "core", label: "Against sbmlsim-core" },
     { name: "reference", label: "Against the reference" },
     { name: "python", label: "Against the Python path" },
   ];
@@ -944,7 +946,17 @@ function showPhaseFigures(view, comparison, distId, scatterId, compact) {
       );
     }
   }
-  const scatterModel = scatter(comparison, hidden, state.timing);
+  // Binding overhead pairs Python and native timings of the same engine and corpus task.
+  let scatterComparison = comparison;
+  if (state.timing === "overhead" && state.paths === "native") {
+    const source = view.paired;
+    const visibleEngines = new Set(view.shown.filter((g) => !hidden.has(g)).map((g) => g.split("/")[0]));
+    const paired = source.groups.filter((g) => visibleEngines.has(g.split("/")[0]));
+    scatterComparison = comparePhase(source.rows, source.meta.definitions, comparison.phase, {
+      groups: paired, reference: view.reference, byDataset: source.meta.byDataset,
+    });
+  }
+  const scatterModel = scatter(scatterComparison, hidden, state.timing);
   const sc = document.getElementById(scatterId);
   if (sc) {
     if (!scatterModel) {
@@ -1091,23 +1103,33 @@ function figureHeight(view, compact) {
 }
 
 async function renderTimings() {
-  const datasets = await timingDatasets();
-  if (!datasets.length) {
+  const measured = await timingDatasets();
+  if (!measured.length) {
     $("#panel").innerHTML = '<p class="empty">No measurement of this run has a time.</p>';
     comparisonView = null;
     return;
   }
-  // every corpus of the run together, the overall comparison, where it has two corpora or more
+  const controls = segmented("paths", "Execution mode", PATHS_FILTERS, state.paths, PATH_FILTER_LABELS);
+  const datasets = datasetsForMode(measured, state.paths);
+  if (!datasets.length) {
+    comparisonView = null;
+    $("#panel").innerHTML = `<div class="tc"><div class="tc-field"><span class="field-label">Engines</span>${controls}</div></div><p class="empty">This run has no ${PATH_FILTER_LABELS[state.paths]} measurements.</p>`;
+    return;
+  }
   const pool = poolDatasets(datasets);
-  const datasetId = chooseDataset(datasets, state.corpus, state.paths, pool);
-  const chosen = datasetId === ALL_CORPORA ? pool : datasets.find((d) => d.id === datasetId);
-  const pooled = chosen === pool;
+  const source = datasets.find((d) => d.id === state.corpus) ?? pool;
+  const pooled = source === pool;
+  const chosen = {
+    ...source,
+    rows: source.rows.filter((r) => matchesPaths(seriesKey(r.engine, r.path), state.paths)),
+    groups: source.groups.filter((g) => matchesPaths(g, state.paths)),
+  };
   const reference = chooseReference(chosen.groups, state.ref, state.paths);
-  const groups = chosen.groups.filter((g) => matchesPaths(g, state.paths));
+  const groups = chosen.groups;
   const hidden = new Set(state.hide);
-  const shownGroups = groups.filter((g) => !hidden.has(g) || g === reference);
   const view = {
     dataset: chosen.id,
+    paired: source,
     rows: chosen.rows,
     groups: chosen.groups,
     shown: groups,
@@ -1115,22 +1137,21 @@ async function renderTimings() {
     definitions: chosen.meta.definitions,
     table: chosen.meta.table,
     pooled,
-    poolMembers: pool?.members ?? [],
+    poolMembers: pool.members,
     tasks: new Set(chosen.rows.map(taskKey)),
   };
   const byDataset = chosen.meta.byDataset ?? null;
   const phase = state.phase;
-  const comparison = comparePhase(chosen.rows, view.definitions, phase, { groups: [...new Set([...groups, ...(reference ? [reference] : [])])].sort(compareSeries), reference, byDataset });
-  // the comparison draws the engines and paths of the choice; the reference is a line at 1×
-  comparison.series = comparison.series.filter((s) => groups.includes(s.group) || s.group === reference);
+  const comparison = comparePhase(chosen.rows, view.definitions, phase, { groups, reference, byDataset });
   const bands = comparison.series.filter((s) => s.group !== reference && !hidden.has(s.group)).length;
   view.bands = bands;
   comparisonView = view;
   const refLabel = reference ? seriesLabel(reference) : "the reference";
   const models = view.tasks.size;
-  const corpusName = pooled ? `all ${pool.members.length} corpora` : datasetLabel(chosen.id);
+  const corpusCount = `${pool.members.length} ${pool.members.length === 1 ? "corpus" : "corpora"}`;
+  const corpusName = pooled ? (pool.members.length === 1 ? datasetLabel(pool.members[0]) : `all ${corpusCount}`) : datasetLabel(chosen.id);
   const datasetOptions = [
-    ...(pool ? [`<option value="${ALL_CORPORA}"${pooled ? " selected" : ""}>All corpora</option>`] : []),
+    `<option value="${ALL_CORPORA}"${pooled ? " selected" : ""}>All corpora</option>`,
     ...datasets.map((d) => `<option value="${escape(d.id)}"${d.id === chosen.id ? " selected" : ""}>${escape(datasetLabel(d.id))}</option>`),
   ].join("");
   const referenceOptions = chosen.groups
@@ -1147,7 +1168,7 @@ async function renderTimings() {
   const compareGroups = comparison.series.map((s) => s.group);
   const others = TIMING_PHASE_ORDER.filter((p) => p !== phase).map((p) => ({
     phase: p,
-    comparison: comparePhase(chosen.rows, view.definitions, p, { groups: [...new Set([...groups, ...(reference ? [reference] : [])])].sort(compareSeries), reference, byDataset }),
+    comparison: comparePhase(chosen.rows, view.definitions, p, { groups, reference, byDataset }),
   }));
   for (const other of others) other.comparison.series = other.comparison.series.filter((s) => compareGroups.includes(s.group));
   const naText = (c) => {
@@ -1178,7 +1199,7 @@ async function renderTimings() {
   state.page = page;
   $("#panel").innerHTML = `${datasetNote(chosen.id)}
     <div class="tc" role="group" aria-label="The comparison">
-      <div class="tc-field"><span class="field-label" id="tc-paths-label">Engines</span>${segmented("paths", "Engines: native, Python or all paths", PATHS_FILTERS, state.paths, PATH_FILTER_LABELS)}</div>
+      <div class="tc-field"><span class="field-label" id="tc-paths-label">Engines</span>${controls}</div>
       <div class="tc-field tc-phase"><span class="field-label">Phase</span>${segmented("phase", "Phase", TIMING_PHASE_ORDER, phase, PHASE_LABELS, unavailablePhases)}</div>
       <label class="field tc-field"><span class="field-label">Reference</span><select id="tc-ref">${referenceOptions}</select></label>
       <label class="field tc-field"><span class="field-label">Corpus</span><select id="tc-dataset">${datasetOptions}</select></label>
@@ -1192,7 +1213,7 @@ async function renderTimings() {
       </section>
       <section class="fig-card" aria-labelledby="t-scatter-title">
         <header class="fig-head"><div class="fig-head-row"><h2 class="fig-title" id="t-scatter-title">${escape(phaseTitle)} time over model size</h2>${segmented("timing", "Scale of the scatter plots", TIMING_SCALES, state.timing, SCALE_LABELS)}</div>
-        <p class="fig-sub">${models.toLocaleString("en")} ${models === 1 ? "model" : "models"}${pooled ? ` in ${pool.members.length} corpora, a model of several once per corpus` : ""} · native paths hollow · lines: least squares trends in log-log, the slope is the exponent of the size</p></header>
+        <p class="fig-sub">${models.toLocaleString("en")} ${models === 1 ? "model" : "models"}${pooled ? ` in ${corpusCount}${pool.members.length > 1 ? ", a model of several once per corpus" : ""}` : ""} · native paths hollow · lines: least squares trends in log-log, the slope is the exponent of the size</p></header>
         <div class="figure tfig" id="t-scatter"><p class="figure-placeholder">Drawing…</p></div>
       </section>
     </div>
@@ -1216,28 +1237,13 @@ async function renderTimings() {
       <div class="phase-grid">${everyPhase}</div>
     </section>
     <details class="more" id="t-definitions"><summary>What the phases measure</summary>
-      <p class="more-intro">Every phase of every engine and path from the phases its measurements record (<code>${escape(view.table === "warm" ? "the benchmarks, in rounds after warm ups" : "a corpus run, one load and one simulation")}</code>); a sum is the sum of the medians of its measured parts, not measured as one. A phase an engine does not separate from another, or does not measure, is not drawn.</p>
+      <p class="more-intro">Every phase of every engine and path from the phases its measurements record (<code>${escape(view.table === "mixed" ? "each corpus uses its own phase definitions" : view.table === "warm" ? "the benchmarks, in rounds after warm ups" : "a corpus run, one load and one simulation")}</code>); a sum is the sum of the medians of its measured parts, not measured as one. A phase an engine does not separate from another, or does not measure, is not drawn.</p>
       ${definitionsTable(view)}</details>
     <details class="more" id="t-table"${state.sort || state.page > 1 ? " open" : ""}><summary>Table of the measurements <span class="count">${chosen.rows.length.toLocaleString("en")}</span></summary>
       <div class="panel-bar">${pager(page, pages, chosen.rows.length)}</div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Timings">${timingTable(pageRows, view)}</div></details>`;
   $("#t-notes").innerHTML = $("#notes").innerHTML;
-  if (!groups.length) {
-    // no engine and path of the choice in the run, e.g. a run of the corpora without native paths
-    const kind = state.paths === "native" ? "native" : "Python";
-    // a dataset of the run apart from the corpora which has them, e.g. its native benchmark
-    const apart = pooled ? datasets.find((d) => !pool.members.includes(d.id) && d.groups.some((g) => matchesPaths(g, state.paths))) : null;
-    const benchmark = data.runs.find((r) => r.kind === "benchmark");
-    const link = benchmark ? stateToSearch({ ...state, run: benchmark.id, corpus: "", ref: "", sel: "", hide: [] }) : "";
-    $("#t-hero").innerHTML = apart
-      ? `<div class="hero-na"><p><strong>The corpora of this run have no ${kind} path.</strong> ${escape(datasetLabel(apart.id))} has them, measured apart from the corpora.</p><p><button type="button" class="linkish" data-corpus="${escape(apart.id)}">Show ${escape(datasetLabel(apart.id))}</button> or <button type="button" class="linkish" data-paths="all">show all paths</button>.</p></div>`
-      : `<div class="hero-na"><p><strong>This run has no ${kind} path.</strong> ${
-          state.paths === "native" ? "The native paths (the Rust crates of sbmlsim-core, the C++ of roadrunner and AMICI) are measured by the native benchmark." : ""
-        }</p><p>${link ? `<a href="${escape(link)}" data-run="${escape(benchmark.id)}">Open the latest run of the benchmark</a> or ` : ""}<button type="button" class="linkish" data-paths="all">show all paths</button>.</p></div>`;
-    for (const id of ["#t-hero-na", ".t-stats", ".t-corpora", ".every-phase", "#t-definitions", "#t-table"]) $(id)?.remove();
-    renderSelection();
-    return;
-  } else if (comparison.series.length) {
+  if (comparison.series.length) {
     showPhaseFigures(view, comparison, "t-dist", "t-scatter", false);
   } else {
     $("#t-hero").innerHTML = `<div class="hero-na"><p><strong>${escape(phaseTitle)}</strong> has no time of its own in ${escape(pooled ? "the corpora" : datasetLabel(chosen.id))} for the engines and paths of the choice.</p><p>${heroNa}</p></div>`;
@@ -1247,7 +1253,6 @@ async function renderTimings() {
     if (c.series.length) showPhaseFigures(view, c, `t-dist-${p}`, `t-scatter-${p}`, true);
   }
   renderSelection();
-  void shownGroups;
 }
 
 function pager(page, pages, total) {
@@ -1294,7 +1299,7 @@ const MARKER_SYMBOLS = { circle: "●", square: "■", triangle: "▲", diamond:
 
 function seriesCell(engine, path) {
   const marker = MARKER_SYMBOLS[ENGINE_MARKERS[engine]?.type] ?? "●";
-  const label = path === "python" ? engine : `${engine} (${path})`;
+  const label = lineLabel(engine, path);
   return `<span class="marker" style="color:${engineColor(engine, currentTheme())}" aria-hidden="true">${marker}</span>${escape(label)}`;
 }
 
@@ -1383,7 +1388,7 @@ function agreementLines(m) {
       const criterion = a.criterion
         ? `${a.criterion.kind}${a.criterion.relative != null ? `, rel. ${a.criterion.relative}` : ""}${a.criterion.absolute != null ? `, abs. ${a.criterion.absolute}` : ""}`
         : "";
-      return `<div><strong>${name}</strong>: ${difference(a.max_rel, a.passed)} rel., ${escape(formatNumber(a.max_abs))} abs.${a.worst ? ` in <code>${escape(a.worst)}</code>` : ""}${criterion ? ` <span class="count">(${escape(criterion)})</span>` : ""}</div>`;
+      return `<div><strong>${name === "core" ? engineName(name) : name}</strong>: ${difference(a.max_rel, a.passed)} rel., ${escape(formatNumber(a.max_abs))} abs.${a.worst ? ` in <code>${escape(a.worst)}</code>` : ""}${criterion ? ` <span class="count">(${escape(criterion)})</span>` : ""}</div>`;
     })
     .join("");
 }
@@ -1658,7 +1663,7 @@ function bind() {
       if (control.classList.contains("phase-link")) document.querySelector(".tc")?.scrollIntoView({ block: "start" });
       const focus = `${control.classList.contains("phase-link") ? ".tc " : ""}[data-${name}="${CSS.escape(value)}"]`;
       // a reference chosen for one choice of the paths is chosen again for another
-      if (state[name] !== value) update({ [name]: value, ...(name === "paths" ? { ref: "" } : {}) }, false, focus);
+      if (state[name] !== value) update({ [name]: value, ...(name === "paths" ? { ref: "", corpus: "", sel: "", hide: [], page: 1 } : {}) }, false, focus);
       return;
     }
     const corpusButton = event.target.closest("[data-corpus]");

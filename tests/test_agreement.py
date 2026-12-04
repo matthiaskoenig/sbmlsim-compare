@@ -133,4 +133,4 @@ def test_a_directory_of_measurements_named_agreement_is_reported(
         m.write(document, tmp_path / "agreement")
     monkeypatch.chdir(tmp_path)
     assert main(["report", "agreement"]) == 0
-    assert "copasi" in capsys.readouterr().out
+    assert "| COPASI |" in capsys.readouterr().out

@@ -80,6 +80,7 @@ import numpy as np
 from sbmlsim_compare import benchmark
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.native import outputs, tasks
+from sbmlsim_compare.palette import engine_name, engine_path_name
 
 #: the relative difference of two native builds of one engine which do not
 #: run on glibc (macOS, windows), the rule of the tests of sbmlsim-core
@@ -1019,9 +1020,9 @@ def markdown(result: CheckResult) -> str:
         cells = [
             row.corpus,
             row.model,
-            row.engine,
+            engine_name(row.engine),
             row.path,
-            row.against,
+            engine_path_name(row.against),
             row.outcome,
             criterion,
             _seconds(agreement.get("max_rel")) if agreement else "-",
@@ -1063,7 +1064,7 @@ def not_simulated(result: CheckResult) -> list[str]:
             continue
         reasons = "; ".join(f"{n} {reason}" for reason, n in found.most_common())
         lines.append(
-            f"The {path} path did not simulate {sum(found.values())} of the "
+            f"The {engine_path_name(path)} path did not simulate {sum(found.values())} of the "
             f"{total} tasks of {corpus}: {reasons}."
         )
     return [*lines, ""] if lines else []
@@ -1099,13 +1100,13 @@ def _overhead(result: CheckResult, engine: str, native: str) -> str:
     )
     if not ratios:
         return (
-            f"The {native} path ran another build of {engine} than the Python path "
+            f"The {native} path ran another build of {engine_name(engine)} than the Python path "
             "on every model, so their timings are no cost of the Python layer."
             if other
             else ""
         )
     return (
-        f"The timed simulation of the Python path of {engine} takes "
+        f"The timed simulation of the Python path of {engine_name(engine)} takes "
         f"{statistics.median(ratios):.3g} times the one of the {native} path "
         f"(median over {len(ratios)} models{left_out})."
     )

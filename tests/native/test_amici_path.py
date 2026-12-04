@@ -155,7 +155,7 @@ def test_the_check_compares_the_cpp_path_of_amici_with_its_python_path() -> None
     row = _amici_row(result)
     assert (row.outcome, row.against, result.compared) == ("pass", "amici python", 1)
     assert result.passed
-    assert "amici takes 2 times the one of the cpp path" in check.markdown(result)
+    assert "AMICI takes 2 times the one of the cpp path" in check.markdown(result)
     # without the engine AMICI is not read, an extra a run may not measure
     assert not any(r.engine == "amici" for r in check.check(documents).rows)
 

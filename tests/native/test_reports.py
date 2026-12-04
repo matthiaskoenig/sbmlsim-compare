@@ -42,7 +42,7 @@ def test_the_agreement_report_groups_the_engines_by_path(
     page = agreement.markdown(data)
     assert "| engine | path | version | simulations | outcomes |" in page
     # the crates of the Rust path are the locked release of sbmlsim-core
-    assert f"| core | rust | {m.version_of('sbmlsim-core')} (git " in page
+    assert f"| sbmlsim-core | rust | {m.version_of('sbmlsim-core')} (git " in page
     assert "| roadrunner | cpp | 2.12.0 (git " in page
     assert agreement.figure(data) is not None
 
@@ -52,8 +52,9 @@ def test_the_summary_has_a_row_per_engine_and_path(
 ) -> None:
     text = report.summary(documents)
     for path, engine in check.PATH_ENGINES.items():
+        label = "sbmlsim-core" if engine == "core" else engine
         assert any(
-            line.startswith(f"| {engine} | ") and f" | {path} | " in line
+            line.startswith(f"| {label} | ") and f" | {path} | " in line
             for line in text.splitlines()
         ), path
 

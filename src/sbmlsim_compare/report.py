@@ -15,6 +15,7 @@ from typing import Any
 
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.baselines import outcome
+from sbmlsim_compare.palette import engine_name
 
 
 def _number(value: float | None) -> str:
@@ -51,7 +52,7 @@ def summary(documents: Iterable[Mapping[str, Any]]) -> str:
             "",
             f"Version {', '.join(versions)}.",
             "",
-            "| engine | version | path | models | outcomes | reference passed | core passed | max rel. diff. to core | median load s | median simulate s |",
+            "| engine | version | path | models | outcomes | reference passed | sbmlsim-core passed | max rel. diff. to sbmlsim-core | median load s | median simulate s |",
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         for engine in engines:
@@ -83,7 +84,7 @@ def summary(documents: Iterable[Mapping[str, Any]]) -> str:
                 }
                 version = ", ".join(sorted({str(d["engine"]["version"]) for d in rows}))
                 lines.append(
-                    f"| {engine} | {version} | {path} | {len(rows)} | "
+                    f"| {engine_name(engine)} | {version} | {path} | {len(rows)} | "
                     + ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items()))
                     + f" | {_count(reference)}"
                     + f" | {_count(core)}"

@@ -2,6 +2,7 @@
 
 import math
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -46,6 +47,27 @@ def test_a_case_of_the_suite_passes_on_the_core_and_roadrunner(
     assert math.isclose(
         core["values"]["llh"], roadrunner["values"]["llh"], rel_tol=1e-8
     )
+
+
+def test_engine_simulation_time_includes_the_likelihood(
+    corpora: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    problem = p.testsuite_problem(p.fetch_testsuite(), "sbml/0001")
+    elapsed = 0.0
+    likelihood = p._log_likelihood
+
+    def timed_likelihood(
+        distribution: str, measured: float, simulated: float, sigma: float
+    ) -> tuple[float, float]:
+        nonlocal elapsed
+        elapsed += 1.0
+        return likelihood(distribution, measured, simulated, sigma)
+
+    monkeypatch.setattr(p, "time", SimpleNamespace(perf_counter=lambda: elapsed))
+    monkeypatch.setattr(p, "_log_likelihood", timed_likelihood)
+    result = p.evaluate_engine(problem, "roadrunner")
+    assert elapsed > 0
+    assert result.timings == {"load": 0.0, "simulate": elapsed}
 
 
 def test_a_case_which_was_not_converted_is_its_outcome(corpora: Path) -> None:
