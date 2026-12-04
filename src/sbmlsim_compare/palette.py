@@ -3,7 +3,7 @@
 The palette of the site is defined once, in `ENGINE_COLORS` of the dashboard
 (`docs/dashboard/data.js`), with a value for the light and one for the dark
 theme: each has a contrast of at least 3:1 against the backgrounds of its theme
-and the four stay apart under deuteranopia, protanopia and tritanopia. The
+and the five stay apart under deuteranopia, protanopia and tritanopia. The
 static figures of the documentation (the engine benchmark and the agreement
 reports) are drawn on white, so they take the light values, which
 `tests/test_palette.py` keeps equal to the ones of the dashboard. An engine is
@@ -26,6 +26,7 @@ ENGINE_COLOURS: Final = MappingProxyType(
         "roadrunner": "#a95117",
         "copasi": "#219d7e",
         "amici": "#be7e09",
+        "opencor": "#6c2c74",
     }
 )
 

@@ -32,7 +32,7 @@ def dashboard_palette() -> dict[str, dict[str, str]]:
 def test_the_static_figures_take_the_light_colours_of_the_dashboard() -> None:
     """An engine is one colour on every page of the site."""
     colours = dashboard_palette()
-    assert set(colours) == {"core", "roadrunner", "copasi", "amici"}
+    assert set(colours) == {"core", "roadrunner", "copasi", "amici", "opencor"}
     assert dict(palette.ENGINE_COLOURS) == {e: c["light"] for e, c in colours.items()}
 
 

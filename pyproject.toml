@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "sbmlsim-compare"
 dynamic = ["version"]
-description = "Comparison and benchmarking of SBML simulators: sbmlsim-core against libroadrunner, COPASI and AMICI."
+description = "Comparison and benchmarking of SBML simulators: sbmlsim-core against libroadrunner, COPASI, AMICI and OpenCOR."
 readme = "README.md"
 requires-python = ">=3.14"
 license = "MIT"
@@ -34,6 +34,7 @@ keywords = [
 	"roadrunner",
 	"COPASI",
 	"AMICI",
+	"OpenCOR",
 ]
 dependencies = [
 	# the plans of the simulations (compiled by sbmlsim-core), the models, the
@@ -86,8 +87,16 @@ amici = [
 	"amici>=1.2.0",
 	"ninja",
 ]
+# OpenCOR as an engine of the comparison: libOpenCOR, the simulation library of
+# OpenCOR, simulates CellML, which sbml2cellml converts the SBML of a model to
+# when it is loaded, see sbmlsim_compare.model.model_opencor
+opencor = [
+	"libopencor>=2.20261202.0",
+	"sbml2cellml>=0.6.1",
+]
 dev = [
 	"sbmlsim-compare[copasi]",
+	"sbmlsim-compare[opencor]",
 	"ruff>=0.17.4",
 	"pre-commit>=4.6.2",
 	"ty>=0.0.100",

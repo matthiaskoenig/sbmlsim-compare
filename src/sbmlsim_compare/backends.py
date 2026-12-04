@@ -1,8 +1,8 @@
-"""The four engines of a comparison: the engine core of sbmlsim and the engines of the package.
+"""The five engines of a comparison: the engine core of sbmlsim and the engines of the package.
 
 The engine core (`core`, sbmlsim-core) is simulated through sbmlsim, which
 has no other engine: `sbmlsim.model.load_model` and `sbmlsim.simulator.Simulator`.
-roadrunner, COPASI and AMICI are the engines of this package
+roadrunner, COPASI, AMICI and OpenCOR are the engines of this package
 (`sbmlsim_compare.model.load_model`, `sbmlsim_compare.simulator.Simulator`),
 which run the plans sbmlsim compiles. `simulator(engine)` and `load(engine,
 source)` hide the difference, so a runner of a corpus and the benchmark treat
@@ -21,7 +21,7 @@ from sbmlsim.model import AbstractModel
 from sbmlsim_compare.measurement import ENGINE_DISTRIBUTIONS, version_of
 
 #: the engines in the order of every table: the engine core first
-ENGINES: Final[tuple[str, ...]] = ("core", "roadrunner", "copasi", "amici")
+ENGINES: Final[tuple[str, ...]] = ("core", "roadrunner", "copasi", "amici", "opencor")
 
 #: the engine every other engine is compared with
 CORE: Final[str] = "core"
@@ -54,8 +54,8 @@ def resolve(engines: Sequence[str] | None) -> list[str]:
 def missing(engine: str) -> str | None:
     """Get why an engine cannot run here, `None` when it can.
 
-    The engine core and roadrunner are dependencies of the package, COPASI
-    and AMICI its extras.
+    The engine core and roadrunner are dependencies of the package, COPASI,
+    AMICI and OpenCOR its extras.
     """
     check(engine)
     if engine == "copasi":
@@ -70,6 +70,13 @@ def missing(engine: str) -> str | None:
 
         try:
             import_amici()
+        except ImportError as err:
+            return str(err).splitlines()[0]
+    elif engine == "opencor":
+        from sbmlsim_compare.engine import import_opencor
+
+        try:
+            import_opencor()
         except ImportError as err:
             return str(err).splitlines()[0]
     return None
@@ -134,6 +141,23 @@ def load(engine: str, source: Path | str | AbstractModel) -> Any:
     from sbmlsim_compare.model import load_model as load_engine_model
 
     return load_engine_model(source, engine)
+
+
+def load_phases(model: Any) -> dict[str, float]:
+    """Get the sub-steps of the load of a model which its engine times, in seconds.
+
+    OpenCOR loads a model in two steps, the conversion of its SBML to CellML
+    by sbml2cellml (`convert`) and the load of the CellML in libOpenCOR
+    (`instantiate`), see `sbmlsim_compare.model.model_opencor`; the load of
+    every other engine is one step and has none.
+
+    Args:
+        model: the loaded model.
+
+    Returns:
+        The seconds of every sub-step by its name, empty without any.
+    """
+    return dict(getattr(model, "load_phases", None) or {})
 
 
 def is_unsupported(error: BaseException) -> bool:

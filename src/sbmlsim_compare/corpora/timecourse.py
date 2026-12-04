@@ -386,6 +386,8 @@ def run_engines(
             started = time.perf_counter()
             loaded = simulator.load(str(model.source))
             load_timing["load"] = m.timing([time.perf_counter() - started], calls=1)
+            for phase, seconds in backends.load_phases(loaded).items():
+                load_timing[phase] = m.timing([seconds], calls=1)
         except Exception as err:  # the outcome of every run of the model
             code = m.UNSUPPORTED if backends.is_unsupported(err) else m.FAILED
             for run in model.runs:

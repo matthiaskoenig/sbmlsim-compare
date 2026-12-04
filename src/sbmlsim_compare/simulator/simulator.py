@@ -108,6 +108,7 @@ from sbmlsim_compare.engine import (
     Engine,
     import_amici,
     import_copasi,
+    import_opencor,
     resolve_engine,
 )
 from sbmlsim_compare.model.model_engine import (
@@ -188,7 +189,8 @@ class Simulator:
             ValueError: if `n_workers` is less than 1 or the engine is
                 unknown.
             ImportError: for the engine COPASI without python-copasi and for
-                the engine AMICI without AMICI.
+                the engine AMICI without AMICI and for the engine OpenCOR
+                without libOpenCOR and sbml2cellml.
         """
         parallel.check_workers(n_workers)
         self.n_workers = n_workers
@@ -197,6 +199,8 @@ class Simulator:
             import_copasi()
         elif self.engine is Engine.AMICI:
             import_amici()
+        elif self.engine is Engine.OPENCOR:
+            import_opencor()
         self.integrator_settings: dict[str, IntegratorSetting] = {
             "absolute_tolerance": AbsoluteTolerance(),
             "relative_tolerance": 1e-10,

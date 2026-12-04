@@ -769,6 +769,7 @@ def test_the_engines_of_the_table_begin_with_the_engine_core() -> None:
         Engine.ROADRUNNER,
         Engine.COPASI,
         Engine.AMICI,
+        Engine.OPENCOR,
     )
     # every engine is measured, each of them once
     assert sorted(engine_benchmark.ENGINES, key=list(Engine).index) == list(Engine)

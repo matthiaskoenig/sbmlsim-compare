@@ -47,7 +47,7 @@ SCHEMA_VERSION = "measurement/1"
 SCHEMA_FILE = "measurement-1.schema.json"
 
 #: the engines a measurement names
-ENGINE_NAMES: tuple[str, ...] = ("core", "roadrunner", "copasi", "amici")
+ENGINE_NAMES: tuple[str, ...] = ("core", "roadrunner", "copasi", "amici", "opencor")
 
 #: the paths an engine is driven through
 PATHS: tuple[str, ...] = ("python", "rust", "cpp")
@@ -63,6 +63,7 @@ ENGINE_DISTRIBUTIONS: dict[str, str] = {
     "roadrunner": "libroadrunner",
     "copasi": "python-copasi",
     "amici": "amici",
+    "opencor": "libopencor",
 }
 
 #: the packages whose versions the environment of a measurement records
@@ -73,6 +74,8 @@ PACKAGES: tuple[str, ...] = (
     "libroadrunner",
     "python-copasi",
     "amici",
+    "libopencor",
+    "sbml2cellml",
     "python-libsbml",
     "sbmlutils",
     "petab",

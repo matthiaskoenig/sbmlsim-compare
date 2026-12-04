@@ -1,9 +1,9 @@
-"""Compare four simulation engines: the load, one simulation and a scan.
+"""Compare five simulation engines: the load, one simulation and a scan.
 
 The engines of `Engine` - the engine core of sbmlsim (sbmlsim-core),
-roadrunner, COPASI and AMICI, in the order of `ENGINES`, which the tables and
-the figure keep - simulate the same plans, the engine core through the
-simulator of sbmlsim and the three others through the simulator of
+roadrunner, COPASI, AMICI and OpenCOR, in the order of `ENGINES`, which the
+tables and the figure keep - simulate the same plans, the engine core through
+the simulator of sbmlsim and the four others through the simulator of
 sbmlsim-compare (`simulator`, `load_model`), so their speed and their
 agreement are measured in one run on the four packaged models
 (`repressilator`, `demo`, `midazolam`, `hctz`) and on the large model
@@ -205,6 +205,7 @@ class Engine(StrEnum):
     COPASI = "copasi"
     AMICI = "amici"
     CORE = "core"
+    OPENCOR = "opencor"
 
 
 #: a model of an engine of the benchmark, of sbmlsim (the engine core,
@@ -300,6 +301,7 @@ ENGINES: Final[tuple[Engine, ...]] = (
     Engine.ROADRUNNER,
     Engine.COPASI,
     Engine.AMICI,
+    Engine.OPENCOR,
 )
 
 #: the engine every other one is compared with, see `agreement`: it is
@@ -329,6 +331,7 @@ DISTRIBUTIONS: Final[dict[Engine, str]] = {
     Engine.COPASI: "python-copasi",
     Engine.AMICI: "amici",
     Engine.CORE: "sbmlsim-core",
+    Engine.OPENCOR: "libopencor",
 }
 
 #: the timed simulations of a round, the median of this many after `WARMUPS`
@@ -643,7 +646,11 @@ class BenchmarkRow:
     Attributes:
         load_s: `load_model` with the model already compiled, seconds.
         compile_s: the compilation of the SBML by sbmlsim-core, seconds.
-        instantiate_s: the instantiation of its module, seconds.
+        instantiate_s: the instantiation of its module, seconds; of OpenCOR
+            the load of the CellML in libOpenCOR and its instantiation, which
+            compiles the code of the model.
+        convert_s: the conversion of the SBML to CellML by sbml2cellml, the
+            first step of the load of OpenCOR, seconds.
         first_compile_s: the first load of the process, which compiles,
             seconds.
         simulate_s: one simulation, seconds.
@@ -664,6 +671,7 @@ class BenchmarkRow:
     load_s: Measurement | None = None
     compile_s: Measurement | None = None
     instantiate_s: Measurement | None = None
+    convert_s: Measurement | None = None
     first_compile_s: float | None = None
     simulate_s: Measurement | None = None
     scan_serial_s: Measurement | None = None
@@ -1012,12 +1020,16 @@ def _configuration_table(result: BenchmarkResult) -> list[str]:
 def _loading_table(result: BenchmarkResult) -> list[str]:
     """Render the loads of every cell.
 
+    The column `convert s`, the conversion of OpenCOR, is shown when a cell
+    has one.
+
     Args:
         result: the measurement.
 
     Returns:
         The lines of the table.
     """
+    converts = any(row.convert_s is not None for row in result.rows.values())
     rows = [
         [
             name,
@@ -1025,25 +1037,18 @@ def _loading_table(result: BenchmarkResult) -> list[str]:
             _measurement(row.load_s),
             _number(row.first_compile_s),
             _measurement(row.compile_s),
+            *([_measurement(row.convert_s)] if converts else []),
             _measurement(row.instantiate_s),
         ]
         for (name, engine), row in result.rows.items()
     ]
+    header = ["model", "engine", "load s", "first compile s", "compile s"]
+    header += ["convert s"] if converts else []
+    header += ["instantiate s"]
     return [
         "### Loading a model",
         "",
-        *_table(
-            [
-                "model",
-                "engine",
-                "load s",
-                "first compile s",
-                "compile s",
-                "instantiate s",
-            ],
-            ["---", "---", "---:", "---:", "---:", "---:"],
-            rows,
-        ),
+        *_table(header, ["---", "---"] + ["---:"] * (len(header) - 2), rows),
     ]
 
 
@@ -1628,6 +1633,7 @@ CORPUS_VERSION: Final[str] = "1"
 PHASES: Final[dict[str, str]] = {
     "load": "load_s",
     "compile": "compile_s",
+    "convert": "convert_s",
     "instantiate": "instantiate_s",
     "simulate": "simulate_s",
     "scan_serial": "scan_serial_s",
@@ -1741,7 +1747,8 @@ def measurements(
                         calls=(
                             configuration.repetitions
                             if configuration
-                            and phase in ("load", "compile", "instantiate", "simulate")
+                            and phase
+                            in ("load", "compile", "convert", "instantiate", "simulate")
                             else 1
                         ),
                         warmups=configuration.warmups
@@ -1883,6 +1890,7 @@ def result_from_measurements(
                 load_s=timed(document, "load"),
                 compile_s=timed(document, "compile"),
                 instantiate_s=timed(document, "instantiate"),
+                convert_s=timed(document, "convert"),
                 first_compile_s=single(document, "first_compile"),
                 simulate_s=timed(document, "simulate"),
                 scan_serial_s=timed(document, "scan_serial"),
@@ -2333,18 +2341,55 @@ def _loads(
     )
     rows: dict[tuple[str, Engine], BenchmarkRow] = {}
     for cell in cells:
-        compile_s, instantiate_s = (
-            _core_compilation(cell, repetitions, rounds)
-            if cell.engine is Engine.CORE
-            else (None, None)
-        )
+        compile_s = convert_s = instantiate_s = None
+        if cell.engine is Engine.CORE:
+            compile_s, instantiate_s = _core_compilation(cell, repetitions, rounds)
+        elif cell.engine is Engine.OPENCOR:
+            convert_s, instantiate_s = _opencor_load_steps(cell, repetitions, rounds)
         rows[cell.key] = BenchmarkRow(
             load_s=warm[cell.key],
             compile_s=compile_s,
             instantiate_s=instantiate_s,
+            convert_s=convert_s,
             first_compile_s=cell.first_compile_s,
         )
     return rows
+
+
+def _opencor_load_steps(
+    cell: _Cell, repetitions: int, rounds: int
+) -> tuple[Measurement, Measurement]:
+    """Measure the two steps of the load of a model by OpenCOR.
+
+    The conversion of the SBML the model loads (`EngineModel.engine_sbml`)
+    to CellML by sbml2cellml and the load of that CellML in libOpenCOR with
+    its instantiation, which compiles the code of the model, see
+    `sbmlsim_compare.model.model_opencor`; their sum is most of the load of a
+    model of OpenCOR, which has no cache of its models.
+
+    Args:
+        cell: the cell of OpenCOR.
+        repetitions: the conversions and loads of a round.
+        rounds: the rounds the median is over.
+
+    Returns:
+        The conversion and the load in libOpenCOR.
+    """
+    from sbmlsim_compare.model.model_opencor import convert, load_document
+
+    sbml = cell.model.engine_sbml()
+    label = cell.model.label
+    cellml, names = convert(sbml, label)
+    times = _rounds(
+        {
+            "convert": lambda: convert(sbml, label),
+            "instantiate": lambda: load_document(cellml, label, names),
+        },
+        repetitions=repetitions,
+        warmups=0,
+        rounds=rounds,
+    )
+    return times["convert"], times["instantiate"]
 
 
 def _core_compilation(
