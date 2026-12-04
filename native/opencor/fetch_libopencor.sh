@@ -7,7 +7,9 @@
 #
 # VERSION is the version of the installed package `libopencor` of the Python path, e.g.
 # 2.20261202.0; the library is unpacked into DIRECTORY/libOpenCOR-VERSION-Linux-Intel-Shared,
-# which is kept and not downloaded again. The path of the directory is printed.
+# which is kept and not downloaded again. The path of the directory is printed. The variable
+# GITHUB_TOKEN, when set (the token of a workflow), authorizes the request to the API of GitHub,
+# whose anonymous limit a shared runner reaches.
 set -euo pipefail
 if [ $# -ne 2 ]; then
     echo "usage: $0 VERSION DIRECTORY" >&2
@@ -23,7 +25,11 @@ fi
 mkdir -p "$directory"
 archive="$directory/$name.tar.gz"
 release="https://api.github.com/repos/opencor/libopencor/releases/tags/v${version}"
-digest=$(curl -fsSL "$release" | python3 -c "
+auth=()
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+    auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+fi
+digest=$(curl -fsSL --retry 3 "${auth[@]}" "$release" | python3 -c "
 import json, sys
 for asset in json.load(sys.stdin)['assets']:
     if asset['name'] == '$name.tar.gz':
@@ -33,7 +39,7 @@ if [ -z "$digest" ]; then
     echo "the release v$version of libOpenCOR has no $name.tar.gz" >&2
     exit 1
 fi
-curl -fsSL -o "$archive" "https://github.com/opencor/libopencor/releases/download/v${version}/$name.tar.gz"
+curl -fsSL --retry 3 -o "$archive" "https://github.com/opencor/libopencor/releases/download/v${version}/$name.tar.gz"
 echo "$digest  $archive" | sha256sum -c - >&2
 tar -xzf "$archive" -C "$directory"
 rm "$archive"

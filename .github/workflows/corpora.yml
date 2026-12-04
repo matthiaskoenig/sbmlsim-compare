@@ -463,8 +463,19 @@ jobs:
         path: ~/.cache/sbmlsim-compare
         key: ${{ needs.fetch.outputs.key || 'corpora-none' }}
         restore-keys: ${{ needs.fetch.outputs.key || 'corpora-none' }}-partial-
+    - name: The release of libOpenCOR
+      id: libopencor
+      run: echo "version=$(uv run --no-sync python -c "from importlib.metadata import version; print(version('libopencor'))")" >> "$GITHUB_OUTPUT"
+    - name: Restore the C++ library of libOpenCOR
+      # the library of the release of the Python path, downloaded once per release
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/libopencor-cpp
+        key: libopencor-cpp-${{ steps.libopencor.outputs.version }}
     - name: Run the native benchmark
       env:
+        # the request of the release to the API of GitHub, see fetch_libopencor.sh
+        GITHUB_TOKEN: ${{ github.token }}
         CORPUS: ${{ matrix.corpus }}
       run: |
         uv run --no-sync python -m sbmlsim_compare native tasks "$CORPUS" --out tasks
@@ -473,7 +484,7 @@ jobs:
         native/cpp/build/sbmlsim-compare-cpp --out results tasks
         # the C++ path of OpenCOR on the C++ library of the installed release of libOpenCOR
         uv run --no-sync python -m sbmlsim_compare native opencor tasks --out results \
-          --libraries "$RUNNER_TEMP/libopencor" --build "$RUNNER_TEMP/opencor-build"
+          --libraries ~/.cache/libopencor-cpp --build "$RUNNER_TEMP/opencor-build"
     - name: Check that the paths agree
       # also after a path which failed, whose models the check names
       if: ${{ !cancelled() }}
