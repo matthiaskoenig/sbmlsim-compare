@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T13:55:55+00:00",
+ "created": "2026-12-04T10:42:17+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -152,25 +152,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.033242212142795324,
+   "median": 0.03373873746022582,
    "rounds": [
-    0.03324881149455905,
-    0.03323032194748521,
-    0.03323343209922314,
-    0.033242212142795324,
-    0.033251502085477114
+    0.03373873746022582,
+    0.033652817364782095,
+    0.03374642692506313,
+    0.03374773170799017,
+    0.03368981787934899
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.012388739734888077,
+   "median": 0.012392005883157253,
    "rounds": [
-    0.012489109765738249,
-    0.012416614685207605,
-    0.012388739734888077,
-    0.012313420418649912,
-    0.012345850002020597
+    0.012495320290327072,
+    0.012392005883157253,
+    0.012410590890794992,
+    0.012343781534582376,
+    0.01238655112683773
    ],
    "calls": 20,
    "warmups": 3
@@ -189,7 +189,7 @@
    "processor": "x86_64",
    "cpus": 256,
    "libc": "glibc",
-   "runner": "local",
+   "runner": "github-self-hosted",
    "cpu": {
     "vendor": "AuthenticAMD",
     "model": "AMD EPYC 7763 64-Core Processor",
@@ -201,15 +201,17 @@
     ]
    },
    "affinity": "120-127",
-   "load": 4.15
+   "load": 2.96
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.68.0",
-   "sbmlsim-core": "0.67.0",
-   "libroadrunner": "2.12.0.dev757",
+   "sbmlsim": "0.69.4",
+   "sbmlsim-core": "0.68.0",
+   "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
+   "libopencor": "2.20261202.0",
+   "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
    "petab": "0.10.0",
@@ -222,15 +224,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "52deebfa1ebc75c027da65961d19f5f75d06367f",
+    "commit": "f30b8f897dfc76e96834613b0718efc5a03ea1a4",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "e06930f3f271d803fbe0bd38a6fb173e2fa47824",
-    "requested_revision": "develop"
+    "commit": "b21de779519b91a139514b812fec45704047a8f3",
+    "requested_revision": "b21de779519b91a139514b812fec45704047a8f3"
    }
   }
  },

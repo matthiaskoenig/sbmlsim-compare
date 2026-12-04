@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T13:57:06+00:00",
+ "created": "2026-12-04T10:45:17+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -132,7 +132,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git edc2a7bb)",
+  "version": "2.12.0 (git 7d0d15d4)",
   "options": {
    "jit_optimization": "O2"
   }
@@ -145,33 +145,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.150605259,
+   "median": 0.169439695,
    "rounds": [
-    0.150605259
+    0.169439695
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.0191153985,
+   "median": 0.021619728999999997,
    "rounds": [
-    0.0191047325,
-    0.019125338,
-    0.019114292999999997,
-    0.0191153985,
-    0.019135248
+    0.021595355,
+    0.021617834000000002,
+    0.021619728999999997,
+    0.021643659000000003,
+    0.021682849
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.002067547,
+   "median": 0.002183244,
    "rounds": [
-    0.0020648615,
-    0.002067721,
-    0.002064876,
-    0.002067547,
-    0.002070151
+    0.0021842945,
+    0.002183244,
+    0.0021834000000000003,
+    0.0021807989999999998,
+    0.0021773699999999997
    ],
    "calls": 20,
    "warmups": 3
@@ -244,13 +244,13 @@
     "kind": "vcs",
     "url": "https://github.com/sys-bio/roadrunner",
     "vcs": "git",
-    "commit": "edc2a7bb292cdf1879a542a613813718ce3eeb73",
-    "requested_revision": "edc2a7bb292cdf1879a542a613813718ce3eeb73"
+    "commit": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619",
+    "requested_revision": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619"
    },
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "52deebfa1ebc75c027da65961d19f5f75d06367f",
+    "commit": "f30b8f897dfc76e96834613b0718efc5a03ea1a4",
     "dirty": true
    }
   }

@@ -1,0 +1,199 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-12-04T09:14:32+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "repressilator",
+  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/repressilator.xml",
+  "sha256": "958a538646151a91b1105b54418d6c20d1e25590e236ab9f1e45752ef105caa9",
+  "size": {
+   "species": 6,
+   "parameters": 16,
+   "compartments": 1,
+   "reactions": 12,
+   "events": 0
+  }
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 100.0,
+  "steps": 100,
+  "points": 1000,
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": []
+ },
+ "engine": {
+  "name": "opencor",
+  "version": "2.20261202.0"
+ },
+ "path": "python",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "load": {
+   "median": 0.030412588268518448,
+   "rounds": [
+    0.030307937879115343,
+    0.030374242458492517,
+    0.030412588268518448,
+    0.030452837701886892,
+    0.038283740635961294
+   ],
+   "calls": 20
+  },
+  "convert": {
+   "median": 0.0009151366539299488,
+   "rounds": [
+    0.0009143780916929245,
+    0.0009000976569950581,
+    0.0009312871843576431,
+    0.0009267176501452923,
+    0.0009151366539299488
+   ],
+   "calls": 20
+  },
+  "instantiate": {
+   "median": 0.018808590713888407,
+   "rounds": [
+    0.018808590713888407,
+    0.018429117277264595,
+    0.018946215976029634,
+    0.018967225681990385,
+    0.01871274644508958
+   ],
+   "calls": 20
+  },
+  "simulate": {
+   "median": 0.001538395881652832,
+   "rounds": [
+    0.0015574065037071705,
+    0.001538395881652832,
+    0.001531749963760376,
+    0.0015093260444700718,
+    0.0015512560494244099
+   ],
+   "calls": 20,
+   "warmups": 3
+  },
+  "scan_serial": {
+   "median": 1.3642620462924242,
+   "rounds": [
+    1.3711594864726067,
+    1.3545133396983147,
+    1.3673732308670878,
+    1.3642620462924242,
+    1.2697408301755786
+   ],
+   "calls": 1
+  },
+  "scan_parallel": {
+   "median": 0.3409093478694558,
+   "rounds": [
+    0.2579171424731612,
+    0.3409093478694558,
+    0.3439470902085304,
+    0.2894078837707639,
+    0.3611588114872575
+   ],
+   "calls": 1
+  },
+  "first_compile": {
+   "median": 0.052053130231797695,
+   "rounds": [
+    0.052053130231797695
+   ],
+   "calls": 1
+  }
+ },
+ "agreement": {
+  "core": {
+   "max_abs": null,
+   "max_rel": 1.7418876979911076e-10,
+   "worst": null,
+   "compared": null,
+   "criterion": {
+    "kind": "scaled",
+    "absolute": 1e-12,
+    "relative": 2.7e-07
+   },
+   "passed": true
+  },
+  "reference": null
+ },
+ "environment": {
+  "python": "3.14.10",
+  "machine": {
+   "system": "Linux",
+   "release": "6.8.0-139-generic",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "github-self-hosted",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "120-127",
+   "load": 10.89
+  },
+  "packages": {
+   "sbmlsim-compare": "0.1.0.dev0",
+   "sbmlsim": "0.69.4",
+   "sbmlsim-core": "0.68.0",
+   "libroadrunner": "2.12.0.dev780",
+   "python-copasi": "4.49.312",
+   "amici": "1.2.0",
+   "libopencor": "2.20261202.0",
+   "sbml2cellml": "0.6.2",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.20.0",
+   "petab": "0.10.0",
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
+  },
+  "sources": {
+   "sbmlsim-compare": {
+    "kind": "directory",
+    "editable": true,
+    "commit": "f30b8f897dfc76e96834613b0718efc5a03ea1a4",
+    "dirty": true
+   },
+   "sbmlsim": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "b21de779519b91a139514b812fec45704047a8f3",
+    "requested_revision": "b21de779519b91a139514b812fec45704047a8f3"
+   }
+  }
+ },
+ "values": {
+  "workers": 8.0,
+  "cold": 0.0,
+  "steps": null,
+  "output_times": 101.0,
+  "points": 1000.0,
+  "repetitions": 20.0,
+  "warmups": 3.0,
+  "rounds": 5.0
+ }
+}

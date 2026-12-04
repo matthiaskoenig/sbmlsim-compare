@@ -1,0 +1,199 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-12-04T09:42:49+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "hctz",
+  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/hctz_body_flat.xml",
+  "sha256": "e47e40b60ff28f8d3a12b0b99d09482ed3cba8e239dcb5cd9cc14cadae48f82c",
+  "size": {
+   "species": 23,
+   "parameters": 88,
+   "compartments": 28,
+   "reactions": 31,
+   "events": 0
+  }
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 1440.0,
+  "steps": 100,
+  "points": 1000,
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": []
+ },
+ "engine": {
+  "name": "opencor",
+  "version": "2.20261202.0"
+ },
+ "path": "python",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "load": {
+   "median": 0.07997785555198789,
+   "rounds": [
+    0.07847032928839326,
+    0.07939850725233555,
+    0.07997785555198789,
+    0.0839891005307436,
+    0.08168967580422759
+   ],
+   "calls": 20
+  },
+  "convert": {
+   "median": 0.003492867574095726,
+   "rounds": [
+    0.003492867574095726,
+    0.003483537118881941,
+    0.0034875725395977497,
+    0.0034957770258188248,
+    0.003494011703878641
+   ],
+   "calls": 20
+  },
+  "instantiate": {
+   "median": 0.06627177074551582,
+   "rounds": [
+    0.06626415532082319,
+    0.06632105028256774,
+    0.06627177074551582,
+    0.06637040991336107,
+    0.06624267483130097
+   ],
+   "calls": 20
+  },
+  "simulate": {
+   "median": 0.0035443175584077835,
+   "rounds": [
+    0.003535802010446787,
+    0.003562751691788435,
+    0.003548506647348404,
+    0.003540731966495514,
+    0.0035443175584077835
+   ],
+   "calls": 20,
+   "warmups": 3
+  },
+  "scan_serial": {
+   "median": 3.13712543528527,
+   "rounds": [
+    3.1427176240831614,
+    3.13712543528527,
+    3.173541495576501,
+    2.76190082821995,
+    2.767321828752756
+   ],
+   "calls": 1
+  },
+  "scan_parallel": {
+   "median": 0.4203811977058649,
+   "rounds": [
+    0.432931930758059,
+    0.43290152959525585,
+    0.4107994716614485,
+    0.4203811977058649,
+    0.4128608638420701
+   ],
+   "calls": 1
+  },
+  "first_compile": {
+   "median": 0.07814069651067257,
+   "rounds": [
+    0.07814069651067257
+   ],
+   "calls": 1
+  }
+ },
+ "agreement": {
+  "core": {
+   "max_abs": 0.0,
+   "max_rel": 5.4504596357510637e-11,
+   "worst": null,
+   "compared": null,
+   "criterion": {
+    "kind": "scaled",
+    "absolute": 1e-12,
+    "relative": 2.7e-07
+   },
+   "passed": true
+  },
+  "reference": null
+ },
+ "environment": {
+  "python": "3.14.10",
+  "machine": {
+   "system": "Linux",
+   "release": "6.8.0-139-generic",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "github-self-hosted",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "120-127",
+   "load": 7.69
+  },
+  "packages": {
+   "sbmlsim-compare": "0.1.0.dev0",
+   "sbmlsim": "0.69.4",
+   "sbmlsim-core": "0.68.0",
+   "libroadrunner": "2.12.0.dev780",
+   "python-copasi": "4.49.312",
+   "amici": "1.2.0",
+   "libopencor": "2.20261202.0",
+   "sbml2cellml": "0.6.2",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.20.0",
+   "petab": "0.10.0",
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
+  },
+  "sources": {
+   "sbmlsim-compare": {
+    "kind": "directory",
+    "editable": true,
+    "commit": "f30b8f897dfc76e96834613b0718efc5a03ea1a4",
+    "dirty": true
+   },
+   "sbmlsim": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "b21de779519b91a139514b812fec45704047a8f3",
+    "requested_revision": "b21de779519b91a139514b812fec45704047a8f3"
+   }
+  }
+ },
+ "values": {
+  "workers": 8.0,
+  "cold": 0.0,
+  "steps": null,
+  "output_times": 101.0,
+  "points": 1000.0,
+  "repetitions": 20.0,
+  "warmups": 3.0,
+  "rounds": 5.0
+ }
+}
