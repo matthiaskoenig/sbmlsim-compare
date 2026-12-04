@@ -314,6 +314,94 @@ def load_document(
     )
 
 
+@dataclass(frozen=True)
+class Run:
+    """The times of a run of libOpenCOR: from `start`, `steps` equidistant intervals to `end`."""
+
+    start: float
+    end: float
+    steps: int
+
+
+class RunError(RuntimeError):
+    """libOpenCOR reported issues for an instance or its run, with their descriptions."""
+
+
+def run_document(
+    document: OpencorDocument,
+    changes: Sequence[tuple[str, str]],
+    run: Run,
+    settings: Mapping[str, float | int],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Run a document of libOpenCOR once: its changes, its times and the settings of CVODE.
+
+    The one call of libOpenCOR every run of a model makes, which the native
+    path of OpenCOR records and replays in C++ (`sbmlsim_compare.native.opencor_path`).
+
+    Args:
+        document: the document.
+        changes: the changes of the run, the name of a variable and its value
+            as the text libOpenCOR reads, see `_number`.
+        run: the times of the run; a steady state ignores them and is one row
+            repeated for every output time.
+        settings: the settings of CVODE by their names in libOpenCOR, see
+            `run_settings`.
+
+    Returns:
+        The values of every variable in the order of `OpencorDocument.names`,
+        `steps + 1` rows from the start, and the rates of the states at the
+        first and at the last of them, two rows.
+
+    Raises:
+        RunError: if libOpenCOR reports issues.
+    """
+    oc = import_opencor()
+    sed_model = document.document.models[0]
+    sed_model.remove_all_changes()
+    for name, value in changes:
+        sed_model.add_change(oc.SedChangeAttribute(COMPONENT, name, value))
+    simulation = document.simulation
+    if not document.steady:
+        simulation.initial_time = float(run.start)
+        simulation.output_start_time = float(run.start)
+        simulation.output_end_time = float(run.end)
+        simulation.number_of_steps = int(run.steps)
+        solver = simulation.ode_solver
+        for name, setting in settings.items():
+            setattr(solver, name, setting)
+    instance = document.document.instantiate()
+    problems = _issues("instance", instance.issues)
+    if not problems:
+        instance.run()
+        problems = _issues("run", instance.issues)
+    if problems:
+        raise RunError("; ".join(problems))
+    task = instance.tasks[0]
+    columns: list[Any] = []
+    if not document.steady:
+        columns.append(task.voi)
+    columns += [task.state(k) for k in range(task.state_count)]
+    columns += [
+        task.algebraic_variable(k) for k in range(task.algebraic_variable_count)
+    ]
+    columns += [task.constant(k) for k in range(task.constant_count)]
+    columns += [task.computed_constant(k) for k in range(task.computed_constant_count)]
+    rows = 1 if document.steady else run.steps + 1
+    result = np.empty((rows, len(columns)))
+    for k, column in enumerate(columns):
+        array = np.asarray(column, dtype=float)
+        # a constant is its value repeated per row, of a steady state once
+        result[:, k] = array[:rows] if array.size >= rows else array[0]
+    rates = np.zeros((2, task.state_count))
+    if task.state_count and not document.steady:
+        for k in range(task.state_count):
+            rate = np.asarray(task.rate(k), dtype=float)
+            rates[:, k] = (rate[0], rate[rows - 1])
+    if document.steady:
+        result = np.tile(result, (run.steps + 1, 1))
+    return result, rates
+
+
 def _check_supported(model: libsbml.Model, label: str) -> None:
     """Refuse a model which libOpenCOR would not simulate as SBML specifies it.
 
@@ -593,65 +681,22 @@ class OpencorSBMLModel(EngineModel):
         Raises:
             RuntimeError: if libOpenCOR fails to integrate, with its message.
         """
-        oc = import_opencor()
         document = self.document
-        sed_model = document.document.models[0]
-        sed_model.remove_all_changes()
         changed = set(self._constants)
         if values is not None:
             changed.update(int(k) for k in document.states)
+        changes: list[tuple[str, str]] = []
         for k in sorted(changed):
             assert values is not None
-            sed_model.add_change(
-                oc.SedChangeAttribute(
-                    COMPONENT, document.names[k], _number(float(values[k]))
-                )
+            changes.append((document.names[k], _number(float(values[k]))))
+        try:
+            return run_document(
+                document, changes, Run(start, end, steps), run_settings(self)
             )
-        simulation = document.simulation
-        if not document.steady:
-            simulation.initial_time = float(start)
-            simulation.output_start_time = float(start)
-            simulation.output_end_time = float(end)
-            simulation.number_of_steps = int(steps)
-            solver = simulation.ode_solver
-            for name, setting in run_settings(self).items():
-                setattr(solver, name, setting)
-        instance = document.document.instantiate()
-        problems = _issues("instance", instance.issues)
-        if not problems:
-            instance.run()
-            problems = _issues("run", instance.issues)
-        if problems:
+        except RunError as err:
             raise RuntimeError(
-                f"libOpenCOR failed to simulate the model '{self.label}': "
-                f"{'; '.join(problems)}"
-            )
-        task = instance.tasks[0]
-        columns: list[Any] = []
-        if not document.steady:
-            columns.append(task.voi)
-        columns += [task.state(k) for k in range(task.state_count)]
-        columns += [
-            task.algebraic_variable(k) for k in range(task.algebraic_variable_count)
-        ]
-        columns += [task.constant(k) for k in range(task.constant_count)]
-        columns += [
-            task.computed_constant(k) for k in range(task.computed_constant_count)
-        ]
-        rows = 1 if document.steady else steps + 1
-        result = np.empty((rows, len(columns)))
-        for k, column in enumerate(columns):
-            array = np.asarray(column, dtype=float)
-            # a constant is its value repeated per row, of a steady state once
-            result[:, k] = array[:rows] if array.size >= rows else array[0]
-        rates = np.zeros((2, task.state_count))
-        if task.state_count and not document.steady:
-            for k in range(task.state_count):
-                rate = np.asarray(task.rate(k), dtype=float)
-                rates[:, k] = (rate[0], rate[rows - 1])
-        if document.steady:
-            result = np.tile(result, (steps + 1, 1))
-        return result, rates
+                f"libOpenCOR failed to simulate the model '{self.label}': {err}"
+            ) from None
 
     def integrate(self, start: float, end: float, steps: int) -> np.ndarray:
         """Integrate from the current state with output at equidistant times.
