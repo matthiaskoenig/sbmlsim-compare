@@ -44,6 +44,22 @@ def test_a_task_carries_the_simulation_the_python_path_runs(tmp_path: Path) -> N
     }
 
 
+def test_biomodels_native_tasks_keep_the_explicit_output_grid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sbmlsim_compare.corpora import biomodels
+
+    fixtures = Path(__file__).parents[1] / "data" / "corpora" / "biomodels"
+    monkeypatch.setenv(biomodels.PATH_VARIABLE, str(fixtures))
+    identifier = "BIOMD0000000012"
+    (entry,) = biomodels.entries(fixtures, [identifier])
+    (archived,) = tasks.biomodels([identifier])
+    (run,) = entry.runs
+    assert run.uniform_steps is not None
+    assert archived.simulation.steps is None
+    assert archived.simulation.times == run.times
+
+
 def test_a_changed_task_or_sbml_is_refused(tmp_path: Path) -> None:
     tasks.write_tasks(tasks.benchmark.CORPUS, tmp_path, ["demo"])
     path = tmp_path / "benchmark" / "demo" / tasks.TASK_FILE
