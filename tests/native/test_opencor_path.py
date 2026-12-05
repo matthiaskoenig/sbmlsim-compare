@@ -125,16 +125,18 @@ def test_the_result_of_the_harness_is_read_bit_for_bit() -> None:
             "version 2.20261202.0",
             f"instantiate {(0.01).hex()} {(0.02).hex()}",
             f"simulate {(0.003).hex()}",
-            "call 0 2 2",
+            "phase timed 2 2",
             f"{(0.0).hex()} {(2.0).hex()}",
             f"{(0.5).hex()} {float.hex(third)}",
+            "phase agreement 1 2",
+            "0x0p+0 0x1p+1",
         ]
     )
     result = opencor_path.read_result(text)
     assert result.version == "2.20261202.0"
     assert result.timings == {"instantiate": [0.01, 0.02], "simulate": [0.003]}
-    assert result.calls[0].tolist() == [[0.0, 2.0], [0.5, third]]
-    with pytest.raises(ValueError, match="not opencorreplay-result/1"):
+    assert result.phases["timed"].tolist() == [[0.0, 2.0], [0.5, third]]
+    with pytest.raises(ValueError, match="not opencorreplay-result/2"):
         opencor_path.read_result("another\n")
 
 
@@ -154,17 +156,20 @@ def test_replay_preserves_both_sides_of_a_change_and_species_units() -> None:
     ]
 
 
+def _replays(text: str, documents: list[str]) -> opencor_path.Replay:
+    phase = opencor_path.PhaseReplay(text, documents)
+    return opencor_path.Replay(phase, phase)
+
+
 def test_the_replay_and_its_documents_are_written_beside_the_python_path(
     tmp_path: Path,
 ) -> None:
     file = opencor_path.replay_file("benchmark", "demo", tmp_path)
     assert file == tmp_path / "benchmark" / "opencor" / "python" / "demo.replay"
-    replay = opencor_path.Replay(text="replay\n", documents=["<a/>", "<b/>"])
+    replay = _replays(text="replay\n", documents=["<a/>", "<b/>"])
     opencor_path.write_replay(replay, file)
     assert opencor_path.document_file(file, 1).read_text() == "<b/>"
-    opencor_path.write_replay(
-        opencor_path.Replay(text="replay\n", documents=["<a/>"]), file
-    )
+    opencor_path.write_replay(_replays(text="replay\n", documents=["<a/>"]), file)
     assert not opencor_path.document_file(file, 1).exists()
     opencor_path.write_replay(None, file)
     assert not file.exists()
@@ -179,7 +184,13 @@ def _pair(**changes: Any) -> list[dict[str, Any]]:
     output = outputs.encode(["time", "A", "k"], np.array([[0, 2, 0.3], [0.5, 1, 0.3]]))
     status = m.status(m.OK, outcome="ok")
     python = opencor_path._document(
-        task, None, "python", status, {}, output, "2.20261202.0"
+        task,
+        None,
+        "python",
+        status,
+        {},
+        {"timed": output, "agreement": copy.deepcopy(output)},
+        "2.20261202.0",
     )
     python["timings"] = {
         "load": m.timing([0.06], calls=20, warmups=0),
@@ -229,6 +240,32 @@ def test_one_bit_of_the_cpp_path_of_opencor_is_a_finding() -> None:
     assert not result.passed
 
 
+def test_only_the_independent_agreement_output_is_used_against_core(
+    tmp_path: Path,
+) -> None:
+    python, cpp = _pair()
+    core = copy.deepcopy(python)
+    core["engine"]["name"] = "core"
+    core["outputs"]["agreement"]["values"][1][1] += 1
+    result = check.check([core, python, cpp], paths=["cpp"], engines=["opencor"])
+    row = next(r for r in result.rows if r.against == "core python")
+    assert row.core_outcome == "differs"
+    assert row.agreement is not None and not row.agreement["passed"]
+    assert _opencor_row(result).outcome == "pass"
+    m.write(cpp, tmp_path)
+    check.record_agreements(result, tmp_path)
+    saved = m.load_measurement(m.file_of(cpp, tmp_path))
+    assert saved is not None and not saved["agreement"]["core"]["passed"]
+    del python["outputs"]["agreement"]
+    del cpp["outputs"]["agreement"]
+    missing = check.check([core, python, cpp], paths=["cpp"], engines=["opencor"])
+    assert not missing.passed
+    assert _opencor_row(missing).agreement is not None
+    check.record_agreements(missing, tmp_path)
+    saved = m.load_measurement(m.file_of(cpp, tmp_path))
+    assert saved is not None and saved["agreement"]["core"] is None
+
+
 def test_another_version_of_libopencor_is_a_finding() -> None:
     python, cpp = _pair()
     cpp["engine"]["options"] = {"libopencor": "2.20261126.0"}
@@ -259,7 +296,7 @@ def test_a_replay_of_another_task_is_refused(tmp_path: Path) -> None:
     replay = opencor_path.replay_file("benchmark", "repressilator", tmp_path)
     record = opencor_path.Recording(documents=[], names=[], calls=[])
     opencor_path.write_replay(
-        opencor_path.Replay(
+        _replays(
             text=opencor_path.replay_text(record, MEASURE, replay.stem)
             + opencor_path.notes_text("another", [], "2.20261202.0"),
             documents=[],
@@ -288,7 +325,7 @@ def test_the_cpp_path_of_opencor_is_its_python_path_bit_for_bit(tmp_path: Path) 
     )
     harness = opencor_path.prepare_harness(libraries, tmp_path / "build")
     opencor_path.run_cpp(directory, out, harness, ["demo"])
-    documents = [d for d in m.read(out) if d["engine"]["name"] == "opencor"]
+    documents = list(m.read(out))
     result = check.check(
         documents,
         paths=["python", "cpp"],
@@ -297,8 +334,41 @@ def test_the_cpp_path_of_opencor_is_its_python_path_bit_for_bit(tmp_path: Path) 
     )
     assert result.passed, check.markdown(result)
     cpp = json.loads(
-        m.file_of(next(d for d in documents if d["path"] == "cpp"), out).read_text()
+        m.file_of(
+            next(
+                d
+                for d in documents
+                if d["path"] == "cpp" and d["engine"]["name"] == "opencor"
+            ),
+            out,
+        ).read_text()
     )
+    core_row = next(
+        r for r in result.rows if (r.engine, r.against) == ("opencor", "core python")
+    )
+    assert core_row.core_outcome == "pass"
+    check.record_agreements(result, out)
+    recorded = m.load_measurement(m.file_of(cpp, out))
+    assert recorded is not None
+    assert recorded["agreement"]["core"]["passed"]
+    assert set(cpp["outputs"]) == {"timed", "agreement"}
+    replay = opencor_path.replay_file("benchmark", "demo", out)
+    strict = replay.with_suffix(".agreement.replay")
+
+    def absolute_tolerance(file: Path) -> float:
+        line = next(
+            line for line in file.read_text().splitlines() if line.startswith("solver ")
+        )
+        return float.fromhex(line.split()[2])
+
+    assert absolute_tolerance(replay) == 1e-10
+    assert absolute_tolerance(strict) == 1e-12
+    strict.write_text(replay.read_text())
+    with pytest.raises(tasks.TaskError, match="phase replays"):
+        opencor_path.measure_cpp(tasks.task_files(directory)[0], out, harness)
+    strict.unlink()
+    with pytest.raises(tasks.TaskError, match="agreement replay is missing"):
+        opencor_path.measure_cpp(tasks.task_files(directory)[0], out, harness)
     assert set(cpp["timings"]) == {"instantiate", "simulate"}
     columns, values = outputs.decode(cpp["outputs"]["timed"])
     task = tasks.read_task(tasks.task_files(directory)[0])
@@ -321,7 +391,7 @@ def test_an_event_task_is_skipped_even_with_a_matching_replay(
     task = tasks.write_task(built.task, built.sbml, tmp_path, built.roadrunner.sbml)
     replay = opencor_path.replay_file("events", model.id, tmp_path)
     opencor_path.write_replay(
-        opencor_path.Replay(
+        _replays(
             text=opencor_path.replay_text(_record(), MEASURE, replay.stem)
             + opencor_path.notes_text(built.task["sha256"], [], "2.20261202.0"),
             documents=["unused", "unused"],
@@ -385,6 +455,10 @@ def test_native_selections_across_a_change_on_an_irregular_grid(tmp_path: Path) 
     )
     harness = opencor_path.prepare_harness(libraries, tmp_path / "build")
     cpp = opencor_path.measure_cpp(path, output, harness)
+    strict_names, strict = outputs.decode(cpp["outputs"]["agreement"])
+    _, strict_python = outputs.decode(python["outputs"]["agreement"])
+    assert strict_names == model.selections
+    np.testing.assert_array_equal(strict.view(np.uint64), strict_python.view(np.uint64))
     names, native = outputs.decode(cpp["outputs"]["timed"])
     _, reference = outputs.decode(python["outputs"]["timed"])
     assert names == model.selections

@@ -466,7 +466,11 @@ def _native_row(
         )
         return row, False
     names = sorted(reference.get("outputs", {})) if native else [tasks.AGREEMENT]
+    if engine == "opencor":
+        names = [tasks.TIMED, tasks.AGREEMENT]
     agreement, problem = _compare_outputs(reference, document, names, native)
+    if engine == "opencor" and problem and agreement:
+        agreement["passed"] = False
     row.agreement = agreement
     if problem and unstable is not None:
         row.outcome = "unstable"
@@ -549,6 +553,7 @@ def _core_row(
     corpus: str,
     model: str,
     baselines: Mapping[str, Mapping[str, Any]],
+    engine_path: tuple[str, str] = BASELINE_PATH,
 ) -> Row:
     """Check the agreement of the C++ path with the engine core against its baseline.
 
@@ -557,7 +562,7 @@ def _core_row(
     (`changed` as well); a model of the unstable list of the baseline is no
     finding whatever its outcome.
     """
-    engine, path = BASELINE_PATH
+    engine, path = engine_path
     row = Row(corpus, model, path, engine, "core python", "pass")
     if (
         core is None
@@ -566,11 +571,27 @@ def _core_row(
         or document["status"]["code"] != m.OK
     ):
         row.core_outcome = "not_compared"
+    elif problem := _task_sha(document, core, None):
+        row.outcome, row.message = "differs", problem
+        return row
     else:
         agreement, problem = _compare_outputs(core, document, [tasks.AGREEMENT], False)
         row.agreement = agreement
         row.core_outcome = "differs" if problem else "pass"
         row.message = problem
+        if problem and row.agreement:
+            row.agreement["passed"] = False
+    if engine_path != BASELINE_PATH:
+        if row.core_outcome == "not_compared":
+            row.outcome = "not_compared"
+        elif row.agreement is None:
+            row.outcome = "missing"
+        else:
+            row.outcome = "new"
+            row.message = f"{row.core_outcome}, no baseline" + (
+                f": {row.message}" if row.message else ""
+            )
+        return row
     detail = f": {row.message}" if row.message else ""
     baseline = baselines.get(corpus)
     row.baseline = None if baseline is None else baseline["outcomes"].get(model)
@@ -689,7 +710,11 @@ def write_baselines(result: CheckResult, directory: Path) -> list[Path]:
     engine, path = BASELINE_PATH
     by_corpus: dict[str, dict[str, Row]] = defaultdict(dict)
     for row in result.rows:
-        if (row.path, row.against) == ("cpp", "core python") and row.core_outcome:
+        if (
+            (row.engine, row.path) == BASELINE_PATH
+            and row.against == "core python"
+            and row.core_outcome
+        ):
             by_corpus[row.corpus][row.model] = row
     written = []
     for corpus, rows in sorted(by_corpus.items()):
@@ -898,16 +923,18 @@ def _check_models(
             )
             rows.append(row)
             compared += int(was_compared)
-        if BASELINE_PATH in natives:
-            rows.append(
-                _core_row(
-                    found.get(("core", "python")),
-                    found.get(BASELINE_PATH),
-                    corpus,
-                    model,
-                    known,
+        for engine_path in (BASELINE_PATH, ("opencor", "cpp")):
+            if engine_path in natives:
+                rows.append(
+                    _core_row(
+                        found.get(("core", "python")),
+                        found.get(engine_path),
+                        corpus,
+                        model,
+                        known,
+                        engine_path,
+                    )
                 )
-            )
 
     for documents in models:
         by_key: dict[tuple[str, str], dict[tuple[str, str], Mapping[str, Any]]] = (
@@ -966,6 +993,7 @@ def record_agreements(result: CheckResult, out: Path) -> list[Path]:
         (r.corpus, r.model, r.engine, r.path, r.against): r
         for r in result.rows
         if r.agreement
+        or (r.engine, r.path, r.against) == ("opencor", "cpp", "core python")
     }
     written = []
     # one measurement at a time: the files are listed first, since every one
@@ -988,7 +1016,9 @@ def record_agreements(result: CheckResult, out: Path) -> list[Path]:
             if document["path"] == "rust":
                 document["agreement"]["core"] = dict(native.agreement or {})
         if core is not None:
-            document["agreement"]["core"] = dict(core.agreement or {})
+            document["agreement"]["core"] = (
+                dict(core.agreement) if core.agreement else None
+            )
         written.append(m.write(document, out))
     return written
 
