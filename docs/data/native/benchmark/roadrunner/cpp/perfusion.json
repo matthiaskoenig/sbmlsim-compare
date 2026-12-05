@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T10:45:29+00:00",
+ "created": "2026-12-04T22:54:56+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,29 +139,29 @@
  },
  "timings": {
   "first_compile": {
-   "median": 3.600392107,
+   "median": 3.164270804,
    "rounds": [
-    3.600392107
+    3.164270804
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.543741147,
+   "median": 0.478356178,
    "rounds": [
-    0.543741147,
-    0.5386644,
-    0.551898947
+    0.4778435,
+    0.478356178,
+    0.515132458
    ],
    "calls": 3,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.137458988,
+   "median": 0.120642256,
    "rounds": [
-    0.13689091,
-    0.137458988,
-    0.137916797
+    0.120932925,
+    0.120642256,
+    0.120435126
    ],
    "calls": 3,
    "warmups": 1
@@ -240,7 +240,7 @@
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "f30b8f897dfc76e96834613b0718efc5a03ea1a4",
+    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
     "dirty": true
    }
   }

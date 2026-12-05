@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T10:45:58+00:00",
+ "created": "2026-12-04T22:55:22+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -145,25 +145,25 @@
  },
  "timings": {
   "instantiate": {
-   "median": 0.058817686,
+   "median": 0.05168805,
    "rounds": [
-    0.058817686,
-    0.058839380999999996,
-    0.058795051,
-    0.058814146,
-    0.0588551305
+    0.0516444405,
+    0.05168805,
+    0.051724179999999995,
+    0.0516834245,
+    0.051707045
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0017398359999999998,
+   "median": 0.001517286,
    "rounds": [
-    0.001743201,
-    0.001738131,
-    0.0017398359999999998,
-    0.001739905,
-    0.00173864
+    0.001520776,
+    0.0015128365,
+    0.0015107455000000001,
+    0.0015231110000000002,
+    0.001517286
    ],
    "calls": 20,
    "warmups": 3
@@ -207,12 +207,12 @@
     ]
    },
    "affinity": "120-127",
-   "load": 30.91
+   "load": 0.91
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.4",
-   "sbmlsim-core": "0.68.0",
+   "sbmlsim": "0.69.5",
+   "sbmlsim-core": "0.69.1",
    "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
@@ -230,15 +230,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "f30b8f897dfc76e96834613b0718efc5a03ea1a4",
+    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "b21de779519b91a139514b812fec45704047a8f3",
-    "requested_revision": "b21de779519b91a139514b812fec45704047a8f3"
+    "commit": "cad83f726daac1124c94755481b570a170560482",
+    "requested_revision": "cad83f726daac1124c94755481b570a170560482"
    }
   }
  },
