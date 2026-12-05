@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T21:50:48+00:00",
+ "created": "2026-12-05T13:27:09+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -27,11 +27,629 @@
    "absolute": 1e-12,
    "relative": 1e-10
   },
-  "changes": []
+  "changes": [],
+  "absolute_tolerances": {
+   "agreement": [
+    {
+     "first_call": 0,
+     "weights": {
+      "states": [
+       {
+        "sbml": "Cgu_blood_mid",
+        "cellml": "Cgu_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 2.565e-14
+       },
+       {
+        "sbml": "Cki_blood_mid",
+        "cellml": "Cki_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 6.600000000000001e-15
+       },
+       {
+        "sbml": "Cli_blood_mid",
+        "cellml": "Cli_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 3.1500000000000005e-14
+       },
+       {
+        "sbml": "Clu_blood_mid",
+        "cellml": "Clu_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.1399999999999999e-14
+       },
+       {
+        "sbml": "Cpa_blood_mid",
+        "cellml": "Cpa_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.5e-14
+       },
+       {
+        "sbml": "Csp_blood_mid",
+        "cellml": "Csp_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 3.8999999999999995e-15
+       },
+       {
+        "sbml": "Cre_blood_mid",
+        "cellml": "Cre_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.2903e-12
+       },
+       {
+        "sbml": "Car_mid",
+        "cellml": "Car_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.46605e-12
+       },
+       {
+        "sbml": "Cve_mid",
+        "cellml": "Cve_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 2.9321e-12
+       },
+       {
+        "sbml": "Cgu_blood_mid1oh",
+        "cellml": "Cgu_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 2.565e-14
+       },
+       {
+        "sbml": "Cki_blood_mid1oh",
+        "cellml": "Cki_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 6.600000000000001e-15
+       },
+       {
+        "sbml": "Cli_blood_mid1oh",
+        "cellml": "Cli_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 3.1500000000000005e-14
+       },
+       {
+        "sbml": "Clu_blood_mid1oh",
+        "cellml": "Clu_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.1399999999999999e-14
+       },
+       {
+        "sbml": "Cpa_blood_mid1oh",
+        "cellml": "Cpa_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.5e-14
+       },
+       {
+        "sbml": "Csp_blood_mid1oh",
+        "cellml": "Csp_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 3.8999999999999995e-15
+       },
+       {
+        "sbml": "Cre_blood_mid1oh",
+        "cellml": "Cre_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.2903e-12
+       },
+       {
+        "sbml": "Car_mid1oh",
+        "cellml": "Car_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.46605e-12
+       },
+       {
+        "sbml": "Cve_mid1oh",
+        "cellml": "Cve_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 2.9321e-12
+       },
+       {
+        "sbml": "Aurine_mid1oh",
+        "cellml": "Aurine_mid1oh",
+        "coordinate": "amount",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "PODOSE_mid",
+        "cellml": "PODOSE_mid",
+        "coordinate": "other",
+        "target": 1e-12,
+        "core_coordinate": "other",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "GUTDOSE_mid",
+        "cellml": "GUTDOSE_mid",
+        "coordinate": "other",
+        "target": 1e-12,
+        "core_coordinate": "other",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "IVDOSE_mid",
+        "cellml": "IVDOSE_mid",
+        "coordinate": "other",
+        "target": 1e-12,
+        "core_coordinate": "other",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "cum_dose_mid",
+        "cellml": "cum_dose_mid",
+        "coordinate": "other",
+        "target": 1e-12,
+        "core_coordinate": "other",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "IVDOSE_mid1oh",
+        "cellml": "IVDOSE_mid1oh",
+        "coordinate": "other",
+        "target": 1e-12,
+        "core_coordinate": "other",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "cum_dose_mid1oh",
+        "cellml": "cum_dose_mid1oh",
+        "coordinate": "other",
+        "target": 1e-12,
+        "core_coordinate": "other",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "Clu_mid",
+        "cellml": "Clu_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 5.586e-13
+       },
+       {
+        "sbml": "Cpa_mid",
+        "cellml": "Cpa_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 7.35e-13
+       },
+       {
+        "sbml": "Csp_mid",
+        "cellml": "Csp_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.9109999999999996e-13
+       },
+       {
+        "sbml": "Cre_mid",
+        "cellml": "Cre_mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 6.32247e-11
+       },
+       {
+        "sbml": "Clu_mid1oh",
+        "cellml": "Clu_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 5.586e-13
+       },
+       {
+        "sbml": "Cpa_mid1oh",
+        "cellml": "Cpa_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 7.35e-13
+       },
+       {
+        "sbml": "Csp_mid1oh",
+        "cellml": "Csp_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.9109999999999996e-13
+       },
+       {
+        "sbml": "Cre_mid1oh",
+        "cellml": "Cre_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 6.32247e-11
+       },
+       {
+        "sbml": "LI__mid",
+        "cellml": "LI__mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.5435e-12
+       },
+       {
+        "sbml": "LI__mid1oh",
+        "cellml": "LI__mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.5435e-12
+       },
+       {
+        "sbml": "GU__mid",
+        "cellml": "GU__mid",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.25685e-12
+       },
+       {
+        "sbml": "GU__mid1oh",
+        "cellml": "GU__mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1.25685e-12
+       }
+      ],
+      "scalar": 1e-12,
+      "uniform": true,
+      "equivalent": false
+     }
+    }
+   ],
+   "timed": [
+    {
+     "first_call": 0,
+     "weights": {
+      "states": [
+       {
+        "sbml": "Cgu_blood_mid",
+        "cellml": "Cgu_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 2.565e-12
+       },
+       {
+        "sbml": "Cki_blood_mid",
+        "cellml": "Cki_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 6.600000000000001e-13
+       },
+       {
+        "sbml": "Cli_blood_mid",
+        "cellml": "Cli_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 3.150000000000001e-12
+       },
+       {
+        "sbml": "Clu_blood_mid",
+        "cellml": "Clu_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.14e-12
+       },
+       {
+        "sbml": "Cpa_blood_mid",
+        "cellml": "Cpa_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.5e-12
+       },
+       {
+        "sbml": "Csp_blood_mid",
+        "cellml": "Csp_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 3.9e-13
+       },
+       {
+        "sbml": "Cre_blood_mid",
+        "cellml": "Cre_blood_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.2903e-10
+       },
+       {
+        "sbml": "Car_mid",
+        "cellml": "Car_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.46605e-10
+       },
+       {
+        "sbml": "Cve_mid",
+        "cellml": "Cve_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 2.9321e-10
+       },
+       {
+        "sbml": "Cgu_blood_mid1oh",
+        "cellml": "Cgu_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 2.565e-12
+       },
+       {
+        "sbml": "Cki_blood_mid1oh",
+        "cellml": "Cki_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 6.600000000000001e-13
+       },
+       {
+        "sbml": "Cli_blood_mid1oh",
+        "cellml": "Cli_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 3.150000000000001e-12
+       },
+       {
+        "sbml": "Clu_blood_mid1oh",
+        "cellml": "Clu_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.14e-12
+       },
+       {
+        "sbml": "Cpa_blood_mid1oh",
+        "cellml": "Cpa_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.5e-12
+       },
+       {
+        "sbml": "Csp_blood_mid1oh",
+        "cellml": "Csp_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 3.9e-13
+       },
+       {
+        "sbml": "Cre_blood_mid1oh",
+        "cellml": "Cre_blood_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.2903e-10
+       },
+       {
+        "sbml": "Car_mid1oh",
+        "cellml": "Car_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.46605e-10
+       },
+       {
+        "sbml": "Cve_mid1oh",
+        "cellml": "Cve_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 2.9321e-10
+       },
+       {
+        "sbml": "Aurine_mid1oh",
+        "cellml": "Aurine_mid1oh",
+        "coordinate": "amount",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "PODOSE_mid",
+        "cellml": "PODOSE_mid",
+        "coordinate": "other",
+        "target": 1e-10,
+        "core_coordinate": "other",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "GUTDOSE_mid",
+        "cellml": "GUTDOSE_mid",
+        "coordinate": "other",
+        "target": 1e-10,
+        "core_coordinate": "other",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "IVDOSE_mid",
+        "cellml": "IVDOSE_mid",
+        "coordinate": "other",
+        "target": 1e-10,
+        "core_coordinate": "other",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "cum_dose_mid",
+        "cellml": "cum_dose_mid",
+        "coordinate": "other",
+        "target": 1e-10,
+        "core_coordinate": "other",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "IVDOSE_mid1oh",
+        "cellml": "IVDOSE_mid1oh",
+        "coordinate": "other",
+        "target": 1e-10,
+        "core_coordinate": "other",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "cum_dose_mid1oh",
+        "cellml": "cum_dose_mid1oh",
+        "coordinate": "other",
+        "target": 1e-10,
+        "core_coordinate": "other",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "Clu_mid",
+        "cellml": "Clu_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 5.586e-11
+       },
+       {
+        "sbml": "Cpa_mid",
+        "cellml": "Cpa_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 7.35e-11
+       },
+       {
+        "sbml": "Csp_mid",
+        "cellml": "Csp_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.9109999999999996e-11
+       },
+       {
+        "sbml": "Cre_mid",
+        "cellml": "Cre_mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 6.32247e-09
+       },
+       {
+        "sbml": "Clu_mid1oh",
+        "cellml": "Clu_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 5.586e-11
+       },
+       {
+        "sbml": "Cpa_mid1oh",
+        "cellml": "Cpa_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 7.35e-11
+       },
+       {
+        "sbml": "Csp_mid1oh",
+        "cellml": "Csp_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.9109999999999996e-11
+       },
+       {
+        "sbml": "Cre_mid1oh",
+        "cellml": "Cre_mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 6.32247e-09
+       },
+       {
+        "sbml": "LI__mid",
+        "cellml": "LI__mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.5435000000000002e-10
+       },
+       {
+        "sbml": "LI__mid1oh",
+        "cellml": "LI__mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.5435000000000002e-10
+       },
+       {
+        "sbml": "GU__mid",
+        "cellml": "GU__mid",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.2568500000000002e-10
+       },
+       {
+        "sbml": "GU__mid1oh",
+        "cellml": "GU__mid1oh",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1.2568500000000002e-10
+       }
+      ],
+      "scalar": 1e-10,
+      "uniform": true,
+      "equivalent": false
+     }
+    }
+   ]
+  }
  },
  "engine": {
   "name": "opencor",
-  "version": "2.20261202.0"
+  "version": "2.20261205.0"
  },
  "path": "python",
  "status": {
@@ -41,76 +659,94 @@
  },
  "timings": {
   "load": {
-   "median": 0.08892272599041462,
+   "median": 0.09431268484331667,
    "rounds": [
-    0.08649276196956635,
-    0.08785751136019826,
-    0.08892272599041462,
-    0.08970870869234204,
-    0.09000667789950967
+    0.09226528694853187,
+    0.09119275445118546,
+    0.0939388545230031,
+    0.09621790610253811,
+    0.09373100055381656,
+    0.0963081018999219,
+    0.09544759802520275,
+    0.09468651516363025
    ],
    "calls": 20
   },
   "convert": {
-   "median": 0.0024796035140752792,
+   "median": 0.002868537325412035,
    "rounds": [
-    0.0024796035140752792,
-    0.0024806372821331024,
-    0.0024783266708254814,
-    0.0024841371923685074,
-    0.0024763522669672966
+    0.0028417804278433323,
+    0.0029573384672403336,
+    0.002953224815428257,
+    0.0028952942229807377,
+    0.002727020066231489,
+    0.00275663984939456,
+    0.0028416598215699196,
+    0.002897314727306366
    ],
    "calls": 20
   },
   "instantiate": {
-   "median": 0.07852039160206914,
+   "median": 0.08693377440795302,
    "rounds": [
-    0.07852039160206914,
-    0.07865622593089938,
-    0.0784977818839252,
-    0.07854708703234792,
-    0.07850237283855677
+    0.08716582879424095,
+    0.08996298396959901,
+    0.08611112553626299,
+    0.0867017200216651,
+    0.08610735042020679,
+    0.08396741515025496,
+    0.08836071705445647,
+    0.0882934620603919
    ],
    "calls": 20
   },
   "simulate": {
-   "median": 0.0031827338971197605,
+   "median": 0.0038940960075706244,
    "rounds": [
-    0.003186154179275036,
-    0.003166604321449995,
-    0.0031827338971197605,
-    0.00318502401933074,
-    0.003170488867908716
+    0.0038129491731524467,
+    0.00391037343069911,
+    0.0038833534345030785,
+    0.003875827882438898,
+    0.0039048385806381702,
+    0.00400116853415966,
+    0.003941352944821119,
+    0.0036366088315844536
    ],
    "calls": 20,
    "warmups": 3
   },
   "scan_serial": {
-   "median": 2.98302211612463,
+   "median": 3.3334932141005993,
    "rounds": [
-    2.973716060630977,
-    2.9735820004716516,
-    2.983760920353234,
-    2.98302211612463,
-    2.991725736297667
+    3.3098546732217073,
+    3.3555878587067127,
+    3.2868207106366754,
+    3.3346049645915627,
+    3.3089456325396895,
+    3.332381463609636,
+    3.710727997124195,
+    3.678174700587988
    ],
    "calls": 1
   },
   "scan_parallel": {
-   "median": 0.4918181411921978,
+   "median": 0.5623818491585553,
    "rounds": [
-    0.4820681782439351,
-    0.5119012575596571,
-    0.47054440900683403,
-    0.5021421797573566,
-    0.4918181411921978
+    0.5683590257540345,
+    0.5611142069101334,
+    0.5590362111106515,
+    0.5636494914069772,
+    0.5770607590675354,
+    0.5645029423758388,
+    0.5598939079791307,
+    0.5584978368133307
    ],
    "calls": 1
   },
   "first_compile": {
-   "median": 0.08502654358744621,
+   "median": 0.0902553852647543,
    "rounds": [
-    0.08502654358744621
+    0.0902553852647543
    ],
    "calls": 1
   }
@@ -151,16 +787,16 @@
     ]
    },
    "affinity": "120-127",
-   "load": 4.0
+   "load": 21.1
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.5",
-   "sbmlsim-core": "0.69.1",
+   "sbmlsim": "0.69.7",
+   "sbmlsim-core": "0.69.3",
    "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -174,15 +810,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "cad83f726daac1124c94755481b570a170560482",
-    "requested_revision": "cad83f726daac1124c94755481b570a170560482"
+    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
+    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
    }
   }
  },
@@ -194,6 +830,6 @@
   "points": 1000.0,
   "repetitions": 20.0,
   "warmups": 3.0,
-  "rounds": 5.0
+  "rounds": 8.0
  }
 }

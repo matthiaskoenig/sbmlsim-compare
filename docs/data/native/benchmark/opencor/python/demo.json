@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T22:50:53+00:00",
+ "created": "2026-12-05T16:28:23+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -129,13 +129,135 @@
    "absolute": 1e-12,
    "relative": 1e-10
   },
-  "changes": []
+  "changes": [],
+  "absolute_tolerances": {
+   "timed": [
+    {
+     "first_call": 0,
+     "weights": {
+      "states": [
+       {
+        "sbml": "e__A",
+        "cellml": "e__A",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-16
+       },
+       {
+        "sbml": "c__A",
+        "cellml": "c__A",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-16
+       },
+       {
+        "sbml": "c__B",
+        "cellml": "c__B",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-16
+       },
+       {
+        "sbml": "e__B",
+        "cellml": "e__B",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-16
+       },
+       {
+        "sbml": "c__C",
+        "cellml": "c__C",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-16
+       },
+       {
+        "sbml": "e__C",
+        "cellml": "e__C",
+        "coordinate": "concentration",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-16
+       }
+      ],
+      "scalar": 1e-10,
+      "uniform": true,
+      "equivalent": true
+     }
+    }
+   ],
+   "agreement": [
+    {
+     "first_call": 0,
+     "weights": {
+      "states": [
+       {
+        "sbml": "e__A",
+        "cellml": "e__A",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 9.999999999999999e-19
+       },
+       {
+        "sbml": "c__A",
+        "cellml": "c__A",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 9.999999999999999e-19
+       },
+       {
+        "sbml": "c__B",
+        "cellml": "c__B",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 9.999999999999999e-19
+       },
+       {
+        "sbml": "e__B",
+        "cellml": "e__B",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 9.999999999999999e-19
+       },
+       {
+        "sbml": "c__C",
+        "cellml": "c__C",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 9.999999999999999e-19
+       },
+       {
+        "sbml": "e__C",
+        "cellml": "e__C",
+        "coordinate": "concentration",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 9.999999999999999e-19
+       }
+      ],
+      "scalar": 1e-12,
+      "uniform": true,
+      "equivalent": true
+     }
+    }
+   ]
+  }
  },
  "engine": {
   "name": "opencor",
-  "version": "2.20261202.0",
+  "version": "2.20261205.0",
   "options": {
-   "libopencor": "2.20261202.0"
+   "libopencor": "2.20261205.0"
   }
  },
  "path": "python",
@@ -146,49 +268,61 @@
  },
  "timings": {
   "load": {
-   "median": 0.027140907011926174,
+   "median": 0.03078015032224357,
    "rounds": [
-    0.02713352721184492,
-    0.02712945220991969,
-    0.027198797557502985,
-    0.027140907011926174,
-    0.027169997803866863
+    0.031090610194951296,
+    0.03440620377659798,
+    0.03131237952038646,
+    0.030684660654515028,
+    0.03005029633641243,
+    0.030514595564454794,
+    0.03063205536454916,
+    0.030875639989972115
    ],
    "calls": 20,
    "warmups": 0
   },
   "convert": {
-   "median": 0.0004018242470920086,
+   "median": 0.00045237201265990734,
    "rounds": [
-    0.0004077036865055561,
-    0.0004000789485871792,
-    0.00040033459663391113,
-    0.0004018242470920086,
-    0.000402259174734354
+    0.00046364404261112213,
+    0.0004581795074045658,
+    0.00045695947483181953,
+    0.00045225489884614944,
+    0.00045248912647366524,
+    0.00045170867815613747,
+    0.0004485640674829483,
+    0.000446489080786705
    ],
    "calls": 20,
    "warmups": 0
   },
   "instantiate": {
-   "median": 0.012222362216562033,
+   "median": 0.014025302603840828,
    "rounds": [
-    0.012220336124300957,
-    0.012224936857819557,
-    0.012232445646077394,
-    0.012212706729769707,
-    0.012222362216562033
+    0.014009419828653336,
+    0.013998094946146011,
+    0.014032035134732723,
+    0.014015834778547287,
+    0.014033819548785686,
+    0.014019830152392387,
+    0.014030775055289268,
+    0.0140451998449862
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0005428330041468143,
+   "median": 0.0005965540185570717,
    "rounds": [
-    0.0005538738332688808,
-    0.0005428330041468143,
-    0.0005431533791124821,
-    0.0005409740842878819,
-    0.0005401689559221268
+    0.0005935439839959145,
+    0.0005576740950345993,
+    0.0006222836673259735,
+    0.0005584335885941982,
+    0.000559493899345398,
+    0.0006225435063242912,
+    0.0005995640531182289,
+    0.0006250487640500069
    ],
    "calls": 20,
    "warmups": 3
@@ -219,16 +353,16 @@
     ]
    },
    "affinity": "120-127",
-   "load": 2.73
+   "load": 16.36
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.5",
-   "sbmlsim-core": "0.69.1",
+   "sbmlsim": "0.69.7",
+   "sbmlsim-core": "0.69.3",
    "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -242,25 +376,25 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "cad83f726daac1124c94755481b570a170560482",
-    "requested_revision": "cad83f726daac1124c94755481b570a170560482"
+    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
+    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
    }
   }
  },
  "values": {
   "repetitions": 20.0,
   "warmups": 3.0,
-  "rounds": 5.0
+  "rounds": 8.0
  },
  "task": {
   "file": "benchmark/demo/task.json",
-  "sha256": "b71cf768126ae9433a69bbd781f99de5b8a9522c249adab44b372dbc3d5e5aa6"
+  "sha256": "c5f722eb1b356a705c8dc7f9a6f68c739aa7454b88e370a6e71e1e3fb1f9df12"
  }
 }

@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T22:54:46+00:00",
+ "created": "2026-12-05T16:40:00+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -145,33 +145,39 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.18723495,
+   "median": 0.191776761,
    "rounds": [
-    0.18723495
+    0.191776761
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.010433551999999999,
+   "median": 0.0104231305,
    "rounds": [
-    0.010433551999999999,
-    0.010410022,
-    0.010430587,
-    0.0104385465,
-    0.010457537
+    0.010421585,
+    0.010381890500000001,
+    0.010387081,
+    0.0103885005,
+    0.0104266455,
+    0.0104538855,
+    0.010424676,
+    0.010529885499999999
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0014306265000000001,
+   "median": 0.00143385275,
    "rounds": [
-    0.001436296,
-    0.001432476,
-    0.001428576,
-    0.001426966,
-    0.0014306265000000001
+    0.001437793,
+    0.001434103,
+    0.001432097,
+    0.001434592,
+    0.001435072,
+    0.0014336025000000001,
+    0.0014334225,
+    0.001432437
    ],
    "calls": 20,
    "warmups": 3
@@ -209,11 +215,11 @@
  "values": {
   "repetitions": 20,
   "warmups": 3,
-  "rounds": 5
+  "rounds": 8
  },
  "task": {
   "file": "benchmark/midazolam/task.json",
-  "sha256": "362bd9bf17c87118ee613ec502660ddca886c189c5a51ffb352dae7f21b7fe63"
+  "sha256": "f86d27500c64695222de31df01fe64ba059d231acdb15bf091c0288ece111cda"
  },
  "environment": {
   "python": null,
@@ -250,7 +256,7 @@
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    }
   }

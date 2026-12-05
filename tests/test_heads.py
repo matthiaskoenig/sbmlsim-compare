@@ -117,8 +117,10 @@ def test_the_page_has_the_tables_of_the_committed_development_heads() -> None:
 def test_the_engines_of_both_runs_include_opencor() -> None:
     release = _run(DATA)
     text = heads.markdown(release, release)
-    assert _row(text, "The engines", "OpenCOR", "Python")[2] == "2.20261202.0"
-    assert _row(text, "The engines", "OpenCOR", "C++")[2] == "2.20261202.0"
+    engines = json.loads((DATA / "engines.json").read_text(encoding="utf-8"))
+    version = engines["versions"]["libopencor"]["version"]
+    assert _row(text, "The engines", "OpenCOR", "Python")[2] == version
+    assert _row(text, "The engines", "OpenCOR", "C++")[2] == version
 
 
 def test_the_page_names_the_run_it_was_written_from() -> None:

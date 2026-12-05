@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T22:55:00+00:00",
+ "created": "2026-12-05T16:40:26+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -145,25 +145,31 @@
  },
  "timings": {
   "load": {
-   "median": 1.7285e-05,
+   "median": 1.975e-05,
    "rounds": [
-    1.8364999999999998e-05,
-    1.739e-05,
-    1.7155e-05,
-    1.7285e-05,
-    1.7065e-05
+    2.1295e-05,
+    2.007e-05,
+    1.9804999999999998e-05,
+    1.9925e-05,
+    1.9565e-05,
+    1.9695e-05,
+    1.853e-05,
+    1.861e-05
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.009876668500000001,
+   "median": 0.00981837675,
    "rounds": [
-    0.0098549435,
-    0.009876668500000001,
-    0.0098840635,
-    0.0099469035,
-    0.009870763
+    0.0112116045,
+    0.0097962415,
+    0.0097940015,
+    0.0097850765,
+    0.0098767715,
+    0.0098309015,
+    0.009805852,
+    0.009846932
    ],
    "calls": 20,
    "warmups": 3
@@ -207,16 +213,16 @@
     ]
    },
    "affinity": "120-127",
-   "load": 0.87
+   "load": 11.81
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.5",
-   "sbmlsim-core": "0.69.1",
+   "sbmlsim": "0.69.7",
+   "sbmlsim-core": "0.69.3",
    "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -230,25 +236,25 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "cad83f726daac1124c94755481b570a170560482",
-    "requested_revision": "cad83f726daac1124c94755481b570a170560482"
+    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
+    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
    }
   }
  },
  "values": {
   "repetitions": 20.0,
   "warmups": 3.0,
-  "rounds": 5.0
+  "rounds": 8.0
  },
  "task": {
   "file": "benchmark/midazolam/task.json",
-  "sha256": "362bd9bf17c87118ee613ec502660ddca886c189c5a51ffb352dae7f21b7fe63"
+  "sha256": "f86d27500c64695222de31df01fe64ba059d231acdb15bf091c0288ece111cda"
  }
 }

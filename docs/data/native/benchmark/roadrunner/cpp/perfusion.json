@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T22:54:56+00:00",
+ "created": "2026-12-05T16:40:19+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,29 +139,39 @@
  },
  "timings": {
   "first_compile": {
-   "median": 3.164270804,
+   "median": 3.234635291,
    "rounds": [
-    3.164270804
+    3.234635291
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.478356178,
+   "median": 0.48561442,
    "rounds": [
-    0.4778435,
-    0.478356178,
-    0.515132458
+    0.486734668,
+    0.483831234,
+    0.525142666,
+    0.482557626,
+    0.484837101,
+    0.486391739,
+    0.481567117,
+    0.488118255
    ],
    "calls": 3,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.120642256,
+   "median": 0.120236149,
    "rounds": [
-    0.120932925,
-    0.120642256,
-    0.120435126
+    0.120488484,
+    0.119997035,
+    0.120472834,
+    0.119301077,
+    0.120148424,
+    0.119826176,
+    0.120323874,
+    0.120409414
    ],
    "calls": 3,
    "warmups": 1
@@ -199,11 +209,11 @@
  "values": {
   "repetitions": 3,
   "warmups": 1,
-  "rounds": 3
+  "rounds": 8
  },
  "task": {
   "file": "benchmark/perfusion/task.json",
-  "sha256": "5e9ef100c101af29b7804a65e6249f7bbf0437ae306a61892ee6a088dec9f151"
+  "sha256": "2c9aa075d675388e7349e970319156e5cde46596272018a1a4f06b6cd2092475"
  },
  "environment": {
   "python": null,
@@ -240,7 +250,7 @@
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    }
   }
