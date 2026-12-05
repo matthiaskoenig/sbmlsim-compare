@@ -34,6 +34,7 @@ The equivalence check compares the resulting arrays bit for bit.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import shutil
@@ -127,6 +128,7 @@ class Recording:
     calls: list[Call]
     selections: list[tuple[str, int, int]] = field(default_factory=list)
     rows: list[tuple[int, int, float]] = field(default_factory=list)
+    tolerances: list[dict[str, Any]] = field(default_factory=list)
 
 
 @contextmanager
@@ -174,6 +176,22 @@ def recording(record: Recording, model: Any) -> Generator[None]:
             record.documents.append(document.cellml)
         if list(document.names) != record.names:
             raise ValueError("the documents of the recording differ in their variables")
+        cached = model._tolerance_cache
+        report = (
+            cached[2]
+            if cached is not None
+            and cached[0] is document
+            and cached[1] == model.absolute_tolerance
+            and cached[2]["scalar"] == settings["absolute_tolerance"]
+            else {
+                "initial_sample": True,
+                "scalar": float(settings["absolute_tolerance"]),
+            }
+        )
+        if not record.tolerances or report != record.tolerances[-1]["weights"]:
+            record.tolerances.append(
+                {"first_call": len(record.calls), "weights": report}
+            )
         record.calls.append(
             Call(
                 document=positions[id(document)],
@@ -268,6 +286,7 @@ class Notes:
     phase: str
     names: list[str]
     version: str
+    tolerances: list[dict[str, Any]]
 
 
 def read_notes(text: str) -> Notes:
@@ -277,8 +296,11 @@ def read_notes(text: str) -> Notes:
         ValueError: for a replay without its notes.
     """
     found: dict[str, str] = {}
+    tolerances = []
     for line in text.splitlines():
         key, _, value = line.partition(" ")
+        if key == "absolute_tolerances":
+            tolerances = json.loads(value)
         if key in ("phase", "task", "variables", "libopencor"):
             found[key] = value
     if set(found) != {"phase", "task", "variables", "libopencor"}:
@@ -290,6 +312,7 @@ def read_notes(text: str) -> Notes:
         phase=found["phase"],
         names=found["variables"].split(),
         version=found["libopencor"],
+        tolerances=tolerances,
     )
 
 
@@ -398,6 +421,7 @@ class PhaseReplay:
 
     text: str
     documents: list[str]
+    tolerances: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -445,8 +469,12 @@ def _record_phase(
         stem += ".agreement"
     return output, PhaseReplay(
         replay_text(record, task["measure"], stem)
-        + notes_text(task["sha256"], columns, version or "", phase),
+        + notes_text(task["sha256"], columns, version or "", phase)
+        + "absolute_tolerances "
+        + json.dumps(record.tolerances, separators=(",", ":"))
+        + "\n",
         record.documents,
+        record.tolerances,
     )
 
 
@@ -520,7 +548,14 @@ def measure_python(
         status = m.status(code, f"{type(err).__name__}: {err}", code)
         output = None
         replay = None
-    return _document(task, source, "python", status, timings, output, version), replay
+    document = _document(task, source, "python", status, timings, output, version)
+    if replay is not None:
+        document["simulation"] = dict(document["simulation"])
+        document["simulation"]["absolute_tolerances"] = {
+            tasks.TIMED: replay.timed.tolerances,
+            tasks.AGREEMENT: replay.agreement.tolerances,
+        }
+    return document, replay
 
 
 def replay_file(corpus: str, model_id: str, out: Path) -> Path:
@@ -752,9 +787,16 @@ def measure_cpp(
         phase: outputs.encode(noted.names, values)
         for phase, values in result.phases.items()
     }
-    return _document(
+    document = _document(
         task, None, "cpp", m.status(m.OK, outcome="ok"), timings, output, result.version
     )
+    if noted.tolerances or strict.tolerances:
+        document["simulation"] = dict(document["simulation"])
+        document["simulation"]["absolute_tolerances"] = {
+            tasks.TIMED: noted.tolerances,
+            tasks.AGREEMENT: strict.tolerances,
+        }
+    return document
 
 
 def run_cpp(

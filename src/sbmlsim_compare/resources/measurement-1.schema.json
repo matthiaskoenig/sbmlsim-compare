@@ -64,6 +64,16 @@
             "relative": {"type": "number"}
           }
         },
+        "absolute_tolerances": {
+          "type": "object",
+          "required": ["timed", "agreement"],
+          "additionalProperties": false,
+          "description": "OpenCOR solver weights in actual CellML state coordinates. Each entry starts at first_call in the corresponding native replay.",
+          "properties": {
+            "timed": {"type": "array", "items": {"$ref": "#/$defs/solver_weights"}},
+            "agreement": {"type": "array", "items": {"$ref": "#/$defs/solver_weights"}}
+          }
+        },
         "reference": {"type": ["string", "null"], "description": "the file of the corpus the simulation is read from, e.g. the settings of a case, the YAML of a PEtab problem or a SED-ML file"}
       }
     },
@@ -184,6 +194,21 @@
     }
   },
   "$defs": {
+    "solver_weights": {
+      "type": "object", "required": ["first_call", "weights"],
+      "properties": {
+        "first_call": {"type": "integer", "minimum": 0},
+        "weights": {
+          "type": "object", "required": ["scalar"],
+          "properties": {
+            "scalar": {"type": "number", "exclusiveMinimum": 0},
+            "uniform": {"type": "boolean"},
+            "initial_sample": {"type": "boolean"},
+            "states": {"type": "array", "items": {"type": "object", "required": ["sbml", "cellml", "coordinate", "target", "core_coordinate", "core_target"]}}
+          }
+        }
+      }
+    },
     "timing": {
       "type": "object",
       "additionalProperties": false,

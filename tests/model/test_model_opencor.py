@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sbmlsim.model.tolerances import AbsoluteTolerance
 from sbmlsim.simulation import Change, Simulation, SteadyState
 
 from sbmlsim_compare import backends
@@ -301,3 +302,94 @@ def test_event_models_keep_the_corpus_measurement_without_loading_opencor(
     assert opencor["status"]["code"] == "unsupported"
     assert "events" in opencor["status"]["message"]
     assert opencor["timings"] == {}
+
+
+VOLUMES = """
+model volumes
+  compartment small = 0.01; compartment large = 10
+  species A in small; species B in large
+  A = 2; B = 3
+  lossA: A ->; 0.2 * A * small
+  lossB: B ->; 0.2 * B * large
+end
+"""
+
+
+@pytest.mark.parametrize("changing", [False, True])
+def test_cellml_error_weights_and_readouts_follow_state_coordinates(
+    changing: bool,
+) -> None:
+    text = VOLUMES.replace("end", "small' = 0.01; end") if changing else VOLUMES
+    simulator = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    model = simulator.load(sbml(text))
+    model.set_selections(["time", "small", "A", "[A]", "B", "[B]"])
+    result = simulator.simulate(model, Simulation(end=2, steps=4))
+    t, volume, amount, concentration, b, bc = result.values.T
+    np.testing.assert_allclose(
+        volume, 0.01 + (0.01 * t if changing else np.zeros_like(t)), rtol=2e-10
+    )
+    np.testing.assert_allclose(amount, 0.02 * np.exp(-0.2 * t), rtol=2.7e-7)
+    np.testing.assert_allclose(
+        concentration, 0.02 * np.exp(-0.2 * t) / volume, rtol=2.7e-7
+    )
+    np.testing.assert_allclose(b, 30 * np.exp(-0.2 * t), rtol=2.7e-7)
+    np.testing.assert_allclose(bc, 3 * np.exp(-0.2 * t), rtol=2.7e-7)
+    report = model.tolerance_report()
+    weights = {s["sbml"]: s for s in report["states"]}
+    assert weights["A"]["coordinate"] == ("amount" if changing else "concentration")
+    assert weights["A"]["target"] == pytest.approx(
+        1e-14 if changing else 1e-12, rel=1e-14, abs=0
+    )
+    assert weights["B"]["target"] == 1e-12
+    assert report["uniform"] is (not changing)
+    assert report["scalar"] == weights["A"]["target"]
+
+
+def test_overrides_and_relative_scales_are_in_amount_units() -> None:
+    model = OpencorSBMLModel(
+        source=sbml(VOLUMES.replace("A = 2; B = 3", "A = 0; B = -3"))
+    )
+    model.set_integrator_settings(
+        absolute_tolerance=AbsoluteTolerance(ids={"A": 2e-12, "B": 1e-8})
+    )
+    report = model.tolerance_report()
+    assert [s["target"] for s in report["states"]] == pytest.approx(
+        [2e-10, 1e-9], rel=1e-14, abs=0
+    )
+    assert report["scalar"] == pytest.approx(2e-10, rel=1e-14, abs=0)
+    model.set_integrator_settings(absolute_tolerance=AbsoluteTolerance(relative=1e-12))
+    report = model.tolerance_report()
+    assert [s["target"] for s in report["states"]] == pytest.approx(
+        [1e-10, 3e-12], rel=1e-14, abs=0
+    )
+    assert report["scalar"] == pytest.approx(3e-12, rel=1e-14, abs=0)
+
+
+def test_species_rate_rule_can_remain_a_concentration_in_a_varying_volume() -> None:
+    model = OpencorSBMLModel(
+        source=sbml(
+            VOLUMES.replace(
+                "lossA: A ->; 0.2 * A * small", "small' = 0.01; A' = -0.2 * A"
+            )
+        )
+    )
+    model.set_integrator_settings(
+        absolute_tolerance=AbsoluteTolerance(ids={"A": 2e-12})
+    )
+    weights = {s["sbml"]: s for s in model.tolerance_report()["states"]}
+    assert (
+        weights["A"]["coordinate"] == weights["A"]["core_coordinate"] == "concentration"
+    )
+    assert weights["A"]["target"] == pytest.approx(2e-10, rel=1e-14, abs=0)
+
+
+def test_changed_fixed_volume_uses_its_current_size_for_conversion() -> None:
+    simulator = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    model = simulator.load(sbml(VOLUMES))
+    for changes, expected in (({"small": 0.02}, 5e-13), ({}, 1e-12)):
+        simulator.simulate(model, Simulation(end=1, steps=2, preinit_changes=changes))
+        report = model.tolerance_report()
+        a = next(s for s in report["states"] if s["sbml"] == "A")
+        assert a["core_target"] == pytest.approx(1e-14, rel=1e-14, abs=0)
+        assert a["target"] == pytest.approx(expected, rel=1e-14, abs=0)
+        assert report["uniform"] is (not changes)

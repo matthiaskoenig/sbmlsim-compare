@@ -56,6 +56,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, override
 
@@ -65,7 +66,7 @@ from sbmlsim.engine import UnsupportedModelError
 from sbmlsim.model import AbstractModel
 from sbmlsim.model.model_resources import Source
 from sbmlsim.model.symbols import TargetKind, read_document
-from sbmlsim.model.tolerances import AbsoluteTolerance
+from sbmlsim.model.tolerances import AbsoluteTolerance, state_tolerances
 from sbmlsim.units import UnitRegistry
 
 from sbmlsim_compare.engine import OPENCOR_EVENTS, Engine, import_opencor
@@ -513,6 +514,10 @@ class OpencorSBMLModel(EngineModel):
         self._constants: set[int] = set()
 
         self.absolute_tolerance: AbsoluteTolerance = AbsoluteTolerance()
+        self._tolerance_cache: (
+            tuple[OpencorDocument, AbsoluteTolerance, dict[str, Any]] | None
+        ) = None
+        self._scalar_warning = False
         self.relative_tolerance: float = 1e-6
         self.maximum_num_steps: int = MAXIMUM_NUM_STEPS
         self.maximum_time_step: float = 0.0
@@ -793,6 +798,7 @@ class OpencorSBMLModel(EngineModel):
             )
         if kind is Kind.CONSTANT:
             self._constants.add(k)
+        self._tolerance_cache = None
         values[k] = number
         self._values = values
         self._stale = True
@@ -848,6 +854,8 @@ class OpencorSBMLModel(EngineModel):
             if a.kind is TargetKind.COMPARTMENT
             or symbols.entity(a.target) in self._read_initially
         ]
+        if self._constants:
+            self._tolerance_cache = None
         self.document = self._preinit_document(converted) if converted else self.loaded
         self._time = 0.0
         self._values = None
@@ -1093,9 +1101,166 @@ class OpencorSBMLModel(EngineModel):
             else:
                 self.maximum_time_step = float(value)
 
+    @cached_property
+    def _reference_states(
+        self,
+    ) -> tuple[dict[str, Any], dict[str, float], dict[str, float]]:
+        """SBML state coordinates, loaded volumes and initial values in amount units."""
+        description = self.planning_model().description
+        states = {s["id"]: s for s in description["states"]}
+        volumes = {
+            e["id"]: float(e["initial"])
+            for e in (*states.values(), *description["parameters"])
+            if e["kind"] == "compartment"
+        }
+        amounts = {}
+        for sid, state in states.items():
+            value = float(state["initial"])
+            kind = state["kind"]
+            if isinstance(kind, dict) and kind["species"]["stores_concentration"]:
+                cid = self.symbols.species_compartment[sid]
+                volume = volumes.get(cid)
+                if volume is None:
+                    volume = float(
+                        self._volume_sample(self.loaded)[self.loaded.index[cid]]
+                    )
+                value *= volume
+            amounts[sid] = value
+        return states, volumes, amounts
+
+    def _volume_sample(
+        self, doc: OpencorDocument, changes: Sequence[tuple[str, str]] = ()
+    ) -> np.ndarray:
+        """Read a computed compartment's initial sample before the solver advances."""
+        if not changes and doc.initial is not None:
+            return doc.initial
+        start = self._time if changes else 0.0
+        values, _ = run_document(
+            doc,
+            changes,
+            Run(start, start + max(abs(start), 1.0) * 1e-9, 1),
+            {
+                "absolute_tolerance": self.absolute_tolerance.smallest(),
+                "relative_tolerance": self.relative_tolerance,
+                "maximum_number_of_steps": self.maximum_num_steps,
+                "maximum_step": self.maximum_time_step,
+            },
+        )
+        first = values[0].copy()
+        if not changes:
+            doc.initial = first
+        return first
+
+    def _fixed_volume(self, cid: str, loaded: Mapping[str, float]) -> float:
+        """Read the actual fixed volume for this integration, including pre-initialization and changes."""
+        doc = self.document
+        kind = doc.kinds[cid]
+        if kind in (Kind.STATE, Kind.ALGEBRAIC):
+            raise UnsupportedModelError(
+                f"OpenCOR cannot convert amount and concentration tolerances in varying compartment '{cid}'."
+            )
+        k = doc.index[cid]
+        if k in self._constants:
+            assert self._values is not None
+            size = self._values[k]
+        elif kind is Kind.COMPUTED and self._constants:
+            assert self._values is not None
+            changes = [
+                (doc.names[n], _number(float(self._values[n])))
+                for n in sorted(self._constants)
+            ]
+            size = self._volume_sample(doc, changes)[k]
+        elif doc is self.loaded and cid in loaded:
+            size = loaded[cid]
+        else:
+            size = self._volume_sample(doc)[k]
+        if not math.isfinite(size) or size <= 0:
+            raise UnsupportedModelError(
+                f"OpenCOR cannot convert amount and concentration tolerances using compartment '{cid}' of volume {size}."
+            )
+        return float(size)
+
+    def tolerance_report(self) -> dict[str, Any]:
+        """Resolve the requested error weights in the actual CellML state coordinates."""
+        tol = self.absolute_tolerance
+        doc = self.document
+        cache = self._tolerance_cache
+        if cache is not None and cache[0] is doc and cache[1] == tol:
+            return cache[2]
+        states, volumes, amounts = self._reference_states
+        requested = {
+            w.sid: w
+            for w in state_tolerances(list(states), self.symbols, volumes, tol, amounts)
+        }
+        targets = []
+        fixed_volumes: dict[str, float] = {}
+        overrides = tol.overrides
+        for sid, k in zip(self.state_ids(), doc.states, strict=True):
+            weight = requested.get(sid)
+            if weight is None:
+                raise UnsupportedModelError(
+                    f"OpenCOR state '{doc.names[k]}' has no SBML solver state for its tolerance."
+                )
+            value = weight.absolute_tolerance
+            coord = core_coord = "other"
+            core_target = value
+            if sid in self.symbols.species:
+                kind = states[sid]["kind"]["species"]
+                core_conc = bool(kind["stores_concentration"])
+                cell_conc = (
+                    sid not in self.symbols.only_substance
+                    and self._amount_variable(sid) is None
+                )
+                core_coord = "concentration" if core_conc else "amount"
+                coord = "concentration" if cell_conc else "amount"
+                base_concentration = weight.scale is None and sid not in overrides
+                if core_conc:
+                    assert weight.volume is not None
+                    value = (
+                        tol.concentration
+                        if base_concentration
+                        else value / weight.volume
+                    )
+                core_target = value
+                if core_conc != cell_conc:
+                    cid = self.symbols.species_compartment[sid]
+                    if cid not in fixed_volumes:
+                        fixed_volumes[cid] = self._fixed_volume(cid, volumes)
+                    volume = fixed_volumes[cid]
+                    if cell_conc and base_concentration and volume == weight.volume:
+                        value = tol.concentration
+                    else:
+                        value = value / volume if cell_conc else value * volume
+            if not math.isfinite(value) or value <= 0:
+                raise UnsupportedModelError(
+                    f"OpenCOR cannot represent the absolute tolerance of '{sid}' in its solver coordinates."
+                )
+            targets.append(
+                {
+                    "sbml": sid,
+                    "cellml": doc.names[k],
+                    "coordinate": coord,
+                    "target": value,
+                    "core_coordinate": core_coord,
+                    "core_target": core_target,
+                }
+            )
+        scalar = min((v["target"] for v in targets), default=tol.smallest())
+        uniform = all(t["target"] == scalar for t in targets)
+        report = {"states": targets, "scalar": scalar, "uniform": uniform}
+        self._tolerance_cache = (doc, tol, report)
+        if not uniform and not self._scalar_warning:
+            logger.warning(
+                "OpenCOR has one absolute tolerance; '%s' uses the smallest resolved CellML state weight %g.",
+                self.label,
+                scalar,
+            )
+            self._scalar_warning = True
+        return report
+
     def scalar_absolute_tolerance(self) -> float:
-        """Get the one absolute tolerance of libOpenCOR, the smallest of `absolute_tolerance`."""
-        return self._settings.scalar_tolerance(self.absolute_tolerance)
+        """Get the tightest requested absolute tolerance in CellML solver units."""
+        return self.tolerance_report()["scalar"]
 
     @override
     def integrator_state(self) -> tuple[str, tuple[tuple[str, Any], ...]]:
@@ -1129,15 +1294,22 @@ class OpencorSBMLModel(EngineModel):
 
         The variable of the amount of a species is the species.
         """
-        ids = []
-        for k in self.document.states:
-            name = self.document.names[int(k)]
-            if name.endswith(AMOUNT_SUFFIX) and name[: -len(AMOUNT_SUFFIX)] in (
-                self.symbols.species
-            ):
-                name = name[: -len(AMOUNT_SUFFIX)]
-            ids.append(name)
-        return ids
+        by_position = {
+            self.document.index[sid]: sid
+            for sid in (
+                *self.symbols.parameters,
+                *self.symbols.compartments,
+                *self.symbols.species,
+            )
+        }
+        for sid in self.symbols.species:
+            amount = self._amount_variable(sid)
+            if amount is not None:
+                by_position[self.document.index[amount]] = sid
+        return [
+            by_position.get(int(k), self.document.names[int(k)])
+            for k in self.document.states
+        ]
 
 
 def run_settings(model: OpencorSBMLModel) -> dict[str, float | int]:
