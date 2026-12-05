@@ -478,7 +478,7 @@ def _formula_value(formula: Any, env: Mapping[str, float]) -> float:
 SBMLSIM_EXTENSION: Final[str] = "sbmlsim"
 
 
-def refusal(problem: Problem) -> str | None:
+def refusal(problem: Problem, engine: str | None = None) -> str | None:
     """Get why the other engines do not evaluate a problem as the core does, `None` when they do.
 
     The other engines evaluate the observables and the noise of PEtab v2
@@ -496,6 +496,10 @@ def refusal(problem: Problem) -> str | None:
         )
     if problem.yaml_file is not None:
         config = yaml.safe_load(problem.yaml_file.read_text(encoding="utf-8")) or {}
+        if engine == "opencor":
+            for source in _sbml_files(config, problem.yaml_file):
+                if reason := backends.model_refusal(engine, m.model_size(source)):
+                    return reason
         if SBMLSIM_EXTENSION in (config.get("extensions") or {}):
             return (
                 "the problem carries the extension 'sbmlsim', which only the engine "
@@ -518,7 +522,7 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
 
     if problem.yaml_file is None:
         raise ValueError(problem.error)
-    refused = refusal(problem)
+    refused = refusal(problem, engine)
     if refused:
         raise NotImplementedError(refused)
     started = time.perf_counter()
@@ -744,12 +748,18 @@ def model_size(problem: Problem) -> dict[str, int] | None:
         config = yaml.safe_load(problem.yaml_file.read_text(encoding="utf-8")) or {}
     except OSError, yaml.YAMLError:
         return None
+    return next(
+        (m.model_size(path) for path in _sbml_files(config, problem.yaml_file)), None
+    )
+
+
+def _sbml_files(config: Mapping[str, Any], yaml_file: Path) -> Iterator[Path]:
+    """Get the referenced SBML files of the problem in declaration order."""
     for entry in (config.get("model_files") or {}).values():
         if isinstance(entry, dict) and str(entry.get("language", "sbml")) == "sbml":
             location = entry.get("location")
             if location:
-                return m.model_size(problem.yaml_file.parent / str(location))
-    return None
+                yield yaml_file.parent / str(location)
 
 
 def tolerances(settings: Any) -> tuple[float, float]:

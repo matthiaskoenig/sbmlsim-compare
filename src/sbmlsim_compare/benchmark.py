@@ -2462,6 +2462,10 @@ def _prepare(
     Raises:
         UnsupportedModelError: for a model the engine refuses.
     """
+    if engine is Engine.OPENCOR and (
+        reason := backends.model_refusal(engine.value, m.model_size(benchmark.source))
+    ):
+        raise UnsupportedModelError(reason)
     if engine is Engine.AMICI:
         # AMICI compiles a model into its cache on disk, which takes minutes
         # and happens once per machine and not once per process: the cache is

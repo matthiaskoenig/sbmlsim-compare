@@ -965,3 +965,29 @@ def test_the_run_waits_for_a_quiet_machine_before_every_model(tmp_path: Path) ->
     # without --quiet a run does not wait
     idle = engine_benchmark._Waits(None, 32.0, 0.0, None, wait=wait)
     assert idle.before("demo") and len(calls) == 3
+
+
+def test_opencor_skips_event_benchmarks_before_loading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = Path(__file__).parent / "data" / "copasi_landing" / "reset.xml"
+    catalogue = {"events": dataclasses.replace(MODELS["demo"], source=source)}
+    monkeypatch.setattr(engine_benchmark, "simulator", lambda *args: None)
+    monkeypatch.setattr(
+        engine_benchmark,
+        "load_model",
+        lambda *args: pytest.fail("loaded an event model"),
+    )
+    result = measure(
+        ["events"],
+        [Engine.OPENCOR],
+        catalogue=catalogue,
+        repetitions=1,
+        rounds=1,
+        warmups=0,
+        points=2,
+        workers=1,
+    )
+    row = result.rows["events", Engine.OPENCOR]
+    assert row.note and "events" in row.note
+    assert row.load_s is None and row.simulate_s is None

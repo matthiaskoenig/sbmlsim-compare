@@ -68,7 +68,7 @@ from sbmlsim.model.symbols import TargetKind, read_document
 from sbmlsim.model.tolerances import AbsoluteTolerance
 from sbmlsim.units import UnitRegistry
 
-from sbmlsim_compare.engine import Engine, import_opencor
+from sbmlsim_compare.engine import OPENCOR_EVENTS, Engine, import_opencor
 from sbmlsim_compare.model.model_engine import (
     EngineModel,
     EngineSettings,
@@ -402,20 +402,6 @@ def run_document(
     return result, rates
 
 
-def _check_supported(model: libsbml.Model, label: str) -> None:
-    """Refuse a model which libOpenCOR would not simulate as SBML specifies it.
-
-    Raises:
-        UnsupportedModelError: for a model with events.
-    """
-    if model.getNumEvents():
-        raise UnsupportedModelError(
-            f"OpenCOR does not simulate the events ({model.getNumEvents()}) of the "
-            f"model '{label}': sbml2cellml converts them to resets of CellML, which "
-            f"libOpenCOR does not apply."
-        )
-
-
 def _number(value: float) -> str:
     """Get the text of a value of a change of libOpenCOR, the value exactly.
 
@@ -481,7 +467,8 @@ class OpencorSBMLModel(EngineModel):
         sbml = self._take_engine_sbml()
         doc: libsbml.SBMLDocument = read_document(sbml)
         sbml_model: libsbml.Model = doc.getModel()
-        _check_supported(sbml_model, self.label)
+        if sbml_model.getNumEvents():
+            raise UnsupportedModelError(OPENCOR_EVENTS)
 
         started = time.perf_counter()
         cellml, names = convert(sbml, self.label)

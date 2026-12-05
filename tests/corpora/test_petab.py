@@ -177,3 +177,22 @@ def test_the_other_engines_refuse_what_only_the_core_evaluates(
         ),
     )
     assert "state 'before'" in (p.refusal(before) or "")
+
+
+def test_opencor_skips_a_petab_problem_with_events_in_its_second_model(
+    corpora: Path,
+) -> None:
+    import yaml
+
+    problem = p.testsuite_problem(p.fetch_testsuite(), "sbml/0001")
+    assert problem.yaml_file is not None
+    config = yaml.safe_load(problem.yaml_file.read_text())
+    source = corpora / "sbml-testsuite" / "00026" / "00026-sbml-l3v2.xml"
+    config["model_files"]["events"] = {"language": "sbml", "location": str(source)}
+    problem.yaml_file.write_text(yaml.safe_dump(config))
+    assert p.refusal(problem, "roadrunner") is None
+    [document] = p.run_engines(problem, ["opencor"])
+    m.validate(document)
+    assert document["status"]["code"] == m.UNSUPPORTED
+    assert "events" in document["status"]["message"]
+    assert document["timings"] == {}

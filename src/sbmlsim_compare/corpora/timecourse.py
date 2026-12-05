@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
+from sbmlsim.engine import UnsupportedModelError
 
 from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
@@ -387,6 +388,8 @@ def run_engines(
 
         load_timing: dict[str, Any] = {}
         try:
+            if reason := backends.model_refusal(engine, size):
+                raise UnsupportedModelError(reason)
             simulator = backends.simulator(engine, n_workers=1, **TOLERANCES)
             started = time.perf_counter()
             loaded = simulator.load(str(model.source))

@@ -34,6 +34,13 @@ __all__ = [
     "using_amici_cache",
 ]
 
+#: why OpenCOR skips event-bearing SBML before loading or replaying it
+OPENCOR_EVENTS: Final = (
+    "OpenCOR does not simulate SBML events: sbml2cellml converts them to resets "
+    "of CellML, which libOpenCOR does not apply."
+)
+
+
 #: the package index of the builds of the `develop` branch of libroadrunner
 #: (matthiaskoenig/roadrunner-wheels), which every install of the package
 #: names: the builds are not on PyPI
