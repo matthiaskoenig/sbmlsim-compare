@@ -108,8 +108,8 @@ def verify(
     return len(seen)
 
 
-def pin(directory: Path, revision: str, *, repository: str = CORE) -> None:
-    """Resolve in a temporary crate so an invalid graph leaves the current pin intact."""
+def pin(directory: Path, revision: str, *, repository: str = CORE) -> Path:
+    """Resolve in a temporary crate and return the verified Cargo checkout root."""
     if re.fullmatch(r"[a-f0-9]{40}", revision):
         kind = "rev"
     elif re.match(r"v\d", revision):
@@ -158,6 +158,14 @@ def pin(directory: Path, revision: str, *, repository: str = CORE) -> None:
         )
         (stage / "Cargo.toml").replace(directory / "Cargo.toml")
         (stage / "Cargo.lock").replace(directory / "Cargo.lock")
+        return Path(
+            output(
+                Path(host["manifest_path"]).parent,
+                "git",
+                "rev-parse",
+                "--show-toplevel",
+            ).strip()
+        )
 
 
 if __name__ == "__main__":

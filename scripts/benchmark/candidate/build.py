@@ -37,10 +37,6 @@ def build(out, scratch):
     ):
         raise ValueError("Core candidate changed after admission")
     git(source, "merge-base", "--is-ancestor", admission["baseline"], "HEAD")
-    # Retain version declarations from the exact candidate's vendored solver.
-    shutil.copy(
-        source / "third_party/sundials/CMakeLists.txt", out / "candidate-sundials.cmake"
-    )
     records = {}
     for phase in ("control", "trace"):
         patch = HERE / f"readout-{phase}.patch"
@@ -76,7 +72,13 @@ def build(out, scratch):
         harness = scratch / phase
         shutil.copytree("native/rust", harness, ignore=shutil.ignore_patterns("target"))
         pin = runpy.run_path("native/rust/pin.py")["pin"]
-        pin(harness, revision, repository=source.as_uri())
+        checkout = pin(harness, revision, repository=source.as_uri())
+        if phase == "control":
+            # Git checks out only the core tree. Cargo populates its pinned submodules.
+            shutil.copy(
+                checkout / "third_party/sundials/CMakeLists.txt",
+                out / "candidate-sundials.cmake",
+            )
         subprocess.run(
             ["cargo", "build", "--release", "--locked"], cwd=harness, check=True
         )
