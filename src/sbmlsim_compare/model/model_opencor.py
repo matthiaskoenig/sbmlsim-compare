@@ -581,12 +581,8 @@ class OpencorSBMLModel(EngineModel):
             return name
         return None
 
-    def _reader(self, selection: str) -> Callable[[np.ndarray], np.ndarray]:
-        """Get the values of a selection from values of the variables, a row per time.
-
-        Raises:
-            KeyError: for a selection the model has not.
-        """
+    def selection_indices(self, selection: str) -> tuple[str, int, int]:
+        """Resolve an SBML selection to CellML columns and its unit conversion."""
         index = self.document.index
         symbols = self.symbols
         if selection == "time" and "time" not in (
@@ -594,36 +590,31 @@ class OpencorSBMLModel(EngineModel):
             *symbols.compartments,
             *symbols.species,
         ):
-            # the time of the simulation, which the executor gives every
-            # column `time` of a model without an entity of the name
-            if self.document.steady:
-                return lambda v: np.full(v.shape[0], np.nan)
-            return lambda v: v[:, 0]
+            return ("time", 0, 0)
         concentration = selection.startswith("[") and selection.endswith("]")
-        sid_ = selection[1:-1] if concentration else selection
-        if sid_ in symbols.species:
-            k = index[sid_]
-            c = index[symbols.species_compartment[sid_]]
-            if sid_ in symbols.only_substance:
-                return (
-                    (lambda v: v[:, k] / v[:, c])
-                    if concentration
-                    else (lambda v: v[:, k])
-                )
-            amount = self._amount_variable(sid_)
+        sid = selection[1:-1] if concentration else selection
+        if sid in symbols.species:
+            k = index[sid]
+            c = index[symbols.species_compartment[sid]]
+            if sid in symbols.only_substance:
+                return ("/" if concentration else "=", k, c)
+            amount = self._amount_variable(sid)
             if amount is not None:
-                a = index[amount]
-                return (
-                    (lambda v: v[:, a] / v[:, c])
-                    if concentration
-                    else (lambda v: v[:, a])
-                )
-            return (
-                (lambda v: v[:, k]) if concentration else (lambda v: v[:, k] * v[:, c])
-            )
-        if concentration or sid_ not in index:
+                return ("/" if concentration else "=", index[amount], c)
+            return ("=" if concentration else "*", k, c)
+        if concentration or sid not in index:
             raise KeyError(selection)
-        k = index[sid_]
+        return ("=", index[sid], 0)
+
+    def _reader(self, selection: str) -> Callable[[np.ndarray], np.ndarray]:
+        """Read a requested selection in SBML units from CellML values."""
+        op, k, c = self.selection_indices(selection)
+        if op == "time" and self.document.steady:
+            return lambda v: np.full(v.shape[0], np.nan)
+        if op == "/":
+            return lambda v: v[:, k] / v[:, c]
+        if op == "*":
+            return lambda v: v[:, k] * v[:, c]
         return lambda v: v[:, k]
 
     def readers(
