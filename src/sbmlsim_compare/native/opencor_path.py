@@ -14,7 +14,7 @@ python, on the C++ library of the release of libOpenCOR the Python path runs
 (`native/opencor`): one simulation of the Python path is recorded run for run
 (`recording`), every call of `model_opencor.run_document` with the document it
 ran, its changes as the text libOpenCOR read, its times and the settings of
-CVODE, and written as its replay (`opencorreplay/1`) beside the CellML of
+CVODE, and written as its replay (`opencorreplay/2`) beside the CellML of
 every document it ran (`<replay>.<k>.cellml`, the first the CellML of the
 model as loaded). sbml2cellml converts in Rust through its Python bindings,
 which the C++ path does not call: it reads the CellML the Python path
@@ -25,12 +25,10 @@ the conversion is measured on the Python path alone.
 load of the CellML of the model as loaded into a document and its
 instantiation, as `model_opencor.load_document` does it, `simulate` the
 replay of every run of the timed simulation on the documents it loaded
-before. Both paths record the values of every run as the output `timed` (the
-time, the run and every variable of the model of every row,
-`output_columns`), which the equivalence check compares bit for bit, and the
-version of libOpenCOR as `engine.options`, which both must share; the
-difference of their times is what sbmlsim-compare's executor and the Python
-bindings of libOpenCOR add to the runs.
+before. Both paths materialize the task's requested SBML selections with
+the executor's output times, order and units. The replay carries the source
+run and sample of each output row, including both sides of timed changes.
+The equivalence check compares the resulting arrays bit for bit.
 """
 
 from __future__ import annotations
@@ -42,7 +40,7 @@ import shutil
 import subprocess
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
@@ -55,7 +53,7 @@ from sbmlsim_compare.native import outputs, tasks
 logger = logging.getLogger(__name__)
 
 #: the version of a replay
-REPLAY_SCHEMA: Final = "opencorreplay/1"
+REPLAY_SCHEMA: Final = "opencorreplay/2"
 
 #: the version of the result of the harness
 RESULT_SCHEMA: Final = "opencorreplay-result/1"
@@ -99,7 +97,6 @@ class Call:
         steady: whether the document is a steady state, of a model without a
             variable of integration.
         solver: the settings of CVODE in the order of `SOLVER_SETTINGS`.
-        rows: the values of every variable of every row.
     """
 
     document: int
@@ -109,7 +106,6 @@ class Call:
     steps: int
     steady: bool
     solver: tuple[float, float, int, float]
-    rows: np.ndarray
 
 
 @dataclass
@@ -121,11 +117,15 @@ class Recording:
             loaded.
         names: the variables of the model, the columns of the rows of a run.
         calls: the runs.
+        selections: the CellML operands for each requested SBML output.
+        rows: the source call, source sample and requested time of each output row.
     """
 
     documents: list[str]
     names: list[str]
     calls: list[Call]
+    selections: list[tuple[str, int, int]] = field(default_factory=list)
+    rows: list[tuple[int, int, float]] = field(default_factory=list)
 
 
 @contextmanager
@@ -148,9 +148,25 @@ def recording(record: Recording, model: Any) -> Generator[None]:
     record.documents[:] = [model.loaded.cellml]
     record.names[:] = list(model.loaded.names)
 
+    # During this untimed replay recording only, carry each raw row's origin
+    # through the ordinary executor. Row slicing, repeated times around a dose
+    # and pre-simulation follow exactly the same control flow as a normal run.
+    marker = ":opencor-replay-row:"
+    original_reader = model._reader
+    instance_reader = "_reader" in vars(model)
+    selections = model.selections
+    selections_given = model.selections_given
+    next_row = 0
+
+    def reader(selection: str) -> Any:
+        if selection == marker:
+            return lambda values: values[:, len(record.names)]
+        return original_reader(selection)
+
     def recorded(
         document: Any, changes: Sequence[tuple[str, str]], run: Any, settings: Any
     ) -> Any:
+        nonlocal next_row
         result = original(document, changes, run, settings)
         if id(document) not in positions:
             positions[id(document)] = len(record.documents)
@@ -171,43 +187,28 @@ def recording(record: Recording, model: Any) -> Generator[None]:
                     int(settings["maximum_number_of_steps"]),
                     float(settings["maximum_step"]),
                 ),
-                rows=np.asarray(result[0], dtype=float).copy(),
             )
         )
-        return result
+        rows = result[0]
+        if len(rows) != int(run.steps) + 1:
+            raise tasks.TaskError("unexpected number of OpenCOR integration rows")
+        origins = np.arange(next_row, next_row + len(rows))
+        next_row += len(rows)
+        return np.column_stack((rows, origins)), result[1]
 
-    model_opencor.run_document = recorded  # ty: ignore[invalid-assignment]
     try:
+        model._reader = reader
+        model.set_selections([*selections, marker])
+        model_opencor.run_document = recorded  # ty: ignore[invalid-assignment]
         yield
     finally:
         model_opencor.run_document = original
-
-
-def output_columns(names: Sequence[str]) -> list[str]:
-    """Get the columns of the output of the runs: the time, the run and every variable."""
-    return ["time", "run", *(f"v:{name}" for name in names)]
-
-
-def output_values(
-    rows_of_calls: Sequence[np.ndarray], steady: Sequence[bool]
-) -> np.ndarray:
-    """Get the rows of the output of the runs, a row per row of a run.
-
-    The time of a row is its variable of integration, the first variable of
-    a run of a time course; a steady state has none and its time is `NaN`.
-
-    Args:
-        rows_of_calls: the values of every variable of every row of every run.
-        steady: whether a run is of a steady state.
-    """
-    blocks = []
-    for k, (rows, flat) in enumerate(zip(rows_of_calls, steady, strict=True)):
-        block = np.empty((rows.shape[0], rows.shape[1] + 2))
-        block[:, 0] = np.nan if flat else rows[:, 0]
-        block[:, 1] = float(k)
-        block[:, 2:] = rows
-        blocks.append(block)
-    return np.vstack(blocks) if blocks else np.zeros((0, 2))
+        if instance_reader:
+            model._reader = original_reader
+        else:
+            vars(model).pop("_reader", None)
+        model.selections = selections
+        model.selections_given = selections_given
 
 
 def replay_text(record: Recording, measure: dict[str, Any], stem: str) -> str:
@@ -235,6 +236,12 @@ def replay_text(record: Recording, measure: dict[str, Any], stem: str) -> str:
             f"changes {len(call.changes)}",
             *(f"{name} {value}" for name, value in call.changes),
         ]
+    lines += [
+        f"selections {len(record.selections)}",
+        *(f"{op} {a} {b}" for op, a, b in record.selections),
+        f"rows {len(record.rows)}",
+        *(f"{call} {row} {float(time).hex()}" for call, row, time in record.rows),
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -399,8 +406,8 @@ def measure_python(
         timed: the timing of a function, the one of the other Python paths.
 
     Returns:
-        The measurement (`opencor`, `python`), whose output `timed` is the
-        output of every run of the timed simulation, and the replay, `None`
+        The measurement (`opencor`, `python`), whose output `timed` contains
+        the requested rows and selections, and the replay, `None`
         for a task the Python path did not simulate; the replay is written
         beside the measurement (`write_replay`).
     """
@@ -423,16 +430,31 @@ def measure_python(
         simulator = benchmark.simulator(
             benchmark.Engine.OPENCOR, **tasks.SETTINGS[tasks.TIMED]
         )
-        simulator.simulate(loaded, model.simulation)
+        expected = simulator.simulate(loaded, model.simulation)
+        columns = list(expected.columns)
+        if columns != task["selections"]:
+            raise tasks.TaskError(
+                "OpenCOR did not return the task's requested selections"
+            )
         record = Recording(documents=[], names=[], calls=[])
+        record.selections = [
+            ("time", 0, 0),
+            *(loaded.selection_indices(c) for c in columns[1:]),
+        ]
         with recording(record, loaded):
-            simulator.simulate(loaded, model.simulation)
-        output = outputs.encode(
-            output_columns(record.names),
-            output_values(
-                [c.rows for c in record.calls], [c.steady for c in record.calls]
-            ),
-        )
+            traced = simulator.simulate(loaded, model.simulation)
+        rows = np.asarray(expected.values)
+        trace = np.asarray(traced.values)
+        if not np.array_equal(trace[:, :-1].view(np.uint64), rows.view(np.uint64)):
+            raise tasks.TaskError("recording changed the OpenCOR simulation")
+        offsets = np.cumsum([0, *(c.steps + 1 for c in record.calls)])
+        for marker, time in zip(trace[:, -1], rows[:, 0], strict=True):
+            origin = int(marker)
+            if marker != origin or not 0 <= origin < offsets[-1]:
+                raise tasks.TaskError("output row has no corresponding OpenCOR run")
+            call = int(np.searchsorted(offsets, origin, side="right") - 1)
+            record.rows.append((call, int(origin - offsets[call]), float(time)))
+        output = outputs.encode(columns, rows)
         sbml = loaded.engine_sbml()
         cellml = loaded.loaded.cellml
         timings["load"] = timed(
@@ -449,7 +471,7 @@ def measure_python(
         ).stem
         replay = Replay(
             text=replay_text(record, task["measure"], stem)
-            + notes_text(task["sha256"], record.names, version or ""),
+            + notes_text(task["sha256"], columns, version or ""),
             documents=record.documents,
         )
         status = m.status(m.OK, outcome="ok")
@@ -657,14 +679,11 @@ def measure_cpp(
             warmups=measure["warmups"],
         ),
     }
-    steady = [
-        line.split()[5] == "1"
-        for line in replay.read_text(encoding="utf-8").splitlines()
-        if line.startswith("run ")
-    ]
-    output = outputs.encode(
-        output_columns(noted.names), output_values(result.calls, steady)
-    )
+    if noted.names != task["selections"] or len(result.calls) != 1:
+        raise tasks.TaskError(
+            "OpenCOR replay did not return the task's requested output"
+        )
+    output = outputs.encode(noted.names, result.calls[0])
     return _document(
         task, None, "cpp", m.status(m.OK, outcome="ok"), timings, output, result.version
     )

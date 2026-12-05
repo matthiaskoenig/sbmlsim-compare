@@ -14,8 +14,8 @@
 // instantiation, which compiles the model (`instantiate`, as `model_opencor.load_document`), and
 // the replay of every run of the timed simulation on the documents it loaded before
 // (`simulate`), as the other paths do: the median of rounds, each the median of its timed calls.
-// RESULT gets the version of the library, the time of every round and the values of every
-// variable of every row of every run, every number as a hexadecimal float, so the Python path
+// RESULT gets the version of the library, the time of every round and every
+// requested SBML selection in the output rows, in hexadecimal floating point, so the Python path
 // compares them bit for bit and writes the measurement.
 //
 // The exit code is 0 when the replay ran, 1 for a replay which cannot be read or a run libOpenCOR
@@ -41,7 +41,7 @@
 namespace {
 
 const char* const USAGE = "usage: sbmlsim-compare-opencor REPLAY RESULT";
-const char* const REPLAY_SCHEMA = "opencorreplay/1";
+const char* const REPLAY_SCHEMA = "opencorreplay/2";
 const char* const RESULT_SCHEMA = "opencorreplay-result/1";
 // the component of the CellML model sbml2cellml writes (`model_opencor.COMPONENT`)
 const char* const COMPONENT = "sbml";
@@ -49,8 +49,19 @@ const char* const COMPONENT = "sbml";
 // (`model_opencor.MODEL_DIRECTORY`), a path which does not exist
 const char* const MODEL_DIRECTORY = "/sbmlsim-compare-opencor";
 
+struct Selection {
+    std::string op;
+    size_t value, compartment;
+};
+
+struct Row {
+    size_t source, destination;
+    double time;
+};
+
 // A run of libOpenCOR of the Python path.
 struct Call {
+    std::vector<Row> rows;
     size_t document = 0;
     double start = 0.0;
     double end = 0.0;
@@ -69,6 +80,8 @@ struct Replay {
     size_t rounds = 0;
     std::vector<std::string> documents;
     std::vector<Call> calls;
+    std::vector<Selection> selections;
+    size_t rows = 0;
 };
 
 std::string next_line(std::istream& in, const char* what) {
@@ -166,6 +179,33 @@ Replay read_replay(const std::filesystem::path& path) {
         }
         replay.calls.push_back(std::move(call));
     }
+    std::istringstream selections(next_line(in, "selections"));
+    if (!(selections >> word >> count) || word != "selections" || count == 0) {
+        throw std::runtime_error("expected a non-empty selection list");
+    }
+    for (size_t k = 0; k < count; ++k) {
+        Selection selection;
+        std::istringstream line(next_line(in, "a selection"));
+        if (!(line >> selection.op >> selection.value >> selection.compartment) ||
+            (selection.op != "time" && selection.op != "=" && selection.op != "*" && selection.op != "/")) {
+            throw std::runtime_error("invalid selection");
+        }
+        replay.selections.push_back(selection);
+    }
+    std::istringstream rows(next_line(in, "rows"));
+    if (!(rows >> word >> replay.rows) || word != "rows") {
+        throw std::runtime_error("expected output rows");
+    }
+    for (size_t k = 0; k < replay.rows; ++k) {
+        size_t call, source;
+        std::string time;
+        std::istringstream line(next_line(in, "an output row"));
+        if (!(line >> call >> source >> time) || call >= replay.calls.size() ||
+            source > static_cast<size_t>(replay.calls[call].steps)) {
+            throw std::runtime_error("invalid output row");
+        }
+        replay.calls[call].rows.push_back({source, k, hex_double(time)});
+    }
     return replay;
 }
 
@@ -207,7 +247,8 @@ struct Values {
     std::vector<double> data;
 };
 
-Values run_document(const libOpenCOR::SedDocumentPtr& document, const Call& call) {
+void run_document(const libOpenCOR::SedDocumentPtr& document, const Call& call,
+                  const std::vector<Selection>& selections, Values& output) {
     const auto& model = document->models()[0];
     model->removeAllChanges();
     for (const auto& [name, value] : call.changes) {
@@ -230,6 +271,9 @@ Values run_document(const libOpenCOR::SedDocumentPtr& document, const Call& call
     raise_issues("instance", instance->issues());
     instance->run();
     raise_issues("run", instance->issues());
+    if (call.rows.empty()) {
+        return;
+    }
     const auto& task = instance->tasks()[0];
     std::vector<std::span<const double>> columns;
     if (!call.steady) {
@@ -247,20 +291,41 @@ Values run_document(const libOpenCOR::SedDocumentPtr& document, const Call& call
     for (size_t k = 0; k < task->computedConstantCount(); ++k) {
         columns.push_back(task->computedConstant(k));
     }
-    const size_t rows = call.steady ? 1 : static_cast<size_t>(call.steps) + 1;
-    const size_t output = static_cast<size_t>(call.steps) + 1;
-    Values values;
-    values.rows = output;
-    values.columns = columns.size();
-    values.data.resize(output * columns.size());
-    for (size_t c = 0; c < columns.size(); ++c) {
-        const auto& column = columns[c];
-        for (size_t r = 0; r < output; ++r) {
-            const size_t row = call.steady ? 0 : r;
-            values.data[r * columns.size() + c] = column.size() >= rows ? column[row] : column[0];
+    const size_t required = call.steady ? 1 : static_cast<size_t>(call.steps) + 1;
+    const auto selected_column = [&](size_t index) {
+        const auto column = columns.at(index);
+        if (column.empty() || (column.size() != 1 && column.size() < required)) {
+            throw std::runtime_error("OpenCOR returned an incomplete selected variable " +
+                                     std::to_string(index));
+        }
+        return column;
+    };
+    for (size_t c = 0; c < selections.size(); ++c) {
+        const auto& selection = selections[c];
+        const auto write_column = [&](auto value) {
+            for (const auto& row : call.rows) {
+                output.data[row.destination * selections.size() + c] = value(row);
+            }
+        };
+        if (selection.op == "time") {
+            write_column([](const Row& row) { return row.time; });
+            continue;
+        }
+        const auto a = selected_column(selection.value);
+        const auto read = [&](std::span<const double> variable, const Row& row) {
+            return variable[call.steady || variable.size() == 1 ? 0 : row.source];
+        };
+        if (selection.op == "=") {
+            write_column([&](const Row& row) { return read(a, row); });
+        } else {
+            const auto b = selected_column(selection.compartment);
+            if (selection.op == "*") {
+                write_column([&](const Row& row) { return read(a, row) * read(b, row); });
+            } else {
+                write_column([&](const Row& row) { return read(a, row) / read(b, row); });
+            }
         }
     }
-    return values;
 }
 
 double median(std::vector<double> values) {
@@ -318,25 +383,29 @@ int main(int argc, char** argv) {
             documents.push_back(load_document(cellml));
         }
         // the output of the runs, from a replay which is not timed
-        std::vector<Values> outputs;
-        for (const auto& call : replay.calls) {
-            outputs.push_back(run_document(documents[call.document], call));
-        }
+        const auto simulate_task = [&] {
+            Values result;
+            result.rows = replay.rows;
+            result.columns = replay.selections.size();
+            result.data.resize(result.rows * result.columns);
+            for (const auto& call : replay.calls) {
+                run_document(documents[call.document], call, replay.selections, result);
+            }
+            return result;
+        };
+        const auto output = simulate_task();
         const auto instantiate = rounds(replay.repetitions, 0, replay.rounds,
                                         [&] { load_document(replay.documents[0]); });
-        const auto simulate = rounds(replay.repetitions, replay.warmups, replay.rounds, [&] {
-            for (const auto& call : replay.calls) {
-                run_document(documents[call.document], call);
-            }
-        });
+        const auto simulate = rounds(replay.repetitions, replay.warmups, replay.rounds,
+                                     [&] { simulate_task(); });
         std::ofstream out(argv[2]);
         out << RESULT_SCHEMA << '\n';
         out << "version " << libOpenCOR::versionString() << '\n';
         write_rounds(out, "instantiate", instantiate);
         write_rounds(out, "simulate", simulate);
-        for (size_t k = 0; k < outputs.size(); ++k) {
-            const auto& values = outputs[k];
-            out << "call " << k << ' ' << values.rows << ' ' << values.columns << '\n';
+        {
+            const auto& values = output;
+            out << "call 0 " << values.rows << ' ' << values.columns << '\n';
             for (size_t r = 0; r < values.rows; ++r) {
                 for (size_t c = 0; c < values.columns; ++c) {
                     out << (c ? " " : "") << hexadecimal(values.data[r * values.columns + c]);

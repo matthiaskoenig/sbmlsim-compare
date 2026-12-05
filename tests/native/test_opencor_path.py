@@ -33,7 +33,6 @@ def _record() -> opencor_path.Recording:
                 steps=1,
                 steady=False,
                 solver=(1e-10, 1.0e-12 / 3, 20000, 0.0),
-                rows=np.array([[0.0, 2.0, 0.3], [0.5, 1.0 / 3, 0.3]]),
             ),
             opencor_path.Call(
                 document=1,
@@ -43,10 +42,45 @@ def _record() -> opencor_path.Recording:
                 steps=2,
                 steady=False,
                 solver=(1e-10, 1.0e-12 / 3, 20000, 0.0),
-                rows=np.array([[0.5, 1.0, 2.0], [1.0, 0.5, 2.0], [1.5, 0.25, 2.0]]),
             ),
         ],
     )
+
+
+def test_failed_recording_setup_restores_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from sbmlsim_compare.model import model_opencor
+
+    def original_reader(selection: str) -> str:
+        return selection
+
+    model = SimpleNamespace(
+        loaded=SimpleNamespace(names=["time"], cellml="<model/>"),
+        _reader=original_reader,
+        selections=["time"],
+        selections_given=False,
+    )
+
+    def set_selections(selections: list[str]) -> None:
+        model.selections = selections
+        model.selections_given = True
+        if selections != ["time"]:
+            raise ValueError("invalid test selection")
+
+    monkeypatch.setattr(model, "set_selections", set_selections, raising=False)
+    original_run = model_opencor.run_document
+    with (
+        pytest.raises(ValueError, match="invalid test selection"),
+        opencor_path.recording(opencor_path.Recording([], [], []), model),
+    ):
+        pytest.fail("recording setup should have failed")
+    assert model._reader is original_reader
+    assert model.selections == ["time"]
+    assert not model.selections_given
+    assert model_opencor.run_document is original_run
 
 
 def test_a_replay_writes_every_number_exactly() -> None:
@@ -104,19 +138,19 @@ def test_the_result_of_the_harness_is_read_bit_for_bit() -> None:
         opencor_path.read_result("another\n")
 
 
-def test_the_output_of_the_runs_is_one_row_per_row_of_a_run() -> None:
+def test_replay_preserves_both_sides_of_a_change_and_species_units() -> None:
     record = _record()
-    values = opencor_path.output_values([c.rows for c in record.calls], [False, True])
-    assert values.shape == (5, 5)
-    assert values[:, 1].tolist() == [0.0, 0.0, 1.0, 1.0, 1.0]
-    assert values[1].tolist() == [0.5, 0.0, 0.5, 1.0 / 3, 0.3]
-    # a steady state has no time
-    assert all(math.isnan(v) for v in values[2:, 0])
-    assert opencor_path.output_columns(["time", "A"]) == [
-        "time",
-        "run",
-        "v:time",
-        "v:A",
+    record.selections = [("time", 0, 0), ("*", 1, 2), ("/", 1, 2)]
+    record.rows = [(0, 1, 0.5), (1, 0, 0.5)]
+    lines = opencor_path.replay_text(record, MEASURE, "demo").splitlines()
+    assert lines[-7:] == [
+        "selections 3",
+        "time 0 0",
+        "* 1 2",
+        "/ 1 2",
+        "rows 2",
+        f"0 1 {(0.5).hex()}",
+        f"1 0 {(0.5).hex()}",
     ]
 
 
@@ -142,11 +176,7 @@ def _pair(**changes: Any) -> list[dict[str, Any]]:
     task = tasks.read_task(
         DATA / "tasks" / "benchmark" / "repressilator" / tasks.TASK_FILE
     )
-    record = _record()
-    output = outputs.encode(
-        opencor_path.output_columns(record.names),
-        opencor_path.output_values([c.rows for c in record.calls], [False, False]),
-    )
+    output = outputs.encode(["time", "A", "k"], np.array([[0, 2, 0.3], [0.5, 1, 0.3]]))
     status = m.status(m.OK, outcome="ok")
     python = opencor_path._document(
         task, None, "python", status, {}, output, "2.20261202.0"
@@ -193,7 +223,7 @@ def test_the_check_compares_the_cpp_path_of_opencor_with_its_python_path() -> No
 def test_one_bit_of_the_cpp_path_of_opencor_is_a_finding() -> None:
     python, cpp = _pair()
     values = cpp["outputs"]["timed"]["values"]
-    values[1][3] = float(np.nextafter(values[1][3], math.inf))
+    values[1][1] = float(np.nextafter(values[1][1], math.inf))
     result = check.check([python, cpp], paths=["python", "cpp"], engines=["opencor"])
     assert _opencor_row(result).outcome == "differs"
     assert not result.passed
@@ -270,6 +300,11 @@ def test_the_cpp_path_of_opencor_is_its_python_path_bit_for_bit(tmp_path: Path) 
         m.file_of(next(d for d in documents if d["path"] == "cpp"), out).read_text()
     )
     assert set(cpp["timings"]) == {"instantiate", "simulate"}
+    columns, values = outputs.decode(cpp["outputs"]["timed"])
+    task = tasks.read_task(tasks.task_files(directory)[0])
+    assert list(columns) == task["selections"]
+    assert values.shape == (101, len(columns))
+    assert any(f"[{column}]" in columns for column in columns)
 
 
 def test_an_event_task_is_skipped_even_with_a_matching_replay(
@@ -315,3 +350,45 @@ def test_an_event_task_is_skipped_even_with_a_matching_replay(
         assert "outputs" not in doc
     result = check.check([python, cpp], paths=["cpp"], engines=["opencor"])
     assert _opencor_row(result).outcome == "not_compared"
+
+
+@pytest.mark.network
+@pytest.mark.skipif(
+    backends.missing("opencor") is not None, reason="requires libOpenCOR"
+)
+def test_native_selections_across_a_change_on_an_irregular_grid(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from sbmlsim.simulation import Change, Simulation
+
+    model = replace(
+        tasks.benchmark_models(["demo"])[0],
+        simulation=Simulation(
+            start=0.25,
+            end=9.0,
+            times=[1.0, 2.5, 4.0, 9.0],
+            changes=[Change([4.0], {"[c__A]": 2.0})],
+        ),
+        selections=("time", "[c__A]", "c__A", "c"),
+        measure=tasks.Measure(1, 0, 1),
+    )
+    built = tasks.build_task(model, "benchmark", "test")
+    path = tasks.write_task(built.task, built.sbml, tmp_path, built.roadrunner.sbml)
+    python, replay = opencor_path.measure_python(built.task, model, lambda *args: {})
+    assert replay is not None, python["status"]
+    output = tmp_path / "results"
+    opencor_path.write_replay(
+        replay, opencor_path.replay_file("benchmark", model.id, output)
+    )
+    libraries = Path(
+        os.environ.get("SBMLSIM_COMPARE_OPENCOR_LIBRARIES", tmp_path / "lib")
+    )
+    harness = opencor_path.prepare_harness(libraries, tmp_path / "build")
+    cpp = opencor_path.measure_cpp(path, output, harness)
+    names, native = outputs.decode(cpp["outputs"]["timed"])
+    _, reference = outputs.decode(python["outputs"]["timed"])
+    assert names == model.selections
+    np.testing.assert_array_equal(native.view(np.uint64), reference.view(np.uint64))
+    np.testing.assert_array_equal(native[:, 0], [1, 2.5, 4, 4, 9])
+    np.testing.assert_array_equal(native[2:4, 1], [0, 2])
+    np.testing.assert_array_equal(native[:, 2], native[:, 1] * native[:, 3])
