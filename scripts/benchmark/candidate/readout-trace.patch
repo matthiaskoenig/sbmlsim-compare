@@ -1,0 +1,10 @@
+--- a/crates/engine/src/segments.rs
++++ b/crates/engine/src/segments.rs
+@@ -557,6 +557,7 @@
+         if self.rows == 0 {
+             return Ok(());
+         }
++        eprintln!("profile-batch-rows {}", self.rows);
+         let times = &times_before[times_before.len() - self.rows..];
+         let k = recorder.mask.len();
+         let selected = &mut self.selections[..k * self.rows];

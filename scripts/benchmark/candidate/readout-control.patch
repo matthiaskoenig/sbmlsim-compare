@@ -1,0 +1,16 @@
+--- a/crates/host/src/native.rs
++++ b/crates/host/src/native.rs
+@@ -323,7 +323,12 @@
+         };
+     let functions = Functions {
+         selections_batch,
+-        batch_capacity,
++        // Profiling build only. Resolve the control once at instantiation.
++        batch_capacity: match std::env::var("SBMLSIM_PROFILE_READOUT").as_deref() {
++            Ok("scalar") => 0,
++            Ok("batch") => batch_capacity,
++            _ => anyhow::bail!("set SBMLSIM_PROFILE_READOUT to scalar or batch"),
++        },
+         defaults: defaults.typed(&store)?,
+         init: init.typed(&store)?,
+         rhs: rhs.typed(&store)?,
