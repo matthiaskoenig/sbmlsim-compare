@@ -24,7 +24,7 @@ on:
       scope:
         description: Measurements to run
         type: choice
-        options: [full, biomodels-python, runner-smoke]
+        options: [full, biomodels-python, runner-smoke, native-profile]
         default: full
       base-run:
         description: Published full corpora run ID supplying unchanged measurements for biomodels-python
@@ -75,7 +75,7 @@ jobs:
     - name: Resolve approved sbmlsim source
       id: source
       env:
-        REF: ${{ inputs.sbmlsim-branch || 'develop' }}
+        REF: ${{ inputs.scope == 'native-profile' && '0.69.7' || inputs.sbmlsim-branch || 'develop' }}
       run: |
         sha=$(scripts/benchmark/runner/resolve-source.sh "$REF")
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -100,13 +100,13 @@ jobs:
         fi
         echo "valid=true" >> "$GITHUB_OUTPUT"
     - name: Set up uv and python
-      if: ${{ inputs.scope != 'runner-smoke' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
         cache-suffix: corpora-base
     - name: Resolve the newest versions
-      if: ${{ inputs.scope != 'runner-smoke' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
       env:
         SBMLSIM_SHA: ${{ steps.source.outputs.sha }}
       # the versions of the corpus jobs, whose sbmlsim converts the PEtab
@@ -116,11 +116,11 @@ jobs:
         uv lock --upgrade
         uv sync --extra dev
     - name: The key of the corpora
-      if: ${{ inputs.scope != 'runner-smoke' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
       id: key
       run: echo "key=corpora-${{ inputs.scope == 'biomodels-python' && 'biomodels-' || '' }}${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels*.json') }}" >> "$GITHUB_OUTPUT"
     - name: Restore the corpora
-      if: ${{ inputs.scope != 'runner-smoke' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
       id: restore
       uses: actions/cache/restore@v4
       with:
@@ -135,7 +135,7 @@ jobs:
         key: ${{ inputs.input-cache-key }}
         fail-on-cache-miss: true
     - name: Download the corpora
-      if: ${{ inputs.scope != 'runner-smoke' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
       id: download
       run: uv run --no-sync python -m sbmlsim_compare fetch ${{ inputs.scope == 'biomodels-python' && 'biomodels' || 'sbml-testsuite petab-testsuite petab-benchmark biomodels' }}
     - name: Save the corpora
@@ -151,12 +151,12 @@ jobs:
         path: ~/.cache/sbmlsim-compare
         key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}
     - name: Pack the fetched inputs for the private runner slots
-      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && steps.validate.outputs.valid == 'true' }}
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && steps.validate.outputs.valid == 'true' }}
       run: |
         mkdir -p ~/.cache/sbmlsim-compare
         tar --zstd -cf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C ~/.cache/sbmlsim-compare .
     - name: Share the inputs of this run
-      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && steps.validate.outputs.valid == 'true' }}
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && steps.validate.outputs.valid == 'true' }}
       uses: actions/upload-artifact@v7
       with:
         name: corpora-inputs
@@ -169,7 +169,7 @@ jobs:
     name: ${{ matrix.corpus }} (${{ matrix.name }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     needs: fetch
     # also after a fetch which failed: a job downloads what the cache lacks
-    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'native-profile' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: hu-gpu-corpora
     # a full run of AMICI on the SBML Test Suite compiles about 1100 models
     # from cold, about an hour on four cores of a workstation; the AMICI rows
@@ -304,7 +304,7 @@ jobs:
     # also after a shard which failed, whose missing entries this job names
     name: biomodels (amici, every shard)
     needs: corpus
-    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && needs.corpus.result != 'skipped' }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && needs.corpus.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -335,7 +335,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: ${{ fromJSON(inputs.scope == 'runner-smoke' && '["benchmark"]' || '["benchmark","dosing","complex-models","biomodels"]') }}
+        corpus: ${{ fromJSON(inputs.scope == 'native-profile' && '["biomodels"]' || inputs.scope == 'runner-smoke' && '["benchmark"]' || '["benchmark","dosing","complex-models","biomodels"]') }}
     defaults:
       run:
         # bash with pipefail: a failure piped through `tee` fails the step
@@ -354,7 +354,11 @@ jobs:
         python-version: "3.14"
         cache: "false"
         cache-suffix: corpora-base
+    - name: Install the release profile environment
+      if: ${{ inputs.scope == 'native-profile' }}
+      run: uv sync --frozen --extra dev
     - name: Resolve the newest versions
+      if: ${{ inputs.scope != 'native-profile' }}
       env:
         SBMLSIM_SHA: ${{ needs.fetch.outputs.source }}
       run: |
@@ -383,6 +387,7 @@ jobs:
         cargo build --release --locked
         echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR" >> "$GITHUB_ENV"
     - name: Find the commit of the installed libroadrunner
+      if: ${{ inputs.scope != 'native-profile' }}
       # the C++ path builds the commit of the wheel the Python path of roadrunner
       # installed, so both run one build; the build is kept outside of the cache
       # of the corpora, an entry per commit
@@ -393,6 +398,7 @@ jobs:
         echo "ROADRUNNER_COMMIT=$commit" >> "$GITHUB_ENV"
         echo "ROADRUNNER_WORKSPACE=$XDG_CACHE_HOME/roadrunner/${{ hashFiles('native/cpp/build_roadrunner.sh') }}/$commit" >> "$GITHUB_ENV"
     - name: Build libroadrunner and the C++ path
+      if: ${{ inputs.scope != 'native-profile' }}
       # build_roadrunner.sh clones nothing when the cache holds the commit
       run: |
         native/cpp/build_roadrunner.sh -c "$ROADRUNNER_COMMIT" -w "$ROADRUNNER_WORKSPACE"
@@ -406,18 +412,34 @@ jobs:
         SBMLSIM_COMPARE_CPP: ${{ github.workspace }}/native/cpp/build/sbmlsim-compare-cpp
       run: uv run --no-sync pytest -n 0 tests/native/test_cpp_harness.py
     - name: Download the inputs from this workflow run
-      if: ${{ inputs.scope != 'runner-smoke' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
       uses: actions/download-artifact@v8
       with:
         name: corpora-inputs
         path: ${{ runner.temp }}
     - name: Unpack the inputs in the job directory
-      if: ${{ inputs.scope != 'runner-smoke' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
       run: |
         mkdir "$RUNNER_TEMP/corpora-inputs"
         tar --zstd -xf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C "$RUNNER_TEMP/corpora-inputs"
         echo "SBMLSIM_COMPARE_CACHE=$RUNNER_TEMP/corpora-inputs" >> "$GITHUB_ENV"
+    - name: Profile matched Core and OpenCOR requests
+      if: ${{ inputs.scope == 'native-profile' }}
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: uv run --no-sync python scripts/benchmark/native-profile.py profile
+    - name: Upload the native profile
+      if: ${{ always() && inputs.scope == 'native-profile' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: native-profile
+        path: |
+          profile
+          uv.lock
+          native/rust/Cargo.lock
+        if-no-files-found: error
     - name: Run the native benchmark
+      if: ${{ inputs.scope != 'native-profile' }}
       env:
         # the request of the release to the API of GitHub, see fetch_libopencor.sh
         GITHUB_TOKEN: ${{ github.token }}
@@ -433,7 +455,7 @@ jobs:
           --libraries "$XDG_CACHE_HOME/libopencor-cpp" --build "$RUNNER_TEMP/opencor-build"
     - name: Check that the paths agree
       # also after a path which failed, whose models the check names
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && inputs.scope != 'native-profile' }}
       run: |
         # the directory of the results is missing when every path failed
         mkdir -p results
@@ -443,7 +465,7 @@ jobs:
           --engines core roadrunner opencor --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
-      if: ${{ always() }}
+      if: ${{ always() && inputs.scope != 'native-profile' }}
       uses: actions/upload-artifact@v7
       with:
         name: measurements-native-${{ matrix.corpus }}
@@ -459,7 +481,7 @@ jobs:
     # failed, as long as the run was not cancelled
     name: publish
     needs: [corpus, native, fetch]
-    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # one publication of the branch `results` at a time, with the one of the benchmark

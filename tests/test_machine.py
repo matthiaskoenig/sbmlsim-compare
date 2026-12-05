@@ -329,6 +329,7 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     assert {r["shard"] for r in bio if r["name"] == "amici"} == {
         f"{i}/8" for i in range(1, 9)
     }
+    assert selection("native-profile") == []
     [smoke] = selection("runner-smoke")
     assert smoke["corpus"] == "complex-models"
     assert set(smoke["engines"].split()) == {
@@ -342,6 +343,20 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     for job in ("publish", "shards"):
         assert "inputs.scope != 'runner-smoke'" in jobs[job]["if"]
     assert "needs.publish.result == 'success'" in jobs["pages"]["if"]
+    for job in ("corpus", "shards", "publish"):
+        assert "inputs.scope != 'native-profile'" in jobs[job]["if"]
+    assert jobs["native"]["runs-on"] == "hu-gpu-corpora"
+    assert (
+        """'native-profile' && '["biomodels"]'"""
+        in jobs["native"]["strategy"]["matrix"]["corpus"]
+    )
+    steps = {step["name"]: step for step in jobs["native"]["steps"] if "name" in step}
+    for name in (
+        "Run the native benchmark",
+        "Check that the paths agree",
+        "Upload the measurements",
+    ):
+        assert "inputs.scope != 'native-profile'" in steps[name]["if"]
 
 
 def test_source_resolver_rejects_an_arbitrary_ref_before_git_or_http(
