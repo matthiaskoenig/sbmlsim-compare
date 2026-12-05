@@ -113,6 +113,7 @@ export function rowsOf(summary) {
     row.key = model.key;
     row.timecourses = model.timecourses;
     row.size = model.size ?? null;
+    if ("cluster" in model) row.cluster = model.cluster;
     // a measurement which ran without an outcome of its corpus (the Python benchmark of the
     // engines, published before its result was the one of its agreements) passes when every
     // agreement it carries passed

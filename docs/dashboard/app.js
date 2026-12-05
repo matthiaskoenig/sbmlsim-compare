@@ -79,6 +79,7 @@ import {
   timeOf,
   withPhases,
 } from "./timings.js";
+import { timingSpread, uncertaintyPanel } from "./uncertainty.js";
 
 /** Where the published results are, relative to the page. */
 const RESULTS = new URL("../results/", document.baseURI);
@@ -1219,6 +1220,7 @@ async function renderTimings() {
     </div>
     <p class="phase-na hero-note" id="t-hero-na"></p>
     <section class="selected" id="t-selected" hidden aria-live="polite"></section>
+    ${uncertaintyPanel(chosen.rows, phase, state.paths, groups, hidden, currentTheme())}
     <section class="t-stats" aria-labelledby="t-stats-heading">
       <h2 class="section-title" id="t-stats-heading">${escape(phaseTitle)} per engine and path <span class="count count-wrap">relative to ${escape(refLabel)}, ${escape(corpusName)}</span></h2>
       ${statsTable(comparison, view)}
@@ -1395,7 +1397,7 @@ function agreementLines(m) {
 
 function timingLines(m) {
   return Object.entries(m.timings ?? {})
-    .map(([phase, t]) => `<div>${escape(phase.replaceAll("_", " "))}: ${escape(formatSeconds(t.median))}${t.rounds?.length > 1 ? ` <span class="count">(${t.rounds.length} rounds)</span>` : ""}</div>`)
+    .map(([phase, t]) => `<div class="timing-measurement">${escape(phase.replaceAll("_", " "))}: ${escape(formatSeconds(t.median))}${timingSpread(t)}</div>`)
     .join("");
 }
 

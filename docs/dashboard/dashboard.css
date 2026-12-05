@@ -1151,6 +1151,31 @@ input:disabled,
   margin-top: 18px;
 }
 
+.uncertainty-panel {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.uncertainty-panel > .fig-sub { margin-bottom: 12px; }
+.uncertainty-table { min-width: 1030px; }
+.uncertainty-table th[scope="row"] { font-weight: 600; }
+.uncertainty-table td { vertical-align: middle; }
+.uncertainty-table .sub { display: block; color: var(--ink-2); font-size: 12px; margin-top: 3px; }
+.uncertainty-glyph { display: block; width: 200px; height: 32px; }
+.uncertainty-iqr { stroke: currentColor; stroke-width: 9; opacity: 0.22; }
+.uncertainty-ci { fill: none; stroke: currentColor; stroke-width: 1.7; }
+.uncertainty-reference { stroke: var(--axis); stroke-width: 1; stroke-dasharray: 2 3; }
+.uncertainty-result { display: inline-block; border-radius: 4px; padding: 4px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.uncertainty-result.good { color: var(--good); background: var(--good-bg); }
+.uncertainty-result.serious { color: var(--serious); background: var(--serious-bg); }
+.uncertainty-result.neutral { color: var(--neutral); background: var(--neutral-bg); }
+.uncertainty-methods { margin-top: 12px; font-size: 13px; }
+.uncertainty-methods p { max-width: 100ch; line-height: 1.55; }
+.timing-measurement + .timing-measurement { margin-top: 9px; }
+.round-spread { display: block; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+
 .table.compact td,
 .table.compact th {
   padding-top: 6px;
