@@ -1,7 +1,6 @@
 """Measure the same admitted binary in alternating scalar and batch processes."""
 
 import json
-import math
 import os
 import platform
 import runpy
@@ -18,39 +17,8 @@ PROFILE = runpy.run_path(str(HERE.parent / "native-profile.py"))
 PAIRS = 12
 
 
-def summarize(ratios):
-    """Report a distribution-free paired median interval and exact two-sided sign test."""
-    ordered = sorted(ratios)
-    n = len(ordered)
-    k = max(
-        i
-        for i in range(1, n // 2 + 1)
-        if 2 * sum(math.comb(n, j) for j in range(i)) / 2**n <= 0.05
-    )
-    wins = sum(r > 1 for r in ratios)
-    non_ties = wins + sum(r < 1 for r in ratios)
-    p = min(
-        1.0,
-        2
-        * sum(math.comb(non_ties, i) for i in range(min(wins, non_ties - wins) + 1))
-        / 2**non_ties,
-    )
-    return {
-        "median": statistics.median(ratios),
-        "ci": [ordered[k - 1], ordered[-k]],
-        "wins": wins,
-        "pairs": n,
-        "sign_p": p,
-    }
-
-
-def adjust(results):
-    """Adjust two-sided sign probabilities over every admitted model."""
-    ranked = sorted(results.values(), key=lambda r: r["sign_p"])
-    previous = 0.0
-    for i, row in enumerate(ranked):
-        previous = max(previous, min(1.0, (len(ranked) - i) * row["sign_p"]))
-        row["holm_p"] = previous
+summarize = PROFILE["summarize"]
+adjust = PROFILE["adjust"]
 
 
 def trace_rows(log):

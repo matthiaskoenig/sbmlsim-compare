@@ -64,6 +64,8 @@ def test_trace_counts_only_phase_outputs_and_accepts_inactive_controls():
 
 
 def test_distribution_free_confidence_and_holm_family():
+    assert MEASURE["summarize"] is MEASURE["PROFILE"]["summarize"]
+    assert MEASURE["adjust"] is MEASURE["PROFILE"]["adjust"]
     result = MEASURE["summarize"](list(range(2, 14)))
     assert result["ci"] == [4, 11] and result["median"] == 7.5
     assert result["sign_p"] == 2 / 2**12

@@ -4,6 +4,7 @@ import itertools
 import json
 import runpy
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -116,3 +117,45 @@ def test_jacobian_variant_round_trips_every_named_model_input(tmp_path):
             assert (target.parent / record["file"]).read_bytes() == (
                 path.parent / record["file"]
             ).read_bytes()
+
+
+def test_released_panel_reports_paired_ratios_and_balanced_orders():
+    paths = ["first", "second"]
+    records = [
+        {
+            "model": model,
+            "block": i + 1,
+            "order": PROFILE["order"](i, j),
+            "opencor_over_core": 2 if model == "first" else 1,
+        }
+        for i in range(12)
+        for j, model in enumerate(paths)
+    ]
+    summarize = PROFILE["released_summary"]
+    result = summarize(records, paths)
+    assert result["first"]["median"] == 2
+    assert result["first"]["ci"] == [2, 2]
+    assert result["first"]["holm_p"] == 4 / 4096
+    assert result["second"]["holm_p"] == 1
+    with pytest.raises(ValueError, match="Incomplete"):
+        summarize(records[:-1], paths)
+    records[-1]["order"] = PROFILE["order"](10, 1)
+    with pytest.raises(ValueError, match="unbalanced"):
+        summarize(records, paths)
+
+
+def test_released_panel_requires_every_strict_cross_engine_agreement():
+    row = SimpleNamespace(
+        model="model",
+        engine="opencor",
+        path="cpp",
+        against="core python",
+        core_outcome="pass",
+    )
+    checks = SimpleNamespace(rows=[row])
+    PROFILE["strict_panel"](checks, ["model"])
+    with pytest.raises(ValueError, match="strict"):
+        PROFILE["strict_panel"](checks, ["other"])
+    row.core_outcome = "differs"
+    with pytest.raises(ValueError, match="strict"):
+        PROFILE["strict_panel"](checks, ["model"])
