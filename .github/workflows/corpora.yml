@@ -24,7 +24,7 @@ on:
       scope:
         description: Measurements to run
         type: choice
-        options: [full, biomodels-python]
+        options: [full, biomodels-python, runner-smoke]
         default: full
       base-run:
         description: Published full corpora run ID supplying unchanged measurements for biomodels-python
@@ -33,7 +33,7 @@ on:
         description: Optional exact trusted corpora cache key for biomodels-python
         type: string
       sbmlsim-branch:
-        description: the branch of sbmlsim the run follows
+        description: sbmlsim main, develop or a published release tag
         required: false
         default: develop
 
@@ -43,11 +43,6 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  # sbmlsim without engines is released (0.61.0 and later) and its branch
-  # `feat/engine-removal` is gone: the runs follow `develop`
-  SBMLSIM_BRANCH: ${{ inputs.sbmlsim-branch || 'develop' }}
 
 jobs:
   fetch:
@@ -66,10 +61,24 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
       valid: ${{ steps.validate.outputs.valid }}
+      source: ${{ steps.source.outputs.sha }}
+      matrix: ${{ steps.matrix.outputs.jobs }}
     steps:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false
+    - name: Select corpus measurement jobs
+      id: matrix
+      env:
+        SCOPE: ${{ inputs.scope }}
+      run: echo "jobs=$(python3 scripts/benchmark/runner/corpus-matrix.py "$SCOPE")" >> "$GITHUB_OUTPUT"
+    - name: Resolve approved sbmlsim source
+      id: source
+      env:
+        REF: ${{ inputs.sbmlsim-branch || 'develop' }}
+      run: |
+        sha=$(scripts/benchmark/runner/resolve-source.sh "$REF")
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
     - name: Validate the refresh inputs
       id: validate
       env:
@@ -91,21 +100,27 @@ jobs:
         fi
         echo "valid=true" >> "$GITHUB_OUTPUT"
     - name: Set up uv and python
+      if: ${{ inputs.scope != 'runner-smoke' }}
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
         cache-suffix: corpora-base
     - name: Resolve the newest versions
+      if: ${{ inputs.scope != 'runner-smoke' }}
+      env:
+        SBMLSIM_SHA: ${{ steps.source.outputs.sha }}
       # the versions of the corpus jobs, whose sbmlsim converts the PEtab
       # benchmark collection into the cache
       run: |
-        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_BRANCH}"
+        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_SHA}"
         uv lock --upgrade
         uv sync --extra dev
     - name: The key of the corpora
+      if: ${{ inputs.scope != 'runner-smoke' }}
       id: key
       run: echo "key=corpora-${{ inputs.scope == 'biomodels-python' && 'biomodels-' || '' }}${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels*.json') }}" >> "$GITHUB_OUTPUT"
     - name: Restore the corpora
+      if: ${{ inputs.scope != 'runner-smoke' }}
       id: restore
       uses: actions/cache/restore@v4
       with:
@@ -120,6 +135,7 @@ jobs:
         key: ${{ inputs.input-cache-key }}
         fail-on-cache-miss: true
     - name: Download the corpora
+      if: ${{ inputs.scope != 'runner-smoke' }}
       id: download
       run: uv run --no-sync python -m sbmlsim_compare fetch ${{ inputs.scope == 'biomodels-python' && 'biomodels' || 'sbml-testsuite petab-testsuite petab-benchmark biomodels' }}
     - name: Save the corpora
@@ -134,13 +150,27 @@ jobs:
       with:
         path: ~/.cache/sbmlsim-compare
         key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}
+    - name: Pack the fetched inputs for the private runner slots
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && steps.validate.outputs.valid == 'true' }}
+      run: |
+        mkdir -p ~/.cache/sbmlsim-compare
+        tar --zstd -cf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C ~/.cache/sbmlsim-compare .
+    - name: Share the inputs of this run
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && steps.validate.outputs.valid == 'true' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: corpora-inputs
+        path: ${{ runner.temp }}/corpora-inputs.tar.zst
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 1
 
   corpus:
     name: ${{ matrix.corpus }} (${{ matrix.name }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     needs: fetch
     # also after a fetch which failed: a job downloads what the cache lacks
-    if: ${{ !cancelled() && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
-    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    runs-on: hu-gpu-corpora
     # a full run of AMICI on the SBML Test Suite compiles about 1100 models
     # from cold, about an hour on four cores of a workstation; the AMICI rows
     # get six hours, the others three
@@ -148,167 +178,77 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: ${{ fromJSON(inputs.scope == 'biomodels-python' && '["biomodels"]' || '["sbml-testsuite","petab-testsuite","petab-benchmark","biomodels","complex-models"]') }}
-        name: [core roadrunner copasi, amici, opencor]
-        exclude:
-          # AMICI compiles every entry of BioModels from cold, about 3 hours on
-          # eight workers of a workstation: eight shards of an eighth each, with
-          # two workers each (`workers`), since four workers compiling AMICI
-          # models exhausted the memory of a hosted runner (16 GB), which was
-          # shut down
-          - corpus: biomodels
-            name: amici
-        include:
-          - corpus: biomodels
-            name: amici
-            shard: 1/8
-            part: 1
-            engines: core amici
-            checked: amici
-            extras: --extra dev --extra amici
-            workers: 2
-          - corpus: biomodels
-            name: amici
-            shard: 2/8
-            part: 2
-            engines: core amici
-            checked: amici
-            extras: --extra dev --extra amici
-            workers: 2
-          - corpus: biomodels
-            name: amici
-            shard: 3/8
-            part: 3
-            engines: core amici
-            checked: amici
-            extras: --extra dev --extra amici
-            workers: 2
-          - corpus: biomodels
-            name: amici
-            shard: 4/8
-            part: 4
-            engines: core amici
-            checked: amici
-            extras: --extra dev --extra amici
-            workers: 2
-          - corpus: biomodels
-            name: amici
-            shard: 5/8
-            part: 5
-            engines: core amici
-            checked: amici
-            extras: --extra dev --extra amici
-            workers: 2
-          - corpus: biomodels
-            name: amici
-            shard: 6/8
-            part: 6
-            engines: core amici
-            checked: amici
-            extras: --extra dev --extra amici
-            workers: 2
-          - corpus: biomodels
-            name: amici
-            shard: 7/8
-            part: 7
-            engines: core amici
-            checked: amici
-            extras: --extra dev --extra amici
-            workers: 2
-          - corpus: biomodels
-            name: amici
-            shard: 8/8
-            part: 8
-            engines: core amici
-            checked: amici
-            extras: --extra dev --extra amici
-            workers: 2
-          # the core runs in both rows, every other engine is compared with
-          # its result in the same process; its baseline is checked in the
-          # first row only (`checked`)
-          - name: core roadrunner copasi
-            engines: core roadrunner copasi
-            checked: core roadrunner copasi
-            extras: --extra dev
-          # OpenCOR converts a model to CellML and compiles it when it loads
-          # it, in seconds and without a cache, so a corpus is one job
-          - name: opencor
-            engines: core opencor
-            checked: opencor
-            extras: --extra dev
+        include: ${{ fromJSON(needs.fetch.outputs.matrix) }}
     steps:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false
-    - name: Install the build requirements of AMICI
-      if: ${{ matrix.name == 'amici' }}
-      run: sudo apt-get update && sudo apt-get install -y build-essential libopenblas-dev libhdf5-dev
+    - name: Verify the build requirements of AMICI
+      if: ${{ matrix.name == 'amici' || inputs.scope == 'runner-smoke' }}
+      run: |
+        command -v c++
+        command -v make
+        pkg-config --exists openblas hdf5
     - name: Set up uv and python
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
+        cache: "false"
         cache-suffix: corpora-${{ matrix.name == 'amici' && 'amici' || 'base' }}
     - name: Resolve the newest versions
+      env:
+        SBMLSIM_SHA: ${{ needs.fetch.outputs.source }}
       # `uv add` replaces the pinned commit of the source of sbmlsim with the
       # head of the branch (`rev = "<branch>"`), which the lock then resolves
       run: |
-        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_BRANCH}"
+        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_SHA}"
         uv lock --upgrade
         uv sync ${{ matrix.extras || '--extra dev --extra amici' }}
-    - name: Restore the corpora
-      # the download of the job `fetch`, which no job saves again
-      uses: actions/cache/restore@v4
+    - name: Download the inputs from this workflow run
+      if: ${{ inputs.scope != 'runner-smoke' }}
+      uses: actions/download-artifact@v8
       with:
-        path: ~/.cache/sbmlsim-compare
-        key: ${{ needs.fetch.outputs.key || 'corpora-none' }}
-        restore-keys: ${{ needs.fetch.outputs.key || 'corpora-none' }}-partial-
+        name: corpora-inputs
+        path: ${{ runner.temp }}
+    - name: Unpack the inputs in the job directory
+      if: ${{ inputs.scope != 'runner-smoke' }}
+      run: |
+        mkdir "$RUNNER_TEMP/corpora-inputs"
+        tar --zstd -xf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C "$RUNNER_TEMP/corpora-inputs"
+        echo "SBMLSIM_COMPARE_CACHE=$RUNNER_TEMP/corpora-inputs" >> "$GITHUB_ENV"
     - name: Restore the compiled models of AMICI
       if: ${{ matrix.name == 'amici' }}
       uses: actions/cache/restore@v4
       with:
-        path: ~/.cache/sbmlsim/amici
+        path: .amici-cache
         # a shard keeps the models it compiles in an entry of its own, named by
         # its part and not by its place in the matrix, which an edit moves; the
         # number is `model_amici.CACHE_FORMAT`, so the models of an older format,
         # which are never loaded again, are not restored with the new ones
-        key: amici-models-4-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
-        restore-keys: amici-models-4-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-
+        key: hu-gpu-amici-models-4-${{ runner.name }}-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
+        restore-keys: hu-gpu-amici-models-4-${{ runner.name }}-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-
     - name: Run the corpus
       env:
+        SBMLSIM_AMICI_CACHE: ${{ github.workspace }}/.amici-cache
         CORPUS: ${{ matrix.corpus }}
         ENGINES: ${{ matrix.engines || 'core amici' }}
         SHARD: ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
-        WORKERS: ${{ matrix.workers || 4 }}
+        SELECTION: ${{ inputs.scope == 'runner-smoke' && '--models benchmark/demo' || '' }}
+        WORKERS: ${{ matrix.corpus == 'biomodels' && matrix.name == 'amici' && !startsWith(runner.name, 'hu-gpu-corpora-') && 2 || 4 }}
       # word splitting of the engines is intended; a model gets at most half
       # an hour, a hung one is a failed measurement and not a hung job
       run: |
         mkdir -p results
+        group="/sys/fs/cgroup$(awk -F: '$1 == 0 {print $3}' /proc/self/cgroup)"
         if [ "${{ matrix.name }}" = amici ]; then
-          # the memory of the runner every minute, which a runner shut down for
-          # want of memory leaves in the artifact
-          (while true; do echo "$(date -u +%T) $(free -m | awk '/^Mem:/ {print "used " $3 " MB, available " $7 " MB"}')"; sleep 60; done) > results/memory.txt &
-          # AMICI compiles some entries of BioModels in more memory than a
-          # runner has (22 GB for BIOMD0000000429), which made the runner lose
-          # contact and be shut down with every result of its shard (run
-          # 47011772815, shards 2 to 6 on 429/469, 470, 471, 472, 473). The run
-          # goes into a cgroup of all but 3 GB of the memory without swap, so
-          # the kernel ends a process of the run (the model is a failed
-          # measurement) and the runner stays
-          limit=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) * 1024 - 3 * 1024 * 1024 * 1024 ))
-          group=/sys/fs/cgroup/corpus
-          if sudo mkdir -p "$group" && echo "$limit" | sudo tee "$group/memory.max" > /dev/null \
-            && echo $$ | sudo tee "$group/cgroup.procs" > /dev/null; then
-            echo 0 | sudo tee "$group/memory.swap.max" > /dev/null 2>&1 || true
-            echo "the memory of the run is limited to $(( limit / 1024 / 1024 )) MB ($group)"
-          else
-            echo "::warning::the memory of the run could not be limited, a model which needs more than the runner has ends the runner"
-          fi
+          (while true; do echo "$(date -u +%T) $(cat "$group/memory.current") bytes"; sleep 60; done) > results/memory.txt &
+          logger_pid=$!
+          trap 'kill "$logger_pid" 2>/dev/null || true' EXIT
         fi
         status=0
-        uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers "$WORKERS" --timeout 1800 $SHARD --timecourses --out results || status=$?
-        if [ -f /sys/fs/cgroup/corpus/memory.events ]; then
-          # the processes the kernel ended for the limit of the memory
-          echo "memory.events: $(tr '\n' ' ' < /sys/fs/cgroup/corpus/memory.events)" | tee -a results/memory.txt
+        uv run --no-sync python -m sbmlsim_compare run "$CORPUS" --engines $ENGINES --workers "$WORKERS" --timeout 1800 $SHARD $SELECTION --timecourses --out results || status=$?
+        if [ -f "$group/memory.events" ]; then
+          cat "$group/memory.events" >> results/memory.txt
         fi
         exit $status
     - name: Save the compiled models of AMICI
@@ -317,9 +257,14 @@ jobs:
       if: ${{ always() && matrix.name == 'amici' }}
       uses: actions/cache/save@v4
       with:
-        path: ~/.cache/sbmlsim/amici
-        key: amici-models-4-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
+        path: .amici-cache
+        key: hu-gpu-amici-models-4-${{ runner.name }}-${{ matrix.corpus }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.run_id }}
+    - name: Validate the five smoke measurements
+      if: ${{ inputs.scope == 'runner-smoke' }}
+      run: |
+        uv run --no-sync python scripts/benchmark/runner/check-smoke.py results
     - name: Report and compare with the baselines
+      if: ${{ inputs.scope != 'runner-smoke' }}
       # bash with pipefail: a difference of the baselines fails the run
       shell: bash
       env:
@@ -359,7 +304,7 @@ jobs:
     # also after a shard which failed, whose missing entries this job names
     name: biomodels (amici, every shard)
     needs: corpus
-    if: ${{ !cancelled() && needs.corpus.result != 'skipped' }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && needs.corpus.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -384,13 +329,13 @@ jobs:
   native:
     name: native (${{ matrix.corpus }})
     needs: fetch
-    if: ${{ !cancelled() && needs.fetch.outputs.valid == 'true' && inputs.scope != 'biomodels-python' }}
-    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'biomodels-python' }}
+    runs-on: hu-gpu-corpora
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        corpus: [benchmark, dosing, complex-models, biomodels]
+        corpus: ${{ fromJSON(inputs.scope == 'runner-smoke' && '["benchmark"]' || '["benchmark","dosing","complex-models","biomodels"]') }}
     defaults:
       run:
         # bash with pipefail: a failure piped through `tee` fails the step
@@ -399,7 +344,6 @@ jobs:
       # the wasi-sdk the build of sbmlsim-host builds the engine with, the one
       # of the continuous integration of sbmlsim-core
       WASI_SDK_VERSION: "34.0"
-      WASI_SDK_SHA256: b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4
     steps:
     - uses: actions/checkout@v7
       with:
@@ -408,20 +352,19 @@ jobs:
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
+        cache: "false"
         cache-suffix: corpora-base
     - name: Resolve the newest versions
+      env:
+        SBMLSIM_SHA: ${{ needs.fetch.outputs.source }}
       run: |
-        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_BRANCH}"
+        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_SHA}"
         uv lock --upgrade
         uv sync --extra dev
-    - name: Install the wasi-sdk
+    - name: Verify the provisioned wasi-sdk
       run: |
-        sdk="wasi-sdk-${WASI_SDK_VERSION}-x86_64-linux"
-        mkdir -p "$HOME/tools"
-        curl -sSLo "$RUNNER_TEMP/${sdk}.tar.gz" "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/${sdk}.tar.gz"
-        echo "${WASI_SDK_SHA256}  $RUNNER_TEMP/${sdk}.tar.gz" | sha256sum -c -
-        tar -xzf "$RUNNER_TEMP/${sdk}.tar.gz" -C "$HOME/tools"
-        echo "WASI_SDK_PATH=$HOME/tools/${sdk}" >> "$GITHUB_ENV"
+        test -x "$WASI_SDK_PATH/bin/clang"
+        test "$(head -n 1 "$WASI_SDK_PATH/VERSION")" = "$WASI_SDK_VERSION"
     - name: Install the Rust toolchain
       working-directory: native/rust
       run: rustup toolchain install
@@ -431,27 +374,14 @@ jobs:
       # compares the two bit for bit, as sbmlsim follows the head of its branch
       # on the Python side and sbmlsim-core its newest release
       run: native/rust/pin.sh "v$(uv run --no-sync python -c "from importlib.metadata import version; print(version('sbmlsim-core'))")"
-    - name: Restore the sources of the crates
-      uses: actions/cache/restore@v4
-      with:
-        path: |
-          ~/.cargo/registry
-          ~/.cargo/git
-        key: native-cargo-${{ hashFiles('native/rust/Cargo.lock') }}
-        restore-keys: native-cargo-
-    - name: Restore the build of the Rust path
-      # the build of the pushes to develop (ci.yml), only of the same lock
-      # (the commit of sbmlsim-core, read after the pin), toolchain, build
-      # script and wasi-sdk: a target of another revision of the core is not
-      # restored, whose engine for wasm32 the build script does not rebuild
-      # (run 47086764993); a release newer than the committed pin is built
-      uses: actions/cache/restore@v4
-      with:
-        path: native/rust/target
-        key: native-rust-target-${{ env.WASI_SDK_VERSION }}-${{ hashFiles('native/rust/Cargo.lock', 'native/rust/Cargo.toml', 'native/rust/rust-toolchain.toml', 'native/rust/build.rs') }}
     - name: Build the Rust path
       working-directory: native/rust
-      run: cargo build --release --locked
+      run: |
+        # Each slot reuses only a target for this engine graph, harness and SDK.
+        key=${{ hashFiles('native/rust/Cargo.lock', 'native/rust/rust-toolchain.toml', 'native/rust/Cargo.toml', 'native/rust/build.rs') }}
+        export CARGO_TARGET_DIR="$XDG_CACHE_HOME/native-target/$WASI_SDK_VERSION/$key"
+        cargo build --release --locked
+        echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR" >> "$GITHUB_ENV"
     - name: Find the commit of the installed libroadrunner
       # the C++ path builds the commit of the wheel the Python path of roadrunner
       # installed, so both run one build; the build is kept outside of the cache
@@ -461,16 +391,7 @@ jobs:
       run: |
         commit=$(uv run --no-sync python -m sbmlsim_compare native roadrunner-commit)
         echo "ROADRUNNER_COMMIT=$commit" >> "$GITHUB_ENV"
-        echo "ROADRUNNER_WORKSPACE=$HOME/roadrunner/$commit" >> "$GITHUB_ENV"
-    - name: Restore the build of libroadrunner
-      id: roadrunner-cache
-      # an entry per commit and version of build_roadrunner.sh, whose flags are
-      # part of the build: a build of the default compiler of the runner
-      # (x86-64-v3 with fused multiply-adds) differs from the wheel (#20)
-      uses: actions/cache/restore@v4
-      with:
-        path: ~/roadrunner
-        key: roadrunner-${{ env.ROADRUNNER_COMMIT }}-${{ hashFiles('native/cpp/build_roadrunner.sh') }}
+        echo "ROADRUNNER_WORKSPACE=$XDG_CACHE_HOME/roadrunner/${{ hashFiles('native/cpp/build_roadrunner.sh') }}/$commit" >> "$GITHUB_ENV"
     - name: Build libroadrunner and the C++ path
       # build_roadrunner.sh clones nothing when the cache holds the commit
       run: |
@@ -478,49 +399,38 @@ jobs:
         cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
           -DROADRUNNER_INSTALL_PREFIX="$ROADRUNNER_WORKSPACE/install" \
           -DLLVM_INSTALL_PREFIX="$ROADRUNNER_WORKSPACE/llvm"
-        cmake --build native/cpp/build --parallel
-    - name: Save the build of libroadrunner
-      # every row builds a commit the cache lacks, one row saves it, so the
-      # rows do not race to save the same key
-      if: ${{ matrix.corpus == 'benchmark' && steps.roadrunner-cache.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@v4
-      with:
-        path: ~/roadrunner
-        key: roadrunner-${{ env.ROADRUNNER_COMMIT }}-${{ hashFiles('native/cpp/build_roadrunner.sh') }}
+        cmake --build native/cpp/build --parallel "$CMAKE_BUILD_PARALLEL_LEVEL"
     - name: Test the C++ path against the Python path of roadrunner
       if: ${{ matrix.corpus == 'benchmark' }}
       env:
         SBMLSIM_COMPARE_CPP: ${{ github.workspace }}/native/cpp/build/sbmlsim-compare-cpp
       run: uv run --no-sync pytest -n 0 tests/native/test_cpp_harness.py
-    - name: Restore the corpora
-      # the download of the job `fetch`
-      uses: actions/cache/restore@v4
+    - name: Download the inputs from this workflow run
+      if: ${{ inputs.scope != 'runner-smoke' }}
+      uses: actions/download-artifact@v8
       with:
-        path: ~/.cache/sbmlsim-compare
-        key: ${{ needs.fetch.outputs.key || 'corpora-none' }}
-        restore-keys: ${{ needs.fetch.outputs.key || 'corpora-none' }}-partial-
-    - name: The release of libOpenCOR
-      id: libopencor
-      run: echo "version=$(uv run --no-sync python -c "from importlib.metadata import version; print(version('libopencor'))")" >> "$GITHUB_OUTPUT"
-    - name: Restore the C++ library of libOpenCOR
-      # the library of the release of the Python path, downloaded once per release
-      uses: actions/cache@v4
-      with:
-        path: ~/.cache/libopencor-cpp
-        key: libopencor-cpp-${{ steps.libopencor.outputs.version }}
+        name: corpora-inputs
+        path: ${{ runner.temp }}
+    - name: Unpack the inputs in the job directory
+      if: ${{ inputs.scope != 'runner-smoke' }}
+      run: |
+        mkdir "$RUNNER_TEMP/corpora-inputs"
+        tar --zstd -xf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C "$RUNNER_TEMP/corpora-inputs"
+        echo "SBMLSIM_COMPARE_CACHE=$RUNNER_TEMP/corpora-inputs" >> "$GITHUB_ENV"
     - name: Run the native benchmark
       env:
         # the request of the release to the API of GitHub, see fetch_libopencor.sh
         GITHUB_TOKEN: ${{ github.token }}
         CORPUS: ${{ matrix.corpus }}
+        SELECTION: ${{ inputs.scope == 'runner-smoke' && '--models demo' || '' }}
       run: |
-        uv run --no-sync python -m sbmlsim_compare native tasks "$CORPUS" --out tasks
+        uv run --no-sync python -m sbmlsim_compare native tasks "$CORPUS" $SELECTION --out tasks
         uv run --no-sync python -m sbmlsim_compare native python tasks --out results
-        native/rust/target/release/sbmlsim-compare-native --out results tasks
+        "$CARGO_TARGET_DIR/release/sbmlsim-compare-native" --out results tasks
         native/cpp/build/sbmlsim-compare-cpp --out results tasks
         # the C++ path of OpenCOR on the C++ library of the installed release of libOpenCOR
         uv run --no-sync python -m sbmlsim_compare native opencor tasks --out results \
-          --libraries ~/.cache/libopencor-cpp --build "$RUNNER_TEMP/opencor-build"
+          --libraries "$XDG_CACHE_HOME/libopencor-cpp" --build "$RUNNER_TEMP/opencor-build"
     - name: Check that the paths agree
       # also after a path which failed, whose models the check names
       if: ${{ !cancelled() }}
@@ -549,7 +459,7 @@ jobs:
     # failed, as long as the run was not cancelled
     name: publish
     needs: [corpus, native, fetch]
-    if: ${{ !cancelled() && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # one publication of the branch `results` at a time, with the one of the benchmark
