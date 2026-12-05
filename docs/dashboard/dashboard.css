@@ -1650,3 +1650,46 @@ input:disabled,
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+@media (max-width: 700px) {
+  .uncertainty-panel .table-wrap { border: 0; overflow: visible; }
+  .uncertainty-table { display: block; min-width: 0; }
+  .uncertainty-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .uncertainty-table tbody { display: grid; gap: 12px; }
+  .uncertainty-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 9px 10px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .table.uncertainty-table tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .uncertainty-table tbody th { grid-column: 1 / -1; }
+  .uncertainty-table .sub { margin-top: 2px; }
+  .uncertainty-table td::before {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--ink-2);
+    font: 600 12px/1.35 var(--sans);
+  }
+  .uncertainty-table td:nth-child(2)::before { content: "Matched tasks"; }
+  .uncertainty-table td:nth-child(3)::before { content: "Median ratio"; }
+  .uncertainty-table td:nth-child(4) { grid-column: 1 / -1; }
+  .uncertainty-table td:nth-child(4)::before { content: "Across-model spread"; }
+  .uncertainty-table td:nth-child(5)::before { content: "Holm-adjusted p"; }
+  .uncertainty-table td:nth-child(6)::before { content: "Conclusion"; }
+  .uncertainty-table td[colspan] { grid-column: 1 / -1; }
+  .uncertainty-glyph { max-width: 100%; }
+}
