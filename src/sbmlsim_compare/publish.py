@@ -153,6 +153,8 @@ SUMMARY_COLUMNS: Final[tuple[str, ...]] = (
     "python_worst",
     "python_passed",
     "opencor_timed_equivalent",
+    "integrator_backend",
+    "model_backend",
 )
 
 #: the agreements of a measurement in the order of the columns
@@ -353,6 +355,8 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
         "result": result_of(document),
         "message": message_of(document),
         "opencor_timed_equivalent": _opencor_timed_equivalent(document),
+        "integrator_backend": document["engine"].get("integrator_backend"),
+        "model_backend": document["engine"].get("model_backend"),
     }
     for name in AGREEMENTS:
         agreement = document["agreement"].get(name)

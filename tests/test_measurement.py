@@ -39,6 +39,8 @@ def test_a_measurement_is_valid_and_records_its_environment() -> None:
     m.validate(document)
     assert document["schema"] == "measurement/1"
     assert document["engine"]["version"] == m.version_of("sbmlsim-core")
+    assert document["engine"]["integrator_backend"] == "native"
+    assert document["engine"]["model_backend"] == "wasmtime-jit"
     assert document["environment"]["packages"]["sbmlsim"] == m.version_of("sbmlsim")
     assert document["environment"]["machine"]["cpus"] >= 1
     assert document["timings"]["load"] == {

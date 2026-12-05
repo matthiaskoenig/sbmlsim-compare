@@ -16,6 +16,8 @@ import {
   runOf,
   DEFAULT_STATE,
   corpusFilter,
+  coreBackendNote,
+  modelBackendLabel,
   datasetLabel,
   decode,
   filterRows,
@@ -339,4 +341,14 @@ test("a run of the benchmark measured the releases or the development heads of t
     benchmarkChannels(runs.slice(1), runs[1]).map((e) => e.channel),
     ["release"],
   );
+});
+
+test("Core backend disclosure distinguishes native, JIT, historical and mixed results", () => {
+  const row = {engine: "core", path: "rust", model_backend: "native-c"};
+  assert.match(coreBackendNote([row], "native"), /no Wasmtime execution/);
+  assert.match(coreBackendNote([{...row, model_backend: "wasmtime-jit"}], "native"), /call and copy overhead/);
+  assert.match(coreBackendNote([{engine: "core", path: "rust"}], "native"), /do not establish fully native/);
+  assert.match(coreBackendNote([row, {...row, model_backend: "wasmtime-jit"}], "native"), /combine different/);
+  assert.equal(coreBackendNote([row], "python"), "");
+  assert.equal(modelBackendLabel("native-c"), "Native compiled model");
 });

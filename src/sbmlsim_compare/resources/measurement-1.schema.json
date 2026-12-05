@@ -84,6 +84,8 @@
       "required": ["name", "version"],
       "properties": {
         "name": {"enum": ["core", "roadrunner", "copasi", "amici", "opencor"]},
+        "integrator_backend": {"enum": ["native", "wasmtime"], "description": "the implementation actually integrating this measurement; absent in historical measurements"},
+        "model_backend": {"enum": ["native-c", "wasmtime-jit"], "description": "the model callbacks actually evaluated; native-c contains no Wasm execution; absent in historical measurements"},
         "version": {"type": ["string", "null"], "description": "the version of the engine, its distribution for the Python path (sbmlsim-core, libroadrunner, python-copasi, amici, libopencor)"},
         "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "the options the engine compiled the model with, e.g. the optimization level of the JIT of roadrunner (jit_optimization, O0 to O3), which a native path and the Python path of its engine must share"}
       }
@@ -173,6 +175,18 @@
           }
         },
         "packages": {"type": "object", "additionalProperties": {"type": ["string", "null"]}, "description": "the version of every package by its distribution, null when it is not installed"},
+        "native_model": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source_sha256", "library_sha256", "compiler", "compiler_flags", "library_path"],
+          "properties": {
+            "source_sha256": {"$ref": "#/$defs/sha256"},
+            "library_sha256": {"$ref": "#/$defs/sha256"},
+            "compiler": {"type": "string"},
+            "compiler_flags": {"type": "array", "items": {"type": "string"}},
+            "library_path": {"type": "string"}
+          }
+        },
         "sources": {
           "type": "object",
           "description": "where a package not installed from a package index was installed from (PEP 610), by its distribution: the commit of a repository, which its version alone does not tell",
@@ -195,6 +209,7 @@
     }
   },
   "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "solver_weights": {
       "type": "object", "required": ["first_call", "weights"],
       "properties": {

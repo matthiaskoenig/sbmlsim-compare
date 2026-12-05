@@ -156,6 +156,8 @@ class Row:
         other_build: whether the native path ran another build of the engine
             than the Python path (a Rust path built on another revision), whose
             timings say nothing of the Python layer.
+        other_backend: whether Core used different model implementations in
+            Rust and Python, requiring numerical agreement rather than bit parity.
     """
 
     corpus: str
@@ -170,6 +172,7 @@ class Row:
     core_outcome: str | None = None
     baseline: str | None = None
     other_build: bool = False
+    other_backend: bool = False
 
 
 @dataclass
@@ -291,6 +294,38 @@ def _same_engine(reference: Mapping[str, Any], native: Mapping[str, Any]) -> boo
 def _on_glibc(*documents: Mapping[str, Any]) -> bool:
     """Get whether every measurement ran on glibc."""
     return all(d["environment"]["machine"].get("libc") == "glibc" for d in documents)
+
+
+def _other_backend(reference: Mapping[str, Any], document: Mapping[str, Any]) -> bool:
+    """Explicitly different model backends are separate numerical implementations."""
+    if document["engine"]["name"] != "core":
+        return False
+    # Historical Core measurements used Wasmtime model kernels. Keep their
+    # comparison rule, without claiming their metadata verified a backend.
+    left = reference["engine"].get("model_backend", "wasmtime-jit")
+    right = document["engine"].get("model_backend", "wasmtime-jit")
+    return left != right
+
+
+def _geometry_problem(
+    reference: Mapping[str, Any], document: Mapping[str, Any]
+) -> str | None:
+    """Different model implementations must still materialize the identical workload."""
+    for name in reference.get("outputs", {}):
+        expected = reference["outputs"][name]
+        observed = document.get("outputs", {}).get(name)
+        if observed is None:
+            return f"no output of the simulation '{name}'"
+        if expected["columns"] != observed["columns"]:
+            return f"the selections of '{name}' differ"
+        left, right = _columns(expected), _columns(observed)
+        if (
+            "time" not in left
+            or "time" not in right
+            or not np.array_equal(left["time"], right["time"])
+        ):
+            return f"the output times of '{name}' differ"
+    return None
 
 
 def _medians(document: Mapping[str, Any]) -> dict[str, float]:
@@ -430,6 +465,14 @@ def _native_row(
         return row, False
     code, ref_code = document["status"]["code"], reference["status"]["code"]
     if (
+        engine == "core"
+        and path == "rust"
+        and document["engine"].get("model_backend") == "native-c"
+        and code == m.UNSUPPORTED
+    ):
+        row.outcome, row.message = "not_compared", document["status"].get("message")
+        return row, False
+    if (
         path == "cpp"
         and code == m.UNSUPPORTED
         and _harness_refused(document, task, engine)
@@ -465,10 +508,15 @@ def _native_row(
             "--allow-other-build compares it as another engine"
         )
         return row, False
-    names = sorted(reference.get("outputs", {})) if native else [tasks.AGREEMENT]
+    row.other_backend = _other_backend(reference, document)
+    if row.other_backend and (geometry := _geometry_problem(reference, document)):
+        row.outcome, row.message = "differs", geometry
+        return row, False
+    exact = native and not row.other_backend
+    names = sorted(reference.get("outputs", {})) if exact else [tasks.AGREEMENT]
     if engine == "opencor":
         names = [tasks.TIMED, tasks.AGREEMENT]
-    agreement, problem = _compare_outputs(reference, document, names, native)
+    agreement, problem = _compare_outputs(reference, document, names, exact)
     if engine == "opencor" and problem and agreement:
         agreement["passed"] = False
     row.agreement = agreement
@@ -479,6 +527,8 @@ def _native_row(
         row.outcome, row.message = "differs", problem
     elif not native:
         row.message = f"{other_build}, compared as another engine"
+    elif row.other_backend:
+        row.message = "different model backends, compared by strict numerical agreement"
     return row, True
 
 
@@ -1113,14 +1163,16 @@ def _overhead(result: CheckResult, engine: str, native: str) -> str:
     """
     by_model: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
     other = set()
+    other_backend = False
     for row in result.rows:
         if row.engine != engine or row.against not in (
             "-",
             " ".join(NATIVE_PAIRS[engine, native]),
         ):
             continue
-        if row.path == native and row.other_build:
+        if row.path == native and (row.other_build or row.other_backend):
             other.add((row.corpus, row.model))
+            other_backend |= row.other_backend
         if "simulate" in row.timings:
             by_model[row.corpus, row.model][row.path] = row.timings["simulate"]
     ratios = [
@@ -1128,14 +1180,13 @@ def _overhead(result: CheckResult, engine: str, native: str) -> str:
         for key, paths in by_model.items()
         if key not in other and "python" in paths and paths.get(native)
     ]
+    difference = "another build or model backend" if other_backend else "another build"
     left_out = (
-        f"; {len(other)} models of another build of the engine left out"
-        if other
-        else ""
+        f"; {len(other)} models of {difference} of the engine left out" if other else ""
     )
     if not ratios:
         return (
-            f"The {native} path ran another build of {engine_name(engine)} than the Python path "
+            f"The {native} path ran {difference} of {engine_name(engine)} than the Python path "
             "on every model, so their timings are no cost of the Python layer."
             if other
             else ""
