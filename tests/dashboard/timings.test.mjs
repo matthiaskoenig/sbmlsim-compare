@@ -56,8 +56,14 @@ const close = (actual, expected, what) => {
 };
 
 /** The rows of a summary of the fixture with the phases, every model of a size. */
-function dataset(id, sized = true) {
+function dataset(id, sized = true, historical = false) {
   const summary = read(`runs/${latest.id}/summary/${id}.json`);
+  if (historical) {
+    delete summary.phases;
+    const keep = summary.columns.flatMap((name, i) => name.startsWith("p:") ? [] : [i]);
+    summary.columns = keep.map(i => summary.columns[i]);
+    summary.rows = summary.rows.map(row => keep.map(i => row[i]));
+  }
   if (sized) summary.models = summary.models.map((m, k) => ({ ...m, size: { species: 3 + 7 * k, parameters: 2 + 11 * k, compartments: 1, reactions: 1, events: 0 } }));
   const rows = rowsOf(summary);
   return { rows, meta: withPhases(rows, summary) };
@@ -97,7 +103,7 @@ test("the trend is the least squares line of the logarithms", () => {
 });
 
 test("a run published before the phases gets them from the table", () => {
-  const { rows, meta } = dataset("native-benchmark");
+  const { rows, meta } = dataset("native-benchmark", true, true);
   assert.equal(meta.published, false);
   assert.equal(meta.table, "warm");
   const core = rows.find((r) => r.engine === "core" && r.path === "python");
@@ -110,7 +116,7 @@ test("a run published before the phases gets them from the table", () => {
   assert.equal(meta.definitions["roadrunner/python"].compile_load_simulate.not, "measured");
   assert.deepEqual(meta.definitions["roadrunner/cpp"].compile_load_simulate, { sum: ["first_compile", "simulate"] });
   // a corpus run times one load, which compiles
-  const corpus = dataset("biomodels");
+  const corpus = dataset("biomodels", true, true);
   assert.equal(corpus.meta.table, "cold");
   assert.equal(corpus.meta.definitions["core/python"].load.not, "separable");
   assert.ok(corpus.rows.every((r) => r["p:load"] === null));

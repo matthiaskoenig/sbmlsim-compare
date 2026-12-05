@@ -32,10 +32,10 @@
   "name": "benchmark",
   "version": "1"
  },
- "created": "2026-12-05T08:33:00+00:00",
+ "created": "2026-12-05T12:07:00+00:00",
  "engine": {
   "name": "core",
-  "version": "0.69.2 (git 0d546b6d)"
+  "version": "0.69.3 (git f51b7613)"
  },
  "environment": {
   "machine": {
@@ -58,20 +58,20 @@
   },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.69.2"
+   "sbmlsim-core": "0.69.3"
   },
   "python": null,
   "sources": {
    "sbmlsim-compare-native": {
-    "commit": "e941fe9fd1013d14b6e45db42d5ead9376b44ce2",
+    "commit": "683596325b1a0d0107f483f79d67c829a2380d19",
     "dirty": true,
     "editable": false,
     "kind": "directory"
    },
    "sbmlsim-core": {
-    "commit": "0d546b6dcdb1343610ba43cf37eecb65af9e4a19",
+    "commit": "f51b7613a7aa9e2642976f25b862082953ee2fa1",
     "kind": "vcs",
-    "requested_revision": "v0.69.2",
+    "requested_revision": "v0.69.3",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -9196,45 +9196,45 @@
  "timings": {
   "compile": {
    "calls": 20,
-   "median": 0.000744693,
+   "median": 0.000642739,
    "rounds": [
-    0.0007433139999999999,
-    0.000744693,
-    0.0007453415,
-    0.000740443,
-    0.000765398
+    0.000652777,
+    0.0006424385,
+    0.000644375,
+    0.000640335,
+    0.000642739
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 8.41385e-05,
+   "median": 7.0163e-05,
    "rounds": [
-    8.5923e-05,
-    8.340499999999999e-05,
-    8.3546e-05,
-    8.4174e-05,
-    8.41385e-05
+    7.271299999999999e-05,
+    7.0163e-05,
+    6.8995e-05,
+    7.03825e-05,
+    6.90045e-05
    ],
    "warmups": 0
   },
   "runtime": {
    "calls": 1,
-   "median": 0.067200178,
+   "median": 0.001430839,
    "rounds": [
-    0.067200178
+    0.001430839
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.00046145150000000005,
+   "median": 0.000387118,
    "rounds": [
-    0.0004635365,
-    0.000462261,
-    0.000461234,
-    0.00046145150000000005,
-    0.00046090050000000004
+    0.000381328,
+    0.0003827285,
+    0.000387368,
+    0.000387795,
+    0.000387118
    ],
    "warmups": 3
   }

@@ -68,9 +68,21 @@ const VARIANTS = {
       row[column.path] = k ? paths.at(-1) : paths[0];
       row[column.core_passed] = true;
       row[column.python_passed] = true;
-      row[column["t:simulate"]] = (i + 1) * [1, 2 + i / 10, 0.4 + i / 100][k];
+      const seconds = (i + 1) * [1, 2 + i / 10, 0.4 + i / 100][k];
+      row[column["t:simulate"]] = seconds;
+      row[column["p:simulate"]] = seconds;
       return row;
     }));
+    return summary;
+  },
+  // Historical summaries predate model sizes and verified SBML source groups.
+  historical: (path) => {
+    if (!path.startsWith(`runs/${LATEST}/summary/`)) return undefined;
+    const summary = fixture(path);
+    for (const model of summary.models) {
+      delete model.size;
+      delete model.cluster;
+    }
     return summary;
   },
   // nothing published yet, the state before the first run
@@ -602,7 +614,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
 
   test("historical timing summaries show missing source identity without a conclusion", async () => {
     await browser.view(390, "dark");
-    await openVariant("sized", "?paths=python&corpus=complex-models");
+    await openVariant("historical", "?paths=python&corpus=complex-models");
     await browser.until("document.querySelector('#t-uncertainty tbody tr')", "historical inference");
     const text = await browser.evaluate("document.querySelector('#t-uncertainty tbody').textContent");
     assert.match(text, /Source identity missing/);
@@ -852,7 +864,7 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
   test("a run which records no size of its models draws the distributions and says why there is no scatter plot", async () => {
     browser.errors.length = 0;
     await browser.view(1440, "light");
-    await browser.open(base);
+    await openVariant("historical");
     await heroDrawn();
     assert.equal(await browser.evaluate("'drawn' in document.querySelector('#t-dist').dataset"), true);
     assert.match(await browser.evaluate(`document.querySelector("#t-scatter").textContent`), /No measurement of the choice has a time of this phase and a size of its model/);
