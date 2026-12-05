@@ -717,6 +717,11 @@ def model_of(entry: Mapping[str, Any], root: Path) -> timecourse.TimecourseModel
         id=str(entry["id"]),
         start=float(simulation["start"]),
         times=output_times(simulation),
+        uniform_steps=(
+            int(simulation["steps"])
+            if simulation["output_start"] == simulation["start"]
+            else None
+        ),
         preinit=dict(simulation["changes"]),
         selections=tuple(simulation["selections"]),
         reference=str(sedml),

@@ -5,8 +5,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
+from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.corpora import biomodels as b
 from sbmlsim_compare.corpora import timecourse as t
@@ -80,6 +82,47 @@ def test_the_time_course_of_a_sedml_is_its_first_uniform_time_course() -> None:
     }
     times = b.output_times(simulation)
     assert len(times) == 31 and times[0] == 5.0 and times[-1] == 20.0
+
+
+@pytest.mark.parametrize("engine", backends.ENGINES)
+def test_a_uniform_sedml_grid_matches_the_explicit_simulation(engine: str) -> None:
+    if reason := backends.missing(engine):
+        pytest.skip(reason)
+    entry = next(
+        e for e in b.read_selection()["entries"] if e["id"] == "BIOMD0000000012"
+    )
+    schedule = dict(
+        entry["simulation"], start=1.25, output_start=1.25, end=2.85, steps=17
+    )
+    model = b.model_of(dict(entry, simulation=schedule), FIXTURES)
+    (run,) = model.runs
+    uniform = run.simulation()
+    explicit = run.simulation(explicit_times=True)
+    assert uniform.times is None and uniform.steps == 17
+    assert explicit.steps is None and explicit.times == run.times
+    simulator = backends.simulator(engine, n_workers=1, **t.TOLERANCES)
+    loaded = simulator.load(str(model.source))
+    loaded.set_selections(list(run.selections or ()))
+    expected = simulator.simulate(loaded, explicit)
+    observed = simulator.simulate(loaded, uniform)
+    assert observed.columns == expected.columns
+    np.testing.assert_array_equal(observed.values, expected.values)
+    np.testing.assert_array_equal(observed.values[:, 0], run.times)
+
+
+def test_delayed_and_irregular_outputs_keep_their_explicit_times() -> None:
+    entry = next(
+        e for e in b.read_selection()["entries"] if e["id"] == "BIOMD0000000012"
+    )
+    schedule = dict(
+        entry["simulation"], start=0.25, output_start=1.25, end=2.85, steps=17
+    )
+    (delayed,) = b.model_of(dict(entry, simulation=schedule), FIXTURES).runs
+    irregular = t.TimecourseRun(id="irregular", start=0.25, times=(0.25, 0.5, 2.0))
+    for run in (delayed, irregular):
+        definition = run.simulation()
+        assert definition.steps is None and definition.times == run.times
+    assert delayed.times[0] == 1.25
 
 
 def test_a_task_whose_outputs_are_of_a_repeated_task_is_not_expressed() -> None:

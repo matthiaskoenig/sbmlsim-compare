@@ -218,7 +218,8 @@ def biomodels(ids: Sequence[str] | None = None) -> list[NativeModel]:
                 id=model.key,
                 source=model.source,
                 root=model.root,
-                simulation=run.simulation(),
+                # The explicit grid is part of the persisted task fingerprint.
+                simulation=run.simulation(explicit_times=True),
                 selections=run.selections,
                 measure=BIOMODELS_MEASURE,
                 tags=run.tags,

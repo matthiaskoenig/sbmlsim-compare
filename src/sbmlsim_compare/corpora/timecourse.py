@@ -232,6 +232,8 @@ class TimecourseRun:
         reference: the file the simulation is declared in, relative to the
             root of the corpus, `None` without one.
         tags: the tags of its measurement.
+        uniform_steps: the declared number of equal steps from the simulation start
+            to its end, when the source provides such a grid.
     """
 
     id: str
@@ -242,22 +244,25 @@ class TimecourseRun:
     selections: tuple[str, ...] | None = ("time",)
     reference: str | None = None
     tags: tuple[str, ...] = ()
+    uniform_steps: int | None = None
 
     @property
     def end(self) -> float:
         """Get the end of the simulation, its last output time."""
         return float(self.times[-1])
 
-    def simulation(self) -> Any:
-        """Get the simulation of sbmlsim."""
+    def simulation(self, *, explicit_times: bool = False) -> Any:
+        """Get the simulation, optionally with the explicit grid of native task files."""
         from sbmlsim.simulation import Change, Simulation
 
+        steps = None if explicit_times else self.uniform_steps
         return Simulation(
             start=self.start,
             end=self.end,
             preinit_changes=dict(self.preinit),
             changes=[Change(list(t), dict(v)) for t, v in self.changes],
-            times=list(self.times),
+            times=self.times if steps is None else None,
+            steps=steps,
         )
 
     def description(self) -> dict[str, Any]:
