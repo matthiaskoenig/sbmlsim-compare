@@ -37,6 +37,10 @@ def build(out, scratch):
     ):
         raise ValueError("Core candidate changed after admission")
     git(source, "merge-base", "--is-ancestor", admission["baseline"], "HEAD")
+    # Retain version declarations from the exact candidate's vendored solver.
+    shutil.copy(
+        source / "third_party/sundials/CMakeLists.txt", out / "candidate-sundials.cmake"
+    )
     records = {}
     for phase in ("control", "trace"):
         patch = HERE / f"readout-{phase}.patch"
