@@ -241,14 +241,15 @@ SIZE = {"species": 4, "parameters": 7, "compartments": 1, "reactions": 3, "event
 def test_source_clusters_and_exact_timing_samples_survive_publication(
     tmp_path: Path,
 ) -> None:
-    first, second = "a" * 64, "b" * 64
+    first, second, third, separate = (digit * 64 for digit in "abcd")
     rounds = [0.0045, 0.003, 0.0025]
     timing = m.timing(rounds, calls=5, warmups=1)
     documents = []
     for model, hashes in [
         ("first", [first]),
         ("variant", [first]),
-        ("other", [second]),
+        ("other", [separate]),
+        ("overlaps", [second, third]),
         ("combined", [first, second]),
         ("reordered", [second, first]),
         ("legacy", []),
@@ -260,7 +261,7 @@ def test_source_clusters_and_exact_timing_samples_survive_publication(
         doc["timings"]["simulate"] = timing
         documents.append(doc)
     [plain, _] = _corpus_run("plain")
-    plain["model"]["sha256"] = first
+    plain["model"]["sha256"] = third
     documents.append(plain)
     run = publish.publish(
         [_write(documents, tmp_path / "inputs")], tmp_path / "out", "clusters"
@@ -276,12 +277,13 @@ def test_source_clusters_and_exact_timing_samples_survive_publication(
     assert (
         actual["first"]
         == actual["variant"]
+        == actual["combined"]
+        == actual["reordered"]
+        == actual["overlaps"]
         == clusters("biomodels")["plain"]
-        == f"sbml:{first}"
     )
-    assert actual["other"] == f"sbml:{second}"
-    assert actual["combined"] == actual["reordered"]
-    assert actual["combined"] not in (actual["first"], actual["other"], None)
+    assert actual["first"] and actual["first"].startswith("sbml-set:")
+    assert actual["other"] == f"sbml:{separate}"
     assert actual["legacy"] is None
     detail = (
         run.directory
@@ -867,6 +869,47 @@ def test_the_corpora_of_a_run_are_published_together_task_by_task(
         created=_created(29),
     )
     assert "pooled" not in one.run
+
+
+def test_only_reported_physical_equality_of_timed_integrations_reaches_summary(
+    tmp_path: Path,
+) -> None:
+    initial = {"scalar": 1e-12, "initial_sample": True}
+    equal = {"scalar": 1e-12, "equivalent": True}
+    unequal = {"scalar": 1e-12, "equivalent": False}
+    unknown = {"scalar": 1e-12}
+    cases = [
+        ("matching", [initial, equal, equal], True),
+        ("mixed", [equal, unequal], False),
+        ("missing", [equal, unknown], None),
+        ("known-unequal", [unknown, unequal], False),
+        ("initial-only", [initial], None),
+        ("no-report", [], None),
+    ]
+    documents = []
+    for model, weights, _ in cases:
+        [core, opencor] = _corpus_run(model)
+        opencor["engine"]["name"] = "opencor"
+        opencor["simulation"]["absolute_tolerances"] = {
+            "agreement": [{"first_call": 0, "weights": equal}],
+            "timed": [{"first_call": i, "weights": w} for i, w in enumerate(weights)],
+        }
+        m.validate(opencor)
+        documents.extend((core, opencor))
+    run = publish.publish(
+        [_write(documents, tmp_path / "inputs")], tmp_path / "out", "weights"
+    )
+    summary = json.loads((run.directory / "summary" / "biomodels.json").read_bytes())
+    rows = [dict(zip(summary["columns"], row, strict=True)) for row in summary["rows"]]
+    result = {
+        summary["models"][r["model"]]["id"]: r["opencor_timed_equivalent"]
+        for r in rows
+        if r["engine"] == "opencor"
+    }
+    assert result == {model: expected for model, _, expected in cases}
+    assert all(
+        r["opencor_timed_equivalent"] is None for r in rows if r["engine"] == "core"
+    )
 
 
 def test_published_engine_detail_keeps_the_physical_tolerances_of_each_experiment(
