@@ -756,20 +756,30 @@ def _columns(evaluation: Evaluation) -> dict[str, np.ndarray]:
 
 
 def model_size(problem: Problem) -> dict[str, int] | None:
-    """Get the size of the SBML model of a problem (`measurement.model_size`).
+    """Get the size of the first SBML model referenced by the problem."""
+    return _model_inputs(problem)[0]
 
-    The first model of the `model_files` of its YAML whose language is SBML;
-    `None` for a problem without a YAML file or an SBML model.
-    """
+
+def _model_inputs(problem: Problem) -> tuple[dict[str, int] | None, list[str]]:
+    """Get the size of the first SBML model and the hashes of all referenced SBML inputs."""
     if problem.yaml_file is None:
-        return None
+        return None, []
     try:
         config = yaml.safe_load(problem.yaml_file.read_text(encoding="utf-8")) or {}
     except OSError, yaml.YAMLError:
-        return None
-    return next(
-        (m.model_size(path) for path in _sbml_files(config, problem.yaml_file)), None
-    )
+        return None, []
+    paths = list(_sbml_files(config, problem.yaml_file))
+    if not paths:
+        return None, []
+    first, size = m.model_digest_and_size(paths[0])
+    if first is None or len(paths) != len(config.get("model_files") or {}):
+        return size, []
+    try:
+        hashes = [first, *(m.file_sha256(path) for path in paths[1:])]
+    except OSError:
+        # An incomplete set cannot identify the problem's model inputs.
+        hashes = []
+    return size, hashes
 
 
 def _sbml_files(config: Mapping[str, Any], yaml_file: Path) -> Iterator[Path]:
@@ -819,7 +829,7 @@ def run_problem(
     reference_file = (
         str(problem.yaml_file.relative_to(problem.root)) if problem.yaml_file else None
     )
-    size = model_size(problem)
+    size, sbml_hashes = _model_inputs(problem)
     simulation: dict[str, Any] = {
         "kind": "petab",
         "tolerances": {"absolute": absolute, "relative": relative},
@@ -847,6 +857,7 @@ def run_problem(
             agreement_reference=reference,
             values=values,
             size=size,
+            sbml_hashes=sbml_hashes,
         )
 
     if problem.yaml_file is None:
@@ -945,7 +956,7 @@ def failed_documents(
     reference_file = (
         str(problem.yaml_file.relative_to(problem.root)) if problem.yaml_file else None
     )
-    size = model_size(problem)
+    size, sbml_hashes = _model_inputs(problem)
     return [
         m.measurement(
             corpus=problem.corpus,
@@ -961,6 +972,7 @@ def failed_documents(
             engine=engine,
             status=m.status(m.FAILED, message, outcome),
             size=size,
+            sbml_hashes=sbml_hashes,
         )
         for engine in engines
     ]

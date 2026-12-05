@@ -49,6 +49,30 @@ const DEVELOP_RUN = "2026-12-01-bench-2";
  * `null` for a 404, `undefined` for the file of the fixture.
  */
 const VARIANTS = {
+  // Eight independent sources and two accuracy-checked peers with opposite directions.
+  verified: (path) => {
+    if (!path.startsWith(`runs/${LATEST}/summary/`)) return undefined;
+    const native = path.endsWith("/native-benchmark.json");
+    if (!native && !path.endsWith("/complex-models.json")) return undefined;
+    const summary = fixture(path);
+    const column = Object.fromEntries(summary.columns.map((name, i) => [name, i]));
+    const paths = native ? ["rust", "cpp"] : ["python"];
+    const seed = summary.rows.find(row => row[column.engine] === "core" && row[column.path] === paths[0]);
+    summary.models = Array.from({ length: 8 }, (_, i) => ({
+      id: `source-${i}`, key: String(i), cluster: `sbml:${String(i + 1).padStart(64, "0")}`,
+    }));
+    summary.rows = summary.models.flatMap((_, i) => ["core", "roadrunner", "copasi"].map((engine, k) => {
+      const row = [...seed];
+      row[column.model] = i;
+      row[column.engine] = engine;
+      row[column.path] = k ? paths.at(-1) : paths[0];
+      row[column.core_passed] = true;
+      row[column.python_passed] = true;
+      row[column["t:simulate"]] = (i + 1) * [1, 2 + i / 10, 0.4 + i / 100][k];
+      return row;
+    }));
+    return summary;
+  },
   // nothing published yet, the state before the first run
   empty: () => null,
   nativeonly: (path) => {
@@ -533,6 +557,57 @@ describe("the dashboard in Chrome", { skip: CHROME ? false : "no Chrome on the p
     assert.deepEqual(await browser.evaluate(`[...document.querySelector("#tc-dataset").options].map(o => o.value)`), ["all", "native-benchmark"]);
     assert.equal(await browser.evaluate(`document.querySelector("#tc-dataset").value`), "all");
     assert.match(await browser.evaluate(`document.querySelector("#t-scatter-title").parentElement.parentElement.textContent`), /in 1 corpus/);
+  });
+
+  for (const [mode, dataset, reference, peerPath] of [
+    ["native", "native-benchmark", "Rust", "cpp"],
+    ["python", "complex-models", "Python", "python"],
+  ]) {
+    for (const [width, scheme] of [[1440, "light"], [1440, "dark"], [390, "light"], [390, "dark"]]) {
+      test(`verified uncertainty in ${mode} mode at ${width} px, ${scheme}`, async () => {
+        await browser.view(width, scheme);
+        await openVariant("verified", `?paths=${mode}&corpus=${dataset}`);
+        await browser.until("document.querySelector('#t-uncertainty .uncertainty-result.good')", "verified inference");
+        const rows = () => browser.evaluate(`[...document.querySelectorAll('#t-uncertainty tbody tr')].map(tr => ({
+          engine: tr.cells[0].textContent, tasks: tr.cells[1].textContent, interval: tr.cells[2].textContent,
+          p: tr.cells[4].textContent, conclusion: tr.cells[5].textContent,
+        }))`);
+        const visible = await rows();
+        assert.equal(visible.length, 2);
+        for (const row of visible) {
+          assert.match(row.tasks, /8 source groups/);
+          assert.doesNotMatch(row.interval, /unavailable/);
+          assert.ok(Number(row.p) > 0 && Number(row.p) < 0.05);
+        }
+        assert.deepEqual(visible.map(r => r.conclusion).sort(), ["Other engine faster", "sbmlsim-core faster"]);
+        if (width < 600) {
+          const fits = await browser.evaluate(`[...document.querySelectorAll('#t-uncertainty tbody td')].every(cell => {
+            const rect = cell.getBoundingClientRect();
+            return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth;
+          })`);
+          assert.ok(fits, "all inference values are visible without sideways scrolling");
+        }
+        const heading = await browser.evaluate("document.querySelector('#t-uncertainty-heading').textContent");
+        assert.ok(heading.includes(reference), heading);
+        await browser.evaluate(`(() => { const s = document.querySelector('#tc-ref'); s.value = 'roadrunner/${peerPath}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        await browser.until(`document.querySelector('#tc-ref').value === 'roadrunner/${peerPath}'`, "new plot reference");
+        assert.deepEqual(await rows(), visible);
+        await browser.evaluate(`document.querySelector('[data-series="copasi/${peerPath}"]').click()`);
+        await browser.until("document.querySelectorAll('#t-uncertainty tbody tr').length === 1", "one visible inference row");
+        assert.deepEqual(await rows(), visible.filter(row => !/copasi/i.test(row.engine)));
+        assert.ok(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+      });
+    }
+  }
+
+  test("historical timing summaries show missing source identity without a conclusion", async () => {
+    await browser.view(390, "dark");
+    await openVariant("sized", "?paths=python&corpus=complex-models");
+    await browser.until("document.querySelector('#t-uncertainty tbody tr')", "historical inference");
+    const text = await browser.evaluate("document.querySelector('#t-uncertainty tbody').textContent");
+    assert.match(text, /Source identity missing/);
+    assert.match(text, /95% CI: unavailable/);
+    assert.doesNotMatch(text, /sbmlsim-core faster|Other engine faster/);
   });
 
   test("the reference is chosen, every distribution is relative to it and the line at 1× is it", async () => {

@@ -152,6 +152,7 @@ SUMMARY_COLUMNS: Final[tuple[str, ...]] = (
     "python_abs",
     "python_worst",
     "python_passed",
+    "opencor_timed_equivalent",
 )
 
 #: the agreements of a measurement in the order of the columns
@@ -299,6 +300,7 @@ class _Entry:
     path: str
     row: dict[str, Any]
     sha256: str | None = None
+    sbml_sources: tuple[str, ...] = ()
     size: dict[str, int] | None = None
 
 
@@ -329,6 +331,18 @@ def _files(inputs: Sequence[Path]) -> Iterable[Path]:
         yield from (sorted(root.rglob("*.json")) if root.is_dir() else [root])
 
 
+def _opencor_timed_equivalent(document: Mapping[str, Any]) -> bool | None:
+    """Compare the applied physical error weights of every actual timed integration."""
+    if document["engine"]["name"] != "opencor":
+        return None
+    reports = document["simulation"].get("absolute_tolerances", {}).get("timed", [])
+    weights = (report["weights"] for report in reports)
+    values = [w.get("equivalent") for w in weights if not w.get("initial_sample")]
+    if any(v is False for v in values):
+        return False
+    return True if values and all(v is True for v in values) else None
+
+
 def _row(document: Mapping[str, Any]) -> dict[str, Any]:
     """Get the summary of a measurement by the names of `SUMMARY_COLUMNS` and its phases."""
     status = document["status"]
@@ -338,6 +352,7 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
         "code": status["code"],
         "result": result_of(document),
         "message": message_of(document),
+        "opencor_timed_equivalent": _opencor_timed_equivalent(document),
     }
     for name in AGREEMENTS:
         agreement = document["agreement"].get(name)
@@ -349,6 +364,53 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
     for phase, timing in document["timings"].items():
         row[f"t:{phase}"] = _number(timing["median"])
     return row
+
+
+def _sbml_sources(model: Mapping[str, Any]) -> tuple[str, ...]:
+    """Get the verified SBML file digests, including those named by a PEtab problem."""
+    if hashes := model.get("sbml_hashes"):
+        return tuple(sorted(set(hashes)))
+    if model.get("sha256") and Path(model["source"]).suffix.lower() in {
+        ".sbml",
+        ".xml",
+    }:
+        return (model["sha256"],)
+    return ()
+
+
+def _source_clusters(entries: Iterable[_Entry]) -> dict[tuple[str, str], str]:
+    """Group tasks connected by any shared SBML input, across the complete run."""
+    sources: dict[tuple[str, str], set[tuple[str, ...]]] = defaultdict(set)
+    for entry in entries:
+        sources[entry.dataset, entry.model].add(entry.sbml_sources)
+    # Conflicting measurements cannot establish the source of a task.
+    verified = {
+        task: next(iter(sets))
+        for task, sets in sources.items()
+        if len(sets) == 1 and () not in sets
+    }
+    neighbors: dict[str, set[str]] = defaultdict(set)
+    for hashes in verified.values():
+        first = hashes[0]
+        for digest in hashes:
+            neighbors[first].add(digest)
+            neighbors[digest].add(first)
+    by_digest = {}
+    while neighbors:
+        pending = [next(iter(neighbors))]
+        component = set()
+        while pending:
+            digest = pending.pop()
+            if digest not in component:
+                component.add(digest)
+                pending.extend(neighbors.pop(digest))
+        if len(component) == 1:
+            cluster = f"sbml:{next(iter(component))}"
+        else:
+            joined = "\n".join(sorted(component)).encode("ascii")
+            cluster = f"sbml-set:{hashlib.sha256(joined).hexdigest()}"
+        by_digest.update(dict.fromkeys(component, cluster))
+    return {task: by_digest[hashes[0]] for task, hashes in verified.items()}
 
 
 def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
@@ -385,6 +447,7 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
             path=document["path"],
             row=_row(document),
             sha256=document["model"].get("sha256"),
+            sbml_sources=_sbml_sources(document["model"]),
             size=document["model"].get("size"),
         )
         environment = document["environment"]
@@ -665,6 +728,8 @@ def _summary(
     timecourses: Mapping[str, bool],
     sizes: Mapping[tuple[str, str], dict[str, int]] | None = None,
     timing: Mapping[str, Any] | None = None,
+    *,
+    clusters: Mapping[tuple[str, str], str],
 ) -> dict[str, Any]:
     """Get the summary of a dataset, with its phases (`timing_phases`) when given."""
     sizes = sizes or {}
@@ -704,6 +769,7 @@ def _summary(
             {
                 "id": model,
                 "key": model_key(model),
+                "cluster": clusters.get((dataset, model)),
                 "timecourses": timecourses.get(model, False),
                 "size": sizes.get((dataset, model)),
             }
@@ -1048,6 +1114,7 @@ def publish(
         by_dataset[entry.dataset].append(entry)
     sizes: dict[str, dict[str, int]] = {}
     model_size = model_sizes(found.entries.values())
+    clusters = _source_clusters(found.entries.values())
     timings: dict[str, dict[str, Any]] = {}
     datasets = []
     for dataset in sorted(by_dataset):
@@ -1067,7 +1134,12 @@ def publish(
             dataset, entries[0].corpus, _kind_of(dataset), entries, model_size
         )
         summary = _summary(
-            dataset, entries, with_timecourses, model_size, timings[dataset]
+            dataset,
+            entries,
+            with_timecourses,
+            model_size,
+            timings[dataset],
+            clusters=clusters,
         )
         summary_bytes = _write_json(directory / "summary" / f"{dataset}.json", summary)
         sizes[dataset] = {"summary": summary_bytes, "models": model_bytes}
