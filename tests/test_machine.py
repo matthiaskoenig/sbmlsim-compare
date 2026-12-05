@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -250,3 +251,132 @@ def test_the_harnesses_of_amici_are_built_from_the_replays_before_a_wait() -> No
         if line.startswith("pinned") and "native amici" in line
     )
     assert python < build < wait < timed
+
+
+def test_corpus_slots_install_a_private_service_and_restrict_the_hook(
+    tmp_path: Path,
+) -> None:
+    for slot in (0, 7):
+        root = tmp_path / str(slot)
+        app = root / "actions-runner"
+        app.mkdir(parents=True)
+        config = app / "config.sh"
+        config.touch(mode=0o755)
+        subprocess.run(
+            [
+                "bash",
+                str(HOOK.with_name("setup.sh")),
+                "--corpus-slot",
+                str(slot),
+                str(root),
+            ],
+            check=True,
+        )
+        unit = (root / f"hu-gpu-corpora-{slot}.service").read_text()
+        cpus = f"{slot * 8}-{slot * 8 + 7}"
+        assert f"AllowedCPUs={cpus}\n" in unit and "MemoryMax=128G\n" in unit
+        assert f'taskset -c "{cpus}"' in (root / "start.sh").read_text()
+        hook = root / "job-started.sh"
+        env = {
+            **os.environ,
+            **ADMITTED,
+            "GITHUB_WORKFLOW_REF": ADMITTED["GITHUB_WORKFLOW_REF"].replace(
+                "benchmark.yml", "corpora.yml"
+            ),
+        }
+        for job, event, allowed in [
+            ("corpus", "workflow_dispatch", True),
+            ("native", "workflow_dispatch", True),
+            ("publish", "workflow_dispatch", False),
+            ("corpus", "pull_request_target", False),
+        ]:
+            proc = subprocess.run(
+                [hook],
+                env={**env, "GITHUB_JOB": job, "GITHUB_EVENT_NAME": event},
+                capture_output=True,
+            )
+            assert (proc.returncode == 0) == allowed
+        assert (
+            subprocess.run(
+                [hook],
+                env={**os.environ, **ADMITTED, "GITHUB_JOB": "measure"},
+                capture_output=True,
+            ).returncode
+            != 0
+        )
+
+
+def test_only_corpus_measurements_run_on_the_corpus_slots() -> None:
+    jobs = _workflow("corpora.yml")["jobs"]
+    assert {
+        name for name, job in jobs.items() if job.get("runs-on") == "hu-gpu-corpora"
+    } == {"corpus", "native"}
+    for name in ("corpus", "native"):
+        assert "github.ref == 'refs/heads/develop'" in jobs[name]["if"]
+        assert "github.event_name == 'workflow_dispatch'" in jobs[name]["if"]
+
+
+def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
+    script = HOOK.with_name("corpus-matrix.py")
+
+    def selection(scope: str) -> list[dict]:
+        return json.loads(subprocess.check_output([sys.executable, script, scope]))
+
+    full = selection("full")
+    assert len(full) == 22
+    bio = selection("biomodels-python")
+    assert bio == [r for r in full if r["corpus"] == "biomodels"]
+    assert {r["shard"] for r in bio if r["name"] == "amici"} == {
+        f"{i}/8" for i in range(1, 9)
+    }
+    [smoke] = selection("runner-smoke")
+    assert smoke["corpus"] == "complex-models"
+    assert set(smoke["engines"].split()) == {
+        "core",
+        "roadrunner",
+        "copasi",
+        "amici",
+        "opencor",
+    }
+    jobs = _workflow("corpora.yml")["jobs"]
+    for job in ("publish", "shards"):
+        assert "inputs.scope != 'runner-smoke'" in jobs[job]["if"]
+    assert "needs.publish.result == 'success'" in jobs["pages"]["if"]
+
+
+def test_source_resolver_rejects_an_arbitrary_ref_before_git_or_http(
+    tmp_path: Path,
+) -> None:
+    p = HOOK.with_name("resolve-source.sh")
+    for ref in ("feature", "refs/pull/42/head", "main:other", "0.69.7^{}"):
+        result = subprocess.run(["bash", p, ref], capture_output=True, text=True)
+        assert result.returncode != 0 and "Unsupported sbmlsim ref" in result.stderr
+
+    # Redirect the upstream Git URL to a local repository to exercise the real ref lookup.
+    repo = tmp_path / "source"
+    subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            repo,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@invalid",
+            "commit",
+            "-qm",
+            "initial",
+            "--allow-empty",
+        ],
+        check=True,
+    )
+    env = {
+        **os.environ,
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"url.{repo}.insteadOf",
+        "GIT_CONFIG_VALUE_0": "https://github.com/matthiaskoenig/sbmlsim",
+    }
+    assert subprocess.check_output(
+        ["bash", p, "main"], env=env
+    ) == subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"])
