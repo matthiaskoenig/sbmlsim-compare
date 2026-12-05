@@ -297,10 +297,15 @@ def main(out):
         raise RuntimeError("Run through the trusted native-profile workflow")
     out.mkdir()
     selected = json.loads(SELECTION.read_text())
-    versions = {
-        p: version(p) for p in ("sbmlsim-core", "sbmlsim", "libopencor", "sbml2cellml")
+    archived = {
+        "sbmlsim-core": "0.69.3",
+        "sbmlsim": "0.69.7",
+        "libopencor": "2.20261205.0",
+        "libroadrunner": "2.12.0.dev780",
+        "sbml2cellml": "0.6.2",
     }
-    if versions["sbmlsim-core"] != "0.69.3" or versions["sbmlsim"] != "0.69.7":
+    versions = {p: version(p) for p in archived}
+    if versions != archived:
         raise ValueError(f"Expected released baseline packages: {versions}")
     core = Path(os.environ["CARGO_TARGET_DIR"]) / "release/sbmlsim-compare-native"
     core_version = subprocess.check_output([core, "--version"], text=True).strip()

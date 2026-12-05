@@ -356,7 +356,10 @@ jobs:
         cache-suffix: corpora-base
     - name: Install the release profile environment
       if: ${{ inputs.scope == 'native-profile' }}
-      run: uv sync --frozen --extra dev
+      run: |
+        # Match the peer builds in the archived tasks, including RoadRunner replay metadata.
+        uv lock --upgrade-package "libopencor==2.20261205.0" --upgrade-package "libroadrunner==2.12.0.dev780"
+        uv sync --frozen --extra dev
     - name: Resolve the newest versions
       if: ${{ inputs.scope != 'native-profile' }}
       env:
