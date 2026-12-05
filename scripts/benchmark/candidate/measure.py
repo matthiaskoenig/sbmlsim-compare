@@ -86,11 +86,8 @@ def measure(out, scratch, reference):
     files = {p.parent.name: p for p in tasks.task_files(reference / "tasks")}
     if set(files) != set(selected):
         raise ValueError("Incomplete task panel")
-    baseline = {
-        r["model"]: r["paths"]["core"]
-        for r in json.loads((reference / "blocks.json").read_text())
-        if r["block"] == 1
-    }
+    prior_blocks = json.loads((reference / "blocks.json").read_text())
+    baseline = {r["model"]: r["paths"]["core"] for r in prior_blocks if r["block"] == 1}
     slot = sorted(os.sched_getaffinity(0))
     os.sched_setaffinity(0, {slot[0]})
     save = PROFILE["save"]
@@ -166,6 +163,15 @@ def measure(out, scratch, reference):
         save(out / "pairs.json", records)
     results = {model: summarize(series) for model, series in ratios.items()}
     for model, path in files.items():
+        prior = [row for row in prior_blocks if row["model"] == model]
+        if sorted(row["block"] for row in prior) != list(range(1, 10)):
+            raise ValueError(f"Incomplete released comparison blocks for {model}")
+        prior_ratios = [row["opencor_over_core"] for row in prior]
+        results[model]["released_opencor_over_core"] = {
+            "run": pin["input_run"],
+            "pairs": prior_ratios,
+            "median": statistics.median(prior_ratios),
+        }
         activation = {}
         for mode in ("scalar", "batch"):
             with tempfile.TemporaryDirectory() as dest:

@@ -1,8 +1,8 @@
 {
   "repository": "matthiaskoenig/sbmlsim-core",
   "pr": 324,
-  "commit": "53d357d081f6df3f7c0567023e75787a00c745ff",
-  "tree": "792b79488be88bead6e1ec20fc4f1cb9105f2266",
+  "commit": "3677c8a47547790658fd41bb29efb3a3dc305125",
+  "tree": "6c236a494c3f568eb6fede9c0471080d00a39036",
   "baseline": "f51b7613a7aa9e2642976f25b862082953ee2fa1",
   "control_sha256": "29bf3101594f9e20c69f4f95a8ba5162450da3f33ef9fcfa785c3186e5360f0e",
   "trace_sha256": "52e05d381924ce52bb594242de33764dde21514deb99480383cbf3f6994a41d6",
