@@ -168,6 +168,39 @@ def load_phases(model: Any) -> dict[str, float]:
     return dict(getattr(model, "load_phases", None) or {})
 
 
+def applied_tolerances(
+    model: Any, simulator: Any, simulation: Any, *, replay: bool = False
+) -> list[dict[str, Any]]:
+    """Describe an OpenCOR simulation after timing, replaying changes to observe each solver call."""
+    if not replay and not (
+        simulation.changes or simulation.preinit_changes or simulation.presimulation
+    ):
+        return [{"first_call": 0, "weights": model.tolerance_report()}]
+    reports: list[dict[str, Any]] = []
+    calls = 0
+    original = model.scalar_absolute_tolerance
+    instance_override = "scalar_absolute_tolerance" in vars(model)
+
+    def observe() -> float:
+        nonlocal calls
+        scalar = original()
+        weights = model.tolerance_report()
+        if not reports or reports[-1]["weights"] != weights:
+            reports.append({"first_call": calls, "weights": weights})
+        calls += 1
+        return scalar
+
+    try:
+        model.scalar_absolute_tolerance = observe
+        simulator.simulate(model, simulation)
+    finally:
+        if instance_override:
+            model.scalar_absolute_tolerance = original
+        else:
+            vars(model).pop("scalar_absolute_tolerance", None)
+    return reports
+
+
 def is_unsupported(error: BaseException) -> bool:
     """Whether an error is an engine refusing a model or a simulation."""
     return isinstance(error, (UnsupportedModelError, NotImplementedError))

@@ -361,12 +361,15 @@ def run_engines(
             # the engines before this one finished
             finished(_with_timecourses(documents, pending, model.source, timecourses))
 
+        provenance: dict[str, dict[str, Any]] = {}
+
         def document(
             run: TimecourseRun,
             status: dict[str, Any],
             timings: Mapping[str, Any],
             against_core: dict[str, Any] | None = None,
             engine: str = engine,
+            provenance: dict[str, dict[str, Any]] = provenance,
             columns: Mapping[str, np.ndarray] | None = None,
         ) -> dict[str, Any]:
             built = m.measurement(
@@ -375,7 +378,7 @@ def run_engines(
                 model_id=run.id,
                 source=source,
                 sha256=sha256,
-                simulation=run.description(),
+                simulation={**run.description(), **provenance.get(run.id, {})},
                 engine=engine,
                 status=status,
                 timings=timings,
@@ -429,6 +432,11 @@ def run_engines(
                 started = time.perf_counter()
                 result = simulator.simulate(loaded, run.simulation())
                 timings["simulate"] = m.timing([time.perf_counter() - started], calls=1)
+                if engine == "opencor":
+                    weights = backends.applied_tolerances(
+                        loaded, simulator, run.simulation()
+                    )
+                    provenance[run.id] = {"absolute_tolerances": {"timed": weights}}
                 wanted = run.selections or tuple(result.columns)
                 columns = columns_of(result, wanted)
                 missing = [s for s in wanted if s not in columns]

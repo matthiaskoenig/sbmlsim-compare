@@ -135,6 +135,9 @@ def test_a_failed_conversion_is_not_read_with_the_message_of_the_converter(
 def test_the_load_of_a_measurement_includes_the_conversion(tmp_path: Path) -> None:
     _core, opencor = _run_corpus(tmp_path, KINDS)
     assert opencor["status"]["outcome"] == "pass"
+    assert opencor["simulation"]["absolute_tolerances"]["timed"][0]["weights"][
+        "equivalent"
+    ]
     timings = opencor["timings"]
     assert {"load", "convert", "instantiate", "simulate"} <= set(timings)
     assert (
@@ -413,3 +416,23 @@ def test_a_time_dependent_algebraic_model_has_an_auxiliary_cellml_clock() -> Non
             "core_target": None,
         }
     ]
+
+
+def test_corpus_records_the_weights_before_and_after_a_compartment_change(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "volumes.xml"
+    source.write_text(sbml(VOLUMES))
+    run = timecourse.TimecourseRun(
+        id="change",
+        start=0,
+        times=(0, 1, 2),
+        changes=(((1,), {"small": 0.02}),),
+        selections=("time", "A", "[A]"),
+    )
+    case = timecourse.TimecourseModel("change", source, tmp_path, (run,))
+    [measured] = timecourse.run_engines(case, ["opencor"], "test", "1")
+    reports = measured["simulation"]["absolute_tolerances"]["timed"]
+    assert [r["weights"]["equivalent"] for r in reports] == [True, False]
+    assert reports[0]["first_call"] == 0 < reports[1]["first_call"]
+    assert reports[1]["weights"]["scalar"] == reports[0]["weights"]["scalar"] / 2

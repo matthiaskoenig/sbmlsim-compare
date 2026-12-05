@@ -66,9 +66,9 @@
         },
         "absolute_tolerances": {
           "type": "object",
-          "required": ["timed", "agreement"],
+          "required": ["timed"],
           "additionalProperties": false,
-          "description": "OpenCOR solver weights in actual CellML state coordinates. Each entry starts at first_call in the corresponding native replay.",
+          "description": "OpenCOR solver weights in actual CellML state coordinates. Each entry starts at first_call within its phase or PEtab experiment. A separate agreement phase is recorded when it was integrated separately.",
           "properties": {
             "timed": {"type": "array", "items": {"$ref": "#/$defs/solver_weights"}},
             "agreement": {"type": "array", "items": {"$ref": "#/$defs/solver_weights"}}

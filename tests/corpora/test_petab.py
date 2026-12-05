@@ -94,13 +94,20 @@ def test_a_problem_of_the_collection_passes_with_the_log_likelihood_of_amici(
     assert roadrunner["agreement"]["core"]["passed"]
 
 
-@pytest.mark.parametrize("engine", ["copasi", "amici"])
+@pytest.mark.parametrize("engine", ["copasi", "amici", "opencor"])
 def test_a_case_passes_on_the_other_engines(corpora: Path, engine: str) -> None:
     if backends.missing(engine):
         pytest.skip(f"{engine} is not installed")
     problem = p.testsuite_problem(p.fetch_testsuite(), "sbml/0001")
     _, document = p.run_engines(problem, ["core", engine])
     assert document["status"]["outcome"] == p.PASS, document["status"]
+    if engine == "opencor":
+        m.validate(document)
+        weights = document["simulation"]["absolute_tolerances"]
+        assert set(weights) == {"timed"}
+        assert all(entry["weights"]["equivalent"] for entry in weights["timed"])
+        assert weights["timed"]
+        assert all("experiment" in entry for entry in weights["timed"])
 
 
 @pytest.mark.parametrize(

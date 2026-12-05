@@ -64,15 +64,22 @@ def test_a_case_libsbml_cannot_convert_is_not_converted(corpora: Path) -> None:
     assert "fast reaction" in document["status"]["message"]
 
 
-@pytest.mark.parametrize("engine", ["copasi", "amici"])
+@pytest.mark.parametrize("engine", ["copasi", "amici", "opencor"])
 def test_a_case_passes_on_the_other_engines(corpora: Path, engine: str) -> None:
     if backends.missing(engine):
         pytest.skip(f"{engine} is not installed")
     root = s.fetch()
-    [case] = s.cases(root, ["00026"])
+    [case] = s.cases(root, ["00001" if engine == "opencor" else "00026"])
     _, document = s.run_engines(case, ["core", engine], root)
     m.validate(document)
     assert document["status"]["outcome"] == s.PASS
+    if engine == "opencor":
+        m.validate(document)
+        weights = document["simulation"]["absolute_tolerances"]
+        assert set(weights) == {"timed"}
+        assert all(entry["weights"]["equivalent"] for entry in weights["timed"])
+        assert weights["timed"]
+
     assert document["agreement"]["core"]["passed"]
 
 
