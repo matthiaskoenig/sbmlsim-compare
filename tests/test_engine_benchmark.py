@@ -991,3 +991,24 @@ def test_opencor_skips_event_benchmarks_before_loading(
     row = result.rows["events", Engine.OPENCOR]
     assert row.note and "events" in row.note
     assert row.load_s is None and row.simulate_s is None
+
+
+def test_benchmark_publishes_actual_opencor_weights_for_each_phase() -> None:
+    from sbmlsim_compare import backends, benchmark
+
+    if backends.missing("opencor"):
+        pytest.skip("OpenCOR is not installed")
+    run = benchmark.measure(
+        ["demo"],
+        [benchmark.Engine.OPENCOR],
+        repetitions=1,
+        rounds=1,
+        warmups=0,
+        points=1,
+        workers=1,
+    )
+    [document] = benchmark.measurements(run)
+    weights = document["simulation"]["absolute_tolerances"]
+    assert weights["agreement"][0]["weights"]["scalar"] == 1e-12
+    assert weights["timed"][0]["weights"]["scalar"] == 1e-10
+    assert all(entries[0]["weights"]["equivalent"] for entries in weights.values())

@@ -417,6 +417,10 @@ def run_case(
         code = m.UNSUPPORTED if backends.is_unsupported(err) else m.FAILED
         return CaseRun(document(m.status(code, _first_line(err), SIMULATION_ERROR)))
 
+    if engine == "opencor":
+        simulation["absolute_tolerances"] = {
+            "timed": backends.applied_tolerances(model, simulator, case.simulation())
+        }
     columns = _columns(case, observed)
     times = np.asarray(observed.values, dtype=float)[:, 0]
     expected = case.expected()

@@ -363,6 +363,11 @@ def test_the_cpp_path_of_opencor_is_its_python_path_bit_for_bit(tmp_path: Path) 
 
     assert absolute_tolerance(replay) == 1e-10
     assert absolute_tolerance(strict) == 1e-12
+    for phase, scalar in ((tasks.TIMED, 1e-10), (tasks.AGREEMENT, 1e-12)):
+        weights = cpp["simulation"]["absolute_tolerances"][phase][-1]["weights"]
+        assert weights["uniform"]
+        assert weights["scalar"] == scalar
+        assert all(state["target"] == scalar for state in weights["states"])
     strict.write_text(replay.read_text())
     with pytest.raises(tasks.TaskError, match="phase replays"):
         opencor_path.measure_cpp(tasks.task_files(directory)[0], out, harness)

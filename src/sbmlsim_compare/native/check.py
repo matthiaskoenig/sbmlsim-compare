@@ -527,6 +527,10 @@ def _options_problem(
     engine and, for the C++ path, the level the task names: the outputs of
     two levels can agree bit for bit while the timings measure other code.
     """
+    if document["engine"]["name"] == "opencor" and document["simulation"].get(
+        "absolute_tolerances"
+    ) != reference["simulation"].get("absolute_tolerances"):
+        return "the OpenCOR paths recorded different applied absolute tolerances"
     ours = document["engine"].get("options") or {}
     theirs = reference["engine"].get("options") or {}
     if ours != theirs:

@@ -673,6 +673,7 @@ class BenchmarkRow:
     max_relative_difference: float | None = None
     max_absolute_difference: float | None = None
     note: str | None = None
+    absolute_tolerances: dict[str, list[dict[str, Any]]] | None = None
 
 
 @dataclass(frozen=True)
@@ -875,6 +876,15 @@ def measure(
                 max_relative_difference=relative,
                 max_absolute_difference=absolute,
             )
+            if cell.engine == Engine.OPENCOR:
+                weights = backends.applied_tolerances(
+                    cell.model,
+                    simulator(cell.engine, **TIGHT),
+                    cell.benchmark.simulation,
+                )
+                rows[cell.key] = replace(
+                    rows[cell.key], absolute_tolerances={"agreement": weights}
+                )
             cells.append(cell)
         if not cells:
             continue
@@ -886,6 +896,18 @@ def measure(
         )
         for key, measurement in simulations.items():
             rows[key] = replace(rows[key], simulate_s=measurement)
+        for cell in cells:
+            if cell.engine == Engine.OPENCOR:
+                weights = backends.applied_tolerances(
+                    cell.model, cell.serial, cell.benchmark.simulation
+                )
+                rows[cell.key] = replace(
+                    rows[cell.key],
+                    absolute_tolerances={
+                        **(rows[cell.key].absolute_tolerances or {}),
+                        "timed": weights,
+                    },
+                )
         for key, (first, warm) in _scans(
             cells, configuration.rounds, parallel=False
         ).items():
@@ -1950,9 +1972,15 @@ def measurements(
                 if row.note
                 else m.status(m.OK, outcome="ok")
             )
+            details = common.copy()
+            if row.absolute_tolerances:
+                details["simulation"] = {
+                    **simulation,
+                    "absolute_tolerances": row.absolute_tolerances,
+                }
             documents.append(
                 m.measurement(
-                    **common,
+                    **details,
                     engine=engine.value,
                     engine_version=result.versions.get(DISTRIBUTIONS[engine]),
                     status=status,
@@ -2048,6 +2076,7 @@ def result_from_measurements(
                     versions[distribution] = version
             agreement_core = document["agreement"].get("core") or {}
             rows[name, engine] = BenchmarkRow(
+                absolute_tolerances=document["simulation"].get("absolute_tolerances"),
                 load_s=timed(document, "load"),
                 compile_s=timed(document, "compile"),
                 instantiate_s=timed(document, "instantiate"),

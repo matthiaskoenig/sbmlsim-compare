@@ -42,7 +42,7 @@ import time
 import warnings
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -411,6 +411,7 @@ class Evaluation:
     llh: float
     chi2: float
     timings: dict[str, float]
+    absolute_tolerances: list[dict[str, Any]] | None = None
 
 
 def evaluate_core(problem: Problem) -> Evaluation:
@@ -633,19 +634,12 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
     load = time.perf_counter() - started
     phases: dict[str, float] = {}
     results: dict[str, tuple[np.ndarray, list[str]]] = {}
-    for experiment, needed in symbols.items():
-        model_id = tasks[f"task_{experiment}"].model_id
-        if model_id not in loaded:
-            load_started = time.perf_counter()
-            loaded[model_id] = simulator.load(models[model_id])
-            for phase, seconds in backends.load_phases(loaded[model_id]).items():
-                phases[phase] = phases.get(phase, 0.0) + seconds
-            load += time.perf_counter() - load_started
-        model = loaded[model_id]
+
+    def experiment_simulation(experiment: str) -> Simulation:
         simulation = simulations[experiment]
         output = sorted(times[experiment])
         finite = [t for t in output if math.isfinite(t)]
-        timed = Simulation(
+        return Simulation(
             start=simulation.start,
             end=max([float(simulation.end), *finite]),
             time_unit=simulation.time_unit,
@@ -655,6 +649,17 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
             times=output,
             time_shift=simulation.time_shift,
         )
+
+    for experiment, needed in symbols.items():
+        model_id = tasks[f"task_{experiment}"].model_id
+        if model_id not in loaded:
+            load_started = time.perf_counter()
+            loaded[model_id] = simulator.load(models[model_id])
+            for phase, seconds in backends.load_phases(loaded[model_id]).items():
+                phases[phase] = phases.get(phase, 0.0) + seconds
+            load += time.perf_counter() - load_started
+        model = loaded[model_id]
+        timed = experiment_simulation(experiment)
         model.set_selections(["time", *sorted(needed)])
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -711,7 +716,7 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
         term, square = _log_likelihood(distribution, measured, simulated, sigma)
         llh += term
         chi2 += square
-    return Evaluation(
+    evaluated = Evaluation(
         simulations=np.asarray(values, dtype=float),
         curves=[(m_.observable_id, m_.experiment_id or "") for m_ in measurements],
         llh=llh,
@@ -722,6 +727,20 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
             "simulate": time.perf_counter() - started - load,
         },
     )
+    if engine == "opencor":
+        weights = []
+        for experiment, needed in symbols.items():
+            model = loaded[tasks[f"task_{experiment}"].model_id]
+            model.set_selections(["time", *sorted(needed)])
+            for entry in backends.applied_tolerances(
+                model,
+                simulator,
+                experiment_simulation(experiment),
+                replay=len(symbols) > 1,
+            ):
+                weights.append({"experiment": experiment, **entry})
+        return replace(evaluated, absolute_tolerances=weights)
+    return evaluated
 
 
 def _columns(evaluation: Evaluation) -> dict[str, np.ndarray]:
@@ -848,6 +867,8 @@ def run_problem(
         message = f"{type(err).__name__}: {str(err).strip()}"[:300]
         return document(m.status(code, message, ERROR)), None
 
+    if evaluation.absolute_tolerances is not None:
+        simulation["absolute_tolerances"] = {"timed": evaluation.absolute_tolerances}
     expected = problem.expected
     reference = None
     failures: list[str] = []
