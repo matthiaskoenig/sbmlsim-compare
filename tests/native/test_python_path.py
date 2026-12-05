@@ -8,7 +8,14 @@ import pytest
 
 from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
-from sbmlsim_compare.native import amici_path, check, opencor_path, python_path, tasks
+from sbmlsim_compare.native import (
+    amici_path,
+    check,
+    cli,
+    opencor_path,
+    python_path,
+    tasks,
+)
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "native"
 BASELINES = Path(__file__).resolve().parents[2] / "baselines" / "native"
@@ -88,7 +95,7 @@ def test_a_task_of_another_simulation_is_refused(tmp_path: Path) -> None:
     shutil.copytree(DATA / "tasks", directory)
     path = directory / "benchmark" / "repressilator" / tasks.TASK_FILE
     task = json.loads(path.read_text(encoding="utf-8"))
-    task["measure"]["rounds"] = 1
+    task["times"][-1] += 1
     task["sha256"] = tasks.task_sha256(task)
     path.write_text(json.dumps(task), encoding="utf-8")
     with pytest.raises(tasks.TaskError, match="write the tasks again"):
@@ -108,3 +115,25 @@ def test_rounds_are_medians_of_their_timed_calls() -> None:
     )
     assert len(found) == 3
     assert len(calls) == 3 * (2 + 4)
+
+
+def test_generated_eight_round_task_replays(tmp_path: Path) -> None:
+    assert (
+        cli.main(
+            [
+                "tasks",
+                "benchmark",
+                "--out",
+                str(tmp_path),
+                "--models",
+                "demo",
+                "--min-rounds",
+                "8",
+            ]
+        )
+        == 0
+    )
+    [path] = tasks.task_files(tmp_path)
+    documents, _ = python_path.measure_task(path)
+    core = next(doc for doc in documents if doc["engine"]["name"] == "core")
+    assert len(core["timings"]["simulate"]["rounds"]) == 8

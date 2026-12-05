@@ -179,7 +179,7 @@ uv run --no-sync python -m sbmlsim_compare engines "$BENCHMARK_ENGINES" --out "$
 
 step "the tasks of the native benchmark, before the wait"
 rm -rf "$out/tasks" "$out/native" "$out/benchmark"
-uv run --no-sync python -m sbmlsim_compare native tasks benchmark --out "$out/tasks"
+uv run --no-sync python -m sbmlsim_compare native tasks benchmark --min-rounds 8 --out "$out/tasks"
 
 # wait_quiet FILE: until the pinned CPUs, their siblings and the machine are quiet, within what is
 # left of the time of all waits; the run ends with the exit code of the wait when they are not
@@ -198,7 +198,7 @@ wait_quiet "$out/conditions.json"
 
 pinned() { taskset -c "$BENCHMARK_CPUS" "$@"; }
 step "the engine benchmark on $workers workers, a wait for a quiet machine before every model"
-pinned uv run --no-sync python -m sbmlsim_compare.benchmark --workers "$workers" --measurements "$out/benchmark" \
+pinned uv run --no-sync python -m sbmlsim_compare.benchmark --min-rounds 8 --workers "$workers" --measurements "$out/benchmark" \
     --quiet "$BENCHMARK_CPUS" --max-load "$BENCHMARK_MAX_LOAD" --quiet-timeout "$(remaining)" \
     --conditions "$out/conditions-models.json"
 

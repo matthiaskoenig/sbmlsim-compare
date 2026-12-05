@@ -54,6 +54,9 @@ def _parser() -> argparse.ArgumentParser:
     write = commands.add_parser("tasks", help="write the tasks of a model set")
     write.add_argument("corpus", choices=list(tasks.MODEL_SETS))
     write.add_argument("--out", type=Path, required=True)
+    write.add_argument(
+        "--min-rounds", type=int, default=1, help="minimum warm rounds per model"
+    )
     write.add_argument("--models", nargs="+", help="the ids of the models, all without")
     run = commands.add_parser("python", help="measure the tasks on the Python path")
     run.add_argument("tasks", type=Path)
@@ -166,7 +169,12 @@ def main(argv: list[str]) -> int:
     """
     arguments = _parser().parse_args(argv)
     if arguments.command == "tasks":
-        index = tasks.write_tasks(arguments.corpus, arguments.out, arguments.models)
+        index = tasks.write_tasks(
+            arguments.corpus,
+            arguments.out,
+            arguments.models,
+            min_rounds=arguments.min_rounds,
+        )
         for entry in index["tasks"]:
             print(arguments.out / entry["file"])
         for entry in index["skipped"]:

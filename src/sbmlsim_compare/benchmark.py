@@ -791,6 +791,7 @@ def measure(
     warmups: int,
     points: int,
     workers: int,
+    min_rounds: int = 1,
     cold: bool = False,
     steps: int | None = None,
     catalogue: Mapping[str, ModelBenchmark] | None = None,
@@ -801,6 +802,7 @@ def measure(
         models: the names of the models, see `MODELS`, or of `catalogue`.
         engines: the engines; one which is not installed is skipped.
         repetitions: the timed simulations of a round.
+        min_rounds: minimum warm rounds after applying model settings.
         rounds: the rounds of the simulations and of the scans.
         warmups: the simulations before the timed ones of a round.
         points: the points of the scans.
@@ -822,7 +824,13 @@ def measure(
         ValueError: for a name which is no model of the benchmark, or an
             argument which is not positive.
     """
-    _check(repetitions=repetitions, rounds=rounds, points=points, workers=workers)
+    _check(
+        repetitions=repetitions,
+        rounds=rounds,
+        min_rounds=min_rounds,
+        points=points,
+        workers=workers,
+    )
     if warmups < 0:
         raise ValueError(f"The warm ups must not be negative, not {warmups}.")
     if steps is not None:
@@ -844,7 +852,9 @@ def measure(
                 repetitions if benchmark.repetitions is None else benchmark.repetitions
             ),
             warmups=warmups if benchmark.warmups is None else benchmark.warmups,
-            rounds=rounds if benchmark.rounds is None else benchmark.rounds,
+            rounds=max(
+                min_rounds, rounds if benchmark.rounds is None else benchmark.rounds
+            ),
         )
         configurations[name] = configuration
         prepared: list[_Cell] = []
@@ -928,7 +938,7 @@ def measure(
     return BenchmarkResult(
         rows=rows,
         repetitions=repetitions,
-        rounds=rounds,
+        rounds=max(rounds, min_rounds),
         warmups=warmups,
         points=points,
         workers=workers,
@@ -2228,6 +2238,9 @@ def main(argv: list[str] | None = None) -> int:
         help=f"the timed simulations of a round (default {REPETITIONS})",
     )
     parser.add_argument(
+        "--min-rounds", type=int, default=1, help="minimum warm rounds for every model"
+    )
+    parser.add_argument(
         "--rounds",
         type=int,
         default=ROUNDS,
@@ -2318,6 +2331,7 @@ def main(argv: list[str] | None = None) -> int:
                 [resolve_engine(engine) for engine in args.engines],
                 repetitions=args.repetitions,
                 rounds=args.rounds,
+                min_rounds=args.min_rounds,
                 warmups=WARMUPS,
                 points=args.points,
                 workers=args.workers,

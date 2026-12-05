@@ -1012,3 +1012,20 @@ def test_benchmark_publishes_actual_opencor_weights_for_each_phase() -> None:
     assert weights["agreement"][0]["weights"]["scalar"] == 1e-12
     assert weights["timed"][0]["weights"]["scalar"] == 1e-10
     assert all(entries[0]["weights"]["equivalent"] for entries in weights.values())
+
+
+@pytest.mark.parametrize(("minimum", "expected"), [(1, MIN_ROUNDS), (8, 8)])
+def test_round_floor_applies_after_perfusion_override(
+    minimum: int, expected: int
+) -> None:
+    result = measure(
+        ["perfusion"],
+        [],
+        repetitions=1,
+        rounds=5,
+        min_rounds=minimum,
+        warmups=0,
+        points=2,
+        workers=1,
+    )
+    assert result.configurations["perfusion"].rounds == expected

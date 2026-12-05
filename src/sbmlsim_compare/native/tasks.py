@@ -728,7 +728,7 @@ def write_task(
 
 
 def write_tasks(
-    corpus: str, out: Path, ids: Sequence[str] | None = None
+    corpus: str, out: Path, ids: Sequence[str] | None = None, *, min_rounds: int = 1
 ) -> dict[str, Any]:
     """Write the tasks of a model set into a directory.
 
@@ -740,6 +740,7 @@ def write_tasks(
         corpus: the model set, see `MODEL_SETS`.
         out: the directory of the tasks.
         ids: the models, all without.
+        min_rounds: minimum warm rounds after applying model settings.
 
     Returns:
         The index, also written as `tasks.json` of the directory: the corpus,
@@ -747,12 +748,18 @@ def write_tasks(
         whether every model of the set was asked for (`complete`), so a
         baseline of a complete run drops a model which left the set.
     """
+    if min_rounds < 1:
+        raise ValueError("min_rounds must be positive")
     chosen = model_set(corpus)
     version = chosen.version()
     written: list[dict[str, str]] = []
     skipped: list[dict[str, str]] = []
     for model in chosen.models(ids):
         try:
+            if model.measure.rounds < min_rounds:
+                model = replace(
+                    model, measure=replace(model.measure, rounds=min_rounds)
+                )
             built = build_task(model, corpus, version)
         except Exception as err:  # every failure of a model is listed, not raised
             logger.warning("no task of the model '%s': %s", model.id, err)

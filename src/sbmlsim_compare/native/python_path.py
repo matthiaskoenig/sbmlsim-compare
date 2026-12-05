@@ -30,7 +30,7 @@ import logging
 import statistics
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -78,7 +78,11 @@ def _model_of(task: dict[str, Any]) -> tasks.NativeModel:
         raise tasks.TaskError(
             f"The model set '{chosen.corpus}' has no model '{task['model']['id']}'."
         )
-    return found[0]
+    rounds = task["measure"]["rounds"]
+    if type(rounds) is not int or rounds < 1:
+        raise tasks.TaskError("The sampling round count must be a positive integer.")
+    model = found[0]
+    return replace(model, measure=replace(model.measure, rounds=rounds))
 
 
 def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
