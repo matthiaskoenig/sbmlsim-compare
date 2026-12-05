@@ -1,6 +1,6 @@
 // sbmlsim-compare-opencor: the C++ path of OpenCOR of the native benchmark of sbmlsim-compare.
 //
-//   sbmlsim-compare-opencor REPLAY RESULT
+//   sbmlsim-compare-opencor TIMED_REPLAY AGREEMENT_REPLAY RESULT
 //
 // REPLAY is the replay `python -m sbmlsim_compare native python` writes for a task beside it
 // (`opencor.replay`, `sbmlsim_compare.native.opencor_path`): every run of libOpenCOR the Python
@@ -40,9 +40,9 @@
 
 namespace {
 
-const char* const USAGE = "usage: sbmlsim-compare-opencor REPLAY RESULT";
+const char* const USAGE = "usage: sbmlsim-compare-opencor TIMED_REPLAY AGREEMENT_REPLAY RESULT";
 const char* const REPLAY_SCHEMA = "opencorreplay/2";
-const char* const RESULT_SCHEMA = "opencorreplay-result/1";
+const char* const RESULT_SCHEMA = "opencorreplay-result/2";
 // the component of the CellML model sbml2cellml writes (`model_opencor.COMPONENT`)
 const char* const COMPONENT = "sbml";
 // the directory of the names libOpenCOR reads a model from memory under
@@ -75,6 +75,7 @@ struct Call {
 };
 
 struct Replay {
+    std::string task;
     size_t repetitions = 0;
     size_t warmups = 0;
     size_t rounds = 0;
@@ -111,7 +112,7 @@ std::string read_file(const std::filesystem::path& path) {
     return text.str();
 }
 
-Replay read_replay(const std::filesystem::path& path) {
+Replay read_replay(const std::filesystem::path& path, const std::string& phase) {
     std::ifstream in(path);
     if (!in) {
         throw std::runtime_error("cannot read the replay " + path.string());
@@ -205,6 +206,13 @@ Replay read_replay(const std::filesystem::path& path) {
             throw std::runtime_error("invalid output row");
         }
         replay.calls[call].rows.push_back({source, k, hex_double(time)});
+    }
+    if (next_line(in, "phase") != "phase " + phase) {
+        throw std::runtime_error("expected the " + phase + " replay");
+    }
+    std::istringstream task(next_line(in, "task"));
+    if (!(task >> word >> replay.task) || word != "task") {
+        throw std::runtime_error("missing replay task hash");
     }
     return replay;
 }
@@ -369,52 +377,65 @@ void write_rounds(std::ostream& out, const std::string& name, const std::vector<
     out << '\n';
 }
 
+Values simulate_task(const Replay& replay, const std::vector<libOpenCOR::SedDocumentPtr>& documents) {
+    Values result;
+    result.rows = replay.rows;
+    result.columns = replay.selections.size();
+    result.data.resize(result.rows * result.columns);
+    for (const auto& call : replay.calls) {
+        run_document(documents[call.document], call, replay.selections, result);
+    }
+    return result;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
+    if (argc != 4) {
         std::cerr << USAGE << '\n';
         return 2;
     }
     try {
-        const Replay replay = read_replay(argv[1]);
+        const Replay replay = read_replay(argv[1], "timed");
+        const Replay agreement = read_replay(argv[2], "agreement");
+        if (agreement.task != replay.task) {
+            throw std::runtime_error("OpenCOR phase replays belong to different tasks");
+        }
         std::vector<libOpenCOR::SedDocumentPtr> documents;
         for (const auto& cellml : replay.documents) {
             documents.push_back(load_document(cellml));
         }
         // the output of the runs, from a replay which is not timed
-        const auto simulate_task = [&] {
-            Values result;
-            result.rows = replay.rows;
-            result.columns = replay.selections.size();
-            result.data.resize(result.rows * result.columns);
-            for (const auto& call : replay.calls) {
-                run_document(documents[call.document], call, replay.selections, result);
-            }
-            return result;
-        };
-        const auto output = simulate_task();
+        const auto output = simulate_task(replay, documents);
         const auto instantiate = rounds(replay.repetitions, 0, replay.rounds,
                                         [&] { load_document(replay.documents[0]); });
         const auto simulate = rounds(replay.repetitions, replay.warmups, replay.rounds,
-                                     [&] { simulate_task(); });
-        std::ofstream out(argv[2]);
+                                     [&] { simulate_task(replay, documents); });
+        std::vector<libOpenCOR::SedDocumentPtr> strict_documents;
+        for (const auto& cellml : agreement.documents) {
+            const auto found = std::find(replay.documents.begin(), replay.documents.end(), cellml);
+            strict_documents.push_back(found == replay.documents.end() ? load_document(cellml) :
+                                       documents[found - replay.documents.begin()]);
+        }
+        const auto strict_output = simulate_task(agreement, strict_documents);
+        std::ofstream out(argv[3]);
         out << RESULT_SCHEMA << '\n';
         out << "version " << libOpenCOR::versionString() << '\n';
         write_rounds(out, "instantiate", instantiate);
         write_rounds(out, "simulate", simulate);
-        {
-            const auto& values = output;
-            out << "call 0 " << values.rows << ' ' << values.columns << '\n';
+        const auto write_output = [&](const char* phase, const Values& values) {
+            out << "phase " << phase << ' ' << values.rows << ' ' << values.columns << '\n';
             for (size_t r = 0; r < values.rows; ++r) {
                 for (size_t c = 0; c < values.columns; ++c) {
                     out << (c ? " " : "") << hexadecimal(values.data[r * values.columns + c]);
                 }
                 out << '\n';
             }
-        }
+        };
+        write_output("timed", output);
+        write_output("agreement", strict_output);
         if (!out) {
-            throw std::runtime_error(std::string("cannot write the result ") + argv[2]);
+            throw std::runtime_error(std::string("cannot write the result ") + argv[3]);
         }
     } catch (const std::exception& error) {
         std::cerr << "sbmlsim-compare-opencor: " << error.what() << '\n';

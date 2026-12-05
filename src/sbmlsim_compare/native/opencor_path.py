@@ -38,6 +38,7 @@ import logging
 import os
 import shutil
 import subprocess
+import tempfile
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -56,7 +57,7 @@ logger = logging.getLogger(__name__)
 REPLAY_SCHEMA: Final = "opencorreplay/2"
 
 #: the version of the result of the harness
-RESULT_SCHEMA: Final = "opencorreplay-result/1"
+RESULT_SCHEMA: Final = "opencorreplay-result/2"
 
 #: the name of the harness
 HARNESS: Final = "sbmlsim-compare-opencor"
@@ -133,8 +134,8 @@ def recording(record: Recording, model: Any) -> Generator[None]:
     """Record every run of libOpenCOR of a model while the context lasts.
 
     `model_opencor.run_document`, which every run of a model calls, is
-    replaced by one which notes the document, the changes, the times and the
-    settings and the values it gave.
+    replaced by one which records the document, changes, times and solver
+    settings and traces each sample into the selected output.
 
     Args:
         record: the recording, whose documents begin with the CellML of the
@@ -245,9 +246,11 @@ def replay_text(record: Recording, measure: dict[str, Any], stem: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def notes_text(task_sha: str, names: Sequence[str], version: str) -> str:
+def notes_text(
+    task_sha: str, names: Sequence[str], version: str, phase: str = tasks.TIMED
+) -> str:
     """Get the notes of a replay, after its runs, which the harness does not read."""
-    return f"task {task_sha}\nvariables {' '.join(names)}\nlibopencor {version}\n"
+    return f"phase {phase}\ntask {task_sha}\nvariables {' '.join(names)}\nlibopencor {version}\n"
 
 
 @dataclass(frozen=True)
@@ -256,11 +259,13 @@ class Notes:
 
     Attributes:
         task: the sha256 of the task.
+        phase: timed or agreement.
         names: the variables of the model.
         version: the version of libOpenCOR of the Python path.
     """
 
     task: str
+    phase: str
     names: list[str]
     version: str
 
@@ -274,14 +279,15 @@ def read_notes(text: str) -> Notes:
     found: dict[str, str] = {}
     for line in text.splitlines():
         key, _, value = line.partition(" ")
-        if key in ("task", "variables", "libopencor"):
+        if key in ("phase", "task", "variables", "libopencor"):
             found[key] = value
-    if set(found) != {"task", "variables", "libopencor"}:
+    if set(found) != {"phase", "task", "variables", "libopencor"}:
         raise ValueError(
             "the replay has no notes of its task, its variables and libOpenCOR"
         )
     return Notes(
         task=found["task"],
+        phase=found["phase"],
         names=found["variables"].split(),
         version=found["libopencor"],
     )
@@ -294,12 +300,12 @@ class Result:
     Attributes:
         version: the version of the library of libOpenCOR it linked.
         timings: the time of every round of `instantiate` and `simulate`.
-        calls: the values of every variable of every row of every run.
+        phases: the selected output of each independently simulated phase.
     """
 
     version: str
     timings: dict[str, list[float]]
-    calls: list[np.ndarray]
+    phases: dict[str, np.ndarray]
 
 
 def read_result(text: str) -> Result:
@@ -316,7 +322,7 @@ def read_result(text: str) -> Result:
         )
     version = ""
     timings: dict[str, list[float]] = {}
-    calls: list[np.ndarray] = []
+    phases: dict[str, np.ndarray] = {}
     for line in lines:
         words = line.split()
         if not words:
@@ -325,13 +331,18 @@ def read_result(text: str) -> Result:
             version = words[1]
         elif words[0] in ("instantiate", "simulate"):
             timings[words[0]] = [float.fromhex(w) for w in words[1:]]
-        elif words[0] == "call":
+        elif words[0] == "phase":
+            phase = words[1]
+            if phase in phases or phase not in (tasks.TIMED, tasks.AGREEMENT):
+                raise ValueError(f"unknown or duplicate OpenCOR result phase {phase}")
             rows, columns = int(words[2]), int(words[3])
             values = [
                 [float.fromhex(w) for w in next(lines).split()] for _ in range(rows)
             ]
-            calls.append(np.array(values, dtype=float).reshape(rows, columns))
-    return Result(version=version, timings=timings, calls=calls)
+            phases[phase] = np.asarray(values, dtype=float).reshape(rows, columns)
+    if set(phases) != {tasks.TIMED, tasks.AGREEMENT}:
+        raise ValueError("the OpenCOR result lacks a simulation phase")
+    return Result(version=version, timings=timings, phases=phases)
 
 
 def libopencor_version() -> str | None:
@@ -367,7 +378,7 @@ def _document(
     )
     document["task"] = {"file": task["file"], "sha256": task["sha256"]}
     if output is not None:
-        document["outputs"] = {tasks.TIMED: output}
+        document["outputs"] = output
     if version is not None:
         document["engine"]["options"] = {"libopencor": version}
     if path != "python":
@@ -377,8 +388,8 @@ def _document(
 
 
 @dataclass(frozen=True)
-class Replay:
-    """The replay of a task and the CellML of its documents, written beside the Python path.
+class PhaseReplay:
+    """The replay of a simulation phase and the CellML of its documents, written beside the Python path.
 
     Attributes:
         text: the replay with its notes.
@@ -387,6 +398,56 @@ class Replay:
 
     text: str
     documents: list[str]
+
+
+@dataclass(frozen=True)
+class Replay:
+    """The two independent solver recordings required to replay a benchmark task."""
+
+    timed: PhaseReplay
+    agreement: PhaseReplay
+
+
+def _record_phase(
+    task: dict[str, Any],
+    model: tasks.NativeModel,
+    loaded: Any,
+    simulator: Any,
+    version: str | None,
+    phase: str,
+) -> tuple[dict[str, Any], PhaseReplay]:
+    """Record the outputs and independent solver calls at this phase's settings."""
+    expected = simulator.simulate(loaded, model.simulation)
+    columns = list(expected.columns)
+    if columns != task["selections"]:
+        raise tasks.TaskError("OpenCOR did not return the task's requested selections")
+    record = Recording(documents=[], names=[], calls=[])
+    record.selections = [
+        ("time", 0, 0),
+        *(loaded.selection_indices(c) for c in columns[1:]),
+    ]
+    with recording(record, loaded):
+        traced = simulator.simulate(loaded, model.simulation)
+    rows = np.asarray(expected.values)
+    trace = np.asarray(traced.values)
+    if not np.array_equal(trace[:, :-1].view(np.uint64), rows.view(np.uint64)):
+        raise tasks.TaskError("recording changed the OpenCOR simulation")
+    offsets = np.cumsum([0, *(c.steps + 1 for c in record.calls)])
+    for marker, time in zip(trace[:, -1], rows[:, 0], strict=True):
+        origin = int(marker)
+        if marker != origin or not 0 <= origin < offsets[-1]:
+            raise tasks.TaskError("output row has no corresponding OpenCOR run")
+        call = int(np.searchsorted(offsets, origin, side="right") - 1)
+        record.rows.append((call, int(origin - offsets[call]), float(time)))
+    output = outputs.encode(columns, rows)
+    stem = replay_file(task["corpus"]["name"], str(task["model"]["id"]), Path()).stem
+    if phase == tasks.AGREEMENT:
+        stem += ".agreement"
+    return output, PhaseReplay(
+        replay_text(record, task["measure"], stem)
+        + notes_text(task["sha256"], columns, version or "", phase),
+        record.documents,
+    )
 
 
 def measure_python(
@@ -407,7 +468,8 @@ def measure_python(
 
     Returns:
         The measurement (`opencor`, `python`), whose output `timed` contains
-        the requested rows and selections, and the replay, `None`
+        the requested rows and selections. Its `agreement` output comes from
+        a separate run at the agreement settings. The replay is `None`
         for a task the Python path did not simulate; the replay is written
         beside the measurement (`write_replay`).
     """
@@ -430,31 +492,9 @@ def measure_python(
         simulator = benchmark.simulator(
             benchmark.Engine.OPENCOR, **tasks.SETTINGS[tasks.TIMED]
         )
-        expected = simulator.simulate(loaded, model.simulation)
-        columns = list(expected.columns)
-        if columns != task["selections"]:
-            raise tasks.TaskError(
-                "OpenCOR did not return the task's requested selections"
-            )
-        record = Recording(documents=[], names=[], calls=[])
-        record.selections = [
-            ("time", 0, 0),
-            *(loaded.selection_indices(c) for c in columns[1:]),
-        ]
-        with recording(record, loaded):
-            traced = simulator.simulate(loaded, model.simulation)
-        rows = np.asarray(expected.values)
-        trace = np.asarray(traced.values)
-        if not np.array_equal(trace[:, :-1].view(np.uint64), rows.view(np.uint64)):
-            raise tasks.TaskError("recording changed the OpenCOR simulation")
-        offsets = np.cumsum([0, *(c.steps + 1 for c in record.calls)])
-        for marker, time in zip(trace[:, -1], rows[:, 0], strict=True):
-            origin = int(marker)
-            if marker != origin or not 0 <= origin < offsets[-1]:
-                raise tasks.TaskError("output row has no corresponding OpenCOR run")
-            call = int(np.searchsorted(offsets, origin, side="right") - 1)
-            record.rows.append((call, int(origin - offsets[call]), float(time)))
-        output = outputs.encode(columns, rows)
+        timed_output, timed_replay = _record_phase(
+            task, model, loaded, simulator, version, tasks.TIMED
+        )
         sbml = loaded.engine_sbml()
         cellml = loaded.loaded.cellml
         timings["load"] = timed(
@@ -466,14 +506,14 @@ def measure_python(
             lambda: simulator.simulate(loaded, model.simulation),
             task["measure"]["warmups"],
         )
-        stem = replay_file(
-            task["corpus"]["name"], str(task["model"]["id"]), Path()
-        ).stem
-        replay = Replay(
-            text=replay_text(record, task["measure"], stem)
-            + notes_text(task["sha256"], columns, version or ""),
-            documents=record.documents,
+        strict_simulator = benchmark.simulator(
+            benchmark.Engine.OPENCOR, **tasks.SETTINGS[tasks.AGREEMENT]
         )
+        strict_output, agreement = _record_phase(
+            task, model, loaded, strict_simulator, version, tasks.AGREEMENT
+        )
+        output = {tasks.TIMED: timed_output, tasks.AGREEMENT: strict_output}
+        replay = Replay(timed_replay, agreement)
         status = m.status(m.OK, outcome="ok")
     except Exception as err:  # a failure of the model is its measurement
         code = m.UNSUPPORTED if backends.is_unsupported(err) else m.FAILED
@@ -501,15 +541,20 @@ def document_file(replay: Path, k: int) -> Path:
 
 def write_replay(replay: Replay | None, file: Path) -> None:
     """Write a replay and the CellML of its documents, or remove the ones of an earlier run."""
-    for old in file.parent.glob(f"{file.stem}.*.cellml"):
-        old.unlink()
-    if replay is None:
-        file.unlink(missing_ok=True)
-        return
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(replay.text, encoding="utf-8")
-    for k, cellml in enumerate(replay.documents):
-        document_file(file, k).write_text(cellml, encoding="utf-8")
+    strict_file = file.with_suffix(".agreement.replay")
+    for path, part in (
+        (file, replay.timed if replay else None),
+        (strict_file, replay.agreement if replay else None),
+    ):
+        for old in path.parent.glob(f"{path.stem}.*.cellml"):
+            old.unlink()
+        if part is None:
+            path.unlink(missing_ok=True)
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for k, cellml in enumerate(part.documents):
+            document_file(path, k).write_text(cellml, encoding="utf-8")
+        path.write_text(part.text, encoding="utf-8")
 
 
 def harness_source() -> Path:
@@ -643,7 +688,10 @@ def measure_cpp(
         status = m.status(m.UNSUPPORTED, reason, m.UNSUPPORTED)
         return _document(task, source, "cpp", status, {}, None, None)
     replay = replay_file(task["corpus"]["name"], str(task["model"]["id"]), out)
+    strict_file = replay.with_suffix(".agreement.replay")
     if not replay.is_file():
+        if strict_file.is_file():
+            raise tasks.TaskError("the OpenCOR timed replay is missing")
         status = m.status(m.UNSUPPORTED, NO_REPLAY, m.UNSUPPORTED)
         return _document(task, None, "cpp", status, {}, None, None)
     noted = read_notes(replay.read_text(encoding="utf-8"))
@@ -651,17 +699,32 @@ def measure_cpp(
         raise tasks.TaskError(
             f"{replay}: the replay is of the task {noted.task}, not {task['sha256']}"
         )
+    if not strict_file.is_file():
+        raise tasks.TaskError(
+            "the OpenCOR agreement replay is missing; rerun the Python native path"
+        )
+    strict = read_notes(strict_file.read_text(encoding="utf-8"))
+    if (
+        noted.phase != tasks.TIMED
+        or strict.phase != tasks.AGREEMENT
+        or strict.task != task["sha256"]
+        or strict.names != noted.names
+        or strict.version != noted.version
+    ):
+        raise tasks.TaskError(
+            "the OpenCOR phase replays do not match the task and each other"
+        )
     executable = harness() if callable(harness) else harness
     try:
-        result_file = replay.with_suffix(".result")
-        subprocess.run(
-            [str(executable), str(replay), str(result_file)],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        result = read_result(result_file.read_text(encoding="utf-8"))
-        result_file.unlink()
+        with tempfile.TemporaryDirectory(dir=replay.parent) as directory:
+            result_file = Path(directory) / "output.result"
+            subprocess.run(
+                [str(executable), str(replay), str(strict_file), str(result_file)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            result = read_result(result_file.read_text(encoding="utf-8"))
     except subprocess.CalledProcessError as err:
         message = str(err.stderr or err.stdout or err).strip()
         status = m.status(
@@ -679,11 +742,16 @@ def measure_cpp(
             warmups=measure["warmups"],
         ),
     }
-    if noted.names != task["selections"] or len(result.calls) != 1:
+    if noted.names != task["selections"] or result.version != noted.version:
         raise tasks.TaskError(
             "OpenCOR replay did not return the task's requested output"
         )
-    output = outputs.encode(noted.names, result.calls[0])
+    if any(values.shape[1] != len(noted.names) for values in result.phases.values()):
+        raise tasks.TaskError("OpenCOR replay returned an unexpected number of columns")
+    output = {
+        phase: outputs.encode(noted.names, values)
+        for phase, values in result.phases.items()
+    }
     return _document(
         task, None, "cpp", m.status(m.OK, outcome="ok"), timings, output, result.version
     )
