@@ -322,6 +322,51 @@ def test_another_build_of_the_engine_differs_unless_allowed(
     )
 
 
+def test_native_c_and_jit_require_strict_agreement_without_claiming_python_cost(
+    documents: Documents,
+) -> None:
+    rust = documents["core", "rust"]
+    rust["engine"].update(integrator_backend="native", model_backend="native-c")
+    documents["core", "python"]["engine"].update(
+        integrator_backend="native", model_backend="wasmtime-jit"
+    )
+    _shift(rust, tasks.AGREEMENT, 1 + 1e-9)
+    # Different libm implementations may differ in their last bits. The strict
+    # accuracy phase must pass, while both phases retain the requested geometry.
+    result = _check(documents)
+    assert result.passed, check.markdown(result)
+    row = _row(result, "rust")
+    assert row.other_backend and not row.other_build
+    assert _agreement(row)["criterion"]["kind"] == "scaled"
+    assert "times the one of the rust path" not in check.markdown(result)
+    _shift(rust, tasks.AGREEMENT, 1.01)
+    assert _row(_check(documents), "rust").outcome == "differs"
+
+
+@pytest.mark.parametrize("phase", [tasks.TIMED, tasks.AGREEMENT])
+def test_different_backends_still_require_the_same_output_grid(
+    documents: Documents, phase: str
+) -> None:
+    rust = documents["core", "rust"]
+    rust["engine"]["model_backend"] = "native-c"
+    rust["outputs"][phase]["values"][50][0] += 0.1
+    row = _row(_check(documents), "rust")
+    assert row.outcome == "differs" and "output times" in _message(row)
+
+
+def test_native_c_refusal_is_explicit_and_never_uses_jit_timing(
+    documents: Documents,
+) -> None:
+    rust = documents["core", "rust"]
+    rust["engine"]["model_backend"] = "native-c"
+    rust["status"] = m.status(m.UNSUPPORTED, "native C does not support delay history")
+    rust["outputs"] = {}
+    rust["timings"] = {}
+    row = _row(_check(documents), "rust")
+    assert row.outcome == "not_compared" and not row.timings
+    assert "delay history" in _message(row)
+
+
 def test_bindings_built_from_a_commit_are_the_build_of_the_rust_path_of_that_commit(
     documents: Documents,
 ) -> None:

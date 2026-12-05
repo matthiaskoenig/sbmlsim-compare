@@ -852,6 +852,10 @@ def measurement(
         },
         "environment": environment(),
     }
+    if engine == "core" and path == "python":
+        document["engine"].update(
+            integrator_backend="native", model_backend="wasmtime-jit"
+        )
     if values:
         document["values"] = {k: _number(v) for k, v in values.items()}
     if outputs:

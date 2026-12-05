@@ -20,6 +20,8 @@ import {
   defaultRun,
   engineColor,
   engineName,
+  modelBackendLabel,
+  coreBackendNote,
   lineLabel,
   filterRows,
   formatBytes,
@@ -1206,6 +1208,7 @@ async function renderTimings() {
       <label class="field tc-field"><span class="field-label">Corpus</span><select id="tc-dataset">${datasetOptions}</select></label>
       <div class="chips" role="group" aria-label="Engines and paths in every plot, a click hides or shows one">${chips}</div>
     </div>
+    <p class="figure-caption" id="core-backend-note">${escape(coreBackendNote(chosen.rows, state.paths))}</p>
     <div class="hero" id="t-hero">
       <section class="fig-card" aria-labelledby="t-dist-title">
         <header class="fig-head"><h2 class="fig-title" id="t-dist-title">${escape(phaseTitle)} time relative to ${escape(refLabel)}</h2>
@@ -1405,7 +1408,7 @@ function measurementRows(measurements) {
   return measurements
     .map(
       (m) =>
-        `<tr><td>${engineCell(m.engine.name)}</td><td>${escape(m.path)}</td><td class="mono">${escape(m.engine.version ?? "-")}</td><td>${badge(m.result)}</td><td class="message">${agreementLines(m) || "-"}</td><td>${timingLines(m) || "-"}</td><td class="message">${escape(m.status.message ?? "")}</td></tr>`,
+        `<tr><td>${engineCell(m.engine.name)}</td><td>${escape(m.path)}${m.engine.name === "core" ? `<div class="figure-caption">${escape(modelBackendLabel(m.engine.model_backend))}</div>` : ""}</td><td class="mono">${escape(m.engine.version ?? "-")}</td><td>${badge(m.result)}</td><td class="message">${agreementLines(m) || "-"}</td><td>${timingLines(m) || "-"}</td><td class="message">${escape(m.status.message ?? "")}</td></tr>`,
     )
     .join("");
 }
@@ -1416,6 +1419,7 @@ function measurementCards(measurements) {
     .map((m) => {
       const rows = [
         ["Version", `<code>${escape(m.engine.version ?? "-")}</code>`],
+        ...(m.engine.name === "core" ? [["Model backend", escape(modelBackendLabel(m.engine.model_backend))]] : []),
         ["Agreement", agreementLines(m)],
         ["Timings", timingLines(m)],
         ["Message", escape(m.status.message ?? "")],
@@ -1428,7 +1432,7 @@ function measurementCards(measurements) {
 
 function measurementsOfRows(rows) {
   return rows.map((row) => ({
-    engine: { name: row.engine, version: null },
+    engine: { name: row.engine, version: null, integrator_backend: row.integrator_backend, model_backend: row.model_backend },
     path: row.path,
     result: row.result,
     status: { message: row.message },

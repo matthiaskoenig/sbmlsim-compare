@@ -8,6 +8,21 @@ export function engineName(id) {
   return ENGINE_NAMES[id] ?? id;
 }
 
+export function modelBackendLabel(backend) {
+  return ({"native-c": "Native compiled model", "wasmtime-jit": "Wasmtime-JIT model"})[backend] ?? "Model backend unrecorded";
+}
+
+/** Execution backends affect timing interpretation and must stay visible. */
+export function coreBackendNote(rows, mode) {
+  const path = mode === "native" ? "rust" : "python";
+  const backends = new Set(rows.filter(r => r.engine === "core" && r.path === path).map(r => r.model_backend ?? "unrecorded"));
+  if (!backends.size) return "";
+  if (backends.size > 1) return "These sbmlsim-core results combine different or unrecorded model backends. Their aggregate does not establish fully native model performance.";
+  if (backends.has("native-c")) return "sbmlsim-core uses native Rust integration and native compiled C model callbacks, with no Wasmtime execution.";
+  if (backends.has("wasmtime-jit")) return "sbmlsim-core uses native integration with Wasmtime-JIT model callbacks. These timings include model call and copy overhead.";
+  return "These historical sbmlsim-core measurements did not record their model backend. They do not establish fully native model performance.";
+}
+
 /** The engines in the order of every table, the engine core first. */
 export const ENGINES = ["core", "roadrunner", "copasi", "amici"];
 
