@@ -21,6 +21,17 @@ name: corpora
 on:
   workflow_dispatch:
     inputs:
+      scope:
+        description: Measurements to run
+        type: choice
+        options: [full, biomodels-python]
+        default: full
+      base-run:
+        description: Published full corpora run ID supplying unchanged measurements for biomodels-python
+        type: string
+      input-cache-key:
+        description: Optional exact trusted corpora cache key for biomodels-python
+        type: string
       sbmlsim-branch:
         description: the branch of sbmlsim the run follows
         required: false
@@ -47,14 +58,38 @@ jobs:
     # A download which fails halfway is saved as a partial entry, which the
     # next run continues from
     name: fetch
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 120
     outputs:
       key: ${{ steps.key.outputs.key }}
+      valid: ${{ steps.validate.outputs.valid }}
     steps:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false
+    - name: Validate the refresh inputs
+      id: validate
+      env:
+        SCOPE: ${{ inputs.scope }}
+        BASE_RUN: ${{ inputs.base-run }}
+        PRIOR_KEY: ${{ inputs.input-cache-key }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if [[ "$SCOPE" == biomodels-python ]]; then
+          [[ "$BASE_RUN" =~ ^[0-9]+$ ]] || { echo "::error::Provide a numeric base-run"; exit 1; }
+          [[ -z "$PRIOR_KEY" || "$PRIOR_KEY" =~ ^corpora-(biomodels-)?[0-9a-f]{64}$ ]] || { echo "::error::Invalid exact input-cache-key"; exit 1; }
+          curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$BASE_RUN" |
+            jq -e '.path == ".github/workflows/corpora.yml" and .status == "completed" and .conclusion == "success"' >/dev/null ||
+            { echo "::error::The base must be a successfully completed corpora workflow"; exit 1; }
+        elif [[ -n "$BASE_RUN" || -n "$PRIOR_KEY" ]]; then
+          echo "::error::base-run and input-cache-key require scope biomodels-python"
+          exit 1
+        fi
+        echo "valid=true" >> "$GITHUB_OUTPUT"
     - name: Set up uv and python
       uses: ./.github/actions/setup
       with:
@@ -69,7 +104,7 @@ jobs:
         uv sync --extra dev
     - name: The key of the corpora
       id: key
-      run: echo "key=corpora-${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels*.json') }}" >> "$GITHUB_OUTPUT"
+      run: echo "key=corpora-${{ inputs.scope == 'biomodels-python' && 'biomodels-' || '' }}${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels*.json') }}" >> "$GITHUB_OUTPUT"
     - name: Restore the corpora
       id: restore
       uses: actions/cache/restore@v4
@@ -77,9 +112,16 @@ jobs:
         path: ~/.cache/sbmlsim-compare
         key: ${{ steps.key.outputs.key }}
         restore-keys: ${{ steps.key.outputs.key }}-partial-
+    - name: Restore the trusted source inputs
+      if: ${{ inputs.input-cache-key && steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.cache/sbmlsim-compare
+        key: ${{ inputs.input-cache-key }}
+        fail-on-cache-miss: true
     - name: Download the corpora
       id: download
-      run: uv run --no-sync python -m sbmlsim_compare fetch sbml-testsuite petab-testsuite petab-benchmark biomodels
+      run: uv run --no-sync python -m sbmlsim_compare fetch ${{ inputs.scope == 'biomodels-python' && 'biomodels' || 'sbml-testsuite petab-testsuite petab-benchmark biomodels' }}
     - name: Save the corpora
       if: ${{ steps.download.outcome == 'success' && steps.restore.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@v4
@@ -97,7 +139,7 @@ jobs:
     name: ${{ matrix.corpus }} (${{ matrix.name }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     needs: fetch
     # also after a fetch which failed: a job downloads what the cache lacks
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: ubuntu-latest
     # a full run of AMICI on the SBML Test Suite compiles about 1100 models
     # from cold, about an hour on four cores of a workstation; the AMICI rows
@@ -106,7 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: [sbml-testsuite, petab-testsuite, petab-benchmark, biomodels, complex-models]
+        corpus: ${{ fromJSON(inputs.scope == 'biomodels-python' && '["biomodels"]' || '["sbml-testsuite","petab-testsuite","petab-benchmark","biomodels","complex-models"]') }}
         name: [core roadrunner copasi, amici, opencor]
         exclude:
           # AMICI compiles every entry of BioModels from cold, about 3 hours on
@@ -188,10 +230,6 @@ jobs:
             engines: core roadrunner copasi
             checked: core roadrunner copasi
             extras: --extra dev
-          - name: amici
-            engines: core amici
-            checked: amici
-            extras: --extra dev --extra amici
           # OpenCOR converts a model to CellML and compiles it when it loads
           # it, in seconds and without a cache, so a corpus is one job
           - name: opencor
@@ -216,7 +254,7 @@ jobs:
       run: |
         uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_BRANCH}"
         uv lock --upgrade
-        uv sync ${{ matrix.extras }}
+        uv sync ${{ matrix.extras || '--extra dev --extra amici' }}
     - name: Restore the corpora
       # the download of the job `fetch`, which no job saves again
       uses: actions/cache/restore@v4
@@ -238,7 +276,7 @@ jobs:
     - name: Run the corpus
       env:
         CORPUS: ${{ matrix.corpus }}
-        ENGINES: ${{ matrix.engines }}
+        ENGINES: ${{ matrix.engines || 'core amici' }}
         SHARD: ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
         WORKERS: ${{ matrix.workers || 4 }}
       # word splitting of the engines is intended; a model gets at most half
@@ -285,7 +323,7 @@ jobs:
       # bash with pipefail: a difference of the baselines fails the run
       shell: bash
       env:
-        CHECKED: ${{ matrix.checked }}
+        CHECKED: ${{ matrix.checked || 'amici' }}
         CORPUS: ${{ matrix.corpus }}
         SHARD: ${{ matrix.shard || '' }}
       run: |
@@ -321,7 +359,7 @@ jobs:
     # also after a shard which failed, whose missing entries this job names
     name: biomodels (amici, every shard)
     needs: corpus
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.corpus.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -346,7 +384,7 @@ jobs:
   native:
     name: native (${{ matrix.corpus }})
     needs: fetch
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.fetch.outputs.valid == 'true' && inputs.scope != 'biomodels-python' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -510,8 +548,8 @@ jobs:
     # the measurements of every job, also of one whose baselines differ or which
     # failed, as long as the run was not cancelled
     name: publish
-    needs: [corpus, native]
-    if: ${{ !cancelled() }}
+    needs: [corpus, native, fetch]
+    if: ${{ !cancelled() && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # one publication of the branch `results` at a time, with the one of the benchmark
@@ -521,6 +559,7 @@ jobs:
     permissions:
       # the commit of the branch `results`
       contents: write
+      actions: read
     defaults:
       run:
         shell: bash
@@ -538,6 +577,14 @@ jobs:
       with:
         pattern: measurements-*
         path: artifacts
+    - name: Download unchanged measurements from the full run
+      if: ${{ inputs.scope == 'biomodels-python' }}
+      uses: actions/download-artifact@v8
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.base-run }}
+        pattern: measurements-!(biomodels-*)
+        path: reused
     - name: Check out the published results
       # the token of the job reaches git through the configuration of this
       # checkout (persist-credentials), never on a command line
@@ -550,6 +597,7 @@ jobs:
       env:
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         TRIGGER: ${{ github.event_name }}
+        BASE_RUN: ${{ inputs.base-run }}
       # the measurements of the jobs of the core, roadrunner and COPASI first,
       # so a model the core measured in two jobs is published from the job its
       # baseline is checked in; the branch `results` is one commit of every run
@@ -569,8 +617,26 @@ jobs:
         fi
         git clean -fdxq
         cd ..
-        uv run --no-sync python -m sbmlsim_compare publish \
-          artifacts/measurements-*-core-roadrunner-copasi artifacts/measurements-* \
+        inputs=(artifacts/measurements-*-core-roadrunner-copasi artifacts/measurements-*)
+        if [[ -n "$BASE_RUN" ]]; then
+          base=(published/runs/*-"$BASE_RUN")
+          [[ ${#base[@]} == 1 && -f "${base[0]}/run.json" ]]
+          base_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BASE_RUN"
+          base_commit=$(jq -er --arg url "$base_url" '
+            select(.run_url == $url and .kind == "corpora")
+            | select((["sbml-testsuite","petab-testsuite","petab-benchmark","biomodels","complex-models",
+                       "native-benchmark","native-dosing","native-complex-models","native-biomodels"]
+                      - [.datasets[].id]) == [])
+            | .commit' "${base[0]}/run.json")
+          # No previous BioModels Python file may fill a hole in the fresh run.
+          if compgen -G 'reused/measurements-biomodels-*' >/dev/null; then
+            echo "::error::Received superseded BioModels Python artifacts"
+            exit 1
+          fi
+          inputs+=(reused/measurements-*-core-roadrunner-copasi reused/measurements-*)
+          inputs+=(--require-coverage "${base[0]}" --timings-note "BioModels Python was measured in this run. All other measurements were reused from $base_url (commit $base_commit).")
+        fi
+        uv run --no-sync python -m sbmlsim_compare publish "${inputs[@]}" \
           --out published --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA" \
           --run-url "$RUN_URL" --trigger "$TRIGGER" | tee published.txt
         { echo '## Published results'; echo; echo '```'; cat published.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

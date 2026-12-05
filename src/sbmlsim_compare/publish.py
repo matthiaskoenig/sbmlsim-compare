@@ -351,7 +351,7 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
     return row
 
 
-def _collect(inputs: Sequence[Path]) -> _Found:
+def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
     """Find the measurements of the inputs; the first of a model, engine and path is kept.
 
     A JSON file which cannot be read or parsed, e.g. one a killed job left
@@ -360,6 +360,7 @@ def _collect(inputs: Sequence[Path]) -> _Found:
     benchmark) is passed over.
     """
     found = _Found()
+    python_versions: dict[str, tuple[str, str | None, bool]] = {}
     for path in _files(inputs):
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
@@ -387,6 +388,18 @@ def _collect(inputs: Sequence[Path]) -> _Found:
             size=document["model"].get("size"),
         )
         environment = document["environment"]
+        if check_versions and document["path"] == "python":
+            for package in ("sbmlsim", "sbmlsim-core"):
+                version = environment["packages"].get(package)
+                source = environment.get("sources", {}).get(package, {})
+                identity = (version, source.get("commit"), bool(source.get("dirty")))
+                if (
+                    not version
+                    or python_versions.setdefault(package, identity) != identity
+                ):
+                    raise ValueError(
+                        f"Missing or inconsistent {package} version in {path}"
+                    )
         for name in environment["packages"]:
             version = m.exact_version(name, environment)
             if version is not None:
@@ -944,6 +957,25 @@ class Published:
     run: dict[str, Any]
 
 
+def _require_coverage(base: Path, found: _Found) -> None:
+    """Check all published model, engine and path keys against the raw inputs."""
+    manifest = json.loads((base / "run.json").read_text(encoding="utf-8"))
+    if not manifest["datasets"] or found.unreadable:
+        raise ValueError("Coverage requires a populated base run and readable inputs.")
+    for dataset in manifest["datasets"]:
+        name = dataset["id"]
+        summary = json.loads((base / "summary" / f"{name}.json").read_text("utf-8"))
+        columns = summary["columns"]
+        for values in summary["rows"]:
+            row = dict(zip(columns, values, strict=True))
+            model = summary["models"][row["model"]]["id"]
+            key = (name, model, row["engine"], row["path"])
+            if key not in found.entries:
+                raise ValueError(
+                    f"Missing measurement from base run {manifest['id']}: {key}"
+                )
+
+
 def publish(
     inputs: Sequence[Path],
     root: Path,
@@ -953,6 +985,7 @@ def publish(
     run_url: str | None = None,
     trigger: str | None = None,
     timings_note: str | None = None,
+    require_coverage: Path | None = None,
     created: datetime.datetime | None = None,
     kind: str = "corpora",
     channel: str | None = None,
@@ -975,6 +1008,7 @@ def publish(
         trigger: what started the run, e.g. `schedule` or `workflow_dispatch`.
         timings_note: what the run says of its timings beside the note of
             its runners (`timings_note_of`), e.g. that its machine was loaded.
+        require_coverage: the published run whose measurement keys must all exist.
         created: the time of the publication, now without.
         kind: the kind of the run (`RUN_KINDS`): a run of the corpora, or of
             the speed benchmarks on the benchmark machine, which the dashboard
@@ -998,9 +1032,11 @@ def publish(
         channel = "release"
     labels = {"channel": channel} if channel is not None else {}
     created = created or datetime.datetime.now(datetime.UTC)
-    found = _collect(inputs)
+    found = _collect(inputs, check_versions=require_coverage is not None)
     if not found.entries:
         raise ValueError(f"No measurement in {', '.join(str(p) for p in inputs)}.")
+    if require_coverage is not None:
+        _require_coverage(require_coverage, found)
     run_id = run_id_of(run, created)
     directory = Path(root) / RUNS_DIR / run_id
     if directory.exists():

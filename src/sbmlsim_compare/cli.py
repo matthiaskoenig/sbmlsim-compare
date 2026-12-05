@@ -240,6 +240,11 @@ def _parser() -> argparse.ArgumentParser:
         help="what the run says of its timings, e.g. that its machine was loaded",
     )
     publish.add_argument(
+        "--require-coverage",
+        type=Path,
+        help="require every measurement key of this published run before writing",
+    )
+    publish.add_argument(
         "--kind",
         choices=["corpora", "benchmark"],
         default="corpora",
@@ -446,6 +451,7 @@ def _publish(arguments: argparse.Namespace) -> int:
         run_url=arguments.run_url,
         trigger=arguments.trigger,
         timings_note=arguments.timings_note,
+        require_coverage=arguments.require_coverage,
         kind=arguments.kind,
         channel=arguments.channel,
     )

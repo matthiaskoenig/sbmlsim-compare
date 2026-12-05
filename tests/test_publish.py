@@ -340,6 +340,51 @@ def test_an_unreadable_measurement_is_listed_and_not_dropped_silently(
     assert line.startswith(f"{truncated}: JSONDecodeError")
 
 
+def test_refresh_requires_all_base_keys_before_writing(tmp_path: Path) -> None:
+    root = tmp_path / "published"
+    previous = _write(_corpus_run(), tmp_path / "previous")
+    native = _write([_native("core", "python")], tmp_path / "native")
+    base = publish.publish([previous, native], root, "base", created=_created(1))
+    fresh = _write(_corpus_run()[:1], tmp_path / "fresh")
+
+    with pytest.raises(ValueError, match=r"Missing measurement.*roadrunner"):
+        publish.publish([fresh, native], root, "next", require_coverage=base.directory)
+    assert len(publish.read_index(root)["runs"]) == 1
+
+    _write(_corpus_run(), fresh)
+    with pytest.raises(ValueError, match=r"Missing measurement.*native-biomodels"):
+        publish.publish([fresh], root, "next", require_coverage=base.directory)
+    result = publish.publish(
+        [fresh, native], root, "next", require_coverage=base.directory
+    )
+    assert len(result.run["datasets"]) == 2
+
+
+@pytest.mark.parametrize("package", ["sbmlsim", "sbmlsim-core"])
+def test_refresh_rejects_different_library_versions(
+    tmp_path: Path, package: str
+) -> None:
+    root = tmp_path / "published"
+    previous = _write(_corpus_run(), tmp_path / "previous")
+    retained = _native("core", "python")
+    retained["environment"]["sources"][package] = {
+        "kind": "vcs",
+        "commit": "deadbeef" + "0" * 32,
+    }
+    native = _write([retained], tmp_path / "native")
+    base = publish.publish([previous, native], root, "base")
+    changed = _corpus_run()
+    for doc in changed:
+        doc["environment"]["sources"][package] = {
+            "kind": "vcs",
+            "commit": "deadbeef" + "1" * 32,
+        }
+    fresh = _write(changed, tmp_path / "fresh")
+    with pytest.raises(ValueError, match=f"inconsistent {package} version"):
+        publish.publish([fresh, native], root, "next", require_coverage=base.directory)
+    assert len(publish.read_index(root)["runs"]) == 1
+
+
 def test_a_run_without_measurements_and_a_run_id_without_letters_are_refused(
     tmp_path: Path,
 ) -> None:
