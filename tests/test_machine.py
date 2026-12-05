@@ -330,6 +330,7 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
         f"{i}/8" for i in range(1, 9)
     }
     assert selection("native-profile") == []
+    assert selection("native-fixtures") == []
     [smoke] = selection("runner-smoke")
     assert smoke["corpus"] == "complex-models"
     assert set(smoke["engines"].split()) == {
@@ -345,6 +346,7 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     assert "needs.publish.result == 'success'" in jobs["pages"]["if"]
     for job in ("corpus", "shards", "publish"):
         assert "inputs.scope != 'native-profile'" in jobs[job]["if"]
+        assert "inputs.scope != 'native-fixtures'" in jobs[job]["if"]
     assert jobs["native"]["runs-on"] == "hu-gpu-corpora"
     assert (
         """'native-profile' && '["biomodels"]'"""
@@ -357,6 +359,16 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
         "Upload the measurements",
     ):
         assert "inputs.scope != 'native-profile'" in steps[name]["if"]
+        assert "inputs.scope != 'native-fixtures'" in steps[name]["if"]
+    fixtures = steps["Generate the two release fixtures"]
+    assert fixtures["if"] == "${{ inputs.scope == 'native-fixtures' }}"
+    assert "--models repressilator" in fixtures["run"]
+    assert "--models midazolam_repeated" in fixtures["run"]
+    assert "--paths python rust cpp --engines core roadrunner" in fixtures["run"]
+    assert (
+        steps["Upload the checked native fixtures"]["with"]["name"]
+        == "native-release-fixtures"
+    )
 
 
 def test_source_resolver_rejects_an_arbitrary_ref_before_git_or_http(

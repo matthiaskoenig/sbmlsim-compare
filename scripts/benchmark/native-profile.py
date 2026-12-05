@@ -426,7 +426,7 @@ def main(out):
     out.mkdir()
     selected = json.loads(SELECTION.read_text())
     archived = {
-        "sbmlsim-core": "0.69.4",
+        "sbmlsim-core": "0.69.5",
         "sbmlsim": "0.69.8",
         "libopencor": "2.20261205.0",
         "libroadrunner": "2.12.0.dev780",
