@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T22:54:43+00:00",
+ "created": "2026-12-05T16:39:54+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,33 +139,39 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.03729844,
+   "median": 0.039825376,
    "rounds": [
-    0.03729844
+    0.039825376
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.0036360155,
+   "median": 0.00363873075,
    "rounds": [
-    0.0036360155,
-    0.00363618,
-    0.0036323955,
-    0.0036368405,
-    0.0036343054999999997
+    0.003641493,
+    0.0036380235000000004,
+    0.003643678,
+    0.0036375085,
+    0.0036366185,
+    0.0036376835,
+    0.003644158,
+    0.003639438
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0001472995,
+   "median": 0.000147025,
    "rounds": [
-    0.000146775,
-    0.0001464045,
-    0.00014793,
-    0.0001472995,
-    0.0001473445
+    0.00014713950000000002,
+    0.000147085,
+    0.00014708,
+    0.00014670999999999998,
+    0.0001468045,
+    0.0001468245,
+    0.00014697,
+    0.0001472995
    ],
    "calls": 20,
    "warmups": 3
@@ -203,11 +209,11 @@
  "values": {
   "repetitions": 20,
   "warmups": 3,
-  "rounds": 5
+  "rounds": 8
  },
  "task": {
   "file": "benchmark/demo/task.json",
-  "sha256": "b71cf768126ae9433a69bbd781f99de5b8a9522c249adab44b372dbc3d5e5aa6"
+  "sha256": "c5f722eb1b356a705c8dc7f9a6f68c739aa7454b88e370a6e71e1e3fb1f9df12"
  },
  "environment": {
   "python": null,
@@ -244,7 +250,7 @@
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    }
   }

@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T21:43:36+00:00",
+ "created": "2026-12-05T12:59:31+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -27,11 +27,133 @@
    "absolute": 1e-12,
    "relative": 1e-10
   },
-  "changes": []
+  "changes": [],
+  "absolute_tolerances": {
+   "agreement": [
+    {
+     "first_call": 0,
+     "weights": {
+      "states": [
+       {
+        "sbml": "X",
+        "cellml": "X",
+        "coordinate": "amount",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "Y",
+        "cellml": "Y",
+        "coordinate": "amount",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "Z",
+        "cellml": "Z",
+        "coordinate": "amount",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "PX",
+        "cellml": "PX",
+        "coordinate": "amount",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "PY",
+        "cellml": "PY",
+        "coordinate": "amount",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1e-12
+       },
+       {
+        "sbml": "PZ",
+        "cellml": "PZ",
+        "coordinate": "amount",
+        "target": 1e-12,
+        "core_coordinate": "amount",
+        "core_target": 1e-12
+       }
+      ],
+      "scalar": 1e-12,
+      "uniform": true,
+      "equivalent": true
+     }
+    }
+   ],
+   "timed": [
+    {
+     "first_call": 0,
+     "weights": {
+      "states": [
+       {
+        "sbml": "X",
+        "cellml": "X",
+        "coordinate": "amount",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "Y",
+        "cellml": "Y",
+        "coordinate": "amount",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "Z",
+        "cellml": "Z",
+        "coordinate": "amount",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "PX",
+        "cellml": "PX",
+        "coordinate": "amount",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "PY",
+        "cellml": "PY",
+        "coordinate": "amount",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-10
+       },
+       {
+        "sbml": "PZ",
+        "cellml": "PZ",
+        "coordinate": "amount",
+        "target": 1e-10,
+        "core_coordinate": "amount",
+        "core_target": 1e-10
+       }
+      ],
+      "scalar": 1e-10,
+      "uniform": true,
+      "equivalent": true
+     }
+    }
+   ]
+  }
  },
  "engine": {
   "name": "opencor",
-  "version": "2.20261202.0"
+  "version": "2.20261205.0"
  },
  "path": "python",
  "status": {
@@ -41,76 +163,94 @@
  },
  "timings": {
   "load": {
-   "median": 0.030511558055877686,
+   "median": 0.03329411568120122,
    "rounds": [
-    0.030533807817846537,
-    0.030456187669187784,
-    0.030372499022632837,
-    0.030511558055877686,
-    0.030597122386097908
+    0.03336576046422124,
+    0.03356707887724042,
+    0.03347689053043723,
+    0.0333509068004787,
+    0.03296606009826064,
+    0.033211199566721916,
+    0.03323732456192374,
+    0.03320728521794081
    ],
    "calls": 20
   },
   "convert": {
-   "median": 0.0005988320335745811,
+   "median": 0.00066769914701581,
    "rounds": [
-    0.0006051161326467991,
-    0.0005985666066408157,
-    0.000596876721829176,
-    0.0005988320335745811,
-    0.0006038458086550236
+    0.0006692511960864067,
+    0.0006641773506999016,
+    0.0006710309535264969,
+    0.0006686416454613209,
+    0.0006666071712970734,
+    0.0006709471344947815,
+    0.0006667566485702991,
+    0.0006658108904957771
    ],
    "calls": 20
   },
   "instantiate": {
-   "median": 0.01287681981921196,
+   "median": 0.01464973553083837,
    "rounds": [
-    0.012890749145299196,
-    0.012866989709436893,
-    0.01286898972466588,
-    0.01287681981921196,
-    0.012880479916930199
+    0.014655825216323137,
+    0.014610915444791317,
+    0.01468369597569108,
+    0.014654170721769333,
+    0.014612750615924597,
+    0.014682885259389877,
+    0.014645300339907408,
+    0.014623170718550682
    ],
    "calls": 20
   },
   "simulate": {
-   "median": 0.0011838683858513832,
+   "median": 0.0013466577511280775,
    "rounds": [
-    0.0011833137832581997,
-    0.0011857426725327969,
-    0.0011838683858513832,
-    0.0011815628968179226,
-    0.001185217872262001
+    0.0013441131450235844,
+    0.0013404730707406998,
+    0.0013532079756259918,
+    0.0013465778902173042,
+    0.0013475432060658932,
+    0.001345667988061905,
+    0.0013467376120388508,
+    0.0013477485626935959
    ],
    "calls": 20,
    "warmups": 3
   },
   "scan_serial": {
-   "median": 1.1745562423020601,
+   "median": 1.4526197924278677,
    "rounds": [
-    1.1743365675210953,
-    1.1780830109491944,
-    1.1745562423020601,
-    1.17542181070894,
-    1.169006527401507
+    1.4500964153558016,
+    1.443196076899767,
+    1.4515210753306746,
+    1.4578350707888603,
+    1.454516988247633,
+    1.441372748464346,
+    1.4537185095250607,
+    1.463657082989812
    ],
    "calls": 1
   },
   "scan_parallel": {
-   "median": 0.18165583442896605,
+   "median": 0.22505192458629608,
    "rounds": [
-    0.18766591046005487,
-    0.18165583442896605,
-    0.17921755835413933,
-    0.19977839943021536,
-    0.17914088908582926
+    0.2128074374049902,
+    0.2136099673807621,
+    0.22585532534867525,
+    0.2242485238239169,
+    0.22706689406186342,
+    0.21956697944551706,
+    0.2280863532796502,
+    0.2401025239378214
    ],
    "calls": 1
   },
   "first_compile": {
-   "median": 0.053106279112398624,
+   "median": 0.09736427664756775,
    "rounds": [
-    0.053106279112398624
+    0.09736427664756775
    ],
    "calls": 1
   }
@@ -151,16 +291,16 @@
     ]
    },
    "affinity": "120-127",
-   "load": 2.07
+   "load": 41.19
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.5",
-   "sbmlsim-core": "0.69.1",
+   "sbmlsim": "0.69.7",
+   "sbmlsim-core": "0.69.3",
    "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -174,15 +314,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "cad83f726daac1124c94755481b570a170560482",
-    "requested_revision": "cad83f726daac1124c94755481b570a170560482"
+    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
+    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
    }
   }
  },
@@ -194,6 +334,6 @@
   "points": 1000.0,
   "repetitions": 20.0,
   "warmups": 3.0,
-  "rounds": 5.0
+  "rounds": 8.0
  }
 }

@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T22:53:52+00:00",
+ "created": "2026-12-05T16:35:47+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -146,21 +146,31 @@
  },
  "timings": {
   "load": {
-   "median": 1.37995651550591,
+   "median": 1.4335575099103153,
    "rounds": [
-    1.3849182529374957,
-    1.3775099152699113,
-    1.37995651550591
+    1.4512482360005379,
+    1.3968058358877897,
+    1.445478554815054,
+    1.4397260146215558,
+    1.4340760139748454,
+    1.4117196556180716,
+    1.4330390058457851,
+    1.4093740591779351
    ],
    "calls": 3,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.1246562646701932,
+   "median": 0.12617981620132923,
    "rounds": [
-    0.12514459434896708,
-    0.1246562646701932,
-    0.12433773558586836
+    0.12501470744609833,
+    0.12477029953151941,
+    0.13261984381824732,
+    0.12634484563022852,
+    0.12601478677242994,
+    0.12571255769580603,
+    0.13196591474115849,
+    0.12751982361078262
    ],
    "calls": 3,
    "warmups": 1
@@ -191,16 +201,16 @@
     ]
    },
    "affinity": "120-127",
-   "load": 1.27
+   "load": 15.88
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.5",
-   "sbmlsim-core": "0.69.1",
+   "sbmlsim": "0.69.7",
+   "sbmlsim-core": "0.69.3",
    "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -214,25 +224,25 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "cad83f726daac1124c94755481b570a170560482",
-    "requested_revision": "cad83f726daac1124c94755481b570a170560482"
+    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
+    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
    }
   }
  },
  "values": {
   "repetitions": 3.0,
   "warmups": 1.0,
-  "rounds": 3.0
+  "rounds": 8.0
  },
  "task": {
   "file": "benchmark/perfusion/task.json",
-  "sha256": "5e9ef100c101af29b7804a65e6249f7bbf0437ae306a61892ee6a088dec9f151"
+  "sha256": "2c9aa075d675388e7349e970319156e5cde46596272018a1a4f06b6cd2092475"
  }
 }

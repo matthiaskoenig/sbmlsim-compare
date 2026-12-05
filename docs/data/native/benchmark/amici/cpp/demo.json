@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T22:54:58+00:00",
+ "created": "2026-12-05T16:40:22+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,25 +139,31 @@
  },
  "timings": {
   "load": {
-   "median": 6.02e-06,
+   "median": 5.7975e-06,
    "rounds": [
-    6.5345e-06,
-    6.125e-06,
-    6.02e-06,
-    5.855e-06,
-    5.7900000000000005e-06
+    6.43e-06,
+    6.035e-06,
+    5.88e-06,
+    5.8e-06,
+    5.785e-06,
+    5.775e-06,
+    5.7949999999999996e-06,
+    5.7305000000000004e-06
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.001609691,
+   "median": 0.0018191337500000002,
    "rounds": [
-    0.001607771,
-    0.001610321,
-    0.001609691,
-    0.0018299549999999999,
-    0.001605906
+    0.0018260865,
+    0.001818476,
+    0.001817951,
+    0.0018181815,
+    0.0018208414999999999,
+    0.001823762,
+    0.0018197915,
+    0.001605407
    ],
    "calls": 20,
    "warmups": 3
@@ -201,16 +207,16 @@
     ]
    },
    "affinity": "120-127",
-   "load": 0.87
+   "load": 11.27
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.5",
-   "sbmlsim-core": "0.69.1",
+   "sbmlsim": "0.69.7",
+   "sbmlsim-core": "0.69.3",
    "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -224,25 +230,25 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "cad83f726daac1124c94755481b570a170560482",
-    "requested_revision": "cad83f726daac1124c94755481b570a170560482"
+    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
+    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
    }
   }
  },
  "values": {
   "repetitions": 20.0,
   "warmups": 3.0,
-  "rounds": 5.0
+  "rounds": 8.0
  },
  "task": {
   "file": "benchmark/demo/task.json",
-  "sha256": "b71cf768126ae9433a69bbd781f99de5b8a9522c249adab44b372dbc3d5e5aa6"
+  "sha256": "c5f722eb1b356a705c8dc7f9a6f68c739aa7454b88e370a6e71e1e3fb1f9df12"
  }
 }

@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-04T22:54:03+00:00",
+ "created": "2026-12-05T16:36:05+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -146,25 +146,31 @@
  },
  "timings": {
   "load": {
-   "median": 0.020975605119019747,
+   "median": 0.02127752057276666,
    "rounds": [
-    0.02101495023816824,
-    0.020975605119019747,
-    0.02100573992356658,
-    0.020937965251505375,
-    0.02096484461799264
+    0.02282359218224883,
+    0.021252870559692383,
+    0.021111551206558943,
+    0.021217075642198324,
+    0.021773654967546463,
+    0.021064045373350382,
+    0.02130217058584094,
+    0.023858610540628433
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.001329406164586544,
+   "median": 0.0013478104956448078,
    "rounds": [
-    0.0013422854244709015,
-    0.0013330262154340744,
-    0.0013274168595671654,
-    0.0013293861411511898,
-    0.001329406164586544
+    0.0013919924385845661,
+    0.001381112728267908,
+    0.0013481234200298786,
+    0.0013420670293271542,
+    0.0013425224460661411,
+    0.0013524573296308517,
+    0.001347497571259737,
+    0.0013465671800076962
    ],
    "calls": 20,
    "warmups": 3
@@ -195,16 +201,16 @@
     ]
    },
    "affinity": "120-127",
-   "load": 1.23
+   "load": 15.22
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.5",
-   "sbmlsim-core": "0.69.1",
+   "sbmlsim": "0.69.7",
+   "sbmlsim-core": "0.69.3",
    "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -218,25 +224,25 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "cad83f726daac1124c94755481b570a170560482",
-    "requested_revision": "cad83f726daac1124c94755481b570a170560482"
+    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
+    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
    }
   }
  },
  "values": {
   "repetitions": 20.0,
   "warmups": 3.0,
-  "rounds": 5.0
+  "rounds": 8.0
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "1dc08fce5814c0acbd63ec4862608e61b218a65dbd50716bc6f09ce0a18477f4"
+  "sha256": "a6134edd0d493dd5a7d020093a6e12c7200c1bcfbaecd72916e23f7f0a4999fa"
  }
 }

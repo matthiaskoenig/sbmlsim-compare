@@ -32,10 +32,10 @@
   "name": "benchmark",
   "version": "1"
  },
- "created": "2026-12-04T22:54:42+00:00",
+ "created": "2026-12-05T16:39:54+00:00",
  "engine": {
   "name": "core",
-  "version": "0.69.1 (git bf423b47)"
+  "version": "0.69.3 (git f51b7613)"
  },
  "environment": {
   "machine": {
@@ -58,20 +58,20 @@
   },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.69.1"
+   "sbmlsim-core": "0.69.3"
   },
   "python": null,
   "sources": {
    "sbmlsim-compare-native": {
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
     "dirty": true,
     "editable": false,
     "kind": "directory"
    },
    "sbmlsim-core": {
-    "commit": "bf423b47ad34bfe4f71e9f5887e35e37c991732f",
+    "commit": "f51b7613a7aa9e2642976f25b862082953ee2fa1",
     "kind": "vcs",
-    "requested_revision": "v0.69.1",
+    "requested_revision": "v0.69.3",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -205,57 +205,66 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "1dc08fce5814c0acbd63ec4862608e61b218a65dbd50716bc6f09ce0a18477f4"
+  "sha256": "a6134edd0d493dd5a7d020093a6e12c7200c1bcfbaecd72916e23f7f0a4999fa"
  },
  "timings": {
   "compile": {
    "calls": 20,
-   "median": 0.0008397425,
+   "median": 0.00084433125,
    "rounds": [
-    0.0008439224999999999,
-    0.0008397425,
-    0.0008375425,
-    0.000838898,
-    0.000840873
+    0.0008521985,
+    0.0008435529999999999,
+    0.0008424484999999999,
+    0.0008432134999999999,
+    0.0008438639999999999,
+    0.0008455835,
+    0.0008450135,
+    0.0008447985000000001
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 0.000118434,
+   "median": 0.00016115000000000001,
    "rounds": [
-    0.00012106399999999999,
-    0.00011819949999999999,
-    0.0001184195,
-    0.000118434,
-    0.0001189795
+    0.00016051500000000002,
+    0.00015572,
+    0.00015569,
+    0.00015979999999999998,
+    0.00016281949999999998,
+    0.0001618995,
+    0.0001627145,
+    0.000161785
    ],
    "warmups": 0
   },
   "runtime": {
    "calls": 1,
-   "median": 0.054878643,
+   "median": 0.151245087,
    "rounds": [
-    0.054878643
+    0.151245087
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.000693028,
+   "median": 0.0007243535,
    "rounds": [
-    0.0006942680000000001,
-    0.0006929684999999999,
-    0.000693028,
-    0.000693073,
-    0.000692663
+    0.0006828735,
+    0.000678754,
+    0.000679659,
+    0.0007658335,
+    0.0007745535,
+    0.0007750134999999999,
+    0.0007679935,
+    0.0006802435
    ],
    "warmups": 3
   }
  },
  "values": {
   "repetitions": 20,
-  "rounds": 5,
+  "rounds": 8,
   "warmups": 3
  }
 }

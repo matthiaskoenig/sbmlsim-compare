@@ -106,3 +106,15 @@ test("interval rendering is accessible and escapes unknown engine labels", () =>
   assert.doesNotMatch(panel, /<img src=x/);
   assert.match(panel, /&lt;img/);
 });
+
+test("close ratio bounds remain distinguishable in the table and accessible glyph", () => {
+  const rows = Array.from({ length: 12 }, (_, i) => [
+    row("core", "python", `m${i}`, 1),
+    row("opencor", "python", `m${i}`, i % 2 ? 1.473 : 1.525, { opencor_timed_equivalent: true }),
+  ]).flat();
+  const panel = uncertaintyPanel(rows, "simulate", "python", ["core/python", "opencor/python"]);
+  assert.match(panel, /95% CI: 1\.473× to 1\.525×/);
+  assert.match(panel, /IQR: 1\.473× to 1\.525×/);
+  assert.match(panel, /95% confidence interval 1\.473× to 1\.525×/);
+  assert.match(uncertaintyPanel(models(), "simulate", "native", ["core/rust", "roadrunner/cpp"]), /95% CI: 2× to 2×/);
+});
