@@ -274,7 +274,7 @@ def derive(sbml: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
     if read.problems:
         raise ReleaseError(f"The panels of '{sbml}' cannot be read: {read.problems}")
     panels = dict(read.panels) or {(panel := default_panel(sbml)).id: panel}
-    model = SBMLModel(source=sbml)
+    model = SBMLModel(source=sbml, backend="native-c", parameter_jacobian=True)
     entries: dict[str, dict[str, Any]] = {}
     skipped: dict[str, str] = {}
     for panel_id, panel in panels.items():

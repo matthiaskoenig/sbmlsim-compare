@@ -792,6 +792,7 @@ def measurement(
     outputs: Mapping[str, Mapping[str, Any]] | None = None,
     size: Mapping[str, int] | None = None,
     sbml_hashes: Sequence[str] = (),
+    native_models: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build a measurement.
 
@@ -817,6 +818,7 @@ def measurement(
             `columns` and the `values` of `native.outputs.encode`, e.g. the
             time course of a corpus run with `timecourses`.
         size: the size of the SBML model, `model_size` of its file.
+        native_models: verified native C model builds, keyed by model ID.
         sbml_hashes: hashes of the SBML inputs when the source is a problem file.
 
     Returns:
@@ -852,10 +854,16 @@ def measurement(
         },
         "environment": environment(),
     }
-    if engine == "core" and path == "python":
-        document["engine"].update(
-            integrator_backend="native", model_backend="wasmtime-jit"
-        )
+    if native_models:
+        document["engine"].update(integrator_backend="native", model_backend="native-c")
+        if len(native_models) == 1:
+            document["environment"]["native_model"] = dict(
+                next(iter(native_models.values()))
+            )
+        else:
+            document["environment"]["native_models"] = {
+                key: dict(build) for key, build in native_models.items()
+            }
     if values:
         document["values"] = {k: _number(v) for k, v in values.items()}
     if outputs:

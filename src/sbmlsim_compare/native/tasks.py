@@ -44,7 +44,7 @@ from typing import Any, Final
 
 import numpy as np
 
-from sbmlsim_compare import benchmark
+from sbmlsim_compare import backends, benchmark
 from sbmlsim_compare import measurement as m
 
 logger = logging.getLogger(__name__)
@@ -434,6 +434,7 @@ class Simulated:
     request: dict[str, Any]
     columns: tuple[str, ...]
     values: np.ndarray
+    stats: dict[str, int | float]
 
 
 class RequestMismatch(RuntimeError):
@@ -466,11 +467,13 @@ def simulate(model: NativeModel, settings: Mapping[str, Any]) -> tuple[Any, Simu
     from sbmlsim.simulator.plans import simulation_plan
 
     loaded = benchmark.load_model(Path(model.source), benchmark.Engine.CORE)
+    backends.native_build(loaded.planning_model())
     if model.selections is not None:
         loaded.set_selections(list(model.selections))
     result = benchmark.simulator(benchmark.Engine.CORE, **settings).simulate(
         loaded, model.simulation
     )
+    stats = loaded.instance().stats()
     plan = simulation_plan(loaded, model.simulation)
     request = executor_core.request_of(plan, loaded, list(result.columns))
     output = loaded.planning_model().instance().simulate(request)
@@ -487,6 +490,7 @@ def simulate(model: NativeModel, settings: Mapping[str, Any]) -> tuple[Any, Simu
         request=request,
         columns=tuple(result.columns),
         values=np.asarray(result.values),
+        stats=stats,
     )
 
 
@@ -641,6 +645,7 @@ def build_task(model: NativeModel, corpus: str, corpus_version: str) -> Built:
         UnsupportedModelError: for a model the engine refuses.
     """
     from sbmlsim.model.model_core import JACOBIAN, OPTIMIZE
+    from sbmlsim.units import sbml_unit_kinds
 
     simulated: dict[str, Simulated] = {}
     records: dict[str, dict[str, Any]] = {}
@@ -658,7 +663,7 @@ def build_task(model: NativeModel, corpus: str, corpus_version: str) -> Built:
         record["absolute_tolerance"] = list(tolerance["per_state"])
         records[name] = {"settings": record, "request": simulated[name].request}
     timed = simulated[TIMED]
-    sbml = timed_model.engine_sbml()
+    sbml = sbml_unit_kinds(timed_model.engine_sbml())
     times = [float(t) for t in timed.request["output"]["times"]]
     directory = task_directory(corpus, model.id)
     task: dict[str, Any] = {
@@ -676,7 +681,7 @@ def build_task(model: NativeModel, corpus: str, corpus_version: str) -> Built:
             "sha256": hashlib.sha256(sbml.encode("utf-8")).hexdigest(),
         },
         # the options of `compiled_model`, and the analytic parameter Jacobian
-        # the bindings compile without the argument (`compile_sbml`)
+        # The frozen task protocol requests these derivatives in both native C paths.
         "compile": {
             "optimize": bool(OPTIMIZE),
             "jacobian": str(JACOBIAN),

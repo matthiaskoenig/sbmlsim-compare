@@ -29,6 +29,31 @@ def _document(**changes: object) -> dict:
     return document
 
 
+def test_multi_model_native_builds_retain_each_library_identity():
+    build = {
+        "source_sha256": "a" * 64,
+        "library_sha256": "b" * 64,
+        "compiler_flags": ["-O3"],
+        "compiler": "cc",
+        "library_path": "/model.so",
+    }
+    doc = m.measurement(
+        corpus="petab-testsuite",
+        corpus_version="1",
+        model_id="multi",
+        source="case.yaml",
+        sha256="d" * 64,
+        simulation={"kind": "petab"},
+        engine="core",
+        status=m.status(m.OK),
+        native_models={"a": build, "b": {**build, "library_sha256": "c" * 64}},
+    )
+    m.validate(doc)
+    assert doc["engine"]["model_backend"] == "native-c"
+    assert len(doc["environment"]["native_models"]) == 2
+    assert "native_model" not in doc["environment"]
+
+
 def test_the_schema_is_a_valid_json_schema() -> None:
     jsonschema.Draft202012Validator.check_schema(m.schema())
     assert m.schema()["properties"]["schema"]["const"] == m.SCHEMA_VERSION
@@ -39,8 +64,7 @@ def test_a_measurement_is_valid_and_records_its_environment() -> None:
     m.validate(document)
     assert document["schema"] == "measurement/1"
     assert document["engine"]["version"] == m.version_of("sbmlsim-core")
-    assert document["engine"]["integrator_backend"] == "native"
-    assert document["engine"]["model_backend"] == "wasmtime-jit"
+    assert "model_backend" not in document["engine"]
     assert document["environment"]["packages"]["sbmlsim"] == m.version_of("sbmlsim")
     assert document["environment"]["machine"]["cpus"] >= 1
     assert document["timings"]["load"] == {

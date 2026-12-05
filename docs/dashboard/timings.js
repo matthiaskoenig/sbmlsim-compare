@@ -28,13 +28,13 @@ export const PHASE_TABLE = {
         "sum": [
           "compile"
         ],
-        "what": "the SBML compiled into a module of WebAssembly (compile_sbml of the bindings)"
+        "what": "one cold SBML-to-C build and shared-library load in a fresh cache; historical Wasmtime runs compiled SBML to WebAssembly"
       },
       "load": {
         "sum": [
           "load"
         ],
-        "what": "load_model of sbmlsim with the module compiled and instantiated, which the engine keeps per SBML and process: the SBML read and the model set up"
+        "what": "load_model of sbmlsim with compiled model code cached in the process: read the SBML and set up the model"
       },
       "simulate": {
         "sum": [
@@ -56,13 +56,13 @@ export const PHASE_TABLE = {
         "sum": [
           "compile"
         ],
-        "what": "the SBML compiled into a module of WebAssembly (sbmlsim_compiler::compile)"
+        "what": "one cold SBML-to-C build and shared-library load in a fresh cache; historical Wasmtime runs compiled SBML to WebAssembly"
       },
       "load": {
         "sum": [
           "instantiate"
         ],
-        "what": "the module instantiated in the runtime (Runtime::load); the runtime itself is created once per process and not counted"
+        "what": "bind the native C library to a new native engine instance; historical Wasmtime runs loaded the compiled module"
       },
       "simulate": {
         "sum": [

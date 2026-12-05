@@ -30,6 +30,8 @@ def test_a_case_of_the_suite_passes_on_the_core_and_roadrunner(
     problem = p.testsuite_problem(root, pid)
     assert problem.yaml_file is not None
     core, roadrunner = p.run_engines(problem, ["core", "roadrunner"])
+    assert core["engine"]["model_backend"] == "native-c"
+    assert len(core["environment"]["native_model"]["source_sha256"]) == 64
     for document in (core, roadrunner):
         m.validate(document)
         assert document["status"]["outcome"] == p.PASS, document["status"]
