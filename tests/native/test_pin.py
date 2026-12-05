@@ -114,6 +114,19 @@ def test_pin_uses_the_core_commits_locked_dependency_graph(
             allocator if member == "host" else "",
         )
     run(core, "cargo", "generate-lockfile")
+    # Model the solver submodule in the released core. The bare model origin
+    # supplies a gitlink; only the Cargo checkout has the populated dependency.
+    run(
+        core,
+        "git",
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        dependency.as_uri(),
+        "third_party/solver",
+    )
     core_commit = commit(core)
     run(core, "git", "tag", "v0.1.0")
     crate(dependency, "mimalloc", "0.1.3")
@@ -145,6 +158,13 @@ def test_pin_uses_the_core_commits_locked_dependency_graph(
     generated = lock.read_bytes()
     run(harness, "bash", "pin.sh", core_commit)
     assert lock.read_bytes() == generated
+    pin = runpy.run_path(str(ROOT / "native/rust/pin.py"))["pin"]
+    checkout = pin(harness, core_commit)
+    assert checkout.resolve() != core.resolve()
+    assert run(checkout, "git", "rev-parse", "HEAD").strip() == core_commit
+    assert (checkout / "third_party/solver/Cargo.toml").read_bytes() == (
+        core / "third_party/solver/Cargo.toml"
+    ).read_bytes()
 
 
 def test_graph_check_refuses_an_edge_of_another_version_even_when_both_are_locked() -> (
