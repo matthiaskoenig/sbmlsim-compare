@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 CORE = "https://github.com/matthiaskoenig/sbmlsim-core"
-ROOTS = ("sbmlsim-abi", "sbmlsim-compiler", "sbmlsim-host", "mimalloc")
+ROOTS = ("sbmlsim-abi", "sbmlsim-c", "sbmlsim-engine", "mimalloc")
 
 
 def output(directory: Path, *command: str) -> str:
@@ -136,15 +136,15 @@ def pin(directory: Path, revision: str, *, repository: str = CORE) -> Path:
         # Discover the exact Cargo checkout. Refresh a moving branch even when
         # its name in the manifest is unchanged.
         if kind == "branch":
-            output(stage, "cargo", "update", "--package", "sbmlsim-host")
+            output(stage, "cargo", "update", "--package", "sbmlsim-engine")
         metadata = json.loads(
             output(stage, "cargo", "metadata", "--format-version", "1")
         )
-        host = next(p for p in metadata["packages"] if p["name"] == "sbmlsim-host")
-        source = host["source"]
+        engine = next(p for p in metadata["packages"] if p["name"] == "sbmlsim-engine")
+        source = engine["source"]
         commit = source.rsplit("#", 1)[1]
         core = output(
-            Path(host["manifest_path"]).parent, "git", "show", f"{commit}:Cargo.lock"
+            Path(engine["manifest_path"]).parent, "git", "show", f"{commit}:Cargo.lock"
         )
         current_tree = dependency_tree(stage)
         lock_file = stage / "Cargo.lock"
@@ -160,7 +160,7 @@ def pin(directory: Path, revision: str, *, repository: str = CORE) -> Path:
         (stage / "Cargo.lock").replace(directory / "Cargo.lock")
         return Path(
             output(
-                Path(host["manifest_path"]).parent,
+                Path(engine["manifest_path"]).parent,
                 "git",
                 "rev-parse",
                 "--show-toplevel",

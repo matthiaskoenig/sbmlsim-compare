@@ -19,7 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 #: the crates of sbmlsim-core the Rust path depends on
-CRATES = ("sbmlsim-abi", "sbmlsim-compiler", "sbmlsim-host")
+CRATES = ("sbmlsim-abi", "sbmlsim-c", "sbmlsim-engine")
 
 
 def _locked_core() -> str:
@@ -43,6 +43,9 @@ def test_the_crates_are_pinned_to_the_locked_release_of_sbmlsim_core() -> None:
         assert sources[crate].startswith(
             "git+https://github.com/matthiaskoenig/sbmlsim-core"
         )
+
+    assert "wasmtime" not in sources
+    assert "sbmlsim-host" not in sources
 
 
 def test_pin_uses_the_core_commits_locked_dependency_graph(
@@ -104,14 +107,14 @@ def test_pin_uses_the_core_commits_locked_dependency_graph(
     core.mkdir()
     run(core, "git", "init", "-qb", "main")
     (core / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["abi","compiler","host"]\nresolver = "2"\n'
+        '[workspace]\nmembers = ["abi","c","engine"]\nresolver = "2"\n'
     )
-    for member in ("abi", "compiler", "host"):
+    for member in ("abi", "c", "engine"):
         crate(
             core / member,
             "sbmlsim-" + member,
             "0.1.0",
-            allocator if member == "host" else "",
+            allocator if member == "engine" else "",
         )
     run(core, "cargo", "generate-lockfile")
     # Model the solver submodule in the released core. The bare model origin
@@ -173,7 +176,7 @@ def test_graph_check_refuses_an_edge_of_another_version_even_when_both_are_locke
     verify = runpy.run_path(str(ROOT / "native/rust/pin.py"))["verify"]
     source = "git+example#commit"
     registry = 'source = "registry+example"\nchecksum = "fixture"'
-    host = '[[package]]\nname = "sbmlsim-host"\nversion = "1.0.0"\ndependencies = ["shared 1.0.0"]\n'
+    host = '[[package]]\nname = "sbmlsim-engine"\nversion = "1.0.0"\ndependencies = ["shared 1.0.0"]\n'
     shared = "\n".join(
         f'[[package]]\nname = "shared"\nversion = "{v}.0.0"\n{registry}\n'
         for v in (1, 2)
@@ -182,6 +185,6 @@ def test_graph_check_refuses_an_edge_of_another_version_even_when_both_are_locke
     candidate = (
         host.replace("[[package]]", f'[[package]]\nsource = "{source}"') + shared
     )
-    tree = [(0, "sbmlsim-host", "1.0.0"), (1, "shared", "2.0.0")]
+    tree = [(0, "sbmlsim-engine", "1.0.0"), (1, "shared", "2.0.0")]
     with pytest.raises(ValueError, match="differs from core's lock"):
         verify(release, candidate, tree, source)

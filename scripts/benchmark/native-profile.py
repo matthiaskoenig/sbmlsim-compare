@@ -92,6 +92,34 @@ def core_measure(binary, path, dest, env=None):
     return doc, counters, jacobian
 
 
+def native_model_identity(doc):
+    """Return stable evidence that this process used the same native model library."""
+    engine = doc["engine"]
+    if (engine.get("integrator_backend"), engine.get("model_backend")) != (
+        "native",
+        "native-c",
+    ):
+        raise ValueError(
+            "Released comparison requires a native integrator and native C model"
+        )
+    model = doc["environment"]["native_model"]
+    if not all(
+        re.fullmatch(r"[a-f0-9]{64}", model[key])
+        for key in ("source_sha256", "library_sha256")
+    ):
+        raise ValueError("Invalid native C model identity")
+    if (
+        not model["compiler"]
+        or not model["compiler_flags"]
+        or not model["library_path"]
+    ):
+        raise ValueError("Incomplete native C model build evidence")
+    return {
+        key: model[key]
+        for key in ("compiler", "compiler_flags", "source_sha256", "library_sha256")
+    }
+
+
 def checked_sample(document, task, expected_bits, expected_stats, counters):
     """Validate path identity, reproducibility and actual task call counts."""
     if (
@@ -336,6 +364,22 @@ def adjust(results):
         row["holm_p"] = previous
 
 
+def native_pair_agreement(core, opencor):
+    """Check timed output coordinates and strict trajectories of the two measured backends."""
+    for phase in ("timed", "agreement"):
+        names, left = outputs.decode(core["outputs"][phase])
+        cols, right = outputs.decode(opencor["outputs"][phase])
+        if names != cols or left.shape != right.shape or "time" not in names:
+            raise ValueError(f"Different native {phase} output columns or shape")
+        time = names.index("time")
+        if not (left[:, time] == right[:, time]).all():
+            raise ValueError(f"Different native {phase} output times")
+    agreement, reason = check._compare_outputs(core, opencor, ("agreement",), False)
+    if reason or not agreement or not agreement["passed"]:
+        raise ValueError(f"Strict native Core/OpenCOR agreement failed: {reason}")
+    return agreement
+
+
 def strict_panel(checks, models):
     """Require each canonical cross-engine comparison to actually pass."""
     rows = [
@@ -377,33 +421,31 @@ def main(out):
         or os.environ.get("RUNNER_OS") != "Linux"
     ):
         raise RuntimeError("Run through the trusted native-profile workflow")
+    if os.environ.get("RELEASED_COMPARISON") != "true":
+        raise ValueError("Only released native-C comparisons can run")
     out.mkdir()
     selected = json.loads(SELECTION.read_text())
     archived = {
-        "sbmlsim-core": "0.69.3",
-        "sbmlsim": "0.69.7",
+        "sbmlsim-core": "0.69.4",
+        "sbmlsim": "0.69.8",
         "libopencor": "2.20261205.0",
         "libroadrunner": "2.12.0.dev780",
         "sbml2cellml": "0.6.2",
     }
-    released = os.environ.get("RELEASED_COMPARISON") == "true"
-    if released:
-        archived.update({"sbmlsim-core": "0.69.4", "sbmlsim": "0.69.8"})
     versions = {p: version(p) for p in archived}
     if versions != archived:
         raise ValueError(f"Expected released baseline packages: {versions}")
     core = Path(os.environ["CARGO_TARGET_DIR"]) / "release/sbmlsim-compare-native"
     core_version = subprocess.check_output([core, "--version"], text=True).strip()
     lock = tomllib.loads(Path("native/rust/Cargo.lock").read_text())
-    (host,) = [p for p in lock["package"] if p["name"] == "sbmlsim-host"]
+    (engine_package,) = [p for p in lock["package"] if p["name"] == "sbmlsim-engine"]
     release = archived["sbmlsim-core"]
-    source, _, commit = host["source"].partition("#")
+    source, _, commit = engine_package["source"].partition("#")
     if (
-        host["version"] != release
+        engine_package["version"] != release
         or not source.endswith(f"?tag=v{release}")
         or not re.fullmatch(r"[a-f0-9]{40}", commit)
         or not core_version.endswith(f"on sbmlsim-core {release} (v{release} {commit})")
-        or (not released and not commit.startswith("f51b7613"))
     ):
         raise ValueError(core_version)
     cpp = opencor_path.prepare_harness(
@@ -426,7 +468,7 @@ def main(out):
     save(
         out / "conditions.json",
         {
-            "profile": "released-comparison" if released else "diagnostic",
+            "profile": "released-comparison",
             "commit": os.environ["GITHUB_SHA"],
             "run": os.environ["GITHUB_RUN_ID"],
             "runner": os.environ["RUNNER_NAME"],
@@ -439,9 +481,6 @@ def main(out):
             "binaries": {
                 str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (core, cpp)
             },
-            "wasi_sdk": (Path(os.environ["WASI_SDK_PATH"]) / "VERSION")
-            .read_text()
-            .strip(),
         },
     )
     for name, args in {
@@ -453,7 +492,7 @@ def main(out):
     }.items():
         diagnostic(args, out / f"{name}.txt")
     records, initial = [], {}
-    for block in range(12 if released else BLOCKS):
+    for block in range(12):
         for model_index, (model, path) in enumerate(paths.items()):
             task = tasks.read_task(path)
             engines = order(block, model_index)
@@ -464,6 +503,7 @@ def main(out):
                 "task": task["sha256"],
                 "paths": {},
             }
+            first_docs = {}
             for engine in engines:
                 if engine == "core":
                     with tempfile.TemporaryDirectory() as tmp:
@@ -483,10 +523,19 @@ def main(out):
                     prior["stats"] if prior else None,
                     counters,
                 )
+                if engine == "core":
+                    sample["native_model"] = native_model_identity(doc)
+                    if prior and sample["native_model"] != prior["native_model"]:
+                        raise ValueError(f"Native C model identity changed for {model}")
                 if prior is None:
+                    first_docs[engine] = doc
                     initial[model, engine] = sample
                     measurement.write(doc, reference)
                 row["paths"][engine] = sample
+            if block == 0:
+                row["strict_native_agreement"] = native_pair_agreement(
+                    first_docs["core"], first_docs["opencor"]
+                )
             row["opencor_over_core"] = (
                 row["paths"]["opencor"]["timing"]["median"]
                 / row["paths"]["core"]["timing"]["median"]
@@ -498,8 +547,7 @@ def main(out):
                 reference, tasks_directory=task_dir, engines=("core", "opencor")
             )
             (out / "native-check.json").write_text(check.to_json(checks))
-            if released:
-                strict_panel(checks, paths)
+            strict_panel(checks, paths)
             if not checks.passed:
                 raise ValueError(
                     "Native paths did not pass the canonical reference checks"
@@ -513,57 +561,7 @@ def main(out):
             for model in paths
         },
     )
-    if released:
-        save(out / "paired-comparison.json", released_summary(records, paths))
-        return
-    jacobian_profile(out, paths, reference, core)
-    # Diagnostic processes are separate from every timing block. A complete harness
-    # profile includes startup and compilation as well as the actual simulation.
-    model = "BIOMD0000000728"
-    replay = opencor_path.replay_file("biomodels", model, reference).resolve()
-    oc_command = [
-        str(cpp),
-        str(replay),
-        str(replay.with_suffix(".agreement.replay")),
-        str((out / "diagnostic.result").resolve()),
-    ]
-    for engine, command in {
-        "core": [str(core), "--out", str(out / "diagnostic"), str(paths[model])],
-        "opencor": oc_command,
-    }.items():
-        data = out / f"{engine}.perf"
-        if diagnostic(
-            [
-                "perf",
-                "record",
-                "-e",
-                "cycles:u",
-                "-F",
-                "99",
-                "--call-graph",
-                "dwarf,4096",
-                "-o",
-                str(data),
-                "--",
-                *command,
-            ],
-            out / f"{engine}-perf.log",
-        ):
-            diagnostic(
-                ["perf", "report", "--stdio", "-i", str(data)],
-                out / f"{engine}-stacks.txt",
-            )
-    diagnostic(
-        [
-            "gdb",
-            "-batch",
-            "-x",
-            str(HERE / "opencor-counters.gdb"),
-            "--args",
-            *oc_command,
-        ],
-        out / "opencor-counters.log",
-    )
+    save(out / "paired-comparison.json", released_summary(records, paths))
 
 
 if __name__ == "__main__":

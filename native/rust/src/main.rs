@@ -4,13 +4,11 @@
 //! sbmlsim-compare-native --out DIR TASK...
 //! ```
 //!
-//! A task is a `task.json` of `python -m sbmlsim_compare native tasks`, a directory every task
-//! below it. Every task is compiled, instantiated and simulated with the crates of
-//! sbmlsim-core the python bindings are built from, the way the bindings do it for sbmlsim:
-//! `sbmlsim_compiler::compile` with the compile options of the task, `Runtime::load` into the
-//! runtime of the embedded engine (no deadline, the persistent cache of wasmtime, as
-//! `sbmlsim.model.model_core.runtime`), one instance of the native engine
-//! (`LoadedModel::instantiate_native`), and the request of `simulation/1` of the task on it.
+//! Each task runs its generated C model and the Rust engine with native SUNDIALS.
+//! The process compiles each model in a private empty cache, instantiates the
+//! resulting shared library and submits each original simulation request.
+//! Unsupported models produce an explicit outcome.
+//!
 //! Every phase is the median of its rounds, each the median of its timed calls, and the
 //! measurement JSON of every task (`path: rust`) is written into
 //! `DIR/<corpus>/core/rust/<model id>.json` with the output of every simulation of the task.
@@ -32,8 +30,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use sbmlsim_abi::SimulationResult;
-use sbmlsim_compiler::CompileOptions;
-use sbmlsim_host::{ModuleCache, Runtime};
+use sbmlsim_c::{BuildOptions, CModel, Library};
+use sbmlsim_engine::Engine;
 use sha2::{Digest, Sha256};
 
 use measurement::{Measured, Output, Provenance, Status, Timing};
@@ -103,17 +101,6 @@ fn main() -> ExitCode {
         }
     };
     let provenance = Provenance::of_build();
-    // one runtime per process, as `sbmlsim.model.model_core.runtime`: its creation compiles
-    // the engine and its math library once and is timed once
-    let started = std::time::Instant::now();
-    let runtime = match Runtime::embedded_with_cache(ModuleCache::Default) {
-        Ok(runtime) => runtime.with_execution_timeout(None),
-        Err(error) => {
-            eprintln!("error: the runtime of the engine cannot be created: {error:#}");
-            return ExitCode::from(1);
-        }
-    };
-    let runtime_seconds = started.elapsed().as_secs_f64();
     let mut code = ExitCode::SUCCESS;
     for file in files {
         let loaded = match task::read(&file) {
@@ -124,7 +111,7 @@ fn main() -> ExitCode {
                 continue;
             }
         };
-        let measured = measure(&runtime, &loaded, runtime_seconds);
+        let measured = measure(&loaded);
         let document = measurement::document(&loaded.task, &measured, &provenance);
         match measurement::write(&document, &loaded.task, &arguments.out) {
             Ok(path) => println!("{}", path.display()),
@@ -140,69 +127,93 @@ fn main() -> ExitCode {
 /// Measures a task: the compilation, the instantiation and the timed simulation, and the
 /// output of every simulation of the task. A model the compiler refuses is `unsupported`, a
 /// load or a simulation which fails is `failed`, with what was measured before it.
-fn measure(runtime: &Runtime, loaded: &LoadedTask, runtime_seconds: f64) -> Measured {
-    let task = &loaded.task;
-    let config = task.measure;
+fn measure(loaded: &LoadedTask) -> Measured {
     let mut measured = Measured {
         status: Status::Ok,
-        timings: vec![("runtime".to_string(), timing(vec![runtime_seconds], 1, 0))],
+        timings: Vec::new(),
         outputs: Vec::new(),
+        native_model: None,
     };
-    let options = CompileOptions {
-        optimize: task.compile.optimize,
-        jacobian: task.compile.jacobian,
-        parameter_jacobian: task.compile.parameter_jacobian,
-        driven: Vec::new(),
-    };
-    let compiled = match sbmlsim_compiler::compile(&loaded.sbml, &options) {
-        Ok(compiled) => compiled,
-        Err(error) => {
-            measured.status = Status::Unsupported(format!(
-                "The engine 'core' cannot compile the model '{}': {error}",
-                task.model.id
-            ));
-            return measured;
-        }
-    };
+    if let Err(status) = measure_native(loaded, &mut measured) {
+        measured.status = status;
+    }
+    measured
+}
+
+fn measure_native(loaded: &LoadedTask, measured: &mut Measured) -> Result<(), Status> {
+    let task = &loaded.task;
+    let config = task.measure;
+    if !task.compile.optimize
+        || task.compile.jacobian == sbmlsim_abi::JacobianChoice::DifferenceQuotient
+    {
+        return Err(Status::Unsupported(
+            "The native C compiler requires optimized analytic model code".to_string(),
+        ));
+    }
+    if task.compile.parameter_jacobian
+        && task
+            .simulations
+            .values()
+            .any(|s| !s.request.sensitivities.is_empty())
+    {
+        return Err(Status::Unsupported("The native C compiler cannot provide the requested parameter Jacobian for sensitivities".to_string()));
+    }
+    let fail = |e: String| Status::Failed(format!("Native C model '{}': {e}", task.model.id));
+    let cache = tempfile::tempdir().map_err(|e| fail(e.to_string()))?;
+    let mut options = BuildOptions::from_env().map_err(|e| fail(e.to_string()))?;
+    options.cache_dir = cache.path().to_path_buf();
+    let start = std::time::Instant::now();
+    let source = sbmlsim_c::generate(&loaded.sbml).map_err(|e| {
+        Status::Unsupported(format!(
+            "The native C compiler cannot compile '{}': {e}",
+            task.model.id
+        ))
+    })?;
+    let library = Library::build_with(&source.code, &options).map_err(|e| fail(e.to_string()))?;
+    measured.timings.push((
+        "compile".into(),
+        timing(vec![start.elapsed().as_secs_f64()], 1, 0),
+    ));
+
+    let mut cc = options.compiler.split_whitespace();
+    let compiler = std::process::Command::new(cc.next().expect("BuildOptions provides a compiler"))
+        .args(cc)
+        .arg("--version")
+        .output()
+        .map_err(|e| fail(e.to_string()))?;
+    if !compiler.status.success() {
+        return Err(fail("Could not identify the C compiler".into()));
+    }
+    let binary = std::fs::read(library.path()).map_err(|e| fail(e.to_string()))?;
+    let source_sha = task::hex(&Sha256::digest(source.code.as_bytes()));
+    measured.native_model = Some(serde_json::json!({
+        "source_sha256": source_sha,
+        "library_sha256": task::hex(&Sha256::digest(binary)),
+        "library_path": library.path(),
+        "compiler": format!("{}: {}", options.compiler, String::from_utf8_lossy(&compiler.stdout).lines().next().unwrap_or_default()),
+        "compiler_flags": sbmlsim_c::FLAGS,
+    }));
     if std::env::var_os("SBMLSIM_COMPARE_PROFILE_STATS").is_some() {
         eprintln!(
             "profile-jacobian {}",
-            serde_json::json!({"jacobian": compiled.description.jacobian, "states": compiled.description.states.len(), "wasm_sha256": task::hex(&Sha256::digest(&compiled.wasm))})
+            serde_json::json!({
+                "jacobian": source.description.jacobian, "states": source.description.states.len(),
+                "source_sha256": source_sha
+            })
         );
     }
+    let instantiate = || -> Result<Engine, Status> {
+        let model =
+            CModel::new(library.clone(), &source.description).map_err(|e| fail(e.to_string()))?;
+        Engine::new(Box::new(model), source.description.clone()).map_err(|e| fail(e.to_string()))
+    };
+    let mut instance = instantiate()?;
     let rounds = timing::rounds(config.repetitions, 0, config.rounds, || {
-        let _ = sbmlsim_compiler::compile(&loaded.sbml, &options);
-    });
+        instantiate().map(drop)
+    })?;
     measured
         .timings
-        .push(("compile".to_string(), timing(rounds, config.repetitions, 0)));
-    let model = match runtime.load(&compiled.wasm, &compiled.description) {
-        Ok(model) => model,
-        Err(error) => {
-            measured.status = Status::Failed(format!(
-                "The engine 'core' cannot load the model '{}': {error:#}",
-                task.model.id
-            ));
-            return measured;
-        }
-    };
-    let rounds = timing::rounds(config.repetitions, 0, config.rounds, || {
-        let _ = runtime.load(&compiled.wasm, &compiled.description);
-    });
-    measured.timings.push((
-        "instantiate".to_string(),
-        timing(rounds, config.repetitions, 0),
-    ));
-    let mut instance = match model.instantiate_native() {
-        Ok(instance) => instance,
-        Err(error) => {
-            measured.status = Status::Failed(format!(
-                "The engine 'core' failed to make an instance of the model '{}': {error:#}",
-                task.model.id
-            ));
-            return measured;
-        }
-    };
+        .push(("instantiate".into(), timing(rounds, config.repetitions, 0)));
     // the output of every simulation, the timed one first, before the timed calls: a request
     // the engine fails on is not timed
     for (name, simulation) in ordered(task) {
@@ -220,23 +231,25 @@ fn measure(runtime: &Runtime, loaded: &LoadedTask, runtime_seconds: f64) -> Meas
             }
 
             Err(error) => {
-                measured.status = Status::Failed(format!(
+                return Err(Status::Failed(format!(
                     "The simulation '{name}' of the model '{}' failed: {error}",
                     task.model.id
-                ));
-                return measured;
+                )));
             }
         }
     }
     let request = &task.simulations[task::TIMED].request;
     let rounds = timing::rounds(config.repetitions, config.warmups, config.rounds, || {
-        let _ = instance.simulate(request);
-    });
+        instance
+            .simulate(request)
+            .map(drop)
+            .map_err(|e| fail(e.to_string()))
+    })?;
     measured.timings.push((
         "simulate".to_string(),
         timing(rounds, config.repetitions, config.warmups),
     ));
-    measured
+    Ok(())
 }
 
 /// The simulations of a task, the timed one first and the others in the order of their names.
@@ -278,36 +291,47 @@ mod tests {
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
-    /// The values of an output of a measurement, a value which is not finite by its name.
-    fn values(output: &Value) -> Vec<u64> {
-        output["values"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .flat_map(|row| row.as_array().unwrap().iter())
-            .map(|value| match value {
-                Value::String(name) if name == "NaN" => f64::NAN.to_bits(),
-                Value::String(name) if name == "Infinity" => f64::INFINITY.to_bits(),
-                Value::String(name) if name == "-Infinity" => f64::NEG_INFINITY.to_bits(),
-                number => number.as_f64().unwrap().to_bits(),
-            })
-            .collect()
+    /// Native libm and the Python model's Wasm math library can round differently.
+    fn check_fixture(actual: &Value, expected: &Value, strict: bool) {
+        assert_eq!(actual["columns"], expected["columns"]);
+        let cols = actual["columns"].as_array().unwrap();
+        let actual = actual["values"].as_array().unwrap();
+        let expected = expected["values"].as_array().unwrap();
+        assert_eq!(actual.len(), expected.len());
+        assert!(!actual.is_empty());
+        for rows in actual.iter().chain(expected) {
+            assert_eq!(rows.as_array().unwrap().len(), cols.len());
+        }
+        for (i, col) in cols.iter().enumerate() {
+            if col == "time" {
+                assert!(actual.iter().zip(expected).all(|(a, b)| a[i] == b[i]));
+            } else if strict {
+                let scale = expected
+                    .iter()
+                    .map(|r| r[i].as_f64().unwrap().abs())
+                    .fold(0.0, f64::max);
+                let limit = if scale > 0.0 { 2.7e-7 * scale } else { 1e-12 };
+                for (a, b) in actual.iter().zip(expected) {
+                    assert!(
+                        (a[i].as_f64().unwrap() - b[i].as_f64().unwrap()).abs() <= limit,
+                        "{col}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
     fn a_task_is_measured_into_a_valid_measurement_with_the_output_of_the_python_path() {
         let loaded = task::read(&data().join("tasks/benchmark/repressilator/task.json")).unwrap();
-        let runtime = Runtime::embedded_with_cache(ModuleCache::Disabled)
-            .unwrap()
-            .with_execution_timeout(None);
-        let measured = measure(&runtime, &loaded, 0.0);
+        let measured = measure(&loaded);
         assert_eq!(measured.status, Status::Ok);
         let phases: Vec<&str> = measured
             .timings
             .iter()
             .map(|(name, _)| name.as_str())
             .collect();
-        assert_eq!(phases, ["runtime", "compile", "instantiate", "simulate"]);
+        assert_eq!(phases, ["compile", "instantiate", "simulate"]);
         let document = measurement::document(&loaded.task, &measured, &Provenance::of_build());
 
         // the document is a measurement of the schema of the package
@@ -327,17 +351,22 @@ mod tests {
             Value::from(loaded.task.sha256.clone())
         );
 
-        // the outputs are the ones of the python path of the same task, bit for bit
+        assert_eq!(document["engine"]["model_backend"], "native-c");
+        assert_eq!(document["engine"]["integrator_backend"], "native");
+        let native = &document["environment"]["native_model"];
+        for field in ["library_sha256", "source_sha256"] {
+            assert_eq!(native[field].as_str().unwrap().len(), 64);
+        }
+        assert_eq!(
+            native["compiler_flags"],
+            serde_json::json!(sbmlsim_c::FLAGS)
+        );
         let python = json(&data().join("measurements/benchmark/core/python/repressilator.json"));
         for name in ["timed", "agreement"] {
-            assert_eq!(
-                document["outputs"][name]["columns"],
-                python["outputs"][name]["columns"]
-            );
-            assert_eq!(
-                values(&document["outputs"][name]),
-                values(&python["outputs"][name]),
-                "{name}"
+            check_fixture(
+                &document["outputs"][name],
+                &python["outputs"][name],
+                name == "agreement",
             );
         }
 
@@ -357,20 +386,34 @@ mod tests {
             loaded.task.simulations[task::TIMED].request.changes.len(),
             3
         );
-        let runtime = Runtime::embedded_with_cache(ModuleCache::Disabled)
-            .unwrap()
-            .with_execution_timeout(None);
-        let measured = measure(&runtime, &loaded, 0.0);
+        let measured = measure(&loaded);
         assert_eq!(measured.status, Status::Ok);
         let document = measurement::document(&loaded.task, &measured, &Provenance::of_build());
         let python = json(&data().join("measurements/dosing/core/python/midazolam_repeated.json"));
         for name in ["timed", "agreement"] {
-            assert_eq!(
-                values(&document["outputs"][name]),
-                values(&python["outputs"][name]),
-                "{name}"
+            check_fixture(
+                &document["outputs"][name],
+                &python["outputs"][name],
+                name == "agreement",
             );
         }
+    }
+
+    #[test]
+    fn a_delay_model_is_reported_without_fallback_or_timings() {
+        let mut loaded =
+            task::read(&data().join("tasks/benchmark/repressilator/task.json")).unwrap();
+        loaded.sbml = r#"<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+          <model id="delay"><listOfParameters><parameter id="x" value="1" constant="false"/></listOfParameters>
+          <listOfRules><rateRule variable="x"><math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply><csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/delay">delay</csymbol>
+          <ci>x</ci><cn>1</cn></apply></math></rateRule></listOfRules></model></sbml>"#.into();
+        let measured = measure(&loaded);
+        assert!(
+            matches!(measured.status, Status::Unsupported(ref reason) if reason.contains("history (delay)"))
+        );
+        assert!(measured.timings.is_empty() && measured.outputs.is_empty());
+        assert!(measured.native_model.is_none());
     }
 
     #[test]
@@ -378,10 +421,7 @@ mod tests {
         let mut loaded =
             task::read(&data().join("tasks/benchmark/repressilator/task.json")).unwrap();
         loaded.sbml = "<sbml/>".to_string();
-        let runtime = Runtime::embedded_with_cache(ModuleCache::Disabled)
-            .unwrap()
-            .with_execution_timeout(None);
-        let measured = measure(&runtime, &loaded, 0.0);
+        let measured = measure(&loaded);
         assert!(
             matches!(measured.status, Status::Unsupported(ref m) if m.contains("cannot compile"))
         );

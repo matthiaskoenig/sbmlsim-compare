@@ -7,15 +7,16 @@ publish = false
 description = "The native benchmark of sbmlsim-compare on the crates of sbmlsim-core: compile, instantiate and simulate the request of a task"
 
 [dependencies]
-# the crates of sbmlsim-core which its python bindings simulate with: the compiler, the
-# wasmtime host with the native engine and the contracts; the tag is the release whose
+# Native C model generation, native Rust integration and their shared contracts.
+# The tag is the release whose
 # bindings the python path of the benchmark runs (`uv.lock`), `pin.sh` moves it
 sbmlsim-abi = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.3" }
-sbmlsim-compiler = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.3" }
-sbmlsim-host = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.3", features = ["native"] }
+sbmlsim-c = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.3" }
+sbmlsim-engine = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.3" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
+tempfile = "3"
 
 # the allocator of the python bindings of sbmlsim-core (`crates/python`), on the targets they
 # link it on and in the version they lock: the compiler and the load allocate on their hot

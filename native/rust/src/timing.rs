@@ -8,25 +8,25 @@ use crate::measurement::median;
 
 /// The time of every round of a function: `warmups` untimed calls, then the median of
 /// `repetitions` timed calls, `rounds` times.
-pub fn rounds(
+pub fn rounds<E>(
     repetitions: usize,
     warmups: usize,
     rounds: usize,
-    mut function: impl FnMut(),
-) -> Vec<f64> {
+    mut function: impl FnMut() -> Result<(), E>,
+) -> Result<Vec<f64>, E> {
     (0..rounds)
         .map(|_| {
             for _ in 0..warmups {
-                function();
+                function()?;
             }
             let times: Vec<f64> = (0..repetitions)
                 .map(|_| {
                     let start = Instant::now();
-                    function();
-                    start.elapsed().as_secs_f64()
+                    function()?;
+                    Ok(start.elapsed().as_secs_f64())
                 })
-                .collect();
-            median(&times)
+                .collect::<Result<_, E>>()?;
+            Ok(median(&times))
         })
         .collect()
 }

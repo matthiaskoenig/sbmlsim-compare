@@ -309,6 +309,7 @@ pub struct Measured {
     pub timings: Vec<(String, Timing)>,
     /// The outputs by the names of the simulations.
     pub outputs: Vec<(String, Output)>,
+    pub native_model: Option<Value>,
 }
 
 /// The measurement of a task.
@@ -338,13 +339,17 @@ pub fn document(task: &Task, measured: &Measured, provenance: &Provenance) -> Va
         "warmups": task.measure.warmups,
         "rounds": task.measure.rounds,
     });
+    let mut environment = provenance.environment();
+    if let Some(model) = &measured.native_model {
+        environment["native_model"] = model.clone();
+    }
     json!({
         "schema": SCHEMA_VERSION,
         "created": now(),
         "corpus": {"name": task.corpus.name, "version": task.corpus.version},
         "model": model,
         "simulation": task.simulation,
-        "engine": {"name": ENGINE, "version": provenance.engine_version()},
+        "engine": {"name": ENGINE, "version": provenance.engine_version(), "integrator_backend": "native", "model_backend": "native-c"},
         "path": PATH,
         "status": measured.status.to_json(),
         "timings": timings,
@@ -352,7 +357,7 @@ pub fn document(task: &Task, measured: &Measured, provenance: &Provenance) -> Va
         "values": values,
         "task": {"file": task.file, "sha256": task.sha256},
         "outputs": outputs,
-        "environment": provenance.environment(),
+        "environment": environment,
     })
 }
 

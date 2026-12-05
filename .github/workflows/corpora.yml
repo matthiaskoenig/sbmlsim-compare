@@ -30,12 +30,6 @@ on:
         description: Compare released Core and OpenCOR only (native-profile)
         type: boolean
         default: false
-      candidate-pr:
-        description: Optional admitted sbmlsim-core PR for native-profile
-        type: string
-      candidate-sha:
-        description: Exact reviewed candidate head, required with candidate-pr
-        type: string
       base-run:
         description: Published full corpora run ID supplying unchanged measurements for biomodels-python
         type: string
@@ -85,7 +79,7 @@ jobs:
     - name: Resolve approved sbmlsim source
       id: source
       env:
-        REF: ${{ inputs.released-comparison && '0.69.8' || inputs.scope == 'native-profile' && '0.69.7' || inputs.sbmlsim-branch || 'develop' }}
+        REF: ${{ inputs.scope == 'native-profile' && '0.69.8' || inputs.sbmlsim-branch || 'develop' }}
       run: |
         sha=$(scripts/benchmark/runner/resolve-source.sh "$REF")
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -96,15 +90,10 @@ jobs:
         BASE_RUN: ${{ inputs.base-run }}
         PRIOR_KEY: ${{ inputs.input-cache-key }}
         RELEASED_COMPARISON: ${{ inputs.released-comparison }}
-        CORE_PR: ${{ inputs.candidate-pr }}
-        CORE_SHA: ${{ inputs.candidate-sha }}
         GH_TOKEN: ${{ github.token }}
       run: |
-        if [[ "$RELEASED_COMPARISON" == true ]]; then
-          [[ "$SCOPE" == native-profile && -z "$CORE_PR" && -z "$CORE_SHA" ]] || { echo "::error::Released comparison requires native-profile without candidate inputs"; exit 1; }
-        fi
-        if [[ -n "$CORE_PR" || -n "$CORE_SHA" ]]; then
-          python3 scripts/benchmark/candidate/admit.py
+        if [[ "$SCOPE" == native-profile || "$RELEASED_COMPARISON" == true ]]; then
+          [[ "$SCOPE" == native-profile && "$RELEASED_COMPARISON" == true ]] || { echo "::error::Select native-profile and released-comparison for native C measurements"; exit 1; }
         fi
         if [[ "$SCOPE" == biomodels-python ]]; then
           [[ "$BASE_RUN" =~ ^[0-9]+$ ]] || { echo "::error::Provide a numeric base-run"; exit 1; }
@@ -362,10 +351,6 @@ jobs:
       run:
         # bash with pipefail: a failure piped through `tee` fails the step
         shell: bash
-    env:
-      # the wasi-sdk the build of sbmlsim-host builds the engine with, the one
-      # of the continuous integration of sbmlsim-core
-      WASI_SDK_VERSION: "34.0"
     steps:
     - uses: actions/checkout@v7
       with:
@@ -377,16 +362,9 @@ jobs:
         cache: "false"
         cache-suffix: corpora-base
     - name: Install the release profile environment
-      env:
-        RELEASED_COMPARISON: ${{ inputs.released-comparison }}
       if: ${{ inputs.scope == 'native-profile' }}
       run: |
-        # Freeze the original diagnostic/candidate environment even after project floors advance.
-        if [[ "$RELEASED_COMPARISON" == true ]]; then
-          uv add --no-sync "sbmlsim==0.69.8" "sbmlsim-core==0.69.4"
-        else
-          uv add --no-sync "sbmlsim==0.69.7" "sbmlsim-core==0.69.3"
-        fi
+        uv add --no-sync "sbmlsim==0.69.8" "sbmlsim-core==0.69.4"
         # Match the peer builds in the archived tasks, including RoadRunner replay metadata.
         uv lock --upgrade-package "libopencor==2.20261205.0" --upgrade-package "libroadrunner==2.12.0.dev780"
         uv sync --frozen --extra dev
@@ -398,27 +376,18 @@ jobs:
         uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_SHA}"
         uv lock --upgrade
         uv sync --extra dev
-    - name: Verify the provisioned wasi-sdk
-      run: |
-        test -x "$WASI_SDK_PATH/bin/clang"
-        test "$(head -n 1 "$WASI_SDK_PATH/VERSION")" = "$WASI_SDK_VERSION"
     - name: Install the Rust toolchain
       working-directory: native/rust
       run: rustup toolchain install
     - name: Pin the Rust path to the release of sbmlsim-core of the bindings
-      if: ${{ !inputs.candidate-pr }}
-      # the newest release, which the lock of the run resolved: the Rust path
-      # runs the build of the engine of the Python path, so the native rule
-      # compares the two bit for bit, as sbmlsim follows the head of its branch
-      # on the Python side and sbmlsim-core its newest release
+      # Use the same Core release as the Python bindings.
       run: native/rust/pin.sh "v$(uv run --no-sync python -c "from importlib.metadata import version; print(version('sbmlsim-core'))")"
     - name: Build the Rust path
-      if: ${{ !inputs.candidate-pr }}
       working-directory: native/rust
       run: |
-        # Each slot reuses only a target for this engine graph, harness and SDK.
+        # Each slot reuses only a target for this native engine graph and harness.
         key=${{ hashFiles('native/rust/Cargo.lock', 'native/rust/rust-toolchain.toml', 'native/rust/Cargo.toml', 'native/rust/build.rs', 'native/rust/src/**/*.rs') }}
-        export CARGO_TARGET_DIR="$XDG_CACHE_HOME/native-target/$WASI_SDK_VERSION/$key"
+        export CARGO_TARGET_DIR="$XDG_CACHE_HOME/native-c-target/$key"
         cargo build --release --locked
         echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR" >> "$GITHUB_ENV"
     - name: Find the commit of the installed libroadrunner
@@ -459,35 +428,11 @@ jobs:
         tar --zstd -xf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C "$RUNNER_TEMP/corpora-inputs"
         echo "SBMLSIM_COMPARE_CACHE=$RUNNER_TEMP/corpora-inputs" >> "$GITHUB_ENV"
     - name: Profile matched Core and OpenCOR requests
-      if: ${{ inputs.scope == 'native-profile' && !inputs.candidate-pr }}
+      if: ${{ inputs.scope == 'native-profile' }}
       env:
         GITHUB_TOKEN: ${{ github.token }}
         RELEASED_COMPARISON: ${{ inputs.released-comparison }}
       run: uv run --no-sync python scripts/benchmark/native-profile.py profile
-    - name: Download the admitted baseline archive
-      if: ${{ inputs.candidate-pr }}
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        dir=$(mktemp -d "$RUNNER_TEMP/candidate.XXXXXXXX")
-        echo "PROFILE_SCRATCH=$dir" >> "$GITHUB_ENV"
-        echo "PROFILE_BASE=$dir/base" >> "$GITHUB_ENV"
-        echo "PROFILE_OUT=$GITHUB_WORKSPACE/profile" >> "$GITHUB_ENV"
-        pin=scripts/benchmark/candidate/admission.json
-        id=$(jq -er .input_artifact "$pin")
-        digest=$(jq -er .input_digest "$pin")
-        curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
-          "https://api.github.com/repos/matthiaskoenig/sbmlsim-compare/actions/artifacts/$id/zip" -o "$dir/base.zip"
-        echo "${digest#sha256:}  $dir/base.zip" | sha256sum --check
-        unzip -q "$dir/base.zip" -d "$dir/base"
-    - name: Build and profile the admitted readout candidate
-      if: ${{ inputs.candidate-pr }}
-      run: |
-        mkdir "$PROFILE_OUT"
-        export CARGO_TARGET_DIR="$PROFILE_SCRATCH/target"
-        test "$(head -n 1 "$WASI_SDK_PATH/VERSION")" = "$WASI_SDK_VERSION"
-        python3 scripts/benchmark/candidate/build.py
-        uv run --no-sync python scripts/benchmark/candidate/measure.py
     - name: Upload the native profile
       if: ${{ always() && inputs.scope == 'native-profile' }}
       uses: actions/upload-artifact@v7
