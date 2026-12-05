@@ -455,15 +455,20 @@ def model_size(path: Path | str) -> dict[str, int] | None:
         The counts by name, `None` for a file which is missing or holds no
         SBML model.
     """
+    return model_digest_and_size(path)[1]
+
+
+def model_digest_and_size(path: Path | str) -> tuple[str | None, dict[str, int] | None]:
+    """Get the digest and model size from the same file bytes."""
     file = Path(path)
     if not file.is_file():
-        return None
+        return None, None
     content = file.read_bytes()
     digest = hashlib.sha256(content).hexdigest()
     if digest not in _SIZES:
         _SIZES[digest] = _counted_size(content)
     size = _SIZES[digest]
-    return dict(size) if size is not None else None
+    return digest, dict(size) if size is not None else None
 
 
 #: the sizes of the models this process counted, by the sha256 of their files
@@ -786,6 +791,7 @@ def measurement(
     tags: Iterable[str] = (),
     outputs: Mapping[str, Mapping[str, Any]] | None = None,
     size: Mapping[str, int] | None = None,
+    sbml_hashes: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Build a measurement.
 
@@ -811,6 +817,7 @@ def measurement(
             `columns` and the `values` of `native.outputs.encode`, e.g. the
             time course of a corpus run with `timecourses`.
         size: the size of the SBML model, `model_size` of its file.
+        sbml_hashes: hashes of the SBML inputs when the source is a problem file.
 
     Returns:
         The measurement, valid against the schema.
@@ -820,6 +827,8 @@ def measurement(
     if engine_version is None and path == "python":
         engine_version = exact_version(ENGINE_DISTRIBUTIONS[engine])
     model: dict[str, Any] = {"id": model_id, "source": source, "sha256": sha256}
+    if sbml_hashes:
+        model["sbml_hashes"] = sorted(set(sbml_hashes))
     tagged = sorted(tags)
     if tagged:
         model["tags"] = tagged

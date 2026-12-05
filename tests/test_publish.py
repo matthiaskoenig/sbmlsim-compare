@@ -174,7 +174,13 @@ def test_a_run_is_published_with_its_versions_summaries_and_models(
     ]
     assert rows[2]["python_passed"] is False and rows[2]["python_worst"] == "A"
     assert summary["models"] == [
-        {"id": "m1", "key": publish.model_key("m1"), "timecourses": True, "size": None}
+        {
+            "id": "m1",
+            "key": publish.model_key("m1"),
+            "cluster": None,
+            "timecourses": True,
+            "size": None,
+        }
     ]
 
     index = json.loads((root / "index.json").read_text())
@@ -230,6 +236,63 @@ def test_the_time_courses_of_a_model_are_thinned_and_stored_in_steps(
 
 
 SIZE = {"species": 4, "parameters": 7, "compartments": 1, "reactions": 3, "events": 0}
+
+
+def test_source_clusters_and_exact_timing_samples_survive_publication(
+    tmp_path: Path,
+) -> None:
+    first, second = "a" * 64, "b" * 64
+    rounds = [0.0045, 0.003, 0.0025]
+    timing = m.timing(rounds, calls=5, warmups=1)
+    documents = []
+    for model, hashes in [
+        ("first", [first]),
+        ("variant", [first]),
+        ("other", [second]),
+        ("combined", [first, second]),
+        ("reordered", [second, first]),
+        ("legacy", []),
+    ]:
+        [doc, _] = _corpus_run(model, corpus="petab-testsuite")
+        doc["model"].update(source="problem.yaml", sha256="d" * 64)
+        if hashes:
+            doc["model"]["sbml_hashes"] = hashes
+        doc["timings"]["simulate"] = timing
+        documents.append(doc)
+    [plain, _] = _corpus_run("plain")
+    plain["model"]["sha256"] = first
+    documents.append(plain)
+    run = publish.publish(
+        [_write(documents, tmp_path / "inputs")], tmp_path / "out", "clusters"
+    )
+
+    def clusters(dataset: str) -> dict[str, str | None]:
+        summary = json.loads(
+            (run.directory / "summary" / f"{dataset}.json").read_bytes()
+        )
+        return {model["id"]: model["cluster"] for model in summary["models"]}
+
+    actual = clusters("petab-testsuite")
+    assert (
+        actual["first"]
+        == actual["variant"]
+        == clusters("biomodels")["plain"]
+        == f"sbml:{first}"
+    )
+    assert actual["other"] == f"sbml:{second}"
+    assert actual["combined"] == actual["reordered"]
+    assert actual["combined"] not in (actual["first"], actual["other"], None)
+    assert actual["legacy"] is None
+    detail = (
+        run.directory
+        / "models"
+        / "petab-testsuite"
+        / f"{publish.model_key('first')}.json"
+    )
+    assert (
+        json.loads(detail.read_bytes())["measurements"][0]["timings"]["simulate"]
+        == timing
+    )
 
 
 def test_the_size_of_a_model_is_published_with_its_summary(tmp_path: Path) -> None:

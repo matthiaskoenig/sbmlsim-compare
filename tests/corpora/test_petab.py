@@ -28,6 +28,7 @@ def test_a_case_of_the_suite_passes_on_the_core_and_roadrunner(
 ) -> None:
     root = p.fetch_testsuite()
     problem = p.testsuite_problem(root, pid)
+    assert problem.yaml_file is not None
     core, roadrunner = p.run_engines(problem, ["core", "roadrunner"])
     for document in (core, roadrunner):
         m.validate(document)
@@ -43,6 +44,15 @@ def test_a_case_of_the_suite_passes_on_the_core_and_roadrunner(
     # the size of the SBML model the YAML of the problem names
     assert core["model"]["size"] == roadrunner["model"]["size"]
     assert core["model"]["size"]["species"] >= 1
+    import yaml
+
+    config = yaml.safe_load(problem.yaml_file.read_text())
+    source = next(iter(config["model_files"].values()))["location"]
+    expected = [m.file_sha256(problem.yaml_file.parent / source)]
+    assert (
+        core["model"]["sbml_hashes"] == roadrunner["model"]["sbml_hashes"] == expected
+    )
+    assert core["model"]["sha256"] == m.file_sha256(problem.yaml_file)
     # roadrunner gives the log-likelihood of the core through its own simulations
     assert math.isclose(
         core["values"]["llh"], roadrunner["values"]["llh"], rel_tol=1e-8
@@ -195,6 +205,7 @@ def test_opencor_skips_a_petab_problem_with_events_in_its_second_model(
     assert problem.yaml_file is not None
     config = yaml.safe_load(problem.yaml_file.read_text())
     source = corpora / "sbml-testsuite" / "00026" / "00026-sbml-l3v2.xml"
+    original = next(iter(config["model_files"].values()))["location"]
     config["model_files"]["events"] = {"language": "sbml", "location": str(source)}
     problem.yaml_file.write_text(yaml.safe_dump(config))
     assert p.refusal(problem, "roadrunner") is None
@@ -203,3 +214,6 @@ def test_opencor_skips_a_petab_problem_with_events_in_its_second_model(
     assert document["status"]["code"] == m.UNSUPPORTED
     assert "events" in document["status"]["message"]
     assert document["timings"] == {}
+    assert document["model"]["sbml_hashes"] == sorted(
+        [m.file_sha256(problem.yaml_file.parent / original), m.file_sha256(source)]
+    )

@@ -299,6 +299,7 @@ class _Entry:
     path: str
     row: dict[str, Any]
     sha256: str | None = None
+    cluster: str | None = None
     size: dict[str, int] | None = None
 
 
@@ -351,6 +352,22 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
     return row
 
 
+def _source_cluster(model: Mapping[str, Any]) -> str | None:
+    """Identify identical SBML inputs across tasks, including PEtab problem variants."""
+    hashes = model.get("sbml_hashes")
+    if hashes:
+        if len(hashes) == 1:
+            return f"sbml:{hashes[0]}"
+        digest = hashlib.sha256("\n".join(sorted(hashes)).encode("ascii")).hexdigest()
+        return f"sbml-set:{digest}"
+    if model.get("sha256") and Path(model["source"]).suffix.lower() in {
+        ".sbml",
+        ".xml",
+    }:
+        return f"sbml:{model['sha256']}"
+    return None
+
+
 def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
     """Find the measurements of the inputs; the first of a model, engine and path is kept.
 
@@ -385,6 +402,7 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
             path=document["path"],
             row=_row(document),
             sha256=document["model"].get("sha256"),
+            cluster=_source_cluster(document["model"]),
             size=document["model"].get("size"),
         )
         environment = document["environment"]
@@ -676,6 +694,10 @@ def _summary(
         *(f"t:{p}" for p in phases),
         *(f"p:{p}" for p in tp.PHASES),
     ]
+    clusters: dict[str, set[str]] = defaultdict(set)
+    for entry in entries:
+        if entry.cluster:
+            clusters[entry.model].add(entry.cluster)
     models = sorted({e.model for e in entries})
     index = {model: k for k, model in enumerate(models)}
     first = entries[0]
@@ -704,6 +726,9 @@ def _summary(
             {
                 "id": model,
                 "key": model_key(model),
+                "cluster": (
+                    next(iter(clusters[model])) if len(clusters[model]) == 1 else None
+                ),
                 "timecourses": timecourses.get(model, False),
                 "size": sizes.get((dataset, model)),
             }
