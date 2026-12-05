@@ -283,3 +283,21 @@ def test_the_output_times_are_cut_into_equidistant_runs(
     start: float, times: list[float], runs: list[tuple[float, int]]
 ) -> None:
     assert uniform_runs(start, np.array(times)) == runs
+
+
+def test_event_models_keep_the_corpus_measurement_without_loading_opencor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = backends.simulator
+
+    def simulator(engine: str, **kwargs):
+        if engine == "opencor":
+            pytest.fail("constructed an OpenCOR simulator for an event model")
+        return real(engine, **kwargs)
+
+    monkeypatch.setattr(backends, "simulator", simulator)
+    core, opencor = _run_corpus(tmp_path, EVENT)
+    assert core["status"]["code"] == "ok"
+    assert opencor["status"]["code"] == "unsupported"
+    assert "events" in opencor["status"]["message"]
+    assert opencor["timings"] == {}

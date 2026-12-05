@@ -270,3 +270,48 @@ def test_the_cpp_path_of_opencor_is_its_python_path_bit_for_bit(tmp_path: Path) 
         m.file_of(next(d for d in documents if d["path"] == "cpp"), out).read_text()
     )
     assert set(cpp["timings"]) == {"instantiate", "simulate"}
+
+
+def test_an_event_task_is_skipped_even_with_a_matching_replay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sbmlsim.simulation import Simulation
+
+    source = DATA.parent / "copasi_landing" / "reset.xml"
+    model = tasks.NativeModel(
+        "events", source, source.parent, Simulation(end=10, steps=10)
+    )
+    built = tasks.build_task(model, "events", "1")
+    task = tasks.write_task(built.task, built.sbml, tmp_path, built.roadrunner.sbml)
+    replay = opencor_path.replay_file("events", model.id, tmp_path)
+    opencor_path.write_replay(
+        opencor_path.Replay(
+            text=opencor_path.replay_text(_record(), MEASURE, replay.stem)
+            + opencor_path.notes_text(built.task["sha256"], [], "2.20261202.0"),
+            documents=["unused", "unused"],
+        ),
+        replay,
+    )
+    monkeypatch.setattr(
+        backends, "missing", lambda *args: pytest.fail("loaded OpenCOR")
+    )
+    python, recording = opencor_path.measure_python(
+        built.task, model, lambda *args: pytest.fail("timed an event task")
+    )
+    assert recording is None
+    from sbmlsim_compare.native import cli
+
+    monkeypatch.setattr(
+        opencor_path, "prepare_harness", lambda *args: pytest.fail("built the harness")
+    )
+    assert cli.main(["opencor", str(task.parent), "--out", str(tmp_path)]) == 0
+    [cpp] = m.read(tmp_path / "events" / "opencor" / "cpp")
+    for doc in (python, cpp):
+        m.validate(doc)
+        assert doc["status"]["code"] == m.UNSUPPORTED
+        assert "events" in doc["status"]["message"]
+        assert doc["timings"] == {}
+        assert "outputs" not in doc
+    result = check.check([python, cpp], paths=["cpp"], engines=["opencor"])
+    assert _opencor_row(result).outcome == "not_compared"

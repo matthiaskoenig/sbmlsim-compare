@@ -501,9 +501,10 @@ def _harness_refused(
 
         return document["status"].get("message") == NO_REPLAY
     if engine == "opencor":
+        from sbmlsim_compare.engine import OPENCOR_EVENTS
         from sbmlsim_compare.native.opencor_path import NO_REPLAY as NO_OPENCOR_REPLAY
 
-        return document["status"].get("message") == NO_OPENCOR_REPLAY
+        return document["status"].get("message") in (NO_OPENCOR_REPLAY, OPENCOR_EVENTS)
     if task is not None and task.get("roadrunner") is not None:
         return bool(task["roadrunner"].get("unsupported"))
     message = str(document["status"].get("message") or "")

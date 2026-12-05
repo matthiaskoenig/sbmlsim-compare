@@ -11,13 +11,14 @@ the four alike; `missing(engine)` says why an engine is not installed.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
 from sbmlsim.engine import UnsupportedModelError
 from sbmlsim.model import AbstractModel
 
+from sbmlsim_compare.engine import OPENCOR_EVENTS
 from sbmlsim_compare.measurement import ENGINE_DISTRIBUTIONS, version_of
 
 #: the engines in the order of every table: the engine core first
@@ -28,6 +29,13 @@ CORE: Final[str] = "core"
 
 #: the settings of the integrator which roadrunner alone has, given to it only
 ROADRUNNER_ONLY: Final[frozenset[str]] = frozenset({"variable_step_size"})
+
+
+def model_refusal(engine: str, size: Mapping[str, int] | None) -> str | None:
+    """Get the reason to skip a model from its SBML counts before loading an engine."""
+    if engine == "opencor" and size and size["events"]:
+        return OPENCOR_EVENTS
+    return None
 
 
 def check(engine: str) -> str:

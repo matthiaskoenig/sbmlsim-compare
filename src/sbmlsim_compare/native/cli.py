@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from functools import cache
 from pathlib import Path
 
 from sbmlsim_compare.native import check as native_check
@@ -193,13 +194,14 @@ def main(argv: list[str]) -> int:
     if arguments.command == "opencor":
         from sbmlsim_compare.native import opencor_path
 
-        harness = (
-            opencor_path.build_harness(arguments.library, arguments.build)
-            if arguments.library is not None
-            else opencor_path.prepare_harness(arguments.libraries, arguments.build)
-        )
+        @cache
+        def harness() -> Path:
+            if arguments.library is not None:
+                return opencor_path.build_harness(arguments.library, arguments.build)
+            return opencor_path.prepare_harness(arguments.libraries, arguments.build)
+
         if arguments.build_only:
-            print(harness)
+            print(harness())
             return 0
         for path in opencor_path.run_cpp(
             arguments.tasks, arguments.out, harness, arguments.models

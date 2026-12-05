@@ -168,3 +168,18 @@ def test_the_engines_which_finished_are_reported_after_every_engine(
     # with its time course, as the measurement of a whole run
     assert "outputs" in reported[0][0]
     assert reported[-1] == documents
+
+
+def test_opencor_skips_event_cases_before_converting_the_sbml(
+    corpora: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = s.fetch()
+    [case] = s.cases(root, ["00026"])
+    monkeypatch.setattr(
+        s.Case, "sbml", lambda self: pytest.fail("converted an event model")
+    )
+    [document] = s.run_engines(case, ["opencor"], root)
+    m.validate(document)
+    assert document["status"]["code"] == m.UNSUPPORTED
+    assert "events" in document["status"]["message"]
+    assert document["timings"] == {}

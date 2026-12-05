@@ -360,6 +360,7 @@ def run_case(
         The measurement and the simulated variables.
     """
     simulation = _simulation_of(case, root)
+    size = m.model_size(case.model_file)
     timings: dict[str, dict[str, Any]] = {}
 
     def document(
@@ -380,9 +381,11 @@ def run_case(
             agreement_core=against_core,
             agreement_reference=reference,
             tags=case.tags,
-            size=m.model_size(case.model_file),
+            size=size,
         )
 
+    if reason := backends.model_refusal(engine, size):
+        return CaseRun(document(m.status(m.UNSUPPORTED, reason, NOT_READ)))
     sbml, conversion_error = case.sbml()
     if conversion_error:
         return CaseRun(

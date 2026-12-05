@@ -405,7 +405,9 @@ def measure_python(
         beside the measurement (`write_replay`).
     """
     source = Path(model.source)
-    reason = backends.missing("opencor")
+    reason = backends.model_refusal(
+        "opencor", m.model_size(source)
+    ) or backends.missing("opencor")
     if reason is not None:
         status = m.status(m.UNSUPPORTED, reason, m.UNSUPPORTED)
         return _document(task, source, "python", status, {}, None, None), None
@@ -593,7 +595,9 @@ def prepare_harness(libraries: Path, build_root: Path) -> Path:
     return build_harness(fetch_library(libraries), build_root)
 
 
-def measure_cpp(task_path: Path, out: Path, harness: Path) -> dict[str, Any]:
+def measure_cpp(
+    task_path: Path, out: Path, harness: Path | Callable[[], Path]
+) -> dict[str, Any]:
     """Measure the C++ path of OpenCOR on a task: run the replay of its Python path.
 
     A task without a replay, whose Python path of OpenCOR did not simulate
@@ -603,7 +607,7 @@ def measure_cpp(task_path: Path, out: Path, harness: Path) -> dict[str, Any]:
     Args:
         task_path: the file of the task.
         out: the directory of the measurements, which holds the replay.
-        harness: the harness, see `build_harness`.
+        harness: the harness or a function which prepares it when a replay needs it.
 
     Returns:
         The measurement (`opencor`, `cpp`).
@@ -612,6 +616,10 @@ def measure_cpp(task_path: Path, out: Path, harness: Path) -> dict[str, Any]:
         TaskError: for a replay of another task.
     """
     task = tasks.read_task(task_path)
+    source = task_path.parent / task["sbml"]["file"]
+    if reason := backends.model_refusal("opencor", m.model_size(source)):
+        status = m.status(m.UNSUPPORTED, reason, m.UNSUPPORTED)
+        return _document(task, source, "cpp", status, {}, None, None)
     replay = replay_file(task["corpus"]["name"], str(task["model"]["id"]), out)
     if not replay.is_file():
         status = m.status(m.UNSUPPORTED, NO_REPLAY, m.UNSUPPORTED)
@@ -621,10 +629,11 @@ def measure_cpp(task_path: Path, out: Path, harness: Path) -> dict[str, Any]:
         raise tasks.TaskError(
             f"{replay}: the replay is of the task {noted.task}, not {task['sha256']}"
         )
+    executable = harness() if callable(harness) else harness
     try:
         result_file = replay.with_suffix(".result")
         subprocess.run(
-            [str(harness), str(replay), str(result_file)],
+            [str(executable), str(replay), str(result_file)],
             check=True,
             capture_output=True,
             text=True,
@@ -662,14 +671,17 @@ def measure_cpp(task_path: Path, out: Path, harness: Path) -> dict[str, Any]:
 
 
 def run_cpp(
-    directory: Path, out: Path, harness: Path, ids: Sequence[str] | None = None
+    directory: Path,
+    out: Path,
+    harness: Path | Callable[[], Path],
+    ids: Sequence[str] | None = None,
 ) -> list[Path]:
     """Measure every task of a directory on the C++ path of OpenCOR into measurements.
 
     Args:
         directory: the directory of the tasks.
         out: the directory of the measurements.
-        harness: the harness, see `build_harness`.
+        harness: the harness or a function which prepares it when a replay needs it.
         ids: the models, every task without.
 
     Returns:
