@@ -59,6 +59,7 @@ from enum import StrEnum
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, override
+from xml.etree import ElementTree
 
 import libsbml
 import numpy as np
@@ -1180,6 +1181,26 @@ class OpencorSBMLModel(EngineModel):
             )
         return float(size)
 
+    def _time_state(self, name: str) -> bool:
+        """Identify the converter's auxiliary clock in a time-dependent algebraic model."""
+        doc = self.document
+        if doc.steady or len(doc.states) != 1:
+            return False
+        for equation in ElementTree.fromstring(doc.cellml).iterfind(".//{*}apply"):
+            lhs = equation.find("{*}apply")
+            rhs = equation.find("{*}cn")
+            if (
+                equation.find("{*}eq") is not None
+                and lhs is not None
+                and lhs.find("{*}diff") is not None
+                and lhs.findtext("{*}bvar/{*}ci", "").strip() == doc.names[0]
+                and lhs.findtext("{*}ci", "").strip() == name
+                and rhs is not None
+                and (rhs.text or "").strip() == "1"
+            ):
+                return True
+        return False
+
     def tolerance_report(self) -> dict[str, Any]:
         """Resolve the requested error weights in the actual CellML state coordinates."""
         tol = self.absolute_tolerance
@@ -1192,12 +1213,24 @@ class OpencorSBMLModel(EngineModel):
             w.sid: w
             for w in state_tolerances(list(states), self.symbols, volumes, tol, amounts)
         }
-        targets = []
+        targets: list[dict[str, Any]] = []
         fixed_volumes: dict[str, float] = {}
         overrides = tol.overrides
         for sid, k in zip(self.state_ids(), doc.states, strict=True):
             weight = requested.get(sid)
             if weight is None:
+                if not states and self._time_state(doc.names[k]):
+                    targets.append(
+                        {
+                            "sbml": None,
+                            "cellml": doc.names[k],
+                            "coordinate": "auxiliary_time",
+                            "target": tol.other,
+                            "core_coordinate": None,
+                            "core_target": None,
+                        }
+                    )
+                    continue
                 raise UnsupportedModelError(
                     f"OpenCOR state '{doc.names[k]}' has no SBML solver state for its tolerance."
                 )
@@ -1247,7 +1280,12 @@ class OpencorSBMLModel(EngineModel):
             )
         scalar = min((v["target"] for v in targets), default=tol.smallest())
         uniform = all(t["target"] == scalar for t in targets)
-        report = {"states": targets, "scalar": scalar, "uniform": uniform}
+        report = {
+            "states": targets,
+            "scalar": scalar,
+            "uniform": uniform,
+            "equivalent": uniform and {t["sbml"] for t in targets} == set(states),
+        }
         self._tolerance_cache = (doc, tol, report)
         if not uniform and not self._scalar_warning:
             logger.warning(

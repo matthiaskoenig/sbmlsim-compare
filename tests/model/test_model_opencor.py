@@ -393,3 +393,23 @@ def test_changed_fixed_volume_uses_its_current_size_for_conversion() -> None:
         assert a["core_target"] == pytest.approx(1e-14, rel=1e-14, abs=0)
         assert a["target"] == pytest.approx(expected, rel=1e-14, abs=0)
         assert report["uniform"] is (not changes)
+
+
+def test_a_time_dependent_algebraic_model_has_an_auxiliary_cellml_clock() -> None:
+    simulator = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    model = simulator.load(sbml("model clock; x := 2*time; end"))
+    model.set_selections(["time", "x"])
+    result = simulator.simulate(model, Simulation(end=2, steps=4))
+    np.testing.assert_array_equal(result.values[:, 1], 2 * result.values[:, 0])
+    report = model.tolerance_report()
+    assert report["uniform"] and not report["equivalent"]
+    assert report["states"] == [
+        {
+            "cellml": "time_state",
+            "sbml": None,
+            "coordinate": "auxiliary_time",
+            "target": 1e-12,
+            "core_coordinate": None,
+            "core_target": None,
+        }
+    ]

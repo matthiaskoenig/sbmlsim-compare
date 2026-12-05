@@ -203,6 +203,7 @@
           "properties": {
             "scalar": {"type": "number", "exclusiveMinimum": 0},
             "uniform": {"type": "boolean"},
+            "equivalent": {"type": "boolean"},
             "initial_sample": {"type": "boolean"},
             "states": {"type": "array", "items": {"type": "object", "required": ["sbml", "cellml", "coordinate", "target", "core_coordinate", "core_target"]}}
           }
