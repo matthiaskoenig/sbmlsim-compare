@@ -598,6 +598,8 @@ def _measurement_detail(document: Mapping[str, Any]) -> dict[str, Any]:
         "timings": document["timings"],
         "agreement": document["agreement"],
     }
+    if "absolute_tolerances" in document["simulation"]:
+        detail["absolute_tolerances"] = document["simulation"]["absolute_tolerances"]
     if document.get("values"):
         detail["values"] = document["values"]
     return detail

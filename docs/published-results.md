@@ -46,6 +46,8 @@ runs/<...>/models/<dataset>/<key>.json  a model in detail with its time courses 
 - The file of a model has every measurement of the model in full but its outputs, and its time courses: the columns of the largest differences first, 12 at most, with the line of every engine and path.
 - A model of a summary has its `size`, the counts of its SBML a measurement of it records (`model.size`, see [Measurements](measurement.md)); a measurement which records none, e.g. of a native path, takes the size a measurement of the same file (by its sha256) records in the run, and a model of a run before the sizes were recorded has `null`.
 
+A model detail records applied solver tolerances per engine and path at `measurements[].absolute_tolerances` when the source measurement provides them. This preserves the timed and agreement phases, PEtab experiment identifiers, and changes of state weights within each integration. The common `simulation.tolerances` field describes the requested settings.
+
 A JSON file of the inputs which cannot be read or parsed, e.g. one a killed job left truncated, is listed with its error in `unreadable` of `run.json` and printed into the summary of the job, so it never vanishes from a run without a trace. Of the measurements of one model, engine and path in a dataset the first is published: the workflow passes the jobs of the core, roadrunner and COPASI first, so a model the core measured in two jobs (the job of AMICI runs the core as well) is published from the job its baseline is checked in.
 
 ## The time courses

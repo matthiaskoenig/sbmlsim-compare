@@ -804,3 +804,29 @@ def test_the_corpora_of_a_run_are_published_together_task_by_task(
         created=_created(29),
     )
     assert "pooled" not in one.run
+
+
+def test_published_engine_detail_keeps_the_physical_tolerances_of_each_experiment(
+    tmp_path: Path, corpora: Path
+) -> None:
+    from sbmlsim_compare import backends
+    from sbmlsim_compare.corpora import petab
+
+    if backends.missing("opencor"):
+        pytest.skip("OpenCOR is not installed")
+    problem = petab.testsuite_problem(petab.fetch_testsuite(), "sbml/0001")
+    core, opencor = petab.run_engines(problem, ["core", "opencor"])
+    reports = opencor["simulation"]["absolute_tolerances"]
+    assert reports["timed"] and all("experiment" in r for r in reports["timed"])
+    measured = _write([core, opencor], tmp_path / "measurements")
+    before = m.file_of(opencor, measured).read_bytes()
+    published = publish.publish(
+        [measured], tmp_path / "published", "1", created=_created(29)
+    )
+    [file] = (published.directory / "models" / "petab-testsuite").glob("*.json")
+    model = json.loads(file.read_text())
+    details = {entry["engine"]["name"]: entry for entry in model["measurements"]}
+    assert details["opencor"]["absolute_tolerances"] == reports
+    assert "absolute_tolerances" not in details["core"]
+    assert "absolute_tolerances" not in model["simulation"]
+    assert m.file_of(opencor, measured).read_bytes() == before
