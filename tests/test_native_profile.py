@@ -103,3 +103,16 @@ def test_jacobian_controls_change_only_solver_choices_and_balance_positions():
                 sum(order[position] == mode for order in orders) == 3
                 for mode in PROFILE["MODES"]
             )
+
+
+def test_jacobian_variant_round_trips_every_named_model_input(tmp_path):
+    path = ROOT / "tests/data/native/tasks/benchmark/repressilator/task.json"
+    tasks = PROFILE["tasks"]
+    original = tasks.read_task(path)
+    for mode in PROFILE["MODES"]:
+        target = PROFILE["write_variant"](path, original, mode, tmp_path / mode)
+        assert tasks.read_task(target) == PROFILE["variant"](original, mode)
+        for record in (original["sbml"], original["roadrunner"]["sbml"]):
+            assert (target.parent / record["file"]).read_bytes() == (
+                path.parent / record["file"]
+            ).read_bytes()

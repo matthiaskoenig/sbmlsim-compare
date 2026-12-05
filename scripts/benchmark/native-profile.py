@@ -144,6 +144,19 @@ def mode_order(block, index):
     return modes if (block // 3 + index) % 2 == 0 else modes[::-1]
 
 
+def write_variant(path, task, mode, directory):
+    """Write the modified request and retain every immutable model input byte."""
+    changed = variant(task, mode)
+    target = directory / changed["file"]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    for model in (task["sbml"], (task.get("roadrunner") or {}).get("sbml")):
+        if model:
+            shutil.copyfile(path.parent / model["file"], target.parent / model["file"])
+    save(target, changed)
+    tasks.read_task(target)
+    return target
+
+
 def jacobian_profile(out, paths, reference, core):
     """Compare solver requests against the canonical outputs in both phases."""
     inputs, refs = {}, {}
@@ -152,11 +165,9 @@ def jacobian_profile(out, paths, reference, core):
         refs[model] = json.loads(
             (reference / "biomodels/core/rust" / f"{model}.json").read_text()
         )
-        sbml = (path.parent / task["sbml"]["file"]).read_text()
         for mode in MODES:
-            changed = variant(task, mode)
-            inputs[model, mode] = tasks.write_task(
-                changed, sbml, out / "jacobian-tasks" / mode
+            inputs[model, mode] = write_variant(
+                path, task, mode, out / "jacobian-tasks" / mode
             )
     first, rows = {}, []
     for block in range(BLOCKS):
