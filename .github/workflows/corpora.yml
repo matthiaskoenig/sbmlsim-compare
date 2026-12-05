@@ -378,7 +378,7 @@ jobs:
       working-directory: native/rust
       run: |
         # Each slot reuses only a target for this engine graph, harness and SDK.
-        key=${{ hashFiles('native/rust/Cargo.lock', 'native/rust/rust-toolchain.toml', 'native/rust/Cargo.toml', 'native/rust/build.rs') }}
+        key=${{ hashFiles('native/rust/Cargo.lock', 'native/rust/rust-toolchain.toml', 'native/rust/Cargo.toml', 'native/rust/build.rs', 'native/rust/src/**/*.rs') }}
         export CARGO_TARGET_DIR="$XDG_CACHE_HOME/native-target/$WASI_SDK_VERSION/$key"
         cargo build --release --locked
         echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR" >> "$GITHUB_ENV"

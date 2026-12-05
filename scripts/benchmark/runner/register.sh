@@ -3,7 +3,7 @@
 # of the owner of the repository. The registration token is read from stdin, so it is neither an
 # argument nor in the history of a shell:
 #
-#   gh-axi api POST /repos/matthiaskoenig/sbmlsim-compare/actions/runners/registration-token --jq .token \
+#   gh-axi api /repos/matthiaskoenig/sbmlsim-compare/actions/runners/registration-token -X POST --jq .token \
 #     | ssh hu-gpu /data/sbmlsim-compare/runner/register.sh
 #
 # The dedicated runner uses its existing cron supervisor. Corpus slots use
