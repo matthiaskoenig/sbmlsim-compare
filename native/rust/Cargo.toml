@@ -10,9 +10,9 @@ description = "The native benchmark of sbmlsim-compare on the crates of sbmlsim-
 # the crates of sbmlsim-core which its python bindings simulate with: the compiler, the
 # wasmtime host with the native engine and the contracts; the tag is the release whose
 # bindings the python path of the benchmark runs (`uv.lock`), `pin.sh` moves it
-sbmlsim-abi = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.1" }
-sbmlsim-compiler = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.1" }
-sbmlsim-host = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.1", features = ["native"] }
+sbmlsim-abi = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.2" }
+sbmlsim-compiler = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.2" }
+sbmlsim-host = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.69.2", features = ["native"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"

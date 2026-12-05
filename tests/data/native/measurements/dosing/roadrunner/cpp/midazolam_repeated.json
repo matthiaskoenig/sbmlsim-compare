@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-03T12:21:15+00:00",
+ "created": "2026-12-05T08:33:02+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -158,33 +158,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.28111541,
+   "median": 0.163821193,
    "rounds": [
-    0.28111541
+    0.163821193
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.0161610445,
+   "median": 0.0090656185,
    "rounds": [
-    0.015738264499999998,
-    0.0161610445,
-    0.01664121,
-    0.016170085,
-    0.015794764000000003
+    0.009322184,
+    0.0090656185,
+    0.0084905455,
+    0.0089308115,
+    0.00924197
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0022090685,
+   "median": 0.0014476655,
    "rounds": [
-    0.0022090685,
-    0.0022201735000000004,
-    0.0022092235,
-    0.002205853,
-    0.002200598
+    0.001459569,
+    0.0014476655,
+    0.0014551450000000001,
+    0.001411201,
+    0.001374565
    ],
    "calls": 20,
    "warmups": 3
@@ -2342,14 +2342,14 @@
   "python": null,
   "machine": {
    "system": "Linux",
-   "release": "6.8.0-139-generic",
+   "release": "7.0.0-44-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 256,
+   "cpus": 20,
    "libc": "glibc",
    "cpu": {
-    "vendor": "AuthenticAMD",
-    "model": "AMD EPYC 7763 64-Core Processor",
+    "vendor": "GenuineIntel",
+    "model": "12th Gen Intel(R) Core(TM) i7-12700",
     "features": [
      "sse4_2",
      "avx",
@@ -2369,6 +2369,12 @@
     "vcs": "git",
     "commit": "edc2a7bb292cdf1879a542a613813718ce3eeb73",
     "requested_revision": "edc2a7bb292cdf1879a542a613813718ce3eeb73"
+   },
+   "sbmlsim-compare-native": {
+    "kind": "directory",
+    "editable": false,
+    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
+    "dirty": true
    }
   }
  }

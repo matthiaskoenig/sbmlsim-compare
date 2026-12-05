@@ -1,7 +1,7 @@
 {
   "package": "sbmlsim-core",
-  "version": "0.69.1",
-  "integrity": "sha512-XYGvt2brgQUN81qT2GXfNtBLosy7Q4fz4pFPjJjxB4h7tkH2oXEduR3/a6lzRVGCLd9eWYbU5gMZHMzUorzYyQ==",
+  "version": "0.69.2",
+  "integrity": "sha512-MCMpswJ70j1mwEp45xthPrbWEa1riWHRKnRA70zG7qEmmgiy0hm8cR0ptafBdFKApq3HwNxgdkfLGgpMlfjnVg==",
   "files": {
     "plot.mjs": "3d131772ca46f895f679c721905b2bdf7401ecc823e4beab93ea72842c2fbac0",
     "figure.mjs": "2e8be467557da660244cef908db29037f2c6adbb8107bea8940e381056b9dca8",

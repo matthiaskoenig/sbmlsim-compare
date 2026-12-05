@@ -42,9 +42,9 @@ dependencies = [
 	# are compared with; the package builds on its stable names only
 	# (`sbmlsim_api.txt`, `docs/public-api.md`), and the refresh of the complex
 	# models reads the panels of their releases (`ns/panel/2`)
-	"sbmlsim>=0.69.5",
+	"sbmlsim>=0.69.6",
 	# the planner and the engine core the other engines are compared with
-	"sbmlsim-core>=0.69.1",
+	"sbmlsim-core>=0.69.2",
 	# the SBML of the models, through sbmlsim; a floor of its own, so the lock
 	# takes the latest release of the library (our libraries are always at
 	# their latest release)
