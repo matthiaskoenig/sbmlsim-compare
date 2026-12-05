@@ -1,10 +1,12 @@
 """Non-timing checks for the fixed, counterbalanced HU-GPU profiling scope."""
 
+import copy
 import itertools
 import json
 import runpy
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -159,3 +161,36 @@ def test_released_panel_requires_every_strict_cross_engine_agreement():
     row.core_outcome = "differs"
     with pytest.raises(ValueError, match="strict"):
         PROFILE["strict_panel"](checks, ["model"])
+
+
+def test_released_comparison_requires_native_model_proof():
+    model = {
+        "source_sha256": "a" * 64,
+        "library_sha256": "b" * 64,
+        "compiler": "cc",
+        "compiler_flags": ["-O3"],
+        "library_path": "/tmp/first.so",
+    }
+    engine = {"integrator_backend": "native", "model_backend": "native-c"}
+    doc = {"engine": engine, "environment": {"native_model": model}}
+    identity = PROFILE["native_model_identity"](doc)
+    model["library_path"] = "/tmp/second.so"
+    assert PROFILE["native_model_identity"](doc) == identity
+    engine["model_backend"] = "wasmtime-jit"
+    with pytest.raises(ValueError, match="native C"):
+        PROFILE["native_model_identity"](doc)
+
+
+def test_native_pair_compares_the_two_measured_trajectories():
+    output = {"columns": ["time", "x"], "values": [[0.0, 1.0], [1.0, 2.0]]}
+    core: dict[str, Any] = {
+        "outputs": {"timed": copy.deepcopy(output), "agreement": copy.deepcopy(output)}
+    }
+    oc = copy.deepcopy(core)
+    assert PROFILE["native_pair_agreement"](core, oc)["passed"]
+    oc["outputs"]["agreement"]["values"][1][1] = 3.0
+    with pytest.raises(ValueError, match="agreement failed"):
+        PROFILE["native_pair_agreement"](core, oc)
+    oc["outputs"]["timed"]["values"][1][0] = 1.1
+    with pytest.raises(ValueError, match="times"):
+        PROFILE["native_pair_agreement"](core, oc)

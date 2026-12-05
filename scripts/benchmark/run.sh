@@ -44,7 +44,6 @@
 #                       targets of cargo per revision of sbmlsim-core, libroadrunner per commit,
 #                       the harnesses of AMICI, the libraries and harnesses of OpenCOR; a build no
 #                       run used for 30 days is removed
-#   WASI_SDK_PATH       the wasi-sdk the engine of sbmlsim-core is built with
 #
 # The exit code is 0 when everything was measured and the native paths agree, 75 when the machine
 # did not become quiet, and that of the first step which failed otherwise.
@@ -64,8 +63,6 @@ cd "$root"
 : "${BENCHMARK_MAX_LOAD:=32}"
 : "${BENCHMARK_TIMEOUT:=21600}"
 : "${BENCHMARK_CACHE:=$HOME/.cache/sbmlsim-compare/benchmark}"
-: "${WASI_SDK_PATH:?the wasi-sdk the engine of sbmlsim-core is built with}"
-export WASI_SDK_PATH
 case "$BENCHMARK_ENGINES" in
     release | develop) ;;
     *) echo "BENCHMARK_ENGINES is release or develop, not '$BENCHMARK_ENGINES'" >&2; exit 2 ;;
@@ -134,8 +131,7 @@ if [ "$BENCHMARK_ENGINES" = develop ]; then
 else
     revision=v$(uv run --no-sync python -c "from importlib.metadata import version; print(version('sbmlsim-core'))")
 fi
-# a target per revision: the build script of sbmlsim-host builds the engine for wasm32 into the
-# target and does not build it again for another revision
+# Keep native engine artifacts separate across Core revisions.
 export CARGO_TARGET_DIR="$BENCHMARK_CACHE/cargo-targets/$revision"
 mkdir -p "$CARGO_TARGET_DIR"
 touch "$CARGO_TARGET_DIR"

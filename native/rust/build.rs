@@ -11,7 +11,7 @@ fn main() {
     let lock = manifest.join("Cargo.lock");
     println!("cargo:rerun-if-changed={}", lock.display());
     let text = std::fs::read_to_string(&lock).unwrap_or_default();
-    let (version, source) = locked(&text, "sbmlsim-host").unwrap_or_default();
+    let (version, source) = locked(&text, "sbmlsim-engine").unwrap_or_default();
     // `git+<url>?tag=<tag>#<commit>` or `?branch=` or `?rev=`
     let source = source.strip_prefix("git+").unwrap_or(&source);
     let (location, commit) = source.split_once('#').unwrap_or((source, ""));
