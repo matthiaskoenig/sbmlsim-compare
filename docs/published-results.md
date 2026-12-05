@@ -2,6 +2,30 @@
 
 Every run of the workflow `corpora` (started by hand, there is no schedule) and of the workflow `benchmark` publishes its measurements, so the results of the simulators stay readable after the artifacts of a run expire. The [dashboard](dashboard/) reads them: one static page of the site for the visual comparison of the run times of the engines, which it opens on, and of their agreement. It compares every engine and path in the phases compile, load and simulate and their sums, as distributions of the times relative to a reference engine and as scatter plots over the size of the models with the trend of every engine; the tab Agreement filters the results by corpus, engine, path, model and status and sorts them by any column, a model is shown in detail with the time courses of every engine and path overlaid, and the tab History draws the runs. The state of a view is its URL (the run, the corpus, the choice of the paths, the phase, the reference, the hidden engines, the selected model, the filters, the sorting and the tab), so a view can be linked.
 
+## Refreshing the BioModels Python measurements
+
+Dispatch `corpora` with `scope=biomodels-python` and `base-run` set to the
+numeric GitHub Actions ID of a successfully completed, published full corpora
+run whose raw artifacts are still available. Use this scope when the library
+versions and corpus inputs are unchanged. The publisher checks the exact
+sbmlsim and sbmlsim-core versions of the Python measurements, including their
+recorded Git revisions. Select the intended sbmlsim release tag or commit with
+`sbmlsim-branch`. The usual full run is the default.
+
+The refresh measures all BioModels entries with the Python engines, including
+the eight AMICI shards. It reuses every other corpus and native artifact from
+the base run, including the Python replay from the native BioModels job. The
+publisher checks every original model, engine and path against the combined
+inputs before writing the new snapshot. The publication gets its own date and
+links the base run in the timings note. Each measurement retains its original
+timestamp, package versions and machine information.
+
+To reuse the downloaded SBML and SED-ML inputs after changing the runner, pass
+an exact `corpora-<64 hex digits>` or `corpora-biomodels-<64 hex digits>`
+input cache key from a trusted run.
+The BioModels fetch checks files against the pinned selection. Without this
+input the refresh uses its own cache and downloads missing files.
+
 ## What a run publishes
 
 The job `publish` of the workflow downloads the measurement JSON of every job, also of a job whose baselines differ, and writes them with `python -m sbmlsim_compare publish` (`sbmlsim_compare.publish`) into the branch `results` of the repository, which the deployment of the documentation serves under `results/`:
