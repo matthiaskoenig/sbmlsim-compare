@@ -360,7 +360,7 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
     benchmark) is passed over.
     """
     found = _Found()
-    python_versions: dict[str, str] = {}
+    python_versions: dict[str, tuple[str, str | None, bool]] = {}
     for path in _files(inputs):
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
@@ -390,10 +390,12 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
         environment = document["environment"]
         if check_versions and document["path"] == "python":
             for package in ("sbmlsim", "sbmlsim-core"):
-                version = m.exact_version(package, environment)
+                version = environment["packages"].get(package)
+                source = environment.get("sources", {}).get(package, {})
+                identity = (version, source.get("commit"), bool(source.get("dirty")))
                 if (
                     not version
-                    or python_versions.setdefault(package, version) != version
+                    or python_versions.setdefault(package, identity) != identity
                 ):
                     raise ValueError(
                         f"Missing or inconsistent {package} version in {path}"

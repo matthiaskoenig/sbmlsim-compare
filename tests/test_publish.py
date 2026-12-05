@@ -366,11 +366,19 @@ def test_refresh_rejects_different_library_versions(
 ) -> None:
     root = tmp_path / "published"
     previous = _write(_corpus_run(), tmp_path / "previous")
-    native = _write([_native("core", "python")], tmp_path / "native")
+    retained = _native("core", "python")
+    retained["environment"]["sources"][package] = {
+        "kind": "vcs",
+        "commit": "deadbeef" + "0" * 32,
+    }
+    native = _write([retained], tmp_path / "native")
     base = publish.publish([previous, native], root, "base")
     changed = _corpus_run()
     for doc in changed:
-        doc["environment"]["sources"][package] = {"kind": "vcs", "commit": "deadbeef"}
+        doc["environment"]["sources"][package] = {
+            "kind": "vcs",
+            "commit": "deadbeef" + "1" * 32,
+        }
     fresh = _write(changed, tmp_path / "fresh")
     with pytest.raises(ValueError, match=f"inconsistent {package} version"):
         publish.publish([fresh, native], root, "next", require_coverage=base.directory)

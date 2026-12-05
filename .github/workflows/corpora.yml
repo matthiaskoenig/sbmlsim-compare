@@ -65,11 +65,13 @@ jobs:
     timeout-minutes: 120
     outputs:
       key: ${{ steps.key.outputs.key }}
+      valid: ${{ steps.validate.outputs.valid }}
     steps:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false
     - name: Validate the refresh inputs
+      id: validate
       env:
         SCOPE: ${{ inputs.scope }}
         BASE_RUN: ${{ inputs.base-run }}
@@ -87,6 +89,7 @@ jobs:
           echo "::error::base-run and input-cache-key require scope biomodels-python"
           exit 1
         fi
+        echo "valid=true" >> "$GITHUB_OUTPUT"
     - name: Set up uv and python
       uses: ./.github/actions/setup
       with:
@@ -136,7 +139,7 @@ jobs:
     name: ${{ matrix.corpus }} (${{ matrix.name }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     needs: fetch
     # also after a fetch which failed: a job downloads what the cache lacks
-    if: ${{ !cancelled() && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: ubuntu-latest
     # a full run of AMICI on the SBML Test Suite compiles about 1100 models
     # from cold, about an hour on four cores of a workstation; the AMICI rows
@@ -356,7 +359,7 @@ jobs:
     # also after a shard which failed, whose missing entries this job names
     name: biomodels (amici, every shard)
     needs: corpus
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.corpus.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -381,7 +384,7 @@ jobs:
   native:
     name: native (${{ matrix.corpus }})
     needs: fetch
-    if: ${{ !cancelled() && inputs.scope != 'biomodels-python' }}
+    if: ${{ !cancelled() && needs.fetch.outputs.valid == 'true' && inputs.scope != 'biomodels-python' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -546,7 +549,7 @@ jobs:
     # failed, as long as the run was not cancelled
     name: publish
     needs: [corpus, native, fetch]
-    if: ${{ !cancelled() && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # one publication of the branch `results` at a time, with the one of the benchmark
