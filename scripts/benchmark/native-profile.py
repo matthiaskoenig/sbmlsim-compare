@@ -64,14 +64,14 @@ def equivalent(document):
     return True
 
 
-def core_measure(binary, path, dest):
+def core_measure(binary, path, dest, env=None):
     """Run the release Rust harness in a fresh process, collecting untimed counters."""
     completed = subprocess.run(
         [binary, "--out", dest, path],
         check=True,
         capture_output=True,
         text=True,
-        env={**os.environ, "SBMLSIM_COMPARE_PROFILE_STATS": "1"},
+        env={**os.environ, **(env or {}), "SBMLSIM_COMPARE_PROFILE_STATS": "1"},
     )
     counters = {}
     jacobian = None

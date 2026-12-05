@@ -108,7 +108,7 @@ def verify(
     return len(seen)
 
 
-def pin(directory: Path, revision: str) -> None:
+def pin(directory: Path, revision: str, *, repository: str = CORE) -> None:
     """Resolve in a temporary crate so an invalid graph leaves the current pin intact."""
     if re.fullmatch(r"[a-f0-9]{40}", revision):
         kind = "rev"
@@ -120,7 +120,9 @@ def pin(directory: Path, revision: str) -> None:
     manifest = (directory / "Cargo.toml").read_text()
     pattern = rf'(git = "{re.escape(CORE)}", )(?:tag|branch|rev) = "[^"]*"'
     updated, count = re.subn(
-        pattern, lambda m: m[1] + f"{kind} = {json.dumps(revision)}", manifest
+        pattern,
+        lambda _: f"git = {json.dumps(repository)}, {kind} = {json.dumps(revision)}",
+        manifest,
     )
     if count != len(ROOTS) - 1:
         raise ValueError("expected three sbmlsim-core Git dependencies")
