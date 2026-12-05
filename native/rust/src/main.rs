@@ -34,6 +34,7 @@ use std::process::ExitCode;
 use sbmlsim_abi::SimulationResult;
 use sbmlsim_compiler::CompileOptions;
 use sbmlsim_host::{ModuleCache, Runtime};
+use sha2::{Digest, Sha256};
 
 use measurement::{Measured, Output, Provenance, Status, Timing};
 use task::LoadedTask;
@@ -163,6 +164,12 @@ fn measure(runtime: &Runtime, loaded: &LoadedTask, runtime_seconds: f64) -> Meas
             return measured;
         }
     };
+    if std::env::var_os("SBMLSIM_COMPARE_PROFILE_STATS").is_some() {
+        eprintln!(
+            "profile-jacobian {}",
+            serde_json::json!({"jacobian": compiled.description.jacobian, "states": compiled.description.states.len(), "wasm_sha256": task::hex(&Sha256::digest(&compiled.wasm))})
+        );
+    }
     let rounds = timing::rounds(config.repetitions, 0, config.rounds, || {
         let _ = sbmlsim_compiler::compile(&loaded.sbml, &options);
     });
@@ -200,7 +207,18 @@ fn measure(runtime: &Runtime, loaded: &LoadedTask, runtime_seconds: f64) -> Meas
     // the engine fails on is not timed
     for (name, simulation) in ordered(task) {
         match instance.simulate(&simulation.request) {
-            Ok(result) => measured.outputs.push((name.clone(), output_of(result))),
+            Ok(result) => {
+                if std::env::var_os("SBMLSIM_COMPARE_PROFILE_STATS").is_some() {
+                    eprintln!(
+                        "profile-stats {}",
+                        serde_json::json!({
+                            "model": task.model.id, "phase": name, "stats": instance.stats()
+                        })
+                    );
+                }
+                measured.outputs.push((name.clone(), output_of(result)));
+            }
+
             Err(error) => {
                 measured.status = Status::Failed(format!(
                     "The simulation '{name}' of the model '{}' failed: {error}",

@@ -14,6 +14,8 @@ CORPORA = [
 
 def matrix(scope: str) -> list[dict]:
     """List each measurement job once, splitting the large AMICI corpus."""
+    if scope == "native-profile":
+        return []
     if scope == "runner-smoke":
         return [
             {
@@ -45,5 +47,7 @@ def matrix(scope: str) -> list[dict]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scope", choices=("full", "biomodels-python", "runner-smoke"))
+    parser.add_argument(
+        "scope", choices=("full", "biomodels-python", "runner-smoke", "native-profile")
+    )
     print(json.dumps(matrix(parser.parse_args().scope)))
