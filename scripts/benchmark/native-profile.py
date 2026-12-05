@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -11,6 +12,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import tomllib
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -299,6 +301,75 @@ def solver_builds(cpp, out, opencor_version):
     }
 
 
+def summarize(ratios):
+    """Report a distribution-free paired median interval and exact two-sided sign test."""
+    ordered = sorted(ratios)
+    n = len(ordered)
+    k = max(
+        i
+        for i in range(1, n // 2 + 1)
+        if 2 * sum(math.comb(n, j) for j in range(i)) / 2**n <= 0.05
+    )
+    wins = sum(r > 1 for r in ratios)
+    non_ties = wins + sum(r < 1 for r in ratios)
+    p = min(
+        1.0,
+        2
+        * sum(math.comb(non_ties, i) for i in range(min(wins, non_ties - wins) + 1))
+        / 2**non_ties,
+    )
+    return {
+        "median": statistics.median(ratios),
+        "ci": [ordered[k - 1], ordered[-k]],
+        "wins": wins,
+        "pairs": n,
+        "sign_p": p,
+    }
+
+
+def adjust(results):
+    """Adjust two-sided sign probabilities over every admitted model."""
+    ranked = sorted(results.values(), key=lambda r: r["sign_p"])
+    previous = 0.0
+    for i, row in enumerate(ranked):
+        previous = max(previous, min(1.0, (len(ranked) - i) * row["sign_p"]))
+        row["holm_p"] = previous
+
+
+def strict_panel(checks, models):
+    """Require each canonical cross-engine comparison to actually pass."""
+    rows = [
+        row
+        for row in checks.rows
+        if (row.engine, row.path, row.against) == ("opencor", "cpp", "core python")
+    ]
+    if (
+        len(rows) != len(models)
+        or {row.model for row in rows} != set(models)
+        or any(row.core_outcome != "pass" for row in rows)
+    ):
+        raise ValueError("Missing or failed strict Core/OpenCOR agreement")
+
+
+def released_summary(records, paths):
+    """Require the full counterbalanced panel before reporting within-model paired ratios."""
+    results = {}
+    if len(records) != 12 * len(paths):
+        raise ValueError("Incomplete released comparison")
+    for index, model in enumerate(paths):
+        rows = [r for r in records if r["model"] == model]
+        if [(r["block"], tuple(r["order"])) for r in rows] != [
+            (i + 1, order(i, index)) for i in range(12)
+        ]:
+            raise ValueError(f"Incomplete or unbalanced comparison for {model}")
+        ratios = [r["opencor_over_core"] for r in rows]
+        if not all(math.isfinite(r) and r > 0 for r in ratios):
+            raise ValueError(f"Invalid paired timing for {model}")
+        results[model] = summarize(ratios)
+    adjust(results)
+    return results
+
+
 def main(out):
     """Prepare canonical tasks and replays, compare fresh processes, then profile separately."""
     if (
@@ -315,12 +386,25 @@ def main(out):
         "libroadrunner": "2.12.0.dev780",
         "sbml2cellml": "0.6.2",
     }
+    released = os.environ.get("RELEASED_COMPARISON") == "true"
+    if released:
+        archived.update({"sbmlsim-core": "0.69.4", "sbmlsim": "0.69.8"})
     versions = {p: version(p) for p in archived}
     if versions != archived:
         raise ValueError(f"Expected released baseline packages: {versions}")
     core = Path(os.environ["CARGO_TARGET_DIR"]) / "release/sbmlsim-compare-native"
     core_version = subprocess.check_output([core, "--version"], text=True).strip()
-    if "f51b7613" not in core_version or "0.69.3" not in core_version:
+    lock = tomllib.loads(Path("native/rust/Cargo.lock").read_text())
+    (host,) = [p for p in lock["package"] if p["name"] == "sbmlsim-host"]
+    release = archived["sbmlsim-core"]
+    source, _, commit = host["source"].partition("#")
+    if (
+        host["version"] != release
+        or not source.endswith(f"?tag=v{release}")
+        or not re.fullmatch(r"[a-f0-9]{40}", commit)
+        or not core_version.endswith(f"on sbmlsim-core {release} (v{release} {commit})")
+        or (not released and not commit.startswith("f51b7613"))
+    ):
         raise ValueError(core_version)
     cpp = opencor_path.prepare_harness(
         Path(os.environ["XDG_CACHE_HOME"]) / "libopencor-cpp",
@@ -342,6 +426,7 @@ def main(out):
     save(
         out / "conditions.json",
         {
+            "profile": "released-comparison" if released else "diagnostic",
             "commit": os.environ["GITHUB_SHA"],
             "run": os.environ["GITHUB_RUN_ID"],
             "runner": os.environ["RUNNER_NAME"],
@@ -368,7 +453,7 @@ def main(out):
     }.items():
         diagnostic(args, out / f"{name}.txt")
     records, initial = [], {}
-    for block in range(BLOCKS):
+    for block in range(12 if released else BLOCKS):
         for model_index, (model, path) in enumerate(paths.items()):
             task = tasks.read_task(path)
             engines = order(block, model_index)
@@ -413,6 +498,8 @@ def main(out):
                 reference, tasks_directory=task_dir, engines=("core", "opencor")
             )
             (out / "native-check.json").write_text(check.to_json(checks))
+            if released:
+                strict_panel(checks, paths)
             if not checks.passed:
                 raise ValueError(
                     "Native paths did not pass the canonical reference checks"
@@ -426,6 +513,9 @@ def main(out):
             for model in paths
         },
     )
+    if released:
+        save(out / "paired-comparison.json", released_summary(records, paths))
+        return
     jacobian_profile(out, paths, reference, core)
     # Diagnostic processes are separate from every timing block. A complete harness
     # profile includes startup and compilation as well as the actual simulation.

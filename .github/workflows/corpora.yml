@@ -26,6 +26,10 @@ on:
         type: choice
         options: [full, biomodels-python, runner-smoke, native-profile]
         default: full
+      released-comparison:
+        description: Compare released Core and OpenCOR only (native-profile)
+        type: boolean
+        default: false
       candidate-pr:
         description: Optional admitted sbmlsim-core PR for native-profile
         type: string
@@ -81,7 +85,7 @@ jobs:
     - name: Resolve approved sbmlsim source
       id: source
       env:
-        REF: ${{ inputs.scope == 'native-profile' && '0.69.7' || inputs.sbmlsim-branch || 'develop' }}
+        REF: ${{ inputs.released-comparison && '0.69.8' || inputs.scope == 'native-profile' && '0.69.7' || inputs.sbmlsim-branch || 'develop' }}
       run: |
         sha=$(scripts/benchmark/runner/resolve-source.sh "$REF")
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -91,10 +95,14 @@ jobs:
         SCOPE: ${{ inputs.scope }}
         BASE_RUN: ${{ inputs.base-run }}
         PRIOR_KEY: ${{ inputs.input-cache-key }}
+        RELEASED_COMPARISON: ${{ inputs.released-comparison }}
         CORE_PR: ${{ inputs.candidate-pr }}
         CORE_SHA: ${{ inputs.candidate-sha }}
         GH_TOKEN: ${{ github.token }}
       run: |
+        if [[ "$RELEASED_COMPARISON" == true ]]; then
+          [[ "$SCOPE" == native-profile && -z "$CORE_PR" && -z "$CORE_SHA" ]] || { echo "::error::Released comparison requires native-profile without candidate inputs"; exit 1; }
+        fi
         if [[ -n "$CORE_PR" || -n "$CORE_SHA" ]]; then
           python3 scripts/benchmark/candidate/admit.py
         fi
@@ -369,8 +377,16 @@ jobs:
         cache: "false"
         cache-suffix: corpora-base
     - name: Install the release profile environment
+      env:
+        RELEASED_COMPARISON: ${{ inputs.released-comparison }}
       if: ${{ inputs.scope == 'native-profile' }}
       run: |
+        # Freeze the original diagnostic/candidate environment even after project floors advance.
+        if [[ "$RELEASED_COMPARISON" == true ]]; then
+          uv add --no-sync "sbmlsim==0.69.8" "sbmlsim-core==0.69.4"
+        else
+          uv add --no-sync "sbmlsim==0.69.7" "sbmlsim-core==0.69.3"
+        fi
         # Match the peer builds in the archived tasks, including RoadRunner replay metadata.
         uv lock --upgrade-package "libopencor==2.20261205.0" --upgrade-package "libroadrunner==2.12.0.dev780"
         uv sync --frozen --extra dev
@@ -446,6 +462,7 @@ jobs:
       if: ${{ inputs.scope == 'native-profile' && !inputs.candidate-pr }}
       env:
         GITHUB_TOKEN: ${{ github.token }}
+        RELEASED_COMPARISON: ${{ inputs.released-comparison }}
       run: uv run --no-sync python scripts/benchmark/native-profile.py profile
     - name: Download the admitted baseline archive
       if: ${{ inputs.candidate-pr }}
