@@ -291,6 +291,15 @@ void run_document(const libOpenCOR::SedDocumentPtr& document, const Call& call,
     for (size_t k = 0; k < task->computedConstantCount(); ++k) {
         columns.push_back(task->computedConstant(k));
     }
+    const size_t required = call.steady ? 1 : static_cast<size_t>(call.steps) + 1;
+    const auto selected_column = [&](size_t index) {
+        const auto column = columns.at(index);
+        if (column.empty() || (column.size() != 1 && column.size() < required)) {
+            throw std::runtime_error("OpenCOR returned an incomplete selected variable " +
+                                     std::to_string(index));
+        }
+        return column;
+    };
     for (size_t c = 0; c < selections.size(); ++c) {
         const auto& selection = selections[c];
         const auto write_column = [&](auto value) {
@@ -302,14 +311,14 @@ void run_document(const libOpenCOR::SedDocumentPtr& document, const Call& call,
             write_column([](const Row& row) { return row.time; });
             continue;
         }
-        const auto a = columns.at(selection.value);
+        const auto a = selected_column(selection.value);
         const auto read = [&](std::span<const double> variable, const Row& row) {
             return variable[call.steady || variable.size() == 1 ? 0 : row.source];
         };
         if (selection.op == "=") {
             write_column([&](const Row& row) { return read(a, row); });
         } else {
-            const auto b = columns.at(selection.compartment);
+            const auto b = selected_column(selection.compartment);
             if (selection.op == "*") {
                 write_column([&](const Row& row) { return read(a, row) * read(b, row); });
             } else {

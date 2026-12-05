@@ -153,7 +153,9 @@ def recording(record: Recording, model: Any) -> Generator[None]:
     # and pre-simulation follow exactly the same control flow as a normal run.
     marker = ":opencor-replay-row:"
     original_reader = model._reader
-    selections = list(model.selections)
+    instance_reader = "_reader" in vars(model)
+    selections = model.selections
+    selections_given = model.selections_given
     next_row = 0
 
     def reader(selection: str) -> Any:
@@ -194,15 +196,19 @@ def recording(record: Recording, model: Any) -> Generator[None]:
         next_row += len(rows)
         return np.column_stack((rows, origins)), result[1]
 
-    model._reader = reader
-    model.set_selections([*selections, marker])
-    model_opencor.run_document = recorded  # ty: ignore[invalid-assignment]
     try:
+        model._reader = reader
+        model.set_selections([*selections, marker])
+        model_opencor.run_document = recorded  # ty: ignore[invalid-assignment]
         yield
     finally:
         model_opencor.run_document = original
-        del model._reader
-        model.set_selections(selections)
+        if instance_reader:
+            model._reader = original_reader
+        else:
+            vars(model).pop("_reader", None)
+        model.selections = selections
+        model.selections_given = selections_given
 
 
 def replay_text(record: Recording, measure: dict[str, Any], stem: str) -> str:

@@ -47,6 +47,42 @@ def _record() -> opencor_path.Recording:
     )
 
 
+def test_failed_recording_setup_restores_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from sbmlsim_compare.model import model_opencor
+
+    def original_reader(selection: str) -> str:
+        return selection
+
+    model = SimpleNamespace(
+        loaded=SimpleNamespace(names=["time"], cellml="<model/>"),
+        _reader=original_reader,
+        selections=["time"],
+        selections_given=False,
+    )
+
+    def set_selections(selections: list[str]) -> None:
+        model.selections = selections
+        model.selections_given = True
+        if selections != ["time"]:
+            raise ValueError("invalid test selection")
+
+    monkeypatch.setattr(model, "set_selections", set_selections, raising=False)
+    original_run = model_opencor.run_document
+    with (
+        pytest.raises(ValueError, match="invalid test selection"),
+        opencor_path.recording(opencor_path.Recording([], [], []), model),
+    ):
+        pytest.fail("recording setup should have failed")
+    assert model._reader is original_reader
+    assert model.selections == ["time"]
+    assert not model.selections_given
+    assert model_opencor.run_document is original_run
+
+
 def test_a_replay_writes_every_number_exactly() -> None:
     text = opencor_path.replay_text(
         _record(), MEASURE, "demo"
