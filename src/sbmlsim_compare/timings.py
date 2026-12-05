@@ -2,8 +2,8 @@
 
 The measurements record the phases each path measures (`load`,
 `first_compile`, `compile`, `instantiate`, `runtime`, `simulate`, ...), which
-are not the same steps for every engine: sbmlsim-core compiles the SBML into a
-module of WebAssembly and instantiates it, roadrunner compiles the model with
+are not the same steps for every engine: sbmlsim-core generates and compiles a native
+C model, roadrunner compiles the model with
 its LLJIT inside its first load, COPASI compiles it on every load and AMICI
 generates and builds its C++ before the measurement. The comparison of the
 engines takes three phases every engine has in some form, `compile`, `load`
@@ -79,11 +79,11 @@ PHASE_TABLE: Final[dict[str, dict[str, dict[str, dict[str, Any]]]]] = {
         "core/python": {
             "compile": {
                 "sum": ["compile"],
-                "what": "the SBML compiled into a module of WebAssembly (compile_sbml of the bindings)",
+                "what": "one cold SBML-to-C build and shared-library load in a fresh cache; historical Wasmtime runs compiled SBML to WebAssembly",
             },
             "load": {
                 "sum": ["load"],
-                "what": "load_model of sbmlsim with the module compiled and instantiated, which the engine keeps per SBML and process: the SBML read and the model set up",
+                "what": "load_model of sbmlsim with compiled model code cached in the process: read the SBML and set up the model",
             },
             "simulate": {
                 "sum": ["simulate"],
@@ -97,11 +97,11 @@ PHASE_TABLE: Final[dict[str, dict[str, dict[str, dict[str, Any]]]]] = {
         "core/rust": {
             "compile": {
                 "sum": ["compile"],
-                "what": "the SBML compiled into a module of WebAssembly (sbmlsim_compiler::compile)",
+                "what": "one cold SBML-to-C build and shared-library load in a fresh cache; historical Wasmtime runs compiled SBML to WebAssembly",
             },
             "load": {
                 "sum": ["instantiate"],
-                "what": "the module instantiated in the runtime (Runtime::load); the runtime itself is created once per process and not counted",
+                "what": "bind the native C library to a new native engine instance; historical Wasmtime runs loaded the compiled module",
             },
             "simulate": {
                 "sum": ["simulate"],

@@ -7,10 +7,9 @@ Python path measures the simulation the native paths read; then the phases
 are measured with the method of the Python benchmark (the median of rounds,
 each the median of its timed calls):
 
-- `compile`: `compile_sbml` of the bindings on the SBML of the task, with the
-  options of `sbmlsim.model.model_core.compiled_model`;
-- `instantiate`: the load of the compiled module into the runtime of sbmlsim
-  (`sbmlsim.model.model_core.runtime`);
+- `compile`: one SBML-to-C generation, native compilation and library load
+  in an empty private cache;
+- `instantiate`: construct a native engine instance for that loaded library;
 - `load`: `load_model` of the model in the engine core, which finds it
   compiled, as `load s` of the Python benchmark;
 - `simulate`: `Simulator.simulate` of the timed simulation, the whole path of
@@ -104,9 +103,6 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
             installed packages, i.e. another simulation than the one the
             Python path runs.
     """
-    from sbmlsim.engine import import_core
-    from sbmlsim.model.model_core import runtime
-
     task = tasks.read_task(path)
     model = _model_of(task)
     built = tasks.build_task(model, task["corpus"]["name"], task["corpus"]["version"])
@@ -129,7 +125,6 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
             warmups=warm,
         )
 
-    core = import_core()
     options = task["compile"]
     source = Path(model.source)
     simulator = benchmark.simulator(
@@ -137,18 +132,15 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
     )
     timings: dict[str, dict[str, Any]] = {}
     status = m.status(m.OK, outcome="ok")
+    build = None
     try:
-        compiled = core.compile_sbml(
-            built.sbml, optimize=options["optimize"], jacobian=options["jacobian"]
+        loaded = built.model.planning_model()
+        build = backends.native_build(loaded)
+        seconds = backends.cold_native_compile(
+            built.sbml, build, parameter_jacobian=options["parameter_jacobian"]
         )
-        timings["compile"] = timed(
-            lambda: core.compile_sbml(
-                built.sbml, optimize=options["optimize"], jacobian=options["jacobian"]
-            )
-        )
-        timings["instantiate"] = timed(
-            lambda: runtime().load(compiled.wasm, compiled.description)
-        )
+        timings["compile"] = m.timing([seconds], calls=1, warmups=0)
+        timings["instantiate"] = timed(loaded.instance)
         timings["load"] = timed(
             lambda: benchmark.load_model(source, benchmark.Engine.CORE)
         )
@@ -164,8 +156,14 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
         model_id=task["model"]["id"],
         source=task["model"]["source"],
         sha256=task["model"]["sha256"],
-        simulation=task["simulation"],
+        simulation={
+            **task["simulation"],
+            "core_stats": {
+                phase: result.stats for phase, result in built.simulated.items()
+            },
+        },
         engine="core",
+        native_models={model.id: build} if build else None,
         path="python",
         status=status,
         timings=timings,

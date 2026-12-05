@@ -363,6 +363,8 @@ def run_case(
     size = m.model_size(case.model_file)
     timings: dict[str, dict[str, Any]] = {}
 
+    native_models: dict[str, dict[str, Any]] = {}
+
     def document(
         status: dict[str, Any],
         reference: dict[str, Any] | None = None,
@@ -375,6 +377,7 @@ def run_case(
             source=str(case.model_file.relative_to(root)),
             sha256=m.file_sha256(case.model_file),
             simulation=simulation,
+            native_models=native_models,
             engine=engine,
             status=status,
             timings=timings,
@@ -401,6 +404,8 @@ def run_case(
         started = time.perf_counter()
         model = simulator.load(sbml)
         timings["load"] = m.timing([time.perf_counter() - started], calls=1)
+        if engine == backends.CORE:
+            native_models[case.cid] = backends.native_build(model.planning_model())
         for phase, seconds in backends.load_phases(model).items():
             timings[phase] = m.timing([seconds], calls=1)
     except Exception as err:  # every failure is the outcome of the case

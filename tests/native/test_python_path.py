@@ -77,6 +77,12 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
         timing = document["timings"]["simulate"]
         assert (timing["calls"], timing["warmups"], len(timing["rounds"])) == (20, 3, 5)
     core = [d for d in documents if d["engine"]["name"] == "core"]
+    for doc in core:
+        assert doc["engine"]["model_backend"] == "native-c"
+        assert doc["timings"]["compile"]["calls"] == 1
+        assert len(doc["timings"]["compile"]["rounds"]) == 1
+        assert len(doc["environment"]["native_model"]["library_sha256"]) == 64
+        assert set(doc["simulation"]["core_stats"]) == {"timed", "agreement"}
     assert set(core[0]["timings"]) == {"compile", "instantiate", "load", "simulate"}
     roadrunner = [d for d in documents if d["engine"]["name"] == "roadrunner"]
     assert set(roadrunner[0]["timings"]) == {"load", "simulate"}
