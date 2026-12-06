@@ -161,19 +161,9 @@ A pull request builds the Rust path (its target cached per lock, toolchain, buil
 
 ## The fixtures of the tests
 
-The tests of the native paths read committed tasks and measurements (`tests/data/native`): the task of the repressilator of the benchmark and of the repeated dose of midazolam, and their measurements on the four paths. A test of the Python path writes the tasks again and requires their committed sha256, and the tests of the native-C Rust binary compare its output grids and strict trajectories with the committed Python results, so a change of sbmlsim, of sbmlsim-core or of a setting roadrunner reads back (a newer build of libroadrunner) which changes a task or an output needs the fixtures written again, on glibc, with the Rust path and the C++ path built as above:
+The `native-fixtures` scope of the trusted corpora workflow generates the repressilator and repeated midazolam dose tasks on hu-gpu. It records Python, Rust and C++ outputs and checks each native path against its matching Python engine for both simulation requests. The committed fixtures include the task inputs, measurements, check report and producer provenance. Cross-host Core replays require the same task and generated C source, the exact output grid and strict numerical agreement. Matching model libraries also require identical output bits and solver counters.
 
-```bash
-rm -rf tests/data/native
-uv run --no-sync python -m sbmlsim_compare native tasks benchmark --models repressilator --out tests/data/native/tasks
-uv run --no-sync python -m sbmlsim_compare native tasks dosing --models midazolam_repeated --out tests/data/native/tasks
-uv run --no-sync python -m sbmlsim_compare native python tests/data/native/tasks --out tests/data/native/measurements
-native/rust/target/release/sbmlsim-compare-native --out tests/data/native/measurements tests/data/native/tasks
-native/cpp/build/sbmlsim-compare-cpp --out tests/data/native/measurements tests/data/native/tasks
-uv run --no-sync python -m sbmlsim_compare native check tests/data/native/measurements --tasks tests/data/native/tasks
-```
-
-The check must pass before the fixtures are committed.
+The current fixtures come from producer `29834fd250c22e4328ff6259771e4f80d57eef27`, artifact `15965269904` (SHA-256 `c70133dcfc67e0b238ea97910521449694923d67f0210b3cdbcc2cb2a2346ec3`). [Fixture run, attempt 2](https://github.com/matthiaskoenig/sbmlsim-compare/actions/runs/47597355753/attempts/2)
 
 ## The measurement
 

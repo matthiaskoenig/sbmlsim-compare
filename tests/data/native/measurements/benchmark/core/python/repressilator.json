@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T12:06:41+00:00",
+ "created": "2026-12-06T02:36:58+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -129,11 +129,75 @@
    "absolute": 1e-12,
    "relative": 1e-10
   },
-  "changes": []
+  "changes": [],
+  "core_stats": {
+   "timed": {
+    "steps": 1081,
+    "rhs_evals": 1135,
+    "jacobian_evals": 19,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 77,
+    "error_test_failures": 0,
+    "nonlinear_iterations": 1132,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 1,
+    "probe_rhs_evals": 1,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 2.334272254077944e-13,
+    "last_time_step": 0.09124835725040717,
+    "current_time_step": 0.09124835725040717,
+    "current_time": 100.0
+   },
+   "agreement": {
+    "steps": 1183,
+    "rhs_evals": 1241,
+    "jacobian_evals": 20,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 89,
+    "error_test_failures": 3,
+    "nonlinear_iterations": 1240,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 1,
+    "probe_rhs_evals": 1,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 1.265588105154066e-14,
+    "last_time_step": 0.06519839192957017,
+    "current_time_step": 0.06519839192957017,
+    "current_time": 100.0
+   }
+  }
  },
  "engine": {
   "name": "core",
-  "version": "0.69.3"
+  "version": "0.70.1",
+  "integrator_backend": "native",
+  "model_backend": "native-c"
  },
  "path": "python",
  "status": {
@@ -143,49 +207,45 @@
  },
  "timings": {
   "compile": {
-   "median": 0.0006090739989303984,
+   "median": 0.08400131855159998,
    "rounds": [
-    0.0006095584976719692,
-    0.0006090739989303984,
-    0.0006104945059632882,
-    0.000606004505243618,
-    0.0006069954979466274
+    0.08400131855159998
    ],
-   "calls": 20,
+   "calls": 1,
    "warmups": 0
   },
   "instantiate": {
-   "median": 0.00010748449858510867,
+   "median": 1.0134652256965637e-05,
    "rounds": [
-    0.00011142050789203495,
-    0.00010840050526894629,
-    0.000106285500805825,
-    0.00010672250209609047,
-    0.00010748449858510867
+    1.100962981581688e-05,
+    1.0279938578605652e-05,
+    1.0134652256965637e-05,
+    8.064322173595428e-06,
+    7.985159754753113e-06
    ],
    "calls": 20,
    "warmups": 0
   },
   "load": {
-   "median": 0.0002809750003507361,
+   "median": 0.0003385096788406372,
    "rounds": [
-    0.00028560750070028007,
-    0.00027225250232731923,
-    0.00027996850258205086,
-    0.0002809750003507361,
-    0.0002815355037455447
+    0.0003502294421195984,
+    0.0003385096788406372,
+    0.0003365902230143547,
+    0.0003355201333761215,
+    0.0003385096788406372
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.000572871504118666,
+   "median": 0.0008335299789905548,
    "rounds": [
-    0.0005787580012110993,
-    0.000572871504118666,
-    0.0005720329936593771,
-    0.0005726640010834672,
-    0.0005785644971183501
+    0.0008399998769164085,
+    0.0008352990262210369,
+    0.000832834281027317,
+    0.0008335299789905548,
+    0.0008331597782671452
    ],
    "calls": 20,
    "warmups": 3
@@ -199,15 +259,15 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20,
+   "cpus": 256,
    "libc": "glibc",
-   "runner": "local",
+   "runner": "github-self-hosted",
    "cpu": {
-    "vendor": "GenuineIntel",
-    "model": "12th Gen Intel(R) Core(TM) i7-12700",
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
     "features": [
      "sse4_2",
      "avx",
@@ -215,17 +275,17 @@
      "fma"
     ]
    },
-   "affinity": "0-19",
-   "load": 2.3
+   "affinity": "56-63",
+   "load": 6.42
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.7",
-   "sbmlsim-core": "0.69.3",
-   "libroadrunner": "2.12.0.dev757",
+   "sbmlsim": "0.70.0",
+   "sbmlsim-core": "0.70.1",
+   "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": null,
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -239,9 +299,23 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "8e7e2fe03f68e3224212e82b64a9aa4f2a9dba35",
-    "dirty": true
+    "commit": "29834fd250c22e4328ff6259771e4f80d57eef27",
+    "dirty": false
    }
+  },
+  "native_model": {
+   "source_sha256": "eebee9d75feb3da00502011148614c15ab9bf8bd0e3cd28a9cde2ffe0f8b8846",
+   "library_sha256": "7bff9a565bc76e1e1fcf96dd45df3360be4c2830d1b14611d09c95886ef96835",
+   "library_path": "/data/sbmlsim-compare/corpora/slot-7/cache/sbmlsim/c/2e35446dc2651528e52c92f40bc2547f87c231073c377fd90fec632289823149.so",
+   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ]
   }
  },
  "values": {
@@ -251,7 +325,7 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "1dc08fce5814c0acbd63ec4862608e61b218a65dbd50716bc6f09ce0a18477f4"
+  "sha256": "45b340ccdaa9c1795a5aeb24b7f6eeb8102168b7b8ba225daa1afcf8dde15b95"
  },
  "outputs": {
   "timed": {
@@ -6086,7 +6160,7 @@
      13.236499877768448,
      10.358418308424794,
      2.033641139634832,
-     0.10986945740659951,
+     0.10986945740659948,
      1.2896866236421491,
      1.0,
      773.8085609634797,

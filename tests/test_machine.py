@@ -296,27 +296,6 @@ def test_corpus_slots_install_a_private_service_and_restrict_the_hook(
                 capture_output=True,
             )
             assert (proc.returncode == 0) == allowed
-        fixture = {
-            **env,
-            "GITHUB_WORKFLOW_REF": ADMITTED["GITHUB_WORKFLOW_REF"].replace(
-                "benchmark.yml", "native-release-fixtures.yml"
-            ),
-            "GITHUB_JOB": "fixtures",
-            "GITHUB_SHA": "8ea8a0be63947f41385f00a5694cc36bfd0b4882",
-        }
-        for changes, allowed in [
-            ({}, True),
-            ({"GITHUB_SHA": "f" * 40}, False),
-            ({"GITHUB_SHA": ""}, False),
-            ({"GITHUB_JOB": "native"}, False),
-            ({"GITHUB_EVENT_NAME": "pull_request"}, False),
-            ({"GITHUB_REF": "refs/heads/feature"}, False),
-            ({"GITHUB_REPOSITORY": "someone/sbmlsim-compare"}, False),
-        ]:
-            proc = subprocess.run(
-                [hook], env={**fixture, **changes}, capture_output=True
-            )
-            assert (proc.returncode == 0) == allowed
         assert (
             subprocess.run(
                 [hook],

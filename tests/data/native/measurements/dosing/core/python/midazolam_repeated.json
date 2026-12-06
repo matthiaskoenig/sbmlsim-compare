@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T12:06:46+00:00",
+ "created": "2026-12-06T02:37:06+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -148,11 +148,75 @@
      "PODOSE_mid": 10.0
     }
    }
-  ]
+  ],
+  "core_stats": {
+   "timed": {
+    "steps": 1056,
+    "rhs_evals": 1131,
+    "jacobian_evals": 20,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 128,
+    "error_test_failures": 3,
+    "nonlinear_iterations": 1119,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 4,
+    "probe_rhs_evals": 0,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 0.00025296118804757047,
+    "last_time_step": 1.0687374963765697,
+    "current_time_step": 1.0687374963765697,
+    "current_time": 1440.0
+   },
+   "agreement": {
+    "steps": 1457,
+    "rhs_evals": 1552,
+    "jacobian_evals": 25,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 139,
+    "error_test_failures": 4,
+    "nonlinear_iterations": 1540,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 4,
+    "probe_rhs_evals": 0,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 8.028513479058209e-05,
+    "last_time_step": 1.080053259490568,
+    "current_time_step": 1.080053259490568,
+    "current_time": 1440.0
+   }
+  }
  },
  "engine": {
   "name": "core",
-  "version": "0.69.3"
+  "version": "0.70.1",
+  "integrator_backend": "native",
+  "model_backend": "native-c"
  },
  "path": "python",
  "status": {
@@ -162,49 +226,45 @@
  },
  "timings": {
   "compile": {
-   "median": 0.004846904004807584,
+   "median": 0.5236739190295339,
    "rounds": [
-    0.005615391499304678,
-    0.005618019989924505,
-    0.004846904004807584,
-    0.0047822204942349344,
-    0.004785911005456001
+    0.5236739190295339
    ],
-   "calls": 20,
+   "calls": 1,
    "warmups": 0
   },
   "instantiate": {
-   "median": 0.0004938450001645833,
+   "median": 8.427025750279427e-05,
    "rounds": [
-    0.0004933664895361289,
-    0.00048675399739295244,
-    0.0004938450001645833,
-    0.0004958834979333915,
-    0.0004990134984836914
+    8.664559572935104e-05,
+    8.423486724495888e-05,
+    8.442020043730736e-05,
+    8.427025750279427e-05,
+    8.403509855270386e-05
    ],
    "calls": 20,
    "warmups": 0
   },
   "load": {
-   "median": 0.0007700159985688515,
+   "median": 0.001133414451032877,
    "rounds": [
-    0.0007750520089757629,
-    0.0007706920005148277,
-    0.0007700159985688515,
-    0.000761598494136706,
-    0.0007584935010527261
+    0.001136543694883585,
+    0.0011322745122015476,
+    0.001133414451032877,
+    0.0011286144144833088,
+    0.0011343089863657951
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.001112043006287422,
+   "median": 0.001623543445020914,
    "rounds": [
-    0.0011172810045536608,
-    0.0011076024966314435,
-    0.0011203619942534715,
-    0.001112043006287422,
-    0.0011096180023741908
+    0.001625953707844019,
+    0.001623543445020914,
+    0.0016206693835556507,
+    0.0016252929344773293,
+    0.0016207434237003326
    ],
    "calls": 20,
    "warmups": 3
@@ -218,15 +278,15 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20,
+   "cpus": 256,
    "libc": "glibc",
-   "runner": "local",
+   "runner": "github-self-hosted",
    "cpu": {
-    "vendor": "GenuineIntel",
-    "model": "12th Gen Intel(R) Core(TM) i7-12700",
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
     "features": [
      "sse4_2",
      "avx",
@@ -234,17 +294,17 @@
      "fma"
     ]
    },
-   "affinity": "0-19",
-   "load": 2.28
+   "affinity": "56-63",
+   "load": 6.46
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.7",
-   "sbmlsim-core": "0.69.3",
-   "libroadrunner": "2.12.0.dev757",
+   "sbmlsim": "0.70.0",
+   "sbmlsim-core": "0.70.1",
+   "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": null,
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -258,9 +318,23 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "8e7e2fe03f68e3224212e82b64a9aa4f2a9dba35",
-    "dirty": true
+    "commit": "29834fd250c22e4328ff6259771e4f80d57eef27",
+    "dirty": false
    }
+  },
+  "native_model": {
+   "source_sha256": "9daf7eafcb2ebe6f4417c29acb0910b63b2383b37dee777e4d2e98447fd0dda5",
+   "library_sha256": "0ddcb21a18ddc8dc9809d781fbf2a45ea2593ff19053c864f43d2eb58b1fa67f",
+   "library_path": "/data/sbmlsim-compare/corpora/slot-7/cache/sbmlsim/c/a6c5a403a14e83280569d4beb376fa0eaad6555314529d73c757f2384ada9752.so",
+   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ]
   }
  },
  "values": {
@@ -270,7 +344,7 @@
  },
  "task": {
   "file": "dosing/midazolam_repeated/task.json",
-  "sha256": "26f730ff268d3f5a66a08e70fe7b3679e49e9a54dc7ce980df07bad878fba97c"
+  "sha256": "b73d91a4389d3f8c775bbb53a08ae46f38290b73ca7187f98500243683618d85"
  },
  "outputs": {
   "timed": {

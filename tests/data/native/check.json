@@ -1,0 +1,258 @@
+{
+ "passed": true,
+ "compared": 4,
+ "rows": [
+  {
+   "corpus": "benchmark",
+   "model": "repressilator",
+   "path": "python",
+   "engine": "core",
+   "against": "-",
+   "outcome": "pass",
+   "message": null,
+   "agreement": null,
+   "timings": {
+    "compile": 0.08400131855159998,
+    "instantiate": 1.0134652256965637e-05,
+    "load": 0.0003385096788406372,
+    "simulate": 0.0008335299789905548
+   },
+   "core_outcome": null,
+   "baseline": null,
+   "other_build": false,
+   "other_backend": false
+  },
+  {
+   "corpus": "benchmark",
+   "model": "repressilator",
+   "path": "python",
+   "engine": "roadrunner",
+   "against": "-",
+   "outcome": "pass",
+   "message": null,
+   "agreement": null,
+   "timings": {
+    "load": 0.019170733634382486,
+    "simulate": 0.0013179639354348183
+   },
+   "core_outcome": null,
+   "baseline": null,
+   "other_build": false,
+   "other_backend": false
+  },
+  {
+   "corpus": "benchmark",
+   "model": "repressilator",
+   "path": "rust",
+   "engine": "core",
+   "against": "core python",
+   "outcome": "pass",
+   "message": null,
+   "agreement": {
+    "max_abs": 0.0,
+    "max_rel": 0.0,
+    "worst": null,
+    "compared": 4242,
+    "missing": [],
+    "criterion": {
+     "kind": "native",
+     "absolute": 0.0,
+     "relative": 0.0
+    },
+    "passed": true
+   },
+   "timings": {
+    "compile": 0.098017707,
+    "instantiate": 1.299e-05,
+    "simulate": 0.0005333
+   },
+   "core_outcome": null,
+   "baseline": null,
+   "other_build": false,
+   "other_backend": false
+  },
+  {
+   "corpus": "benchmark",
+   "model": "repressilator",
+   "path": "cpp",
+   "engine": "roadrunner",
+   "against": "roadrunner python",
+   "outcome": "pass",
+   "message": null,
+   "agreement": {
+    "max_abs": 0.0,
+    "max_rel": 0.0,
+    "worst": null,
+    "compared": 4242,
+    "missing": [],
+    "criterion": {
+     "kind": "native",
+     "absolute": 0.0,
+     "relative": 0.0
+    },
+    "passed": true
+   },
+   "timings": {
+    "load": 0.004238851,
+    "simulate": 0.0008942035
+   },
+   "core_outcome": null,
+   "baseline": null,
+   "other_build": false,
+   "other_backend": false
+  },
+  {
+   "corpus": "benchmark",
+   "model": "repressilator",
+   "path": "cpp",
+   "engine": "roadrunner",
+   "against": "core python",
+   "outcome": "pass",
+   "message": null,
+   "agreement": {
+    "max_abs": null,
+    "max_rel": 4.2837803201208525e-12,
+    "worst": "PY",
+    "compared": 4242,
+    "missing": [],
+    "criterion": {
+     "kind": "scaled",
+     "absolute": 1e-12,
+     "relative": 2.7e-07
+    },
+    "passed": true
+   },
+   "timings": {},
+   "core_outcome": "pass",
+   "baseline": "pass",
+   "other_build": false,
+   "other_backend": false
+  },
+  {
+   "corpus": "dosing",
+   "model": "midazolam_repeated",
+   "path": "python",
+   "engine": "core",
+   "against": "-",
+   "outcome": "pass",
+   "message": null,
+   "agreement": null,
+   "timings": {
+    "compile": 0.5236739190295339,
+    "instantiate": 8.427025750279427e-05,
+    "load": 0.001133414451032877,
+    "simulate": 0.001623543445020914
+   },
+   "core_outcome": null,
+   "baseline": null,
+   "other_build": false,
+   "other_backend": false
+  },
+  {
+   "corpus": "dosing",
+   "model": "midazolam_repeated",
+   "path": "python",
+   "engine": "roadrunner",
+   "against": "-",
+   "outcome": "pass",
+   "message": null,
+   "agreement": null,
+   "timings": {
+    "load": 0.015979164745658636,
+    "simulate": 0.002774327527731657
+   },
+   "core_outcome": null,
+   "baseline": null,
+   "other_build": false,
+   "other_backend": false
+  },
+  {
+   "corpus": "dosing",
+   "model": "midazolam_repeated",
+   "path": "rust",
+   "engine": "core",
+   "against": "core python",
+   "outcome": "pass",
+   "message": null,
+   "agreement": {
+    "max_abs": 0.0,
+    "max_rel": 0.0,
+    "worst": null,
+    "compared": 832,
+    "missing": [],
+    "criterion": {
+     "kind": "native",
+     "absolute": 0.0,
+     "relative": 0.0
+    },
+    "passed": true
+   },
+   "timings": {
+    "compile": 0.54815567,
+    "instantiate": 9.4545e-05,
+    "simulate": 0.0012014640000000002
+   },
+   "core_outcome": null,
+   "baseline": null,
+   "other_build": false,
+   "other_backend": false
+  },
+  {
+   "corpus": "dosing",
+   "model": "midazolam_repeated",
+   "path": "cpp",
+   "engine": "roadrunner",
+   "against": "roadrunner python",
+   "outcome": "pass",
+   "message": null,
+   "agreement": {
+    "max_abs": 0.0,
+    "max_rel": 0.0,
+    "worst": null,
+    "compared": 832,
+    "missing": [],
+    "criterion": {
+     "kind": "native",
+     "absolute": 0.0,
+     "relative": 0.0
+    },
+    "passed": true
+   },
+   "timings": {
+    "load": 0.010358279,
+    "simulate": 0.0017314585000000001
+   },
+   "core_outcome": null,
+   "baseline": null,
+   "other_build": false,
+   "other_backend": false
+  },
+  {
+   "corpus": "dosing",
+   "model": "midazolam_repeated",
+   "path": "cpp",
+   "engine": "roadrunner",
+   "against": "core python",
+   "outcome": "pass",
+   "message": null,
+   "agreement": {
+    "max_abs": 0.0,
+    "max_rel": 3.991544031064968e-10,
+    "worst": "[Cve_mid]",
+    "compared": 832,
+    "missing": [],
+    "criterion": {
+     "kind": "scaled",
+     "absolute": 1e-12,
+     "relative": 2.7e-07
+    },
+    "passed": true
+   },
+   "timings": {},
+   "core_outcome": "pass",
+   "baseline": "pass",
+   "other_build": false,
+   "other_backend": false
+  }
+ ]
+}

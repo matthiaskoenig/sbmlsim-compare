@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T12:06:45+00:00",
+ "created": "2026-12-06T02:37:04+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -133,7 +133,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0.dev757",
+  "version": "2.12.0.dev780",
   "options": {
    "jit_optimization": "O2"
   }
@@ -146,25 +146,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.014263600009144284,
+   "median": 0.019170733634382486,
    "rounds": [
-    0.014250579006329644,
-    0.014248943487473298,
-    0.014287383994087577,
-    0.014263600009144284,
-    0.01456669150502421
+    0.019207173492759466,
+    0.019170733634382486,
+    0.01915761874988675,
+    0.019173578824847937,
+    0.019160244148224592
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0009201274951919913,
+   "median": 0.0013179639354348183,
    "rounds": [
-    0.0009384075019625016,
-    0.0009201274951919913,
-    0.0009253765019821003,
-    0.0009090635066968389,
-    0.0009158720058621839
+    0.001322888769209385,
+    0.0013179639354348183,
+    0.0013206289149820805,
+    0.0013146884739398956,
+    0.0013167141005396843
    ],
    "calls": 20,
    "warmups": 3
@@ -178,15 +178,15 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20,
+   "cpus": 256,
    "libc": "glibc",
-   "runner": "local",
+   "runner": "github-self-hosted",
    "cpu": {
-    "vendor": "GenuineIntel",
-    "model": "12th Gen Intel(R) Core(TM) i7-12700",
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
     "features": [
      "sse4_2",
      "avx",
@@ -194,17 +194,17 @@
      "fma"
     ]
    },
-   "affinity": "0-19",
-   "load": 2.28
+   "affinity": "56-63",
+   "load": 6.46
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.7",
-   "sbmlsim-core": "0.69.3",
-   "libroadrunner": "2.12.0.dev757",
+   "sbmlsim": "0.70.0",
+   "sbmlsim-core": "0.70.1",
+   "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": null,
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -218,8 +218,8 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "8e7e2fe03f68e3224212e82b64a9aa4f2a9dba35",
-    "dirty": true
+    "commit": "29834fd250c22e4328ff6259771e4f80d57eef27",
+    "dirty": false
    }
   }
  },
@@ -230,7 +230,7 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "1dc08fce5814c0acbd63ec4862608e61b218a65dbd50716bc6f09ce0a18477f4"
+  "sha256": "45b340ccdaa9c1795a5aeb24b7f6eeb8102168b7b8ba225daa1afcf8dde15b95"
  },
  "outputs": {
   "timed": {

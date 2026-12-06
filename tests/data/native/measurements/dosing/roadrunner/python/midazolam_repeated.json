@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T12:06:59+00:00",
+ "created": "2026-12-06T02:37:24+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -152,7 +152,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0.dev757",
+  "version": "2.12.0.dev780",
   "options": {
    "jit_optimization": "O2"
   }
@@ -165,25 +165,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.01196489801077405,
+   "median": 0.015979164745658636,
    "rounds": [
-    0.011927393003134057,
-    0.011906963503861334,
-    0.01196489801077405,
-    0.012024268995446619,
-    0.012072495490428992
+    0.015991005580872297,
+    0.015979164745658636,
+    0.01596804056316614,
+    0.01596015552058816,
+    0.01603158051148057
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0018547409927123226,
+   "median": 0.002774327527731657,
    "rounds": [
-    0.0018547409927123226,
-    0.0018315164925297722,
-    0.0018518089927965775,
-    0.001855513000919018,
-    0.001855291506217327
+    0.002780342474579811,
+    0.0027762167155742645,
+    0.002771886996924877,
+    0.002774327527731657,
+    0.002769362647086382
    ],
    "calls": 20,
    "warmups": 3
@@ -197,15 +197,15 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20,
+   "cpus": 256,
    "libc": "glibc",
-   "runner": "local",
+   "runner": "github-self-hosted",
    "cpu": {
-    "vendor": "GenuineIntel",
-    "model": "12th Gen Intel(R) Core(TM) i7-12700",
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
     "features": [
      "sse4_2",
      "avx",
@@ -213,17 +213,17 @@
      "fma"
     ]
    },
-   "affinity": "0-19",
-   "load": 2.22
+   "affinity": "56-63",
+   "load": 6.54
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.7",
-   "sbmlsim-core": "0.69.3",
-   "libroadrunner": "2.12.0.dev757",
+   "sbmlsim": "0.70.0",
+   "sbmlsim-core": "0.70.1",
+   "libroadrunner": "2.12.0.dev780",
    "python-copasi": "4.49.312",
    "amici": null,
-   "libopencor": "2.20261202.0",
+   "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
    "sbmlutils": "0.20.0",
@@ -237,8 +237,8 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "8e7e2fe03f68e3224212e82b64a9aa4f2a9dba35",
-    "dirty": true
+    "commit": "29834fd250c22e4328ff6259771e4f80d57eef27",
+    "dirty": false
    }
   }
  },
@@ -249,7 +249,7 @@
  },
  "task": {
   "file": "dosing/midazolam_repeated/task.json",
-  "sha256": "26f730ff268d3f5a66a08e70fe7b3679e49e9a54dc7ce980df07bad878fba97c"
+  "sha256": "b73d91a4389d3f8c775bbb53a08ae46f38290b73ca7187f98500243683618d85"
  },
  "outputs": {
   "timed": {

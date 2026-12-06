@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T12:07:02+00:00",
+ "created": "2026-12-06T02:38:16+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -145,7 +145,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git edc2a7bb)",
+  "version": "2.12.0 (git 7d0d15d4)",
   "options": {
    "jit_optimization": "O2"
   }
@@ -158,33 +158,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.123518578,
+   "median": 0.198030374,
    "rounds": [
-    0.123518578
+    0.198030374
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.007198403,
+   "median": 0.010358279,
    "rounds": [
-    0.007209132,
-    0.0072071365,
-    0.007180872499999999,
-    0.007198403,
-    0.0071601725
+    0.010358279,
+    0.010352179,
+    0.010347239,
+    0.010366739,
+    0.0103645895
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0011937915,
+   "median": 0.0017314585000000001,
    "rounds": [
-    0.00119849,
-    0.0011979439999999998,
-    0.0011937915,
-    0.001191608,
-    0.0011915250000000001
+    0.0017314585000000001,
+    0.001730878,
+    0.0017320130000000001,
+    0.0017327335,
+    0.0017310189999999999
    ],
    "calls": 20,
    "warmups": 3
@@ -226,7 +226,7 @@
  },
  "task": {
   "file": "dosing/midazolam_repeated/task.json",
-  "sha256": "26f730ff268d3f5a66a08e70fe7b3679e49e9a54dc7ce980df07bad878fba97c"
+  "sha256": "b73d91a4389d3f8c775bbb53a08ae46f38290b73ca7187f98500243683618d85"
  },
  "outputs": {
   "timed": {
@@ -2342,14 +2342,14 @@
   "python": null,
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 20,
+   "cpus": 256,
    "libc": "glibc",
    "cpu": {
-    "vendor": "GenuineIntel",
-    "model": "12th Gen Intel(R) Core(TM) i7-12700",
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7763 64-Core Processor",
     "features": [
      "sse4_2",
      "avx",
@@ -2367,14 +2367,14 @@
     "kind": "vcs",
     "url": "https://github.com/sys-bio/roadrunner",
     "vcs": "git",
-    "commit": "edc2a7bb292cdf1879a542a613813718ce3eeb73",
-    "requested_revision": "edc2a7bb292cdf1879a542a613813718ce3eeb73"
+    "commit": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619",
+    "requested_revision": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619"
    },
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "ed583ef786562f4ce601a0d0c691b100981bc58f",
-    "dirty": true
+    "commit": "29834fd250c22e4328ff6259771e4f80d57eef27",
+    "dirty": false
    }
   }
  }

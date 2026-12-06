@@ -32,10 +32,12 @@
   "name": "dosing",
   "version": "1"
  },
- "created": "2026-12-05T12:07:00+00:00",
+ "created": "2026-12-06T02:38:14+00:00",
  "engine": {
+  "integrator_backend": "native",
+  "model_backend": "native-c",
   "name": "core",
-  "version": "0.69.3 (git f51b7613)"
+  "version": "0.70.1 (git 2fbed890)"
  },
  "environment": {
   "machine": {
@@ -47,31 +49,45 @@
      "avx2",
      "fma"
     ],
-    "model": "12th Gen Intel(R) Core(TM) i7-12700",
-    "vendor": "GenuineIntel"
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "vendor": "AuthenticAMD"
    },
-   "cpus": 20,
+   "cpus": 8,
    "libc": "glibc",
    "processor": "x86_64",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "system": "Linux"
+  },
+  "native_model": {
+   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ],
+   "library_path": "/data/sbmlsim-compare/corpora/slot-7/tmp/.tmpPDipp8/a6c5a403a14e83280569d4beb376fa0eaad6555314529d73c757f2384ada9752.so",
+   "library_sha256": "0ddcb21a18ddc8dc9809d781fbf2a45ea2593ff19053c864f43d2eb58b1fa67f",
+   "source_sha256": "9daf7eafcb2ebe6f4417c29acb0910b63b2383b37dee777e4d2e98447fd0dda5"
   },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.69.3"
+   "sbmlsim-core": "0.70.1"
   },
   "python": null,
   "sources": {
    "sbmlsim-compare-native": {
-    "commit": "683596325b1a0d0107f483f79d67c829a2380d19",
-    "dirty": true,
+    "commit": "29834fd250c22e4328ff6259771e4f80d57eef27",
+    "dirty": false,
     "editable": false,
     "kind": "directory"
    },
    "sbmlsim-core": {
-    "commit": "f51b7613a7aa9e2642976f25b862082953ee2fa1",
+    "commit": "2fbed8901d120e494a8b98877ce87b66e5fc71aa",
     "kind": "vcs",
-    "requested_revision": "v0.69.3",
+    "requested_revision": "v0.70.1",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -2215,6 +2231,68 @@
     }
    }
   ],
+  "core_stats": {
+   "agreement": {
+    "actual_initial_time_step": 8.028513479058209e-05,
+    "current_order": 5,
+    "current_time": 1440.0,
+    "current_time_step": 1.080053259490568,
+    "error_test_failures": 4,
+    "integrations": 4,
+    "jacobian_evals": 25,
+    "jacobian_fallbacks": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_vector_evals": 0,
+    "last_order": 5,
+    "last_time_step": 1.080053259490568,
+    "linear_convergence_failures": 0,
+    "linear_iterations": 0,
+    "linear_setups": 139,
+    "nonlinear_convergence_failures": 0,
+    "nonlinear_iterations": 1540,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "probe_rhs_evals": 0,
+    "rhs_evals": 1552,
+    "root_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_rhs_evals": 0,
+    "stability_order_reductions": 0,
+    "steady_state_rhs_evals": 0,
+    "steps": 1457
+   },
+   "timed": {
+    "actual_initial_time_step": 0.00025296118804757047,
+    "current_order": 5,
+    "current_time": 1440.0,
+    "current_time_step": 1.0687374963765697,
+    "error_test_failures": 3,
+    "integrations": 4,
+    "jacobian_evals": 20,
+    "jacobian_fallbacks": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_vector_evals": 0,
+    "last_order": 5,
+    "last_time_step": 1.0687374963765697,
+    "linear_convergence_failures": 0,
+    "linear_iterations": 0,
+    "linear_setups": 128,
+    "nonlinear_convergence_failures": 0,
+    "nonlinear_iterations": 1119,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "probe_rhs_evals": 0,
+    "rhs_evals": 1131,
+    "root_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_rhs_evals": 0,
+    "stability_order_reductions": 0,
+    "steady_state_rhs_evals": 0,
+    "steps": 1056
+   }
+  },
   "end": 1440.0,
   "kind": "timecourse",
   "start": 0.0,
@@ -2334,50 +2412,38 @@
  },
  "task": {
   "file": "dosing/midazolam_repeated/task.json",
-  "sha256": "26f730ff268d3f5a66a08e70fe7b3679e49e9a54dc7ce980df07bad878fba97c"
+  "sha256": "b73d91a4389d3f8c775bbb53a08ae46f38290b73ca7187f98500243683618d85"
  },
  "timings": {
   "compile": {
-   "calls": 20,
-   "median": 0.004828249,
+   "calls": 1,
+   "median": 0.54815567,
    "rounds": [
-    0.00489002,
-    0.0049078235,
-    0.0048107345,
-    0.004819068,
-    0.004828249
+    0.54815567
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 0.0002414045,
+   "median": 9.4545e-05,
    "rounds": [
-    0.0002423705,
-    0.000239507,
-    0.0002414045,
-    0.0002387415,
-    0.000241406
-   ],
-   "warmups": 0
-  },
-  "runtime": {
-   "calls": 1,
-   "median": 0.001430839,
-   "rounds": [
-    0.001430839
+    9.4545e-05,
+    9.266999999999999e-05,
+    0.00010054399999999999,
+    9.355e-05,
+    0.00010399500000000001
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.000841712,
+   "median": 0.0012014640000000002,
    "rounds": [
-    0.0008414255,
-    0.0008412630000000001,
-    0.0008427899999999999,
-    0.0008443475,
-    0.000841712
+    0.0012014640000000002,
+    0.001200513,
+    0.0011999885,
+    0.0012027539999999999,
+    0.0013644885
    ],
    "warmups": 3
   }

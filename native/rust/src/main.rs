@@ -377,8 +377,31 @@ mod tests {
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
-    /// Native libm and the Python model's Wasm math library can round differently.
-    fn check_fixture(actual: &Value, expected: &Value, strict: bool, native_python: bool) {
+    fn check_fixture(actual: &Value, expected: &Value) {
+        assert_eq!(actual["task"]["sha256"], expected["task"]["sha256"]);
+        assert_eq!(expected["engine"]["model_backend"], "native-c");
+        let build = &actual["environment"]["native_model"];
+        let archived = &expected["environment"]["native_model"];
+        assert_eq!(build["source_sha256"], archived["source_sha256"]);
+        let exact = build["library_sha256"].as_str().unwrap()
+            == archived["library_sha256"].as_str().unwrap();
+        if exact {
+            assert!(actual["simulation"]["core_stats"].is_object());
+            assert_eq!(
+                actual["simulation"]["core_stats"],
+                expected["simulation"]["core_stats"]
+            );
+        }
+        for phase in ["timed", "agreement"] {
+            check_output(
+                &actual["outputs"][phase],
+                &expected["outputs"][phase],
+                exact,
+            );
+        }
+    }
+
+    fn check_output(actual: &Value, expected: &Value, exact: bool) {
         assert_eq!(actual["columns"], expected["columns"]);
         let cols = actual["columns"].as_array().unwrap();
         let actual = actual["values"].as_array().unwrap();
@@ -391,7 +414,7 @@ mod tests {
         for (i, col) in cols.iter().enumerate() {
             if col == "time" {
                 assert!(actual.iter().zip(expected).all(|(a, b)| a[i] == b[i]));
-            } else if native_python && cfg!(target_env = "gnu") {
+            } else if exact {
                 assert!(
                     actual
                         .iter()
@@ -400,7 +423,7 @@ mod tests {
                             == b[i].as_f64().unwrap().to_bits()),
                     "{col}"
                 );
-            } else if strict || native_python {
+            } else {
                 let scale = expected
                     .iter()
                     .map(|r| r[i].as_f64().unwrap().abs())
@@ -457,14 +480,7 @@ mod tests {
             serde_json::json!(sbmlsim_c::FLAGS)
         );
         let python = json(&data().join("measurements/benchmark/core/python/repressilator.json"));
-        for name in ["timed", "agreement"] {
-            check_fixture(
-                &document["outputs"][name],
-                &python["outputs"][name],
-                name == "agreement",
-                python["engine"]["model_backend"] == "native-c",
-            );
-        }
+        check_fixture(&document, &python);
 
         // and the document is written where the package reads it
         let out =
@@ -486,14 +502,7 @@ mod tests {
         assert_eq!(measured.status, Status::Ok);
         let document = measurement::document(&loaded.task, &measured, &Provenance::of_build());
         let python = json(&data().join("measurements/dosing/core/python/midazolam_repeated.json"));
-        for name in ["timed", "agreement"] {
-            check_fixture(
-                &document["outputs"][name],
-                &python["outputs"][name],
-                name == "agreement",
-                python["engine"]["model_backend"] == "native-c",
-            );
-        }
+        check_fixture(&document, &python);
     }
 
     #[test]
