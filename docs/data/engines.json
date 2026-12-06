@@ -1,23 +1,23 @@
 {
  "engines": "release",
- "run": "47519774803",
+ "run": "47606081652",
  "versions": {
   "sbmlsim": {
-   "version": "0.69.7 (git 8e003c79)",
+   "version": "0.70.0 (git 82190f95)",
    "source": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
-    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
+    "commit": "82190f95d81776c7b77557f94e1278e8cf767924",
+    "requested_revision": "82190f95d81776c7b77557f94e1278e8cf767924"
    }
   },
   "sbmlsim-core": {
-   "version": "0.69.3",
+   "version": "0.70.2",
    "source": null
   },
   "libroadrunner": {
-   "version": "2.12.0.dev780",
+   "version": "2.12.0.dev781",
    "source": null
   },
   "python-copasi": {

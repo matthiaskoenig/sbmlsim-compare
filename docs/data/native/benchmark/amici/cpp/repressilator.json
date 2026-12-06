@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T16:41:03+00:00",
+ "created": "2026-12-06T07:13:47+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,31 +139,31 @@
  },
  "timings": {
   "load": {
-   "median": 9.144749999999999e-06,
+   "median": 8.007999999999999e-06,
    "rounds": [
-    9.7645e-06,
-    9.365e-06,
-    9.265e-06,
-    9.175e-06,
-    9.114499999999999e-06,
-    9.095e-06,
-    8.92e-06,
-    8.95e-06
+    8.65e-06,
+    8.085000000000001e-06,
+    8.065000000000002e-06,
+    7.975e-06,
+    8.024999999999999e-06,
+    7.991e-06,
+    7.825e-06,
+    7.89e-06
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0027353775,
+   "median": 0.00257526575,
    "rounds": [
-    0.0029014,
-    0.0029115245,
-    0.00291348,
-    0.0029170990000000003,
-    0.0025693549999999997,
-    0.0025688055,
-    0.0025636104999999998,
-    0.0025564050000000003
+    0.0025627655,
+    0.002574361,
+    0.002589596,
+    0.0025816905,
+    0.002578886,
+    0.0025740155,
+    0.00257314,
+    0.0025761704999999998
    ],
    "calls": 20,
    "warmups": 3
@@ -207,13 +207,13 @@
     ]
    },
    "affinity": "120-127",
-   "load": 12.01
+   "load": 2.74
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.7",
-   "sbmlsim-core": "0.69.3",
-   "libroadrunner": "2.12.0.dev780",
+   "sbmlsim": "0.70.0",
+   "sbmlsim-core": "0.70.2",
+   "libroadrunner": "2.12.0.dev781",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
    "libopencor": "2.20261205.0",
@@ -230,15 +230,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
+    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
-    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
+    "commit": "82190f95d81776c7b77557f94e1278e8cf767924",
+    "requested_revision": "82190f95d81776c7b77557f94e1278e8cf767924"
    }
   }
  },
@@ -249,6 +249,6 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "a6134edd0d493dd5a7d020093a6e12c7200c1bcfbaecd72916e23f7f0a4999fa"
+  "sha256": "6f73a570c27a47c0d8be1b459c41b6e0f4338ac3fc34959eb9e868f3426c5f27"
  }
 }

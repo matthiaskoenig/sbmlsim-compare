@@ -1,6 +1,6 @@
 # Benchmarks
 
-The benchmark measures five engines: [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), the Rust engine of sbmlsim compiled to WebAssembly, which runs through the simulator of sbmlsim, and roadrunner, COPASI, AMICI and OpenCOR, which run through the simulator of sbmlsim-compare on the same plans, see [The engines](engines.md). This page is what each of them costs and how closely each agrees with sbmlsim-core. `sbmlsim_compare.benchmark` loads, simulates and scans four packaged models of sbmlsim and one large model in every engine which is installed, compares the results with sbmlsim-core and writes the [measurement JSON](measurement.md) of the run (corpus `benchmark`), from which the tables and the figures of this page are written.
+The benchmark measures five engines: [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), the native Rust engine used by sbmlsim, which compiles SBML model equations to native code through C, and roadrunner, COPASI, AMICI and OpenCOR, which run through the simulator of sbmlsim-compare on the same plans, see [The engines](engines.md). This page is what each of them costs and how closely each agrees with sbmlsim-core. `sbmlsim_compare.benchmark` loads, simulates and scans four packaged models of sbmlsim and one large model in every engine which is installed, compares the results with sbmlsim-core and writes the [measurement JSON](measurement.md) of the run (corpus `benchmark`), from which the tables and the figures of this page are written.
 
 Read a cell together with its configuration. Every number belongs to one machine, one model, one number of output times, one number of points and one number of workers, and the engines change places when any of those change: the two sections after the tables measure the same scan again, cold against warm and over the width of the output grid, and the same two engines run between 6.8 times apart and 1.4 times apart across them. The tables answer "what does this cost here", they do not rank the engines.
 
@@ -112,85 +112,85 @@ The liver of a machine perfusion, the large model.
 
 | model | engine | load s | first compile s | compile s | convert s | instantiate s |
 |---|---|---:|---:|---:|---:|---:|
-| repressilator | sbmlsim-core | 0.00076 | 0.0075 | 0.00101 |  | 0.000308 |
-| repressilator | roadrunner | 0.0225 | 0.0584 |  |  |  |
-| repressilator | COPASI | 0.0626 | 0.0799 |  |  |  |
-| repressilator | AMICI | 0.029 | 0.0297 |  |  |  |
-| repressilator | OpenCOR | 0.0333 | 0.0974 |  | 0.000668 | 0.0146 |
-| demo | sbmlsim-core | 0.00163 | 0.00951 | 0.00168 |  | 0.000311 |
-| demo | roadrunner | 0.0205 | 0.0734 |  |  |  |
-| demo | COPASI | 0.0537 | 0.0571 |  |  |  |
-| demo | AMICI | 0.0256 | 0.0267 |  |  |  |
-| demo | OpenCOR | 0.0308 | 0.0364 |  | 0.000573 | 0.0138 |
-| midazolam | sbmlsim-core | 0.00211 | 0.018 | 0.00816 |  | 0.00103 |
-| midazolam | roadrunner | 0.0208 | 0.218 |  |  |  |
-| midazolam | COPASI | 0.175 | 0.157 |  |  |  |
-| midazolam | AMICI | 0.0398 | 0.041 |  |  |  |
-| midazolam | OpenCOR | 0.0943 | 0.0903 |  | 0.00287 | 0.0869 |
-| hctz | sbmlsim-core | 0.00276 | 0.0183 | 0.00793 |  | 0.000795 |
-| hctz | roadrunner | 0.0612 | 0.25 |  |  |  |
-| hctz | COPASI | 0.211 | 0.212 |  |  |  |
-| hctz | AMICI | 0.066 | 0.0633 |  |  |  |
-| hctz | OpenCOR | 0.0805 | 0.0792 |  | 0.00353 | 0.0677 |
-| perfusion | sbmlsim-core | 0.0287 | 0.341 | 0.357 |  | 0.0126 |
-| perfusion | roadrunner | 1.65 | 4.58 |  |  |  |
-| perfusion | COPASI | 8.95 | 6.2 |  |  |  |
-| perfusion | AMICI | 1.4 | 1.29 |  |  |  |
-| perfusion | OpenCOR | 3.08 | 2.63 |  | 0.0575 | 3.01 |
+| repressilator | sbmlsim-core | 0.000604 | 0.0177 | 0.0966 |  | 9.44e-06 |
+| repressilator | roadrunner | 0.0228 | 0.0648 |  |  |  |
+| repressilator | COPASI | 0.0631 | 0.0813 |  |  |  |
+| repressilator | AMICI | 0.029 | 0.0607 |  |  |  |
+| repressilator | OpenCOR | 0.0333 | 0.0615 |  | 0.000669 | 0.0146 |
+| demo | sbmlsim-core | 0.00152 | 0.00458 | 0.0948 |  | 9.12e-06 |
+| demo | roadrunner | 0.0223 | 0.0598 |  |  |  |
+| demo | COPASI | 0.058 | 0.0588 |  |  |  |
+| demo | AMICI | 0.0279 | 0.0292 |  |  |  |
+| demo | OpenCOR | 0.0334 | 0.0339 |  | 0.000543 | 0.0135 |
+| midazolam | sbmlsim-core | 0.00206 | 0.017 | 0.598 |  | 9.46e-05 |
+| midazolam | roadrunner | 0.0221 | 0.242 |  |  |  |
+| midazolam | COPASI | 0.182 | 0.169 |  |  |  |
+| midazolam | AMICI | 0.0406 | 0.0394 |  |  |  |
+| midazolam | OpenCOR | 0.099 | 0.0941 |  | 0.00256 | 0.0812 |
+| hctz | sbmlsim-core | 0.00272 | 0.0152 | 0.395 |  | 6.49e-05 |
+| hctz | roadrunner | 0.0617 | 0.262 |  |  |  |
+| hctz | COPASI | 0.211 | 0.206 |  |  |  |
+| hctz | AMICI | 0.0663 | 0.0631 |  |  |  |
+| hctz | OpenCOR | 0.0806 | 0.0781 |  | 0.00349 | 0.0666 |
+| perfusion | sbmlsim-core | 0.0313 | 0.379 | 33.2 |  | 0.00133 |
+| perfusion | roadrunner | 1.73 | 4.77 |  |  |  |
+| perfusion | COPASI | 9.53 | 6.72 |  |  |  |
+| perfusion | AMICI | 1.49 | 1.38 |  |  |  |
+| perfusion | OpenCOR | 3.27 | 2.77 |  | 0.0632 | 3.17 |
 
 ### One simulation and a scan
 
 | model | engine | simulate ms | scan serial s | scan parallel s |
 |---|---|---:|---:|---:|
-| repressilator | sbmlsim-core | 1.17 | 1.03 | 0.19 |
-| repressilator | roadrunner | 1.54 | 1.42 | 0.228 |
-| repressilator | COPASI | 2.53 | 3.06 | 0.429 |
-| repressilator | AMICI | 4.61 | 4.6 | 0.617 |
-| repressilator | OpenCOR | 1.35 | 1.45 | 0.225 |
-| demo | sbmlsim-core | 0.264 | 0.0637 | 0.0546 |
-| demo | roadrunner | 0.609 | 0.386 | 0.0782 |
-| demo | COPASI | 1.57 | 2.07 | 0.32 |
-| demo | AMICI | 3.07 | 2.99 | 0.448 |
-| demo | OpenCOR | 0.612 | 0.61 | 0.11 |
-| midazolam | sbmlsim-core | 1.31 | 1.21 | 0.398 |
-| midazolam | roadrunner | 2.55 | 2.08 | 0.394 |
-| midazolam | COPASI | 21.7 | 19.9 | 3 |
-| midazolam | AMICI | 16.1 | 14.3 | 2.7 |
-| midazolam | OpenCOR | 3.89 | 3.33 | 0.562 |
-| hctz | sbmlsim-core | 1.86 | 1.56 | 0.45 |
-| hctz | roadrunner | 3.14 | 2.65 | 0.402 |
-| hctz | COPASI | 21 | 19.5 | 2.71 |
-| hctz | AMICI | 16.9 | 15.6 | 2.46 |
-| hctz | OpenCOR | 3.91 | 3.39 | 0.498 |
-| perfusion | sbmlsim-core | 105 | 0.858 | 1.69 |
-| perfusion | roadrunner | 147 | 1.05 | 0.251 |
-| perfusion | COPASI | 7.44e+04 | 451 | 80.5 |
-| perfusion | AMICI | 1.79e+03 | 9.42 | 3.42 |
-| perfusion | OpenCOR | 2.78e+03 | 21.1 | 4.47 |
+| repressilator | sbmlsim-core | 0.986 | 0.898 | 0.168 |
+| repressilator | roadrunner | 1.54 | 1.43 | 0.209 |
+| repressilator | COPASI | 2.56 | 3.12 | 0.435 |
+| repressilator | AMICI | 4.61 | 4.64 | 0.625 |
+| repressilator | OpenCOR | 1.36 | 1.48 | 0.216 |
+| demo | sbmlsim-core | 0.292 | 0.0459 | 0.0368 |
+| demo | roadrunner | 0.693 | 0.413 | 0.0794 |
+| demo | COPASI | 1.77 | 2.19 | 0.314 |
+| demo | AMICI | 3.48 | 3.19 | 0.469 |
+| demo | OpenCOR | 0.692 | 0.653 | 0.111 |
+| midazolam | sbmlsim-core | 1.07 | 1.27 | 0.478 |
+| midazolam | roadrunner | 2.36 | 2.33 | 0.399 |
+| midazolam | COPASI | 19.6 | 21.2 | 3.14 |
+| midazolam | AMICI | 15.3 | 15.8 | 3.34 |
+| midazolam | OpenCOR | 3.55 | 3.64 | 0.594 |
+| hctz | sbmlsim-core | 1.57 | 7.29 | 0.473 |
+| hctz | roadrunner | 3.09 | 14.4 | 0.469 |
+| hctz | COPASI | 20.2 | 37.1 | 2.77 |
+| hctz | AMICI | 17 | 25.1 | 2.64 |
+| hctz | OpenCOR | 3.85 | 15.4 | 0.509 |
+| perfusion | sbmlsim-core | 97.5 | 0.73 | 0.179 |
+| perfusion | roadrunner | 145 | 0.995 | 0.227 |
+| perfusion | COPASI | 7.19e+04 | 419 | 74.6 |
+| perfusion | AMICI | 1.64e+03 | 9.03 | 2.9 |
+| perfusion | OpenCOR | 2.67e+03 | 20.8 | 4.2 |
 
 ### Relative to sbmlsim-core
 
 | model | engine | load | one simulation | a serial scan | a parallel scan |
 |---|---|---:|---:|---:|---:|
 | repressilator | sbmlsim-core | 1 | 1 | 1 | 1 |
-| repressilator | roadrunner | 29.6 | 1.32 | 1.37 | 1.2 |
-| repressilator | COPASI | 82.4 | 2.16 | 2.96 | 2.26 |
-| repressilator | AMICI | 38.1 | 3.94 | 4.45 | 3.25 |
-| repressilator | OpenCOR | 43.8 | 1.15 | 1.41 | 1.18 |
+| repressilator | roadrunner | 37.7 | 1.56 | 1.59 | 1.24 |
+| repressilator | COPASI | 104 | 2.6 | 3.48 | 2.59 |
+| repressilator | AMICI | 48 | 4.68 | 5.17 | 3.72 |
+| repressilator | OpenCOR | 55.1 | 1.38 | 1.65 | 1.29 |
 | demo | sbmlsim-core | 1 | 1 | 1 | 1 |
-| demo | roadrunner | 12.6 | 2.31 | 6.06 | 1.43 |
-| demo | COPASI | 32.9 | 5.95 | 32.5 | 5.85 |
-| demo | AMICI | 15.6 | 11.6 | 47 | 8.21 |
-| demo | OpenCOR | 18.8 | 2.32 | 9.58 | 2.01 |
+| demo | roadrunner | 14.6 | 2.37 | 8.98 | 2.16 |
+| demo | COPASI | 38.1 | 6.07 | 47.7 | 8.53 |
+| demo | AMICI | 18.3 | 11.9 | 69.4 | 12.8 |
+| demo | OpenCOR | 21.9 | 2.37 | 14.2 | 3.02 |
 | midazolam | sbmlsim-core | 1 | 1 | 1 | 1 |
-| midazolam | roadrunner | 9.85 | 1.95 | 1.72 | 0.991 |
-| midazolam | COPASI | 83.1 | 16.5 | 16.4 | 7.55 |
-| midazolam | AMICI | 18.9 | 12.2 | 11.8 | 6.79 |
+| midazolam | roadrunner | 10.7 | 2.2 | 1.84 | 0.833 |
+| midazolam | COPASI | 88.2 | 18.3 | 16.8 | 6.55 |
+| midazolam | AMICI | 19.7 | 14.2 | 12.5 | 6.98 |
 | midazolam | OpenCOR |  |  |  |  |
 | hctz | sbmlsim-core | 1 | 1 | 1 | 1 |
-| hctz | roadrunner | 22.1 | 1.69 | 1.69 | 0.892 |
-| hctz | COPASI | 76.2 | 11.3 | 12.5 | 6.03 |
-| hctz | AMICI | 23.9 | 9.09 | 9.98 | 5.46 |
+| hctz | roadrunner | 22.7 | 1.96 | 1.98 | 0.99 |
+| hctz | COPASI | 77.4 | 12.8 | 5.1 | 5.86 |
+| hctz | AMICI | 24.4 | 10.8 | 3.44 | 5.58 |
 | hctz | OpenCOR |  |  |  |  |
 | perfusion | sbmlsim-core | 1 | 1 | 1 | 1 |
 | perfusion | roadrunner |  |  |  |  |
@@ -198,10 +198,10 @@ The liver of a machine perfusion, the large model.
 | perfusion | AMICI |  |  |  |  |
 | perfusion | OpenCOR |  |  |  |  |
 | **geometric mean of 5** | sbmlsim-core | 1 | 1 | 1 | 1 |
-| **geometric mean of 5** | roadrunner | 16.9 (4) | 1.78 (4) | 2.22 (4) | 1.11 (4) |
-| **geometric mean of 5** | COPASI | 64.3 (4) | 7 (4) | 11.8 (4) | 4.95 (4) |
-| **geometric mean of 5** | AMICI | 22.8 (4) | 8.45 (4) | 12.5 (4) | 5.61 (4) |
-| **geometric mean of 5** | OpenCOR | 28.7 (2) | 1.63 (2) | 3.67 (2) | 1.54 (2) |
+| **geometric mean of 5** | roadrunner | 19.1 (4) | 2 (4) | 2.69 (4) | 1.22 (4) |
+| **geometric mean of 5** | COPASI | 72.2 (4) | 7.8 (4) | 10.9 (4) | 5.4 (4) |
+| **geometric mean of 5** | AMICI | 25.5 (4) | 9.62 (4) | 11.1 (4) | 6.56 (4) |
+| **geometric mean of 5** | OpenCOR | 34.8 (2) | 1.81 (2) | 4.84 (2) | 1.97 (2) |
 
 ### The agreement with sbmlsim-core
 
@@ -228,12 +228,12 @@ The liver of a machine perfusion, the large model.
 | hctz | AMICI | 1.63e-08 | 0 |
 | hctz | OpenCOR | 1.26e-08 | 0 |
 | perfusion | sbmlsim-core | 0 | 0 |
-| perfusion | roadrunner | 7.49e-06 | 0 |
+| perfusion | roadrunner | 1.03e-05 | 0 |
 | perfusion | COPASI | 7.81e-03 | 0 |
-| perfusion | AMICI | 6.23e-06 | 0 |
-| perfusion | OpenCOR | 2.89e-06 | 0 |
+| perfusion | AMICI | 1.13e-05 | 0 |
+| perfusion | OpenCOR | 9.75e-06 | 0 |
 
-Measured with python 3.14.10, sbmlsim-compare 0.1.0.dev0 (git 26ad8f43 with changes), sbmlsim 0.69.7 (git 8e003c79), sbmlsim-core 0.69.3, libroadrunner 2.12.0.dev780, python-copasi 4.49.312, amici 1.2.0, libopencor 2.20261205.0: every cell is the median of its rounds, a round the median of its timed calls after its warm ups, and the engines take turns within a model, so a change of the load of the machine which outlasts their turns reaches every engine of a comparison alike, and one which is shorter than a phase of the run can still move a single cell. The run measured 20 simulations after 3 warm ups in 8 rounds and scanned 1000 points unless the model above says otherwise, and the parallel scans ran on 8 workers.
+Measured with python 3.14.10, sbmlsim-compare 0.1.0.dev0 (git eb5bb978 with changes), sbmlsim 0.70.0 (git 82190f95), sbmlsim-core 0.70.2, libroadrunner 2.12.0.dev781, python-copasi 4.49.312, amici 1.2.0, libopencor 2.20261205.0: every cell is the median of its rounds, a round the median of its timed calls after its warm ups, and the engines take turns within a model, so a change of the load of the machine which outlasts their turns reaches every engine of a comparison alike, and one which is shorter than a phase of the run can still move a single cell. The run measured 20 simulations after 3 warm ups in 8 rounds and scanned 1000 points unless the model above says otherwise, and the parallel scans ran on 8 workers.
 
 - A cell is the median of the rounds of its model, each round the median of its timed calls: a round which was slow because the machine was doing something else moves a mean and not a median, which is why the tables report medians and no deviation.
 - Comparisons require passing agreement with sbmlsim-core. OpenCOR also requires equivalent timed physical tolerance weights. The table relative to sbmlsim-core is the median of an engine divided by the median of sbmlsim-core on the same model and measure, so sbmlsim-core is exactly 1, a number above it is that many times its time and a number below it is a cell it loses. The rows `geometric mean` are the geometric mean of those ratios over the models, the mean of ratios, which does not depend on which side is the reference (a number in brackets is the models of a mean over fewer of them). The ratios are what carries from one machine to another; the seconds of the tables above belong to this one.
@@ -254,18 +254,11 @@ Measured with python 3.14.10, sbmlsim-compare 0.1.0.dev0 (git 26ad8f43 with chan
 
 <!-- the run of this page, written by `scripts/benchmark/page.py` -->
 
-The tables and the figures of this page are run 47519774803 of the workflow `benchmark` measured on 2026-12-05 12:59 to 16:44 UTC, the run the [dashboard](dashboard/?run=benchmark) lists as measured at the same times, pinned to the CPUs 120-127 after its wait for a quiet machine: the load average of the last minute was 23.18 when the measurement started (`docs/data/conditions.json`) and 11.27 to 41.19 during its measurements (the load every measurement records, `environment.machine.load`). It measured sbmlsim 0.69.7 (git 8e003c79), sbmlsim-core 0.69.3, libroadrunner 2.12.0.dev780, python-copasi 4.49.312, amici 1.2.0, libopencor 2.20261205.0 and sbml2cellml 0.6.2 (`docs/data/engines.json`).
+The tables and the figures of this page are run 47606081652 of the workflow `benchmark` measured on 2026-12-06 04:08 to 07:16 UTC, the run the [dashboard](dashboard/?run=benchmark) lists as measured at the same times, pinned to the CPUs 120-127 after its wait for a quiet machine: the load average of the last minute was 19.81 when the measurement started (`docs/data/conditions.json`) and 1.08 to 27.31 during its measurements (the load every measurement records, `environment.machine.load`). It measured sbmlsim 0.70.0 (git 82190f95), sbmlsim-core 0.70.2, libroadrunner 2.12.0.dev781, python-copasi 4.49.312, amici 1.2.0, libopencor 2.20261205.0 and sbml2cellml 0.6.2 (`docs/data/engines.json`).
 
 <!-- the end of the run of this page -->
 
-sbmlsim is the head of its branch `develop` and every other package its newest release, see the line below the tables. An EPYC 7763 at the clocks of a loaded server is slower per core than the desktop of the earlier versions of this page, e.g. one simulation of HCTZ in sbmlsim-core 1.89 ms here and 1.30 ms there; the ratios against sbmlsim-core, which compare medians taken in the same turns, are the part which carries to another machine.
-
-- **Over the models.** The geometric mean over the five models of the time relative to sbmlsim-core is 1.58 for roadrunner, 3.08 for OpenCOR, 9.41 for AMICI and 16.9 for COPASI for one simulation, 1.92, 4.13, 12.1 and 24.7 for a serial scan and 1.12, 2.46, 7.61 and 11.9 for a parallel scan; sbmlsim-core is 1 in every measure. Loading an already compiled model is 20.6 for roadrunner, 25.6 for AMICI, 40.1 for OpenCOR and 85.1 for COPASI.
-- **Loading a model.** sbmlsim loads a model without libsbml, so sbmlsim-core loads an already compiled model in a millisecond or two: HCTZ in 0.00276 s against 0.0593 s for roadrunner, 0.0645 s for AMICI, 0.08 s for OpenCOR and 0.207 s for COPASI, which compiles the model on every load, and the large model in 0.0262 s against 1.28 s for AMICI, 1.44 s for roadrunner, 2.69 s for OpenCOR and 7.92 s for COPASI. The first load of the large model, the one which compiles it, takes 0.265 s in sbmlsim-core and 4.22 s in roadrunner; AMICI's 1.21 s is the import of a model compiled into its cache before the run. OpenCOR converts the model to CellML and compiles it on every load: the conversion by sbml2cellml is 0.0035 s of HCTZ and 0.05 s of the large model, the load of the CellML in libOpenCOR with its compilation 0.066 s and 2.6 s.
-- **One simulation.** sbmlsim-core leads every model, by 1.3 to 1.9 times against roadrunner: the repressilator 1.36 ms against 1.75 ms, `demo` 0.323 ms against 0.622 ms, midazolam 1.29 ms against 2.33 ms, HCTZ 1.89 ms against 3.08 ms and the large model 107 ms against 144 ms. OpenCOR takes 1.1 to 2.6 times sbmlsim-core on the packaged models (HCTZ 3.54 ms) and 26 times on the large model (2.75 s), whose 839 species CVODE of libOpenCOR integrates with a dense linear solver; COPASI and AMICI take 2.3 to 17 times sbmlsim-core on the packaged models, and on the large model AMICI takes 20 times and COPASI, whose LSODA factorizes a dense matrix of 919 states, 73 s, 685 times.
-- **A serial scan.** sbmlsim-core runs the 1000 points of `demo` in 0.0767 s against roadrunner's 0.364 s and OpenCOR's 0.48 s, HCTZ in 1.61 s against 2.67 s and 3.14 s and the 8 points of the large model in 0.853 s against 1.12 s and 23.6 s: a serial scan of the other engines runs point by point through python, while sbmlsim-core hands the points to the engine as batches.
-- **A parallel scan.** On eight workers sbmlsim-core leads four models and roadrunner one by a few percent: `demo` 0.0483 s against 0.0708 s, the repressilator 0.276 s against 0.305 s, midazolam 0.597 s against 0.663 s and the large model 0.23 s against 0.238 s, and HCTZ 0.397 s against roadrunner's 0.375 s. roadrunner, COPASI, AMICI and OpenCOR run eight worker processes, sbmlsim-core eight threads of its engine in one python process, which assembles every result itself; on the cores of this machine the processes catch up where the integration of a point is long.
-- **The agreement with sbmlsim-core.** At atol 1e-12 and rtol 1e-10 roadrunner agrees with sbmlsim-core to 1.7e-08 relative or better on the packaged models (4.3e-12 on the repressilator, 1.2e-11 on HCTZ), OpenCOR to 7.9e-08 (1.7e-10 on the repressilator, 5.5e-11 on HCTZ), COPASI and AMICI to 2.6e-07, and on `demo` every engine reproduces sbmlsim-core exactly. On the large model roadrunner, AMICI and OpenCOR agree with sbmlsim-core to 7.5e-06, 6.2e-06 and 2.9e-06, while COPASI is at 7.8e-03, three orders of magnitude further away, a model to compare engine by engine before trusting a number. The criterion of the measurement JSON for two engines which agree, 2.7e-07 relative (`sbmlsim_compare.measurement.AGREEMENT_RTOL`), is the largest difference of the engines on the packaged models; agreeing with sbmlsim-core more closely is not the same as being more accurate, sbmlsim-core is the reference of the column, not the truth.
+The [simulation and scan table](#one-simulation-and-a-scan) gives the measured durations for each Python engine. The [relative timing table](#relative-to-sbmlsim-core) includes a peer only when its output passed the numerical agreement check. OpenCOR comparisons also require equivalent physical tolerance weights. The count beside a geometric mean shows how many models qualified when fewer than five contributed. The [agreement table](#the-agreement-with-sbmlsim-core) retains the measured discrepancies, including those for perfusion.
 
 ## The native paths and the Python bindings
 
@@ -285,9 +278,9 @@ The first figure is one simulation of every model on the native path of every en
 
 What the tables say, for the run of the tables above (the same machine, CPUs and day):
 
-- **One simulation.** The Python layer adds 0.369 ms to sbmlsim-core, 0.857 ms to roadrunner, 1.41 ms to AMICI and 0.57 ms to OpenCOR per simulation (the median over the models of `Python − native`). On the smallest model, `demo`, sbmlsim-core simulates in 0.00369 ms in Rust and 0.233 ms through sbmlsim, 63.1 times; on the largest, `perfusion`, Python ÷ native is 1.17 for sbmlsim-core, 1.05 for roadrunner, 0.976 for AMICI and 0.941 for OpenCOR. The geometric mean of the overhead over the models is 2.97 for sbmlsim-core, 1.75 for roadrunner, 1.38 for AMICI and 2.96 for OpenCOR.
-- **The raw speed.** Native against native, relative to the Rust of sbmlsim-core on the same model: roadrunner's C++ takes 1.23 to 39.9 times its time and OpenCOR's C++ takes 0.947 to 7.18 times its time (less on `repressilator`). Even through its bindings sbmlsim-core is faster than roadrunner's C++ on `midazolam` and `hctz`.
-- **Loading a model.** The load is each package's own model set-up and not one operation of the engines: Python ÷ native of the load is 3.23 to 7.65 for sbmlsim-core, 1.78 to 5.94 for roadrunner, 1,950 to 22,700 for AMICI and 0.929 to 1.2 for OpenCOR. sbmlsim-core through sbmlsim reads the SBML of the model and sets it up around the module the engine keeps compiled and instantiated, against the instantiation of the module on the Rust path. roadrunner reads the symbols and the units of the model in sbmlsim-compare beside the load from the cache of its JIT. AMICI imports the extension of the model and reads and transforms its SBML to find it in the cache, where the C++ path has the model linked in and only creates it. OpenCOR loads the same CellML into libOpenCOR on both paths.
+- **One simulation.** The Python layer adds 0.369 ms to sbmlsim-core, 0.653 ms to roadrunner, 2.31 ms to AMICI and 1.56 ms to OpenCOR per simulation (the median over the models of `Python − native`). On the smallest model, `demo`, sbmlsim-core simulates in 0.00342 ms in Rust and 0.201 ms through sbmlsim, 58.9 times; on the largest, `perfusion`, Python ÷ native is 1.06 for sbmlsim-core, 1.04 for roadrunner, 1.03 for AMICI and 1 for OpenCOR. The geometric mean of the overhead over the models is 2.97 for sbmlsim-core, 1.65 for roadrunner, 1.34 for AMICI and 2.85 for OpenCOR.
+- **The raw speed.** Native against native, relative to the Rust of sbmlsim-core on the same model: roadrunner's C++ takes 1.64 to 43.2 times its time and OpenCOR's C++ takes 1.1 to 8.17 times its time. Even through its bindings sbmlsim-core is faster than roadrunner's C++ on `repressilator`, `midazolam` and `hctz`.
+- **Loading a model.** The load is each package's own model set-up and not one operation of the engines: Python ÷ native of the load is 13.1 to 93.4 for sbmlsim-core, 1.56 to 5.12 for roadrunner, 1,930 to 20,400 for AMICI and 1 to 1.05 for OpenCOR. sbmlsim-core through sbmlsim reads the SBML of the model and sets it up around the module the engine keeps compiled and instantiated, against the instantiation of the module on the Rust path. roadrunner reads the symbols and the units of the model in sbmlsim-compare beside the load from the cache of its JIT. AMICI imports the extension of the model and reads and transforms its SBML to find it in the cache, where the C++ path has the model linked in and only creates it. OpenCOR loads the same CellML into libOpenCOR on both paths.
 
 ### The overhead of the Python bindings
 
@@ -295,59 +288,59 @@ What the tables say, for the run of the tables above (the same machine, CPUs and
 
 | model | engine | native | native ms | Python ms | Python ÷ native | Python − native ms |
 |---|---|---|---:|---:|---:|---:|
-| repressilator | sbmlsim-core | Rust | 0.724 | 0.977 | 1.35 | 0.253 |
-| repressilator | roadrunner | C++ | 0.891 | 1.35 | 1.51 | 0.457 |
-| repressilator | AMICI | C++ | 2.74 | 4.02 | 1.47 | 1.29 |
-| repressilator | OpenCOR | C++ | 0.686 | 1.17 | 1.71 | 0.485 |
-| demo | sbmlsim-core | Rust | 0.00369 | 0.233 | 63.1 | 0.229 |
-| demo | roadrunner | C++ | 0.147 | 0.63 | 4.29 | 0.483 |
-| demo | AMICI | C++ | 1.82 | 3.22 | 1.77 | 1.41 |
-| demo | OpenCOR | C++ | 0.0265 | 0.597 | 22.5 | 0.57 |
-| midazolam | sbmlsim-core | Rust | 0.682 | 1.19 | 1.74 | 0.505 |
-| midazolam | roadrunner | C++ | 1.43 | 2.42 | 1.69 | 0.984 |
-| midazolam | AMICI | C++ | 9.82 | 13.9 | 1.42 | 4.1 |
-| midazolam | OpenCOR | C++ | 1.28 | 3.57 | 2.79 | 2.29 |
-| hctz | sbmlsim-core | Rust | 1.11 | 1.48 | 1.33 | 0.369 |
-| hctz | roadrunner | C++ | 2.07 | 2.92 | 1.42 | 0.857 |
-| hctz | AMICI | C++ | 10.5 | 14.6 | 1.39 | 4.12 |
-| hctz | OpenCOR | C++ | 1.57 | 3.52 | 2.24 | 1.95 |
-| perfusion | sbmlsim-core | Rust | 86.2 | 101 | 1.17 | 15 |
-| perfusion | roadrunner | C++ | 120 | 126 | 1.05 | 5.94 |
-| perfusion | AMICI | C++ | 1.03e+03 | 1e+03 | 0.976 | -24.9 |
-| perfusion | OpenCOR | C++ | 2.79e+03 | 2.63e+03 | 0.941 | -165 |
+| repressilator | sbmlsim-core | Rust | 0.538 | 0.835 | 1.55 | 0.297 |
+| repressilator | roadrunner | C++ | 0.882 | 1.33 | 1.51 | 0.446 |
+| repressilator | AMICI | C++ | 2.58 | 3.96 | 1.54 | 1.38 |
+| repressilator | OpenCOR | C++ | 0.594 | 1.16 | 1.95 | 0.566 |
+| demo | sbmlsim-core | Rust | 0.00342 | 0.201 | 58.9 | 0.198 |
+| demo | roadrunner | C++ | 0.148 | 0.567 | 3.84 | 0.419 |
+| demo | AMICI | C++ | 1.6 | 2.86 | 1.79 | 1.27 |
+| demo | OpenCOR | C++ | 0.0279 | 0.554 | 19.9 | 0.526 |
+| midazolam | sbmlsim-core | Rust | 0.555 | 0.948 | 1.71 | 0.393 |
+| midazolam | roadrunner | C++ | 1.42 | 2.17 | 1.52 | 0.746 |
+| midazolam | AMICI | C++ | 9.85 | 12.3 | 1.25 | 2.49 |
+| midazolam | OpenCOR | C++ | 1.29 | 3.13 | 2.43 | 1.84 |
+| hctz | sbmlsim-core | Rust | 0.934 | 1.3 | 1.39 | 0.369 |
+| hctz | roadrunner | C++ | 1.91 | 2.56 | 1.34 | 0.653 |
+| hctz | AMICI | C++ | 10.5 | 12.8 | 1.22 | 2.31 |
+| hctz | OpenCOR | C++ | 1.57 | 3.14 | 1.99 | 1.56 |
+| perfusion | sbmlsim-core | Rust | 81.3 | 85.8 | 1.06 | 4.52 |
+| perfusion | roadrunner | C++ | 119 | 124 | 1.04 | 4.59 |
+| perfusion | AMICI | C++ | 858 | 885 | 1.03 | 27.2 |
+| perfusion | OpenCOR | C++ | 2.49e+03 | 2.49e+03 | 1 | 6.59 |
 | **over 5 models** | sbmlsim-core | Rust |  |  | 2.97 | 0.369 |
-| **over 5 models** | roadrunner | C++ |  |  | 1.75 | 0.857 |
-| **over 5 models** | AMICI | C++ |  |  | 1.38 | 1.41 |
-| **over 5 models** | OpenCOR | C++ |  |  | 2.96 | 0.57 |
+| **over 5 models** | roadrunner | C++ |  |  | 1.65 | 0.653 |
+| **over 5 models** | AMICI | C++ |  |  | 1.34 | 2.31 |
+| **over 5 models** | OpenCOR | C++ |  |  | 2.85 | 1.56 |
 
 #### Load: Python ÷ native
 
 | model | engine | native | native ms | Python ms | Python ÷ native | Python − native ms |
 |---|---|---|---:|---:|---:|---:|
-| repressilator | sbmlsim-core | Rust | 0.161 | 0.545 | 3.38 | 0.384 |
-| repressilator | roadrunner | C++ | 4.25 | 21.3 | 5 | 17 |
-| repressilator | AMICI | C++ | 0.00914 | 26.5 | 2.89e+03 | 26.4 |
-| repressilator | OpenCOR | C++ | 14.1 | 13.1 | 0.929 | -1 |
-| demo | sbmlsim-core | Rust | 0.157 | 1.2 | 7.65 | 1.05 |
-| demo | roadrunner | C++ | 3.64 | 21.6 | 5.94 | 18 |
-| demo | AMICI | C++ | 0.0058 | 26.9 | 4.63e+03 | 26.9 |
-| demo | OpenCOR | C++ | 11.7 | 14 | 1.2 | 2.34 |
-| midazolam | sbmlsim-core | Rust | 0.426 | 1.37 | 3.23 | 0.949 |
-| midazolam | roadrunner | C++ | 10.4 | 18.6 | 1.78 | 8.14 |
-| midazolam | AMICI | C++ | 0.0198 | 38.5 | 1.95e+03 | 38.4 |
-| midazolam | OpenCOR | C++ | 71.4 | 83.5 | 1.17 | 12.2 |
-| hctz | sbmlsim-core | Rust | 0.388 | 1.78 | 4.6 | 1.39 |
-| hctz | roadrunner | C++ | 19.1 | 54.9 | 2.88 | 35.8 |
-| hctz | AMICI | C++ | 0.0199 | 57.3 | 2.87e+03 | 57.3 |
-| hctz | OpenCOR | C++ | 52 | 60.6 | 1.17 | 8.65 |
-| perfusion | sbmlsim-core | Rust | 4.89 | 24.2 | 4.94 | 19.3 |
-| perfusion | roadrunner | C++ | 486 | 1.43e+03 | 2.95 | 948 |
-| perfusion | AMICI | C++ | 0.0585 | 1.33e+03 | 2.27e+04 | 1.33e+03 |
-| perfusion | OpenCOR | C++ | 2.27e+03 | 2.47e+03 | 1.09 | 204 |
-| **over 5 models** | sbmlsim-core | Rust |  |  | 4.53 | 1.05 |
-| **over 5 models** | roadrunner | C++ |  |  | 3.39 | 18 |
-| **over 5 models** | AMICI | C++ |  |  | 4.43e+03 | 38.4 |
-| **over 5 models** | OpenCOR | C++ |  |  | 1.11 | 8.65 |
+| repressilator | sbmlsim-core | Rust | 0.011 | 0.342 | 31.2 | 0.331 |
+| repressilator | roadrunner | C++ | 4.36 | 21.1 | 4.85 | 16.8 |
+| repressilator | AMICI | C++ | 0.00801 | 25.6 | 3.2e+03 | 25.6 |
+| repressilator | OpenCOR | C++ | 12.3 | 13 | 1.05 | 0.671 |
+| demo | sbmlsim-core | Rust | 0.00997 | 0.932 | 93.4 | 0.922 |
+| demo | roadrunner | C++ | 3.72 | 19 | 5.12 | 15.3 |
+| demo | AMICI | C++ | 0.00524 | 23.6 | 4.51e+03 | 23.6 |
+| demo | OpenCOR | C++ | 11.7 | 12.3 | 1.05 | 0.554 |
+| midazolam | sbmlsim-core | Rust | 0.0884 | 1.16 | 13.1 | 1.07 |
+| midazolam | roadrunner | C++ | 10.5 | 16.4 | 1.56 | 5.89 |
+| midazolam | AMICI | C++ | 0.0174 | 33.5 | 1.93e+03 | 33.5 |
+| midazolam | OpenCOR | C++ | 72.6 | 73.4 | 1.01 | 0.825 |
+| hctz | sbmlsim-core | Rust | 0.0778 | 1.49 | 19.2 | 1.41 |
+| hctz | roadrunner | C++ | 19.6 | 48.5 | 2.48 | 28.9 |
+| hctz | AMICI | C++ | 0.0175 | 52.7 | 3.02e+03 | 52.7 |
+| hctz | OpenCOR | C++ | 52.1 | 53.3 | 1.02 | 1.27 |
+| perfusion | sbmlsim-core | Rust | 1.18 | 22.3 | 19 | 21.1 |
+| perfusion | roadrunner | C++ | 490 | 1.39e+03 | 2.83 | 898 |
+| perfusion | AMICI | C++ | 0.0588 | 1.2e+03 | 2.04e+04 | 1.2e+03 |
+| perfusion | OpenCOR | C++ | 2.22e+03 | 2.22e+03 | 1 | 4.65 |
+| **over 5 models** | sbmlsim-core | Rust |  |  | 26.8 | 1.07 |
+| **over 5 models** | roadrunner | C++ |  |  | 3.07 | 16.8 |
+| **over 5 models** | AMICI | C++ |  |  | 4.43e+03 | 33.5 |
+| **over 5 models** | OpenCOR | C++ |  |  | 1.03 | 0.825 |
 
 ### Relative to sbmlsim-core native
 
@@ -356,33 +349,33 @@ Cross-engine ratios require a passing native comparison with sbmlsim-core. OpenC
 | model | engine | path | simulate | load |
 |---|---|---|---:|---:|
 | repressilator | sbmlsim-core | Rust | 1 | 1 |
-| repressilator | sbmlsim-core | Python | 1.35 | 3.38 |
-| repressilator | roadrunner | C++ | 1.23 | 26.4 |
-| repressilator | roadrunner | Python | 1.86 | 132 |
-| repressilator | OpenCOR | C++ | 0.947 | 87.3 |
-| repressilator | OpenCOR | Python | 1.62 | 81.1 |
+| repressilator | sbmlsim-core | Python | 1.55 | 31.2 |
+| repressilator | roadrunner | C++ | 1.64 | 397 |
+| repressilator | roadrunner | Python | 2.47 | 1.93e+03 |
+| repressilator | OpenCOR | C++ | 1.1 | 1.12e+03 |
+| repressilator | OpenCOR | Python | 2.15 | 1.19e+03 |
 | demo | sbmlsim-core | Rust | 1 | 1 |
-| demo | sbmlsim-core | Python | 63.1 | 7.65 |
-| demo | roadrunner | C++ | 39.9 | 23.1 |
-| demo | roadrunner | Python | 171 | 137 |
-| demo | OpenCOR | C++ | 7.18 | 74.2 |
-| demo | OpenCOR | Python | 162 | 89.1 |
+| demo | sbmlsim-core | Python | 58.9 | 93.4 |
+| demo | roadrunner | C++ | 43.2 | 373 |
+| demo | roadrunner | Python | 166 | 1.91e+03 |
+| demo | OpenCOR | C++ | 8.17 | 1.18e+03 |
+| demo | OpenCOR | Python | 162 | 1.23e+03 |
 | midazolam | sbmlsim-core | Rust | 1 | 1 |
-| midazolam | sbmlsim-core | Python | 1.74 | 3.23 |
-| midazolam | roadrunner | C++ | 2.1 | 24.5 |
-| midazolam | roadrunner | Python | 3.55 | 43.6 |
+| midazolam | sbmlsim-core | Python | 1.71 | 13.1 |
+| midazolam | roadrunner | C++ | 2.56 | 119 |
+| midazolam | roadrunner | Python | 3.9 | 186 |
 | hctz | sbmlsim-core | Rust | 1 | 1 |
-| hctz | sbmlsim-core | Python | 1.33 | 4.6 |
-| hctz | roadrunner | C++ | 1.86 | 49.1 |
-| hctz | roadrunner | Python | 2.63 | 142 |
+| hctz | sbmlsim-core | Python | 1.39 | 19.2 |
+| hctz | roadrunner | C++ | 2.05 | 252 |
+| hctz | roadrunner | Python | 2.75 | 624 |
 | perfusion | sbmlsim-core | Rust | 1 | 1 |
-| perfusion | sbmlsim-core | Python | 1.17 | 4.94 |
+| perfusion | sbmlsim-core | Python | 1.06 | 19 |
 | **geometric mean of 5** | sbmlsim-core | Rust | 1 | 1 |
-| **geometric mean of 5** | sbmlsim-core | Python | 2.97 | 4.53 |
-| **geometric mean of 4** | roadrunner | C++ | 3.72 | 29.3 |
-| **geometric mean of 4** | roadrunner | Python | 7.38 | 103 |
-| **geometric mean of 2** | OpenCOR | C++ | 2.61 | 80.5 |
-| **geometric mean of 2** | OpenCOR | Python | 16.2 | 85 |
+| **geometric mean of 5** | sbmlsim-core | Python | 2.97 | 26.8 |
+| **geometric mean of 4** | roadrunner | C++ | 4.39 | 258 |
+| **geometric mean of 4** | roadrunner | Python | 8.14 | 808 |
+| **geometric mean of 2** | OpenCOR | C++ | 3 | 1.15e+03 |
+| **geometric mean of 2** | OpenCOR | Python | 18.7 | 1.21e+03 |
 
 - `native` is the native path of the engine: the Rust crates of sbmlsim-core, the C++ API of libroadrunner, the generated C++ of the model with the C++ runtime of AMICI and the C++ library of libOpenCOR. COPASI has no native path, see [Native benchmarks](native.md#copasi).
 - `simulate` is the timed simulation of the model, at the settings of a run. `load` is a compiled model made ready to simulate: on the Python path `load_model` of the engine, which finds the model compiled, and on the native path the instantiation of the compiled module (sbmlsim-core), the load from the cache of the JIT (roadrunner) and the creation of the generated model (AMICI); for OpenCOR both paths are the load of the CellML in libOpenCOR with its instantiation (`instantiate`), which compiles the model, and the conversion of the SBML to CellML by sbml2cellml, which only the Python path runs, is no part of it.

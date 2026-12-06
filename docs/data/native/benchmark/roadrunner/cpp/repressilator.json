@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T16:40:20+00:00",
+ "created": "2026-12-06T07:13:11+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -126,7 +126,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git 7d0d15d4)",
+  "version": "2.12.0 (git 5665dc66)",
   "options": {
    "jit_optimization": "O2"
   }
@@ -139,39 +139,39 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.03180589,
+   "median": 0.033687962,
    "rounds": [
-    0.03180589
+    0.033687962
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.00425245725,
+   "median": 0.00435834775,
    "rounds": [
-    0.004250152,
-    0.0044001665,
-    0.004266332,
-    0.0042543275,
-    0.0042531775,
-    0.004239471999999999,
-    0.004240796999999999,
-    0.004251737
+    0.004367832,
+    0.004364452499999999,
+    0.004364453,
+    0.004366598,
+    0.0043480075,
+    0.004352243,
+    0.0043517174999999995,
+    0.004351092500000001
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.000890688,
+   "median": 0.0008817337499999999,
    "rounds": [
-    0.0008908235,
-    0.0008902835,
-    0.000890743,
-    0.0008915435,
-    0.000890633,
-    0.0008902735,
-    0.0008901779999999999,
-    0.000891163
+    0.0008830730000000001,
+    0.0008796885,
+    0.0008819985,
+    0.000883304,
+    0.0008819889999999999,
+    0.0008814785,
+    0.0008796635,
+    0.000879863
    ],
    "calls": 20,
    "warmups": 3
@@ -213,7 +213,7 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "a6134edd0d493dd5a7d020093a6e12c7200c1bcfbaecd72916e23f7f0a4999fa"
+  "sha256": "6f73a570c27a47c0d8be1b459c41b6e0f4338ac3fc34959eb9e868f3426c5f27"
  },
  "environment": {
   "python": null,
@@ -244,13 +244,13 @@
     "kind": "vcs",
     "url": "https://github.com/sys-bio/roadrunner",
     "vcs": "git",
-    "commit": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619",
-    "requested_revision": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619"
+    "commit": "5665dc669bc515db9c3449dd0a8c46e9f3f5fac8",
+    "requested_revision": "5665dc669bc515db9c3449dd0a8c46e9f3f5fac8"
    },
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
+    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
     "dirty": true
    }
   }

@@ -32,10 +32,12 @@
   "name": "benchmark",
   "version": "1"
  },
- "created": "2026-12-05T16:39:38+00:00",
+ "created": "2026-12-06T07:12:11+00:00",
  "engine": {
+  "integrator_backend": "native",
+  "model_backend": "native-c",
   "name": "core",
-  "version": "0.69.3 (git f51b7613)"
+  "version": "0.70.2 (git 18bc0439)"
  },
  "environment": {
   "machine": {
@@ -56,22 +58,36 @@
    "release": "6.8.0-139-generic",
    "system": "Linux"
   },
+  "native_model": {
+   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ],
+   "library_path": "/tmp/.tmpQhx9nG/b9513d83494b15f1fd824a049383553090856cf9c2f5e3b6401bcf492cc320ad.so",
+   "library_sha256": "71023334ece7c827e53c12d8c0a30ed68e2c1cd0efb93671ac611b0b74dce8e7",
+   "source_sha256": "e55d7e815ec3eb666cf1c7500c91d589c8946ef78dbaf21830769d9e54f6e7c6"
+  },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.69.3"
+   "sbmlsim-core": "0.70.2"
   },
   "python": null,
   "sources": {
    "sbmlsim-compare-native": {
-    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
+    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
     "dirty": true,
     "editable": false,
     "kind": "directory"
    },
    "sbmlsim-core": {
-    "commit": "f51b7613a7aa9e2642976f25b862082953ee2fa1",
+    "commit": "18bc04397419abe80e9e7820b416d492770c4dea",
     "kind": "vcs",
-    "requested_revision": "v0.69.3",
+    "requested_revision": "v0.70.2",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -86,6 +102,68 @@
  "schema": "measurement/1",
  "simulation": {
   "changes": [],
+  "core_stats": {
+   "agreement": {
+    "actual_initial_time_step": 0.0,
+    "current_order": 0,
+    "current_time": 0.0,
+    "current_time_step": 0.0,
+    "error_test_failures": 0,
+    "integrations": 0,
+    "jacobian_evals": 0,
+    "jacobian_fallbacks": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_vector_evals": 0,
+    "last_order": 0,
+    "last_time_step": 0.0,
+    "linear_convergence_failures": 0,
+    "linear_iterations": 0,
+    "linear_setups": 0,
+    "nonlinear_convergence_failures": 0,
+    "nonlinear_iterations": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "probe_rhs_evals": 1,
+    "rhs_evals": 0,
+    "root_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_rhs_evals": 0,
+    "stability_order_reductions": 0,
+    "steady_state_rhs_evals": 0,
+    "steps": 0
+   },
+   "timed": {
+    "actual_initial_time_step": 0.0,
+    "current_order": 0,
+    "current_time": 0.0,
+    "current_time_step": 0.0,
+    "error_test_failures": 0,
+    "integrations": 0,
+    "jacobian_evals": 0,
+    "jacobian_fallbacks": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_vector_evals": 0,
+    "last_order": 0,
+    "last_time_step": 0.0,
+    "linear_convergence_failures": 0,
+    "linear_iterations": 0,
+    "linear_setups": 0,
+    "nonlinear_convergence_failures": 0,
+    "nonlinear_iterations": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "probe_rhs_evals": 1,
+    "rhs_evals": 0,
+    "root_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_rhs_evals": 0,
+    "stability_order_reductions": 0,
+    "steady_state_rhs_evals": 0,
+    "steps": 0
+   }
+  },
   "end": 100.0,
   "kind": "timecourse",
   "start": 0.0,
@@ -205,59 +283,44 @@
  },
  "task": {
   "file": "benchmark/demo/task.json",
-  "sha256": "c5f722eb1b356a705c8dc7f9a6f68c739aa7454b88e370a6e71e1e3fb1f9df12"
+  "sha256": "3878148e8de87a80208e95d3d50d653bee7d8fce1db285c8dda1e12e5807619f"
  },
  "timings": {
   "compile": {
-   "calls": 20,
-   "median": 0.00145644,
+   "calls": 1,
+   "median": 0.098858396,
    "rounds": [
-    0.0014615825,
-    0.0014593425,
-    0.001457257,
-    0.0014528319999999998,
-    0.0014570675,
-    0.0014558125,
-    0.001454757,
-    0.001454912
+    0.098858396
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 0.000157415,
+   "median": 9.975e-06,
    "rounds": [
-    0.00015694,
-    0.00015515499999999997,
-    0.000156104,
-    0.0001584295,
-    0.000156435,
-    0.0001588895,
-    0.00015789,
-    0.000159119
-   ],
-   "warmups": 0
-  },
-  "runtime": {
-   "calls": 1,
-   "median": 0.151245087,
-   "rounds": [
-    0.151245087
+    1.0795e-05,
+    1.009e-05,
+    1.0005e-05,
+    9.9805e-06,
+    9.9695e-06,
+    9.96e-06,
+    9.8105e-06,
+    9.8e-06
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 3.68525e-06,
+   "median": 3.41525e-06,
    "rounds": [
-    4.055e-06,
-    3.82e-06,
-    3.71e-06,
-    3.6745e-06,
-    3.6755e-06,
-    3.695e-06,
-    3.67e-06,
-    3.6755e-06
+    3.85e-06,
+    3.585e-06,
+    3.4745000000000004e-06,
+    3.4455000000000003e-06,
+    3.3849999999999998e-06,
+    3.37e-06,
+    3.365e-06,
+    3.35e-06
    ],
    "warmups": 3
   }

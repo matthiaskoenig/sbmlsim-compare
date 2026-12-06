@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T16:39:54+00:00",
+ "created": "2026-12-06T07:12:45+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -126,7 +126,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git 7d0d15d4)",
+  "version": "2.12.0 (git 5665dc66)",
   "options": {
    "jit_optimization": "O2"
   }
@@ -139,39 +139,39 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.039825376,
+   "median": 0.040411441,
    "rounds": [
-    0.039825376
+    0.040411441
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.00363873075,
+   "median": 0.0037182415,
    "rounds": [
-    0.003641493,
-    0.0036380235000000004,
-    0.003643678,
-    0.0036375085,
-    0.0036366185,
-    0.0036376835,
-    0.003644158,
-    0.003639438
+    0.003637164,
+    0.0037241385,
+    0.003718084,
+    0.003722118,
+    0.0037199035,
+    0.003718399,
+    0.003717304,
+    0.003717369
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.000147025,
+   "median": 0.00014757749999999998,
    "rounds": [
-    0.00014713950000000002,
-    0.000147085,
-    0.00014708,
-    0.00014670999999999998,
-    0.0001468045,
-    0.0001468245,
-    0.00014697,
-    0.0001472995
+    0.0001487845,
+    0.00014783,
+    0.000148005,
+    0.000147685,
+    0.00014741,
+    0.00014747,
+    0.000147305,
+    0.00014739
    ],
    "calls": 20,
    "warmups": 3
@@ -213,7 +213,7 @@
  },
  "task": {
   "file": "benchmark/demo/task.json",
-  "sha256": "c5f722eb1b356a705c8dc7f9a6f68c739aa7454b88e370a6e71e1e3fb1f9df12"
+  "sha256": "3878148e8de87a80208e95d3d50d653bee7d8fce1db285c8dda1e12e5807619f"
  },
  "environment": {
   "python": null,
@@ -244,13 +244,13 @@
     "kind": "vcs",
     "url": "https://github.com/sys-bio/roadrunner",
     "vcs": "git",
-    "commit": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619",
-    "requested_revision": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619"
+    "commit": "5665dc669bc515db9c3449dd0a8c46e9f3f5fac8",
+    "requested_revision": "5665dc669bc515db9c3449dd0a8c46e9f3f5fac8"
    },
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
+    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
     "dirty": true
    }
   }

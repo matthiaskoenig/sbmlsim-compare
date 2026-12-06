@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T16:28:10+00:00",
+ "created": "2026-12-06T07:04:08+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -129,11 +129,75 @@
    "absolute": 1e-12,
    "relative": 1e-10
   },
-  "changes": []
+  "changes": [],
+  "core_stats": {
+   "timed": {
+    "steps": 0,
+    "rhs_evals": 0,
+    "jacobian_evals": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 0,
+    "error_test_failures": 0,
+    "nonlinear_iterations": 0,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 0,
+    "probe_rhs_evals": 1,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 0,
+    "current_order": 0,
+    "actual_initial_time_step": 0.0,
+    "last_time_step": 0.0,
+    "current_time_step": 0.0,
+    "current_time": 0.0
+   },
+   "agreement": {
+    "steps": 0,
+    "rhs_evals": 0,
+    "jacobian_evals": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 0,
+    "error_test_failures": 0,
+    "nonlinear_iterations": 0,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 0,
+    "probe_rhs_evals": 1,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 0,
+    "current_order": 0,
+    "actual_initial_time_step": 0.0,
+    "last_time_step": 0.0,
+    "current_time_step": 0.0,
+    "current_time": 0.0
+   }
+  }
  },
  "engine": {
   "name": "core",
-  "version": "0.69.3"
+  "version": "0.70.2",
+  "integrator_backend": "native",
+  "model_backend": "native-c"
  },
  "path": "python",
  "status": {
@@ -143,61 +207,54 @@
  },
  "timings": {
   "compile": {
-   "median": 0.0016086441464722157,
+   "median": 0.08739187475293875,
    "rounds": [
-    0.0016618971712887287,
-    0.0016595073975622654,
-    0.0015253019519150257,
-    0.0016683219000697136,
-    0.0014721723273396492,
-    0.001528691966086626,
-    0.0016107666306197643,
-    0.001606521662324667
+    0.08739187475293875
    ],
-   "calls": 20,
+   "calls": 1,
    "warmups": 0
   },
   "instantiate": {
-   "median": 0.00026211701333522797,
+   "median": 7.615424692630768e-06,
    "rounds": [
-    0.0002708793617784977,
-    0.00026332493871450424,
-    0.000260939821600914,
-    0.00026335008442401886,
-    0.0002592443488538265,
-    0.00025968439877033234,
-    0.00026068510487675667,
-    0.00026329420506954193
+    1.0694842785596848e-05,
+    7.839873433113098e-06,
+    7.715076208114624e-06,
+    7.690396159887314e-06,
+    7.4747949838638306e-06,
+    7.540453225374222e-06,
+    7.339753210544586e-06,
+    7.420312613248825e-06
    ],
    "calls": 20,
    "warmups": 0
   },
   "load": {
-   "median": 0.0012042257003486156,
+   "median": 0.0009316487703472376,
    "rounds": [
-    0.0012156926095485687,
-    0.001206152606755495,
-    0.0011995229870080948,
-    0.0011926880106329918,
-    0.0011970731429755688,
-    0.0012044231407344341,
-    0.0012040282599627972,
-    0.0012198081240057945
+    0.0009589493274688721,
+    0.0009353943169116974,
+    0.0009317188523709774,
+    0.0009309342131018639,
+    0.0009308937005698681,
+    0.000932624563574791,
+    0.0009314985945820808,
+    0.0009315786883234978
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0002326066605746746,
+   "median": 0.00020126230083405972,
    "rounds": [
-    0.0002446295693516731,
-    0.00023355009034276009,
-    0.0002343994565308094,
-    0.0002313246950507164,
-    0.00023196404799818993,
-    0.00023195426911115646,
-    0.0002332492731511593,
-    0.0002302243374288082
+    0.00020878994837403297,
+    0.00020231027156114578,
+    0.00020451005548238754,
+    0.00020098499953746796,
+    0.00019953493028879166,
+    0.00019961409270763397,
+    0.00020115450024604797,
+    0.00020137010142207146
    ],
    "calls": 20,
    "warmups": 3
@@ -228,13 +285,13 @@
     ]
    },
    "affinity": "120-127",
-   "load": 16.62
+   "load": 6.44
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.7",
-   "sbmlsim-core": "0.69.3",
-   "libroadrunner": "2.12.0.dev780",
+   "sbmlsim": "0.70.0",
+   "sbmlsim-core": "0.70.2",
+   "libroadrunner": "2.12.0.dev781",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
    "libopencor": "2.20261205.0",
@@ -251,16 +308,30 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
+    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
-    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
+    "commit": "82190f95d81776c7b77557f94e1278e8cf767924",
+    "requested_revision": "82190f95d81776c7b77557f94e1278e8cf767924"
    }
+  },
+  "native_model": {
+   "source_sha256": "e55d7e815ec3eb666cf1c7500c91d589c8946ef78dbaf21830769d9e54f6e7c6",
+   "library_sha256": "71023334ece7c827e53c12d8c0a30ed68e2c1cd0efb93671ac611b0b74dce8e7",
+   "library_path": "/home/mkoenig/.cache/sbmlsim/c/b9513d83494b15f1fd824a049383553090856cf9c2f5e3b6401bcf492cc320ad.so",
+   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ]
   }
  },
  "values": {
@@ -270,6 +341,6 @@
  },
  "task": {
   "file": "benchmark/demo/task.json",
-  "sha256": "c5f722eb1b356a705c8dc7f9a6f68c739aa7454b88e370a6e71e1e3fb1f9df12"
+  "sha256": "3878148e8de87a80208e95d3d50d653bee7d8fce1db285c8dda1e12e5807619f"
  }
 }
