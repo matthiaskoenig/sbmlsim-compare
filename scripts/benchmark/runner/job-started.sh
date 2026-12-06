@@ -10,8 +10,17 @@ reasons=()
 case $profile in
     benchmark) file=benchmark ;;
     corpus-[0-7])
-        file=corpora
-        case ${GITHUB_JOB:-} in corpus|native) ;; *) reasons+=("untrusted corpus job") ;; esac ;;
+        case ${GITHUB_WORKFLOW_REF:-} in
+            "$repository/.github/workflows/native-release-fixtures.yml@refs/heads/develop")
+                # This one-off workflow checks out the separately reviewed producer.
+                # Admit only its original reviewed revision and fixture job.
+                file=native-release-fixtures
+                [ "${GITHUB_JOB:-}" = fixtures ] || reasons+=("untrusted fixture job")
+                [ "${GITHUB_SHA:-}" = 8ea8a0be63947f41385f00a5694cc36bfd0b4882 ] || reasons+=("unreviewed fixture revision") ;;
+            *)
+                file=corpora
+                case ${GITHUB_JOB:-} in corpus|native) ;; *) reasons+=("untrusted corpus job") ;; esac ;;
+        esac ;;
     *) echo "Invalid runner profile" >&2; exit 1 ;;
 esac
 workflow="$repository/.github/workflows/$file.yml@refs/heads/develop"
