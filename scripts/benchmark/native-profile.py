@@ -28,7 +28,9 @@ BLOCKS = 12
 
 def save(path, data):
     """Write the complete evidence of a finished block immediately."""
-    path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+    tmp.replace(path)
 
 
 def order(block, model_index):
@@ -404,12 +406,13 @@ def summarize(ratios):
     }
 
 
-def adjust(results):
-    """Adjust two-sided sign probabilities over every admitted model."""
+def adjust(results, family_size=None):
+    """Apply Holm to the family, counting untested hypotheses as p=1."""
     ranked = sorted(results.values(), key=lambda r: r["sign_p"])
+    size = len(ranked) if family_size is None else family_size
     previous = 0.0
     for i, row in enumerate(ranked):
-        previous = max(previous, min(1.0, (len(ranked) - i) * row["sign_p"]))
+        previous = max(previous, min(1.0, (size - i) * row["sign_p"]))
         row["holm_p"] = previous
 
 
@@ -424,24 +427,37 @@ def native_pair_agreement(core, opencor):
         if not (left[:, time] == right[:, time]).all():
             raise ValueError(f"Different native {phase} output times")
     agreement, reason = check._compare_outputs(core, opencor, ("agreement",), False)
-    if reason or not agreement or not agreement["passed"]:
-        raise ValueError(f"Strict native Core/OpenCOR agreement failed: {reason}")
-    return agreement
+    if agreement is None:
+        raise ValueError("Missing strict native agreement")
+    return {**agreement, "reason": reason}
 
 
-def strict_panel(checks, models):
-    """Require each canonical cross-engine comparison to actually pass."""
-    rows = [
-        row
-        for row in checks.rows
-        if (row.engine, row.path, row.against) == ("opencor", "cpp", "core python")
-    ]
-    if (
-        len(rows) != len(models)
-        or {row.model for row in rows} != set(models)
-        or any(row.core_outcome != "pass" for row in rows)
-    ):
-        raise ValueError("Missing or failed strict Core/OpenCOR agreement")
+def strict_panel(checks, measured):
+    """Only a reproduced numerical cross-engine difference may be excluded."""
+    seen = set()
+    for row in checks.rows:
+        if (row.engine, row.path, row.against) != ("opencor", "cpp", "core python"):
+            if row.outcome in check.FAILING:
+                raise ValueError(
+                    f"Canonical path check failed for {row.model}: {row.message}"
+                )
+            continue
+        if row.model in seen or row.model not in measured:
+            raise ValueError("Unexpected strict Core/OpenCOR comparison")
+        seen.add(row.model)
+        accuracy = measured[row.model]
+        expected = "pass" if accuracy["passed"] else "differs"
+        if row.core_outcome != expected or not row.agreement:
+            raise ValueError(
+                f"Inconsistent strict Core/OpenCOR comparison for {row.model}"
+            )
+        if (row.agreement["worst"], row.agreement["max_rel"]) != (
+            accuracy["worst"],
+            accuracy["max_rel"],
+        ):
+            raise ValueError(f"Different canonical accuracy evidence for {row.model}")
+    if seen != set(measured) or not checks.compared:
+        raise ValueError("Missing strict Core/OpenCOR comparison")
 
 
 # Only an immutable revision reviewed with this controller can run on HU.
@@ -621,10 +637,25 @@ def candidate_ratio(release, candidate):
 
 def released_summary(records, paths):
     """Summarize paired released OpenCOR and Core processes."""
-    return paired_summary(records, paths, ("core", "opencor"), "opencor_over_core")
+    excluded = {}
+    for model in paths:
+        failed = [
+            r
+            for r in records
+            if r["model"] == model and not r["strict_native_agreement"]["passed"]
+        ]
+        if failed:
+            excluded[model] = {
+                "reason": failed[0]["strict_native_agreement"]["reason"],
+                "failed_blocks": [r["block"] for r in failed],
+            }
+    admitted = paired_summary(
+        records, paths, ("core", "opencor"), "opencor_over_core", excluded
+    )
+    return {"models": admitted, "excluded": excluded}
 
 
-def paired_summary(records, paths, arms, ratio):
+def paired_summary(records, paths, arms, ratio, excluded=()):
     """Require the full counterbalanced panel before reporting within-model paired ratios."""
     results = {}
     if len(records) != BLOCKS * len(paths):
@@ -638,8 +669,9 @@ def paired_summary(records, paths, arms, ratio):
         ratios = [r[ratio] for r in rows]
         if not all(math.isfinite(r) and r > 0 for r in ratios):
             raise ValueError(f"Invalid paired timing for {model}")
-        results[model] = summarize(ratios)
-    adjust(results)
+        if model not in excluded:
+            results[model] = summarize(ratios)
+    adjust(results, len(paths))
     return results
 
 
@@ -780,8 +812,15 @@ def main(out):
             raise ValueError("Native Rust/Python baseline comparison failed")
         jacobian_profile(out, paths, reference, core)
         return
-    records, initial = [], {}
-    for block in range(12):
+    released_profile(out, paths, reference, task_dir, core, cpp)
+
+
+def released_profile(out, paths, reference, task_dir, core, cpp):
+    """Checkpoint both arms and retain numerical exclusions across the full panel."""
+    records, initial, accuracy = [], {}, {}
+    pairs = out / "pairs"
+    pairs.mkdir()
+    for block in range(BLOCKS):
         for model_index, (model, path) in enumerate(paths.items()):
             task = tasks.read_task(path)
             engines = order(block, model_index)
@@ -792,6 +831,7 @@ def main(out):
                 "task": task["sha256"],
                 "paths": {},
             }
+            checkpoint = pairs / f"{block + 1:02d}-{model}.json"
             first_docs = {}
             for engine in engines:
                 if engine == "core":
@@ -799,11 +839,16 @@ def main(out):
                         doc, counters, _ = core_measure(core, path, Path(tmp))
                 else:
                     doc = opencor_path.measure_cpp(path, reference, cpp)
-                    if not equivalent(doc):
-                        raise ValueError(
-                            f"Different OpenCOR physical settings for {model}"
-                        )
                     counters = None
+                row["paths"][engine] = {
+                    "status": doc["status"],
+                    "task": doc["task"],
+                    "timings": doc["timings"],
+                    "stats": counters,
+                }
+                save(checkpoint, row)
+                if engine == "opencor" and not equivalent(doc):
+                    raise ValueError(f"Different OpenCOR physical settings for {model}")
                 prior = initial.get((model, engine))
                 sample = checked_sample(
                     doc,
@@ -820,15 +865,19 @@ def main(out):
                     first_docs[engine] = doc
                     initial[model, engine] = sample
                     measurement.write(doc, reference)
-                row["paths"][engine] = sample
+                row["paths"][engine].update(sample)
+                save(checkpoint, row)
             if block == 0:
-                row["strict_native_agreement"] = native_pair_agreement(
+                accuracy[model] = native_pair_agreement(
                     first_docs["core"], first_docs["opencor"]
                 )
+            # checked_sample verifies identical phase fingerprints on every repeat.
+            row["strict_native_agreement"] = accuracy[model]
             row["opencor_over_core"] = (
                 row["paths"]["opencor"]["timing"]["median"]
                 / row["paths"]["core"]["timing"]["median"]
             )
+            save(checkpoint, row)
             records.append(row)
         save(out / "blocks.json", records)
         if block == 0:
@@ -836,21 +885,13 @@ def main(out):
                 reference, tasks_directory=task_dir, engines=("core", "opencor")
             )
             (out / "native-check.json").write_text(check.to_json(checks))
-            strict_panel(checks, paths)
-            if not checks.passed:
-                raise ValueError(
-                    "Native paths did not pass the canonical reference checks"
-                )
+            strict_panel(checks, accuracy)
+    summary = released_summary(records, paths)
     save(
         out / "ratios.json",
-        {
-            model: statistics.median(
-                r["opencor_over_core"] for r in records if r["model"] == model
-            )
-            for model in paths
-        },
+        {m: result["median"] for m, result in summary["models"].items()},
     )
-    save(out / "paired-comparison.json", released_summary(records, paths))
+    save(out / "paired-comparison.json", summary)
 
 
 if __name__ == "__main__":
