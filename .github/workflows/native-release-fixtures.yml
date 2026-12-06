@@ -1,0 +1,91 @@
+name: Generate the reviewed native 0.70.0 release fixtures
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-release-fixtures-070
+  cancel-in-progress: false
+
+jobs:
+  fixtures:
+    if: github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'
+    runs-on: hu-gpu-corpora
+    timeout-minutes: 180
+    env:
+      PRODUCER_SHA: 29834fd250c22e4328ff6259771e4f80d57eef27
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ env.PRODUCER_SHA }}
+        persist-credentials: false
+    - name: Verify the reviewed producer revision
+      run: test "$(git rev-parse HEAD)" = "$PRODUCER_SHA"
+    - uses: ./.github/actions/setup
+      with:
+        python-version: "3.14"
+        cache: "false"
+        sync: --extra dev
+    - name: Verify the locked public packages
+      run: |
+        .venv/bin/python - <<'PY'
+        from importlib.metadata import version
+        expected = {"sbmlsim-core": "0.70.1", "sbmlsim": "0.70.0", "libroadrunner": "2.12.0.dev780", "libopencor": "2.20261205.0"}
+        for package, wanted in expected.items():
+            actual = version(package)
+            if actual != wanted:
+                raise RuntimeError(f"{package}: expected {wanted}, got {actual}")
+        PY
+    - name: Build the locked native Rust harness
+      working-directory: native/rust
+      run: |
+        rustup toolchain install
+        key=${{ hashFiles('native/rust/Cargo.lock', 'native/rust/rust-toolchain.toml', 'native/rust/Cargo.toml', 'native/rust/build.rs', 'native/rust/src/**/*.rs') }}
+        export CARGO_TARGET_DIR="$XDG_CACHE_HOME/native-c-target/$key"
+        cargo build --release --locked
+        echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR" >> "$GITHUB_ENV"
+    - name: Build the native C++ harness for the installed RoadRunner commit
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        commit=$(.venv/bin/python -m sbmlsim_compare native roadrunner-commit)
+        workspace="$XDG_CACHE_HOME/roadrunner/${{ hashFiles('native/cpp/build_roadrunner.sh') }}/$commit"
+        native/cpp/build_roadrunner.sh -c "$commit" -w "$workspace"
+        cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
+          -DROADRUNNER_INSTALL_PREFIX="$workspace/install" -DLLVM_INSTALL_PREFIX="$workspace/llvm"
+        cmake --build native/cpp/build --parallel "$CMAKE_BUILD_PARALLEL_LEVEL"
+    - name: Export, measure and check the two fixtures
+      run: |
+        .venv/bin/python -m sbmlsim_compare native tasks benchmark --models repressilator --out fixtures/tasks
+        .venv/bin/python -m sbmlsim_compare native tasks dosing --models midazolam_repeated --out fixtures/tasks
+        .venv/bin/python -m sbmlsim_compare native python fixtures/tasks --out fixtures/measurements
+        "$CARGO_TARGET_DIR/release/sbmlsim-compare-native" --out fixtures/measurements fixtures/tasks
+        native/cpp/build/sbmlsim-compare-cpp --out fixtures/measurements fixtures/tasks
+        .venv/bin/python -m sbmlsim_compare native check fixtures/measurements --tasks fixtures/tasks \
+          --paths python rust cpp --engines core roadrunner --json fixtures/check.json
+        git diff --exit-code HEAD -- uv.lock native/rust/Cargo.lock
+        .venv/bin/python - <<'PY'
+        import hashlib, json, os
+        from pathlib import Path
+        check = json.loads(Path("fixtures/check.json").read_text())
+        rows = [r for r in check["rows"] if r["path"] in ("rust", "cpp") and r["against"] == r["engine"] + " python"]
+        expected = {(model, path) for model in ("repressilator", "midazolam_repeated") for path in ("rust", "cpp")}
+        if (not check["passed"] or check["compared"] != 4 or len(rows) != 4
+                or {(r["model"], r["path"]) for r in rows} != expected
+                or any(r["outcome"] != "pass" or r["other_build"] or r["other_backend"] for r in rows)):
+            raise RuntimeError("The four matched native fixture comparisons did not pass")
+        metadata = {k: os.environ[k] for k in ("PRODUCER_SHA", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "RUNNER_NAME")}
+        metadata["locks"] = {p: hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in ("uv.lock", "native/rust/Cargo.lock")}
+        Path("fixtures/provenance.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        PY
+    - uses: actions/upload-artifact@v7
+      with:
+        name: native-release-fixtures
+        path: fixtures
+        if-no-files-found: error
