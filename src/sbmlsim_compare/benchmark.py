@@ -673,6 +673,7 @@ class BenchmarkRow:
     native_model: dict[str, Any] | None = None
     # An archived comparison can fail even with small errors (e.g. missing outputs).
     agreement_passed: bool | None = None
+    accompanying_checks: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -1145,6 +1146,10 @@ def _row_relative(
 ) -> float | None:
     """Compare measured times only when the two engines produced compatible results."""
     if row.note is not None or reference.note is not None:
+        return None
+    if not m.accompanying_checks_pass(
+        row.accompanying_checks
+    ) or not m.accompanying_checks_pass(reference.accompanying_checks):
         return None
     if engine is not REFERENCE_RATIO:
         if row.agreement_passed is False or (
@@ -2040,9 +2045,12 @@ def measurements(
                     status=status,
                     timings=timings,
                     agreement_core=against_core,
+                    agreement_reference=row.accompanying_checks.get("reference"),
                     values=values_of_row,
                 )
             )
+            if "python" in row.accompanying_checks:
+                documents[-1]["agreement"]["python"] = row.accompanying_checks["python"]
     return documents
 
 
@@ -2132,6 +2140,11 @@ def result_from_measurements(
             rows[name, engine] = BenchmarkRow(
                 absolute_tolerances=document["simulation"].get("absolute_tolerances"),
                 agreement_passed=m.strict_core_passed(agreement_core),
+                accompanying_checks={
+                    k: v
+                    for k, v in document["agreement"].items()
+                    if k in ("reference", "python") and v is not None
+                },
                 load_s=timed(document, "load"),
                 compile_s=timed(document, "compile"),
                 native_model=document["environment"].get("native_model"),
@@ -2153,7 +2166,9 @@ def result_from_measurements(
                     if engine is REFERENCE
                     else agreement_core.get("max_abs")
                 ),
-                note=status["message"] if status["code"] != m.OK else None,
+                note=(status.get("message") or status["code"])
+                if status["code"] != m.OK
+                else None,
             )
     run = first.get("values", {})
     configuration = next(iter(configurations.values()), None)

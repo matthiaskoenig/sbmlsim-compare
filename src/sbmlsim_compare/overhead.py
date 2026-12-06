@@ -225,8 +225,15 @@ def pairs(documents: Iterable[Mapping[str, Any]], corpus: str = CORPUS) -> list[
                     python=_medians(python),
                     native=_medians(native),
                     proven=_proven(native),
-                    comparable_to_core=m.strict_core_passed(
-                        (native.get("agreement") or {}).get("core")
+                    comparable_to_core=all(
+                        m.accompanying_checks_pass(doc.get("agreement") or {})
+                        for doc in (native, python)
+                    )
+                    and (
+                        engine == "core"
+                        or m.strict_core_passed(
+                            (native.get("agreement") or {}).get("core")
+                        )
                     )
                     and (
                         engine != "opencor"
@@ -295,7 +302,12 @@ def relative_to_core(
     reference: dict[str, float] = {}
     for pair in found:
         times = pair.times(phase)
-        if pair.engine == "core" and pair.proven and times is not None:
+        if (
+            pair.engine == "core"
+            and pair.proven
+            and pair.comparable_to_core
+            and times is not None
+        ):
             reference[pair.model] = times[0]
     result = {}
     for pair in found:
@@ -305,7 +317,7 @@ def relative_to_core(
             times is None
             or base is None
             or not pair.proven
-            or (pair.engine != "core" and not pair.comparable_to_core)
+            or not pair.comparable_to_core
         ):
             continue
         result[pair.model, pair.engine, pair.native_path] = times[0] / base

@@ -202,3 +202,33 @@ def test_own_path_overhead_remains_available_when_core_agreement_is_unproven(
     ratios = overhead.relative_to_core(found, "simulate")
     assert ("demo", "amici", "cpp") not in ratios
     assert ("demo", "amici", "python") not in ratios
+
+
+@pytest.mark.parametrize(
+    "engine,path",
+    [
+        ("core", "rust"),
+        ("core", "python"),
+        ("roadrunner", "cpp"),
+        ("roadrunner", "python"),
+    ],
+)
+def test_failed_reference_excludes_comparisons_but_keeps_own_proven_overhead(
+    engine: str, path: str
+) -> None:
+    docs = _documents()
+    doc = next(
+        d
+        for d in docs
+        if d["model"]["id"] == "demo"
+        and d["engine"]["name"] == engine
+        and d["path"] == path
+    )
+    doc["agreement"]["reference"] = {"passed": False}
+    found = overhead.pairs(docs)
+    assert overhead.means(found)[engine, "simulate"].models == 2
+    ratios = overhead.relative_to_core(found, "simulate")
+    assert ("demo", "roadrunner", "cpp") not in ratios
+    assert ("demo", "roadrunner", "python") not in ratios
+    assert (("demo", "core", "rust") in ratios) == (engine != "core")
+    assert ("hctz", "roadrunner", "cpp") in ratios

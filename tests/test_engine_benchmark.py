@@ -923,6 +923,25 @@ def test_archived_failed_agreement_excludes_even_small_recorded_errors(
     assert mean is None or model not in mean.models
 
 
+@pytest.mark.parametrize("engine", [Engine.CORE, Engine.ROADRUNNER])
+@pytest.mark.parametrize("check", ["reference", "python"])
+def test_failed_external_check_excludes_cross_engine_ratios_but_keeps_times(
+    measured: BenchmarkResult, engine: Engine, check: str
+) -> None:
+    docs = engine_benchmark.measurements(measured)
+    doc = next(d for d in docs if d["engine"]["name"] == engine)
+    doc["agreement"][check] = {"passed": False}
+    result = result_from_measurements(docs)
+    assert result.rows[doc["model"]["id"], engine].simulate_s is not None
+    rebuilt = engine_benchmark.measurements(result)
+    assert next(d for d in rebuilt if d["engine"]["name"] == engine)["agreement"][
+        check
+    ] == {"passed": False}
+    ratios = engine_benchmark.relative_means(result, "simulate_s")
+    assert Engine.ROADRUNNER not in ratios
+    assert (Engine.CORE in ratios) == (engine != Engine.CORE)
+
+
 def test_any_model_of_a_corpus_is_measured_by_the_method_of_the_benchmark() -> None:
     """A model which is no model of `MODELS` is measured and written as a model of its corpus."""
     from sbmlsim.resources import DEMO_SBML

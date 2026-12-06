@@ -645,6 +645,14 @@ def timed_weights_equivalent(reports: Mapping[str, Any] | None) -> bool | None:
     return True if values and all(v is True for v in values) else None
 
 
+def accompanying_checks_pass(agreement: Mapping[str, Any]) -> bool:
+    """Allow absent external checks but exclude an explicit reference or Python failure."""
+    return all(
+        (agreement.get(key) or {}).get("passed") is not False
+        for key in ("reference", "python")
+    )
+
+
 def strict_core_passed(agreement: Mapping[str, Any] | None) -> bool:
     """Check that the recorded comparison passed the benchmark's scaled criterion."""
     if not agreement or agreement.get("passed") is not True:
