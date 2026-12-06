@@ -123,10 +123,8 @@ def fingerprint(result):
     }
 
 
-def sample(model, arm):
-    """Measure the first nominal call, then a warm call after that single warmup."""
-    if model not in MODELS or arm not in ARMS:
-        raise ValueError("Unknown panel entry")
+def problem_for(model):
+    """Resolve the fixed corpus input."""
     problem = (
         petab.testsuite_problem(petab.testsuite_path(), model)
         if model.startswith("sbml/")
@@ -134,12 +132,55 @@ def sample(model, arm):
     )
     if problem.yaml_file is None:
         raise ValueError(problem.error)
-    start = time.perf_counter_ns()
-    read = core.read_problem(problem.yaml_file, problem.settings, backend="native-c")
-    read_ns = time.perf_counter_ns() - start
+    return problem
+
+
+def request_evidence(problem, read):
+    """Fingerprint actual nominal requests using the native solver's JSON representation."""
+    requests = read.requests()
     provenance = read.model_provenance
     if not provenance or any(m["backend"] != "native-c" for m in provenance.values()):
         raise ValueError("Expected verified native C for every model")
+    return {
+        "corpus_commit": problem.version,
+        "nominal_requests_sha256": hashlib.sha256(
+            json.dumps(requests, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest(),
+        "yaml_sha256": hashlib.sha256(problem.yaml_file.read_bytes()).hexdigest(),
+        "solver_tolerances": [
+            {
+                "relative": r["settings"]["relative_tolerance"],
+                "absolute": r["settings"]["absolute_tolerance"],
+            }
+            for r in requests
+        ],
+        "simulations": read.n_simulations,
+        "libraries": {
+            k: v["native_c"]["library_sha256"] for k, v in provenance.items()
+        },
+    }
+
+
+def preflight():
+    """Serialize every real panel request before the first timed subprocess."""
+    evidence = {}
+    for model in MODELS:
+        problem = problem_for(model)
+        read = core.read_problem(
+            problem.yaml_file, problem.settings, backend="native-c"
+        )
+        evidence[model] = request_evidence(problem, read)
+    return json.dumps(evidence, allow_nan=False, sort_keys=True, indent=2)
+
+
+def sample(model, arm):
+    """Measure the first nominal call, then a warm call after that single warmup."""
+    if model not in MODELS or arm not in ARMS:
+        raise ValueError("Unknown panel entry")
+    problem = problem_for(model)
+    start = time.perf_counter_ns()
+    read = core.read_problem(problem.yaml_file, problem.settings, backend="native-c")
+    read_ns = time.perf_counter_ns() - start
     start = time.perf_counter_ns()
     curves = []
     if arm == "numeric":
@@ -155,21 +196,7 @@ def sample(model, arm):
         "warm": observed(read, arm, curves),
         "read_problem_ns": read_ns,
         "projection_setup_ns": setup_ns,
-        "request": {
-            "corpus_commit": problem.version,
-            "nominal_requests_sha256": hashlib.sha256(
-                json.dumps(
-                    read.requests(), sort_keys=True, separators=(",", ":")
-                ).encode()
-            ).hexdigest(),
-            "yaml_sha256": hashlib.sha256(problem.yaml_file.read_bytes()).hexdigest(),
-            "rtol": problem.settings.relative_tolerance,
-            "atol": problem.settings.absolute_tolerance,
-            "simulations": read.n_simulations,
-            "libraries": {
-                k: v["native_c"]["library_sha256"] for k, v in provenance.items()
-            },
-        },
+        "request": request_evidence(problem, read),
     }
 
 
@@ -228,6 +255,9 @@ def profile(directory):
         "cpu": allowed[0],
     }
     (directory / "environment.json").write_text(json.dumps(metadata, indent=2))
+    checked = preflight()
+    (directory / "requests.json").write_text(checked)
+    requests = json.loads(checked)
     records = []
     for block in range(BLOCKS):
         for index, model in enumerate(MODELS):
@@ -241,6 +271,10 @@ def profile(directory):
                     )
                 )
                 path.write_text(json.dumps(row, indent=2))
+                if samples[arm]["request"] != requests[model]:
+                    raise ValueError(
+                        f"Child request differs from preflight for {model}"
+                    )
             records.append(row)
     (directory / "summary.json").write_text(json.dumps(analyze(records), indent=2))
 
