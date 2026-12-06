@@ -24,7 +24,7 @@ on:
       scope:
         description: Measurements to run
         type: choice
-        options: [full, biomodels-python, runner-smoke, native-profile, native-fixtures]
+        options: [full, biomodels-python, petab-python, runner-smoke, native-profile, native-fixtures]
         default: full
       released-comparison:
         description: Compare released Core and OpenCOR only (native-profile)
@@ -39,7 +39,7 @@ on:
         type: boolean
         default: false
       base-run:
-        description: Published full corpora run ID supplying unchanged measurements for biomodels-python
+        description: Published full corpora run ID supplying unchanged measurements for a scoped refresh
         type: string
       input-cache-key:
         description: Optional exact trusted corpora cache key for biomodels-python
@@ -113,7 +113,16 @@ jobs:
           echo "::error::candidate-comparison requires native-profile without jacobian-comparison"
           exit 1
         fi
-        if [[ "$SCOPE" == biomodels-python ]]; then
+        if [[ "$SCOPE" == petab-python ]]; then
+          [[ "$BASE_RUN" == 47606099410 && -z "$PRIOR_KEY" ]] || { echo "::error::Select the reviewed full run and its input artifact"; exit 1; }
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$BASE_RUN"
+          for entry in run jobs artifacts; do
+            url="$api"
+            if [[ "$entry" != run ]]; then url="$api/$entry?per_page=100"; fi
+            curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" "$url" > "$RUNNER_TEMP/$entry.json"
+          done
+          python3 scripts/benchmark/runner/check-petab-base.py "$RUNNER_TEMP"/{run,jobs,artifacts}.json
+        elif [[ "$SCOPE" == biomodels-python ]]; then
           [[ "$BASE_RUN" =~ ^[0-9]+$ ]] || { echo "::error::Provide a numeric base-run"; exit 1; }
           [[ -z "$PRIOR_KEY" || "$PRIOR_KEY" =~ ^corpora-(biomodels-)?[0-9a-f]{64}$ ]] || { echo "::error::Invalid exact input-cache-key"; exit 1; }
           curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" \
@@ -126,13 +135,13 @@ jobs:
         fi
         echo "valid=true" >> "$GITHUB_OUTPUT"
     - name: Set up uv and python
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
         cache-suffix: corpora-base
     - name: Resolve the newest versions
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
       env:
         SBMLSIM_SHA: ${{ steps.source.outputs.sha }}
       # the versions of the corpus jobs, whose sbmlsim converts the PEtab
@@ -142,11 +151,11 @@ jobs:
         uv lock --upgrade
         uv sync --extra dev
     - name: The key of the corpora
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
       id: key
       run: echo "key=corpora-${{ inputs.scope == 'biomodels-python' && 'biomodels-' || '' }}${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels*.json') }}" >> "$GITHUB_OUTPUT"
     - name: Restore the corpora
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
       id: restore
       uses: actions/cache/restore@v4
       with:
@@ -161,7 +170,7 @@ jobs:
         key: ${{ inputs.input-cache-key }}
         fail-on-cache-miss: true
     - name: Download the corpora
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
       id: download
       run: uv run --no-sync python -m sbmlsim_compare fetch ${{ inputs.scope == 'biomodels-python' && 'biomodels' || 'sbml-testsuite petab-testsuite petab-benchmark biomodels' }}
     - name: Save the corpora
@@ -177,12 +186,12 @@ jobs:
         path: ~/.cache/sbmlsim-compare
         key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}
     - name: Pack the fetched inputs for the private runner slots
-      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && steps.validate.outputs.valid == 'true' }}
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' && steps.validate.outputs.valid == 'true' }}
       run: |
         mkdir -p ~/.cache/sbmlsim-compare
         tar --zstd -cf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C ~/.cache/sbmlsim-compare .
     - name: Share the inputs of this run
-      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && steps.validate.outputs.valid == 'true' }}
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' && steps.validate.outputs.valid == 'true' }}
       uses: actions/upload-artifact@v7
       with:
         name: corpora-inputs
@@ -192,10 +201,13 @@ jobs:
         retention-days: 1
 
   corpus:
+    permissions:
+      contents: read
+      actions: read
     name: ${{ matrix.corpus }} (${{ matrix.name }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     needs: fetch
     # also after a fetch which failed: a job downloads what the cache lacks
-    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && ((inputs.scope != 'biomodels-python' && inputs.scope != 'petab-python') || needs.fetch.result == 'success') }}
     runs-on: hu-gpu-corpora
     # a full run of AMICI on the SBML Test Suite compiles about 1100 models
     # from cold, about an hour on four cores of a workstation; the AMICI rows
@@ -230,10 +242,12 @@ jobs:
         uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_SHA}"
         uv lock --upgrade
         uv sync ${{ matrix.extras || '--extra dev --extra amici' }}
-    - name: Download the inputs from this workflow run
+    - name: Download the immutable corpus inputs
       if: ${{ inputs.scope != 'runner-smoke' }}
       uses: actions/download-artifact@v8
       with:
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.scope == 'petab-python' && inputs.base-run || github.run_id }}
         name: corpora-inputs
         path: ${{ runner.temp }}
     - name: Unpack the inputs in the job directory
@@ -330,7 +344,7 @@ jobs:
     # also after a shard which failed, whose missing entries this job names
     name: biomodels (amici, every shard)
     needs: corpus
-    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && needs.corpus.result != 'skipped' }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' && needs.corpus.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -355,7 +369,7 @@ jobs:
   native:
     name: native (${{ matrix.corpus }})
     needs: fetch
-    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'biomodels-python' }}
+    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'biomodels-python' && inputs.scope != 'petab-python' }}
     permissions:
       contents: read
       actions: read
@@ -527,7 +541,7 @@ jobs:
     # failed, as long as the run was not cancelled
     name: publish
     needs: [corpus, native, fetch]
-    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'petab-python' || needs.corpus.result == 'success') && ((inputs.scope != 'biomodels-python' && inputs.scope != 'petab-python') || needs.fetch.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # one publication of the branch `results` at a time, with the one of the benchmark
@@ -556,12 +570,12 @@ jobs:
         pattern: measurements-*
         path: artifacts
     - name: Download unchanged measurements from the full run
-      if: ${{ inputs.scope == 'biomodels-python' }}
+      if: ${{ inputs.scope == 'biomodels-python' || inputs.scope == 'petab-python' }}
       uses: actions/download-artifact@v8
       with:
         github-token: ${{ github.token }}
         run-id: ${{ inputs.base-run }}
-        pattern: measurements-!(biomodels-*)
+        pattern: ${{ inputs.scope == 'petab-python' && 'measurements-!(petab-*)' || 'measurements-!(biomodels-*)' }}
         path: reused
     - name: Check out the published results
       # the token of the job reaches git through the configuration of this
@@ -575,6 +589,7 @@ jobs:
       env:
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         TRIGGER: ${{ github.event_name }}
+        SCOPE: ${{ inputs.scope }}
         BASE_RUN: ${{ inputs.base-run }}
       # the measurements of the jobs of the core, roadrunner and COPASI first,
       # so a model the core measured in two jobs is published from the job its
@@ -606,13 +621,19 @@ jobs:
                        "native-benchmark","native-dosing","native-complex-models","native-biomodels"]
                       - [.datasets[].id]) == [])
             | .commit' "${base[0]}/run.json")
-          # No previous BioModels Python file may fill a hole in the fresh run.
-          if compgen -G 'reused/measurements-biomodels-*' >/dev/null; then
-            echo "::error::Received superseded BioModels Python artifacts"
+          prefix=biomodels
+          refreshed="BioModels Python"
+          if [[ "$SCOPE" == petab-python ]]; then
+            prefix=petab
+            refreshed="PEtab testsuite and benchmark Python"
+            [[ "$base_commit" == eb5bb97891ae243839ebfe9a090fa17988f5483e ]]
+          fi
+          if compgen -G "reused/measurements-$prefix-*" >/dev/null; then
+            echo "::error::Received superseded Python artifacts"
             exit 1
           fi
           inputs+=(reused/measurements-*-core-roadrunner-copasi reused/measurements-*)
-          inputs+=(--require-coverage "${base[0]}" --timings-note "BioModels Python was measured in this run. All other measurements were reused from $base_url (commit $base_commit).")
+          inputs+=(--require-coverage "${base[0]}" --timings-note "$refreshed was measured in this run. All other measurements were reused from $base_url (commit $base_commit).")
         fi
         uv run --no-sync python -m sbmlsim_compare publish "${inputs[@]}" \
           --out published --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA" \

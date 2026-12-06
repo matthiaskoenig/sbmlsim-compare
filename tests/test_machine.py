@@ -326,6 +326,9 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
 
     full = selection("full")
     assert len(full) == 22
+    assert selection("petab-python") == [
+        r for r in full if r["corpus"].startswith("petab-")
+    ]
     bio = selection("biomodels-python")
     assert bio == [r for r in full if r["corpus"] == "biomodels"]
     assert {r["shard"] for r in bio if r["name"] == "amici"} == {
@@ -502,3 +505,81 @@ def test_fixture_provenance_checks_complete_pairs_and_records_both_locks(
     (tmp_path / "check.json").write_text(json.dumps(check))
     failed = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert failed.returncode and "four matched" in failed.stderr
+
+
+def test_petab_refresh_refuses_incomplete_or_replaced_base() -> None:
+    import runpy
+
+    module = runpy.run_path(str(HOOK.with_name("check-petab-base.py")))
+    check = module["check"]
+    run = {
+        "id": module["BASE_RUN"],
+        "head_sha": module["BASE_SHA"],
+        "head_branch": "develop",
+        "event": "workflow_dispatch",
+        "path": ".github/workflows/corpora.yml",
+        "status": "completed",
+        "conclusion": "failure",
+        "run_attempt": 1,
+        "head_repository": {"full_name": module["BASE_REPOSITORY"]},
+    }
+    jobs: list[dict] = [
+        {"name": name, "conclusion": "success"} for name in ("fetch", "publish")
+    ]
+    for name, step in module["DIFFERENCES"].items():
+        jobs.append(
+            {
+                "name": name,
+                "conclusion": "failure",
+                "steps": [
+                    {"name": step, "conclusion": "failure"},
+                    {"name": "Run the corpus", "conclusion": "success"},
+                    {"name": "Upload the measurements", "conclusion": "success"},
+                ],
+            }
+        )
+    full = json.loads(
+        subprocess.check_output(
+            [sys.executable, HOOK.with_name("corpus-matrix.py"), "full"]
+        )
+    )
+    names = ["corpora-inputs"] + [
+        f"measurements-{row['corpus']}-{row['name'].replace(' ', '-')}"
+        + (f"-{row['part']}" if "part" in row else "")
+        for row in full
+    ]
+    names += [
+        f"measurements-native-{corpus}"
+        for corpus in ("benchmark", "dosing", "complex-models", "biomodels")
+    ]
+    artifacts = [
+        {
+            "name": name,
+            "size_in_bytes": 1,
+            "expired": False,
+            "digest": "sha256:" + module["REVIEWED_DIGESTS"].get(name, "f" * 64),
+        }
+        for name in names
+    ]
+    check(run, jobs, artifacts)
+    with pytest.raises(ValueError, match="Unrecognized"):
+        check({**run, "head_sha": "0" * 40}, jobs, artifacts)
+    with pytest.raises(ValueError, match="publication"):
+        check(run, jobs[1:], artifacts)
+    with pytest.raises(ValueError, match="Missing immutable"):
+        check(run, jobs, artifacts[:-1])
+    with pytest.raises(ValueError, match="replaced"):
+        check(
+            run,
+            jobs,
+            [{**artifacts[0], "digest": "sha256:" + "0" * 64}, *artifacts[1:]],
+        )
+    with pytest.raises(ValueError, match="Incomplete"):
+        check(
+            run,
+            [*jobs, {"name": "native (biomodels)", "conclusion": "timed_out"}],
+            artifacts,
+        )
+    jobs[-2]["steps"][-1]["conclusion"] = "failure"
+    with pytest.raises(ValueError, match="Missing complete"):
+        check(run, jobs, artifacts)
