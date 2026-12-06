@@ -903,6 +903,26 @@ def test_the_page_gets_the_tables_of_the_measurements_between_its_markers(
         engine_benchmark.write_page(result, page)
 
 
+def test_archived_failed_agreement_excludes_even_small_recorded_errors(
+    measured: BenchmarkResult,
+) -> None:
+    documents = engine_benchmark.measurements(measured)
+    peer = next(
+        d
+        for d in documents
+        if d["engine"]["name"] == "roadrunner" and d["agreement"]["core"]
+    )
+    check = peer["agreement"]["core"]
+    check.update(passed=False, max_rel=0.0, max_abs=0.0, missing=["unavailable output"])
+    result = result_from_measurements(documents)
+    model = peer["model"]["id"]
+    row = result.rows[model, Engine.ROADRUNNER]
+    assert row.simulate_s is not None
+    assert row.max_relative_difference == 0.0
+    mean = engine_benchmark.relative_means(result, "simulate_s").get(Engine.ROADRUNNER)
+    assert mean is None or model not in mean.models
+
+
 def test_any_model_of_a_corpus_is_measured_by_the_method_of_the_benchmark() -> None:
     """A model which is no model of `MODELS` is measured and written as a model of its corpus."""
     from sbmlsim.resources import DEMO_SBML

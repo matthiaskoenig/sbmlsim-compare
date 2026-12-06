@@ -43,6 +43,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
+from sbmlsim_compare import measurement as m
 from sbmlsim_compare.benchmark import (
     FIGURE_FONTS,
     FIGURE_WIDTH,
@@ -134,6 +135,8 @@ class Pair:
         proven: whether the native path agreed with the Python path by the
             native rule, the same build bit for bit: only then do the two
             paths measure the same work.
+        comparable_to_core: whether the native result also passed its cross-engine
+            accuracy check and any applicable timed physical-weight check.
     """
 
     model: str
@@ -142,6 +145,7 @@ class Pair:
     python: dict[str, float]
     native: dict[str, float]
     proven: bool
+    comparable_to_core: bool = False
 
     def times(self, phase: str) -> tuple[float, float] | None:
         """Get the native and the Python time of a phase, `None` when a path lacks it."""
@@ -221,6 +225,16 @@ def pairs(documents: Iterable[Mapping[str, Any]], corpus: str = CORPUS) -> list[
                     python=_medians(python),
                     native=_medians(native),
                     proven=_proven(native),
+                    comparable_to_core=m.strict_core_passed(
+                        (native.get("agreement") or {}).get("core")
+                    )
+                    and (
+                        engine != "opencor"
+                        or m.timed_weights_equivalent(
+                            native["simulation"].get("absolute_tolerances")
+                        )
+                        is True
+                    ),
                 )
             )
     return result
@@ -287,7 +301,12 @@ def relative_to_core(
     for pair in found:
         times = pair.times(phase)
         base = reference.get(pair.model)
-        if times is None or base is None or not pair.proven:
+        if (
+            times is None
+            or base is None
+            or not pair.proven
+            or (pair.engine != "core" and not pair.comparable_to_core)
+        ):
             continue
         result[pair.model, pair.engine, pair.native_path] = times[0] / base
         result[pair.model, pair.engine, "python"] = times[1] / base
@@ -542,6 +561,8 @@ def markdown(found: Sequence[Pair]) -> str:
         *_overhead_table(found, "simulate", "Simulate: Python ÷ native"),
         *_overhead_table(found, "load", "Load: Python ÷ native"),
         "### Relative to sbmlsim-core native",
+        "",
+        "Cross-engine ratios require a passing native comparison with sbmlsim-core. OpenCOR also requires equivalent timed physical tolerance weights.",
         "",
         "| model | engine | path | simulate | load |",
         "|---|---|---|---:|---:|",

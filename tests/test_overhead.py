@@ -40,7 +40,16 @@ def _document(
             phase: {"median": value}
             for phase, value in TIMES[model, engine, path].items()
         },
-        "agreement": {"core": None, "python": agreement},
+        "agreement": {
+            "core": {
+                "passed": True,
+                "criterion": {"kind": "scaled", "relative": 2.7e-7, "absolute": 1e-12},
+                "max_rel": 0.0,
+            }
+            if path != "python" and engine != "core"
+            else None,
+            "python": agreement,
+        },
     }
 
 
@@ -171,3 +180,25 @@ def test_the_page_of_the_benchmark_has_the_markers_of_the_native_paths() -> None
     page = Path(__file__).resolve().parents[1] / "docs" / "benchmarks.md"
     text = page.read_text(encoding="utf-8")
     assert text.index(overhead.START) < text.index(overhead.END)
+
+
+@pytest.mark.parametrize(
+    "cross",
+    [
+        None,
+        {"passed": False, "max_rel": 3.5061298246343095e-7},
+        {"passed": True, "criterion": {"kind": "native"}, "max_rel": 0.0},
+    ],
+)
+def test_own_path_overhead_remains_available_when_core_agreement_is_unproven(
+    cross: dict[str, Any] | None,
+) -> None:
+    docs = _documents()
+    for doc in docs:
+        if doc["engine"]["name"] == "amici" and doc["path"] == "cpp":
+            doc["agreement"]["core"] = cross
+    found = overhead.pairs(docs)
+    assert overhead.means(found)["amici", "simulate"].ratio == 2.0
+    ratios = overhead.relative_to_core(found, "simulate")
+    assert ("demo", "amici", "cpp") not in ratios
+    assert ("demo", "amici", "python") not in ratios

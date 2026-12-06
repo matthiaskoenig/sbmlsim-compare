@@ -314,7 +314,7 @@ TIGHT: Final[IntegratorSettings] = {
 
 #: the absolute tolerance of `TIGHT`, which the difference of a column which
 #: is zero in the core must not exceed, see `measurement.scaled_passed`
-TIGHT_ABSOLUTE_TOLERANCE: Final[float] = 1e-12
+TIGHT_ABSOLUTE_TOLERANCE: Final[float] = m.AGREEMENT_ATOL
 
 #: the distribution of an engine, whose version the measurement records
 DISTRIBUTIONS: Final[dict[Engine, str]] = {
@@ -671,6 +671,8 @@ class BenchmarkRow:
     note: str | None = None
     absolute_tolerances: dict[str, list[dict[str, Any]]] | None = None
     native_model: dict[str, Any] | None = None
+    # An archived comparison can fail even with small errors (e.g. missing outputs).
+    agreement_passed: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -1138,6 +1140,31 @@ def relative(value: Measurement | None, reference: Measurement | None) -> float 
     return value.median / reference.median
 
 
+def _row_relative(
+    engine: Engine, row: BenchmarkRow, reference: BenchmarkRow, field: str
+) -> float | None:
+    """Compare measured times only when the two engines produced compatible results."""
+    if row.note is not None or reference.note is not None:
+        return None
+    if engine is not REFERENCE_RATIO:
+        if row.agreement_passed is False or (
+            row.max_relative_difference is None and row.max_absolute_difference is None
+        ):
+            return None
+        if not m.scaled_passed(
+            row.max_relative_difference,
+            row.max_absolute_difference,
+            TIGHT_ABSOLUTE_TOLERANCE,
+        ):
+            return None
+        if (
+            engine is Engine.OPENCOR
+            and m.timed_weights_equivalent(row.absolute_tolerances) is not True
+        ):
+            return None
+    return relative(getattr(row, field), getattr(reference, field))
+
+
 def geometric_mean(values: Sequence[float]) -> float:
     """The geometric mean of ratios, the mean which ratios are averaged with.
 
@@ -1200,7 +1227,7 @@ def relative_means(result: BenchmarkResult, field: str) -> dict[Engine, Relative
         reference = result.rows.get((name, REFERENCE_RATIO))
         if reference is None:
             continue
-        ratio = relative(getattr(row, field), getattr(reference, field))
+        ratio = _row_relative(engine, row, reference, field)
         if ratio is not None:
             ratios.setdefault(engine, []).append((name, ratio))
     return {
@@ -1255,7 +1282,7 @@ def _ratio_table(result: BenchmarkResult) -> list[str]:
                 name,
                 engine_label(engine),
                 *(
-                    _ratio(relative(getattr(row, field), getattr(reference, field)))
+                    _ratio(_row_relative(engine, row, reference, field))
                     for field, _column in RATIO_MEASURES
                 ),
             ]
@@ -1745,11 +1772,11 @@ def _model_figure(
         if reference is None:
             continue
         ratios = {
-            engine: relative(
-                getattr(
-                    result.rows.get((model, engine), BenchmarkRow()), measure.field
-                ),
-                getattr(reference, measure.field),
+            engine: _row_relative(
+                engine,
+                result.rows.get((model, engine), BenchmarkRow()),
+                reference,
+                measure.field,
             )
             for engine in engines
         }
@@ -1980,7 +2007,8 @@ def measurements(
                         "absolute": atol,
                         "relative": m.AGREEMENT_RTOL,
                     },
-                    "passed": m.scaled_passed(relative, absolute, atol),
+                    "passed": row.agreement_passed is not False
+                    and m.scaled_passed(relative, absolute, atol),
                 }
             values_of_row = dict(values)
             if engine is REFERENCE:
@@ -2103,6 +2131,7 @@ def result_from_measurements(
             agreement_core = document["agreement"].get("core") or {}
             rows[name, engine] = BenchmarkRow(
                 absolute_tolerances=document["simulation"].get("absolute_tolerances"),
+                agreement_passed=m.strict_core_passed(agreement_core),
                 load_s=timed(document, "load"),
                 compile_s=timed(document, "compile"),
                 native_model=document["environment"].get("native_model"),
@@ -3011,7 +3040,7 @@ def _legend(result: BenchmarkResult) -> list[str]:
         "median of its timed calls: a round which was slow because the "
         "machine was doing something else moves a mean and not a median, "
         "which is why the tables report medians and no deviation.",
-        f"- The table relative to {engine_label(REFERENCE_RATIO)} is the "
+        f"- Comparisons require passing agreement with {engine_label(REFERENCE_RATIO)}. OpenCOR also requires equivalent timed physical tolerance weights. The table relative to {engine_label(REFERENCE_RATIO)} is the "
         f"median of an engine divided by the median of "
         f"{engine_label(REFERENCE_RATIO)} on the same model and measure, so "
         f"{engine_label(REFERENCE_RATIO)} is exactly 1, a number above it is "

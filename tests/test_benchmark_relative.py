@@ -52,11 +52,17 @@ def _three_models() -> BenchmarkResult:
     return _result(
         {
             ("a", Engine.CORE): BenchmarkRow(simulate_s=_m(0.003)),
-            ("a", Engine.ROADRUNNER): BenchmarkRow(simulate_s=_m(0.006)),
+            ("a", Engine.ROADRUNNER): BenchmarkRow(
+                max_relative_difference=0.0, simulate_s=_m(0.006)
+            ),
             ("b", Engine.CORE): BenchmarkRow(simulate_s=_m(0.7)),
-            ("b", Engine.ROADRUNNER): BenchmarkRow(simulate_s=_m(0.35)),
+            ("b", Engine.ROADRUNNER): BenchmarkRow(
+                max_relative_difference=0.0, simulate_s=_m(0.35)
+            ),
             # no time of the core: left out of every relative value and mean
-            ("c", Engine.ROADRUNNER): BenchmarkRow(simulate_s=_m(9.0)),
+            ("c", Engine.ROADRUNNER): BenchmarkRow(
+                max_relative_difference=0.0, simulate_s=_m(9.0)
+            ),
         }
     )
 
@@ -151,8 +157,67 @@ def test_one_model_with_the_core_has_no_figure_of_means(tmp_path: Path) -> None:
     result = _result(
         {
             ("a", Engine.CORE): BenchmarkRow(simulate_s=_m(0.003)),
-            ("a", Engine.ROADRUNNER): BenchmarkRow(simulate_s=_m(0.006)),
+            ("a", Engine.ROADRUNNER): BenchmarkRow(
+                max_relative_difference=0.0, simulate_s=_m(0.006)
+            ),
         }
     )
     figure(result, tmp_path / "engines.svg")
     assert sorted(p.name for p in tmp_path.iterdir()) == ["engines-a.svg"]
+
+
+@pytest.mark.parametrize(
+    "difference,note",
+    [(3.5061298246343095e-7, None), (None, None), (0.0, "unsupported")],
+)
+def test_failed_unknown_and_refused_rows_retain_times_but_no_ratio(
+    difference: float | None, note: str | None
+) -> None:
+    result = _result(
+        {
+            ("0925", Engine.CORE): BenchmarkRow(simulate_s=_m(0.003)),
+            ("0925", Engine.AMICI): BenchmarkRow(
+                simulate_s=_m(0.018), max_relative_difference=difference, note=note
+            ),
+        }
+    )
+    text = markdown(result)
+    assert "| 0925 | AMICI | 18 |" in text
+    assert "| 0925 | AMICI |  |  |  |  |" in text
+    assert Engine.AMICI not in relative_means(result, "simulate_s")
+
+
+def test_only_the_raw_panel_draws_a_failed_peer(tmp_path: Path) -> None:
+    result = _result(
+        {
+            ("0925", Engine.CORE): BenchmarkRow(simulate_s=_m(0.003)),
+            ("0925", Engine.AMICI): BenchmarkRow(
+                simulate_s=_m(0.018), max_relative_difference=3.5061298246343095e-7
+            ),
+        }
+    )
+    path = tmp_path / "engine.svg"
+    figure(result, path)
+    svg = figure_paths(path, ["0925"])[0].read_text()
+    assert svg.count("<circle ") == 3  # Two raw timings and the Core self-ratio.
+
+
+@pytest.mark.parametrize(
+    "equivalent,qualified", [(True, True), (False, False), (None, False)]
+)
+def test_opencor_needs_equivalent_timed_weights(
+    equivalent: bool | None, qualified: bool
+) -> None:
+    result = _result(
+        {
+            ("a", Engine.CORE): BenchmarkRow(simulate_s=_m(0.003)),
+            ("a", Engine.OPENCOR): BenchmarkRow(
+                simulate_s=_m(0.002),
+                max_absolute_difference=0.0,
+                absolute_tolerances={
+                    "timed": [{"weights": {"equivalent": equivalent}}]
+                },
+            ),
+        }
+    )
+    assert (Engine.OPENCOR in relative_means(result, "simulate_s")) is qualified

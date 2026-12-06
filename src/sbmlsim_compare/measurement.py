@@ -96,6 +96,8 @@ SOURCES_VARIABLE: Final = "SBMLSIM_COMPARE_SOURCES"
 #: at atol 1e-12 and rtol 1e-10: the agreement of the engines on the packaged
 #: models of sbmlsim (docs/benchmarks.md)
 AGREEMENT_RTOL = 2.7e-7
+#: Absolute error limit for columns identically zero at strict benchmark settings.
+AGREEMENT_ATOL = 1e-12
 
 
 @functools.cache
@@ -631,6 +633,33 @@ def scaled_passed(
     """
     return (max_rel is None or max_rel <= relative) and (
         max_abs is None or max_abs <= absolute
+    )
+
+
+def timed_weights_equivalent(reports: Mapping[str, Any] | None) -> bool | None:
+    """Get the physical equivalence of OpenCOR weights for all timed integrations."""
+    weights = (report["weights"] for report in (reports or {}).get("timed", []))
+    values = [w.get("equivalent") for w in weights if not w.get("initial_sample")]
+    if any(v is False for v in values):
+        return False
+    return True if values and all(v is True for v in values) else None
+
+
+def strict_core_passed(agreement: Mapping[str, Any] | None) -> bool:
+    """Check that the recorded comparison passed the benchmark's scaled criterion."""
+    if not agreement or agreement.get("passed") is not True:
+        return False
+    criterion = agreement.get("criterion") or {}
+    return (
+        criterion.get("kind") == "scaled"
+        and criterion.get("relative") == AGREEMENT_RTOL
+        and criterion.get("absolute") == AGREEMENT_ATOL
+        and (
+            agreement.get("max_rel") is not None or agreement.get("max_abs") is not None
+        )
+        and scaled_passed(
+            agreement.get("max_rel"), agreement.get("max_abs"), AGREEMENT_ATOL
+        )
     )
 
 
