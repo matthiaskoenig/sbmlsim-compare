@@ -12,7 +12,10 @@ checks the reviewed producer revision, completed measurement uploads, the
 individual baseline-report failures, successful publication and the artifact
 inventory. A cancelled, partial or expired base cannot be reused.
 
-Both fresh PEtab datasets must complete successfully. The publisher excludes
+The primary PEtab benchmark job runs the paired numeric and DataFrame client
+controls after its corpus measurements. It uploads those results separately
+as `petab-client-profile`. Both fresh datasets and the control must complete
+successfully. The publisher excludes
 all superseded PEtab artifacts and checks original keys and core library
 versions before combining the new measurements with the unchanged raw
 artifacts from every other corpus and native path. The publication records

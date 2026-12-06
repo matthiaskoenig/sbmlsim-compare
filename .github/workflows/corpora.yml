@@ -291,6 +291,17 @@ jobs:
           cat "$group/memory.events" >> results/memory.txt
         fi
         exit $status
+    - name: Compare PEtab numeric and DataFrame clients
+      if: ${{ inputs.scope == 'petab-python' && matrix.corpus == 'petab-benchmark' && matrix.name == 'core roadrunner copasi' }}
+      timeout-minutes: 45
+      run: uv run --no-sync python scripts/benchmark/petab-client-profile.py "$RUNNER_TEMP/petab-client-profile"
+    - name: Upload the PEtab client controls
+      if: ${{ always() && inputs.scope == 'petab-python' && matrix.corpus == 'petab-benchmark' && matrix.name == 'core roadrunner copasi' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: petab-client-profile
+        path: ${{ runner.temp }}/petab-client-profile
+        if-no-files-found: error
     - name: Save the compiled models of AMICI
       # also for a job which failed, e.g. on a difference of its baselines, so
       # the next run does not compile them again
