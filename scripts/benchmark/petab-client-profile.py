@@ -9,12 +9,14 @@ import struct
 import subprocess
 import sys
 import time
+import tomllib
 from importlib.metadata import version
 from pathlib import Path
 
 from sbmlsim.fit.petab_v2 import core
 
 from sbmlsim_compare.corpora import petab
+from sbmlsim_compare.corpora.petab import Evaluation, _ids
 
 MODELS = (
     "sbml/0001",
@@ -30,7 +32,11 @@ MODELS = (
 ARMS = ("table", "numeric")
 PHASES = ("first", "warm")
 BASE = "eb5bb97891ae243839ebfe9a090fa17988f5483e"
-LOCK = "cc5a8dcae2d01c7094f3688d9e8a901081eba0d18ff1fbff5386b28776ee7a06"
+BASE_FUNCTION_SHA256 = (
+    "0a6df0f2ee0a173a4e8bab135f149aeb5a0b5e2ba9a87b0f3cf641864e03caad"
+)
+BASE_NOMINAL_SHA256 = "1ec675e1d4846503cb930eea694c097fb26c42f7b0fb9f5f9a9b1bdc0ded0d75"
+MAIN_SHA = "82190f95d81776c7b77557f94e1278e8cf767924"
 BLOCKS = 12
 
 
@@ -48,37 +54,58 @@ def guard() -> None:
         r"hu-gpu-corpora-[0-7]", os.getenv("RUNNER_NAME", "")
     ):
         raise RuntimeError("Run only on the trusted HU corpus slot")
-    if (
-        version("sbmlsim-core") != "0.70.2"
-        or version("sbmlsim") != "0.70.0"
-        or hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest() != LOCK
+    verify_environment(Path("uv.lock"))
+
+
+def verify_environment(path):
+    """Check actual installed versions and the trusted sources in this job's resolved lock."""
+    packages = {p["name"]: p for p in tomllib.loads(path.read_text())["package"]}
+    main = packages["sbmlsim"]
+    native = packages["sbmlsim-core"]
+    source = f"https://github.com/matthiaskoenig/sbmlsim?rev={MAIN_SHA}#{MAIN_SHA}"
+    if not (
+        main["version"] == version("sbmlsim") == "0.70.0"
+        and main["source"] == {"git": source}
+        and native["version"] == version("sbmlsim-core") == "0.70.2"
+        and native["source"] == {"registry": "https://pypi.org/simple"}
     ):
         raise ValueError("Unexpected released PEtab environment")
 
 
+def baseline_nominal(read, builds, load):
+    """Frozen nominal portion of evaluate_core at BASE, including its original timer."""
+    started = time.perf_counter()
+    evaluation = core.evaluate(read)
+    simulate = time.perf_counter() - started
+    if evaluation.failures:
+        raise ValueError("; ".join(evaluation.failures))
+    table = evaluation.simulations
+    return Evaluation(
+        simulations=table["simulation"].to_numpy(dtype=float),
+        curves=list(
+            zip(_ids(table, "observableId"), _ids(table, "experimentId"), strict=True)
+        ),
+        llh=float(evaluation.llh),
+        chi2=float(evaluation.chi2),
+        native_models=builds,
+        timings={"load": load, "simulate": simulate},
+    )
+
+
 def observed(read, arm, curves):
-    """Materialize the same values through the frozen eb5 client or the production client."""
+    """Use each corpus client's own timer. Project and hash the returned values afterward."""
     if arm == "numeric":
         result = petab._nominal_numeric(read, curves, {}, 0.0)
-        return result.simulations, result.curves, result.llh, result.chi2
-    if arm != "table":
+    elif arm == "table":
+        result = baseline_nominal(read, {}, 0.0)
+    else:
         raise ValueError(arm)
-    result = core.evaluate(read)
-    if result.failures:
-        raise ValueError("; ".join(result.failures))
-    table = result.simulations
-    return (
-        table["simulation"].to_numpy(dtype=float),
-        list(
-            zip(
-                petab._ids(table, "observableId"),
-                petab._ids(table, "experimentId"),
-                strict=True,
-            )
+    return {
+        "elapsed_ns": round(result.timings["simulate"] * 1e9),
+        "output": fingerprint(
+            (result.simulations, result.curves, result.llh, result.chi2)
         ),
-        result.llh,
-        result.chi2,
-    )
+    }
 
 
 def fingerprint(result):
@@ -107,7 +134,9 @@ def sample(model, arm):
     )
     if problem.yaml_file is None:
         raise ValueError(problem.error)
+    start = time.perf_counter_ns()
     read = core.read_problem(problem.yaml_file, problem.settings, backend="native-c")
+    read_ns = time.perf_counter_ns() - start
     provenance = read.model_provenance
     if not provenance or any(m["backend"] != "native-c" for m in provenance.values()):
         raise ValueError("Expected verified native C for every model")
@@ -120,16 +149,11 @@ def sample(model, arm):
         )
     setup_ns = time.perf_counter_ns() - start
 
-    def measure():
-        start = time.perf_counter_ns()
-        output = observed(read, arm, curves)
-        elapsed = time.perf_counter_ns() - start
-        return {"elapsed_ns": elapsed, "output": fingerprint(output)}
-
-    first = measure()
+    first = observed(read, arm, curves)
     return {
         "first": first,
-        "warm": measure(),
+        "warm": observed(read, arm, curves),
+        "read_problem_ns": read_ns,
         "projection_setup_ns": setup_ns,
         "request": {
             "corpus_commit": problem.version,
@@ -194,7 +218,13 @@ def profile(directory):
         "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
         "core": version("sbmlsim-core"),
         "sbmlsim": version("sbmlsim"),
-        "lock": LOCK,
+        "lock_sha256": hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
+        "baseline_evaluate_core_sha256": BASE_FUNCTION_SHA256,
+        "baseline_nominal_source_sha256": BASE_NOMINAL_SHA256,
+        "simulation_timer": {
+            "table": "core.evaluate(read)",
+            "numeric": "read.evaluate(simulation_table=False)",
+        },
         "cpu": allowed[0],
     }
     (directory / "environment.json").write_text(json.dumps(metadata, indent=2))

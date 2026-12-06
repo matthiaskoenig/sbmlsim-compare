@@ -58,3 +58,38 @@ def test_timing_entry_point_requires_hu(monkeypatch):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     with pytest.raises(RuntimeError, match="trusted HU corpus"):
         PROFILE["guard"]()
+
+
+def test_table_projection_and_fingerprinting_are_outside_the_eb5_timer(monkeypatch):
+    import hashlib
+    import inspect
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    clock = [0.0]
+    table = pd.DataFrame(
+        {"simulation": [1.0], "experimentId": ["0"], "observableId": ["01"]}
+    )
+
+    def evaluate(read):
+        clock[0] += 3
+        return SimpleNamespace(simulations=table, failures=[], llh=2.0, chi2=4.0)
+
+    def ids(frame, column):
+        clock[0] += 100
+        return frame[column].tolist()
+
+    base = PROFILE["baseline_nominal"]
+    source = inspect.getsource(base)
+    frozen = source[source.index("    started = time.perf_counter()") :].rstrip("\n")
+    assert hashlib.sha256(frozen.encode()).hexdigest() == PROFILE["BASE_NOMINAL_SHA256"]
+    monkeypatch.setitem(
+        base.__globals__, "time", SimpleNamespace(perf_counter=lambda: clock[0])
+    )
+    monkeypatch.setitem(base.__globals__, "_ids", ids)
+    monkeypatch.setattr(PROFILE["core"], "evaluate", evaluate)
+    row = PROFILE["observed"](object(), "table", [])
+    assert row["elapsed_ns"] == 3_000_000_000
+    assert clock[0] == 203
+    assert row["output"]["rows"] == 1
