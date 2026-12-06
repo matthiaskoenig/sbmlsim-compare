@@ -2,6 +2,26 @@
 
 Every run of the workflow `corpora` (started by hand, there is no schedule) and of the workflow `benchmark` publishes its measurements, so the results of the simulators stay readable after the artifacts of a run expire. The [dashboard](dashboard/) reads them: one static page of the site for the visual comparison of the run times of the engines, which it opens on, and of their agreement. It compares every engine and path in the phases compile, load and simulate and their sums, as distributions of the times relative to a reference engine and as scatter plots over the size of the models with the trend of every engine; the tab Agreement filters the results by corpus, engine, path, model and status and sorts them by any column, a model is shown in detail with the time courses of every engine and path overlaid, and the tab History draws the runs. The state of a view is its URL (the run, the corpus, the choice of the paths, the phase, the reference, the hidden engines, the selected model, the filters, the sorting and the tab), so a view can be linked.
 
+## Refreshing the PEtab Python measurements
+
+For the native numeric readout refresh, dispatch `scope=petab-python` on
+`develop` with `base-run=47606099410` and `sbmlsim-branch=0.70.0`.
+Six HU jobs measure every engine on the PEtab test suite and benchmark
+collection with the immutable input archive from the base run. The scope
+checks the reviewed producer revision, completed measurement uploads, the
+individual baseline-report failures, successful publication and the artifact
+inventory. A cancelled, partial or expired base cannot be reused.
+
+The primary PEtab benchmark job runs the paired numeric and DataFrame client
+controls after its corpus measurements. It uploads those results separately
+as `petab-client-profile`. Both fresh datasets and the control must complete
+successfully. The publisher excludes
+all superseded PEtab artifacts and checks original keys and core library
+versions before combining the new measurements with the unchanged raw
+artifacts from every other corpus and native path. The publication records
+the base run and producer commit. Reused timings keep their original dates
+and environments.
+
 ## Refreshing the BioModels Python measurements
 
 Dispatch `corpora` with `scope=biomodels-python` and `base-run` set to the

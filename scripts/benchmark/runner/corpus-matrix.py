@@ -25,7 +25,11 @@ def matrix(scope: str) -> list[dict]:
             }
         ]
     rows = []
-    for corpus in ["biomodels"] if scope == "biomodels-python" else CORPORA:
+    selected = {
+        "biomodels-python": ["biomodels"],
+        "petab-python": ["petab-testsuite", "petab-benchmark"],
+    }
+    for corpus in selected.get(scope, CORPORA):
         for name in ("core roadrunner copasi", "amici", "opencor"):
             row = {
                 "corpus": corpus,
@@ -52,6 +56,7 @@ if __name__ == "__main__":
         choices=(
             "full",
             "biomodels-python",
+            "petab-python",
             "runner-smoke",
             "native-profile",
             "native-fixtures",
