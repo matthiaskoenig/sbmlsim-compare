@@ -924,6 +924,16 @@ def test_published_engine_detail_keeps_the_physical_tolerances_of_each_experimen
     core, opencor = petab.run_engines(problem, ["core", "opencor"])
     reports = opencor["simulation"]["absolute_tolerances"]
     assert reports["timed"] and all("experiment" in r for r in reports["timed"])
+    assert publish._opencor_timed_equivalent(opencor) is True
+    for entry in reports["timed"]:
+        weights = entry["weights"]
+        reference = weights.pop("core_reference")
+        assert publish._opencor_timed_equivalent(opencor) is None
+        weights["core_reference"] = reference
+        state = weights["states"][0]
+        applied = state.pop("applied_in_core_coordinate")
+        assert publish._opencor_timed_equivalent(opencor) is None
+        state["applied_in_core_coordinate"] = applied
     measured = _write([core, opencor], tmp_path / "measurements")
     before = m.file_of(opencor, measured).read_bytes()
     published = publish.publish(

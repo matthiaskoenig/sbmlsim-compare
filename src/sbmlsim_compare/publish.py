@@ -337,7 +337,34 @@ def _opencor_timed_equivalent(document: Mapping[str, Any]) -> bool | None:
     """Compare the applied physical error weights of every actual timed integration."""
     if document["engine"]["name"] != "opencor":
         return None
-    return m.timed_weights_equivalent(document["simulation"].get("absolute_tolerances"))
+    simulation = document["simulation"]
+    reports = simulation.get("absolute_tolerances")
+    if document["corpus"]["name"] in {"petab-testsuite", "petab-benchmark"}:
+        # Legacy PEtab proofs used the ordinary SBMLModel's per-state vector.
+        # The PEtab solver applies its scalar directly to the native state.
+        absolute = (simulation.get("tolerances") or {}).get("absolute")
+        if absolute is None:
+            return None
+        for entry in (reports or {}).get("timed", []):
+            weights = entry["weights"]
+            if weights.get("initial_sample"):
+                continue
+            if (
+                weights.get("core_reference") != m.PETAB_CORE_WEIGHT_REFERENCE
+                or weights.get("core_scalar") != absolute
+            ):
+                return None
+            if weights.get("equivalent") is True and not (
+                weights.get("states")
+                and all(
+                    state.get("core_target")
+                    == absolute
+                    == state.get("applied_in_core_coordinate")
+                    for state in weights["states"]
+                )
+            ):
+                return None
+    return m.timed_weights_equivalent(reports)
 
 
 def _row(document: Mapping[str, Any]) -> dict[str, Any]:
