@@ -373,6 +373,7 @@ def test_different_backends_still_require_the_same_output_grid(
 ) -> None:
     rust = documents["core", "rust"]
     rust["engine"]["model_backend"] = "native-c"
+    documents["core", "python"]["engine"]["model_backend"] = "wasmtime-jit"
     rust["outputs"][phase]["values"][50][0] += 0.1
     row = _row(_check(documents), "rust")
     assert row.outcome == "differs" and "output times" in _message(row)
@@ -383,6 +384,7 @@ def test_native_c_refusal_is_explicit_and_never_uses_jit_timing(
 ) -> None:
     rust = documents["core", "rust"]
     rust["engine"]["model_backend"] = "native-c"
+    documents["core", "python"]["engine"]["model_backend"] = "wasmtime-jit"
     rust["status"] = m.status(m.UNSUPPORTED, "native C does not support delay history")
     rust["outputs"] = {}
     rust["timings"] = {}
