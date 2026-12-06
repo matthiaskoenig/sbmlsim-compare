@@ -132,16 +132,24 @@ def test_released_panel_reports_paired_ratios_and_balanced_orders():
             "block": i + 1,
             "order": PROFILE["order"](i, j),
             "opencor_over_core": 2 if model == "first" else 1,
+            "strict_native_agreement": {"passed": True},
         }
         for i in range(12)
         for j, model in enumerate(paths)
     ]
     summarize = PROFILE["released_summary"]
-    result = summarize(records, paths)
+    result = summarize(records, paths)["models"]
     assert result["first"]["median"] == 2
     assert result["first"]["ci"] == [2, 2]
     assert result["first"]["holm_p"] == 4 / 4096
     assert result["second"]["holm_p"] == 1
+    records[-1]["strict_native_agreement"] = {
+        "passed": False,
+        "reason": "strict trajectory differs",
+    }
+    filtered = summarize(records, paths)
+    assert set(filtered["models"]) == {"first"}
+    assert filtered["excluded"]["second"]["failed_blocks"] == [12]
     with pytest.raises(ValueError, match="Incomplete"):
         summarize(records[:-1], paths)
     records[-1]["order"] = PROFILE["order"](10, 1)
@@ -185,13 +193,17 @@ def test_released_panel_requires_every_strict_cross_engine_agreement():
         against="core python",
         core_outcome="pass",
     )
-    checks = SimpleNamespace(rows=[row])
-    PROFILE["strict_panel"](checks, ["model"])
+    row.agreement = {"passed": True, "worst": "v1", "max_rel": 0.0}
+    checks = SimpleNamespace(rows=[row], compared=1)
+    measured = {"model": dict(row.agreement)}
+    PROFILE["strict_panel"](checks, measured)
     with pytest.raises(ValueError, match="strict"):
-        PROFILE["strict_panel"](checks, ["other"])
+        PROFILE["strict_panel"](checks, {"other": row.agreement})
     row.core_outcome = "differs"
     with pytest.raises(ValueError, match="strict"):
-        PROFILE["strict_panel"](checks, ["model"])
+        PROFILE["strict_panel"](checks, measured)
+    measured["model"]["passed"] = False
+    PROFILE["strict_panel"](checks, measured)
 
 
 def test_released_comparison_requires_native_model_proof():
@@ -220,8 +232,9 @@ def test_native_pair_compares_the_two_measured_trajectories():
     oc = copy.deepcopy(core)
     assert PROFILE["native_pair_agreement"](core, oc)["passed"]
     oc["outputs"]["agreement"]["values"][1][1] = 3.0
-    with pytest.raises(ValueError, match="agreement failed"):
-        PROFILE["native_pair_agreement"](core, oc)
+    failure = PROFILE["native_pair_agreement"](core, oc)
+    assert not failure["passed"] and failure["worst"] == "x"
+    assert "differs" in failure["reason"]
     oc["outputs"]["timed"]["values"][1][0] = 1.1
     with pytest.raises(ValueError, match="times"):
         PROFILE["native_pair_agreement"](core, oc)
@@ -262,3 +275,44 @@ def test_candidate_may_change_only_the_source_revision_in_the_entire_lock():
         PROFILE["candidate_locks"](
             release, pinned + '[[package]]\nname="extra"\nversion="1"\n'
         )
+
+
+def test_released_panel_checkpoints_the_first_arm_before_an_interruption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    run = PROFILE["released_profile"]
+    env = run.__globals__
+    task = {
+        "sha256": "abc",
+        "model": {"id": "m"},
+        "measure": {"repetitions": 1, "warmups": 0, "rounds": 1},
+    }
+    output = {"columns": ["time", "x"], "values": [[0.0, 1.0]]}
+    doc = {
+        "task": {"sha256": "abc"},
+        "status": {"code": "ok"},
+        "timings": {
+            "simulate": {"rounds": [0.1], "calls": 1, "warmups": 0, "median": 0.1}
+        },
+        "outputs": {"timed": output, "agreement": output},
+    }
+    monkeypatch.setattr(env["tasks"], "read_task", lambda _: task)
+    monkeypatch.setitem(env, "core_measure", lambda *_: (doc, {"steps": 2}, {}))
+    monkeypatch.setitem(
+        env, "native_model_identity", lambda _: {"library_sha256": "library"}
+    )
+    monkeypatch.setattr(env["measurement"], "write", lambda *_: None)
+
+    def interrupted(*args):
+        raise RuntimeError("interrupted during second process")
+
+    monkeypatch.setattr(env["opencor_path"], "measure_cpp", interrupted)
+    with pytest.raises(RuntimeError, match="second process"):
+        run(tmp_path, {"m": tmp_path}, tmp_path, tmp_path, tmp_path, tmp_path)
+    row = json.loads((tmp_path / "pairs/01-m.json").read_text())
+    assert list(row["paths"]) == ["core"]
+    assert row["paths"]["core"]["timings"] == doc["timings"]
+    assert row["paths"]["core"]["stats"] == {"steps": 2}
+    assert row["paths"]["core"]["outputs"] == json.loads(
+        json.dumps(PROFILE["fingerprints"](doc))
+    )
