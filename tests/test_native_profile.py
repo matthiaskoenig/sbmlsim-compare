@@ -22,7 +22,7 @@ def test_panel_and_block_order():
         orders = [PROFILE["order"](block, i) for block in range(PROFILE["BLOCKS"])]
         assert all(set(pair) == {"core", "opencor"} for pair in orders)
         assert all(a == b[::-1] for a, b in itertools.pairwise(orders))
-        assert abs(sum(pair[0] == "core" for pair in orders) - 4.5) == 0.5
+        assert sum(pair[0] == "core" for pair in orders) == PROFILE["BLOCKS"] // 2
 
 
 def test_both_integrated_phases_must_have_equivalent_weights():
@@ -100,10 +100,13 @@ def test_jacobian_controls_change_only_solver_choices_and_balance_positions():
     assert len({v["sha256"] for v in (analytic, runtime_fd, compiled_fd)}) == 3
     assert original["compile"]["jacobian"] == "auto"
     for index in range(3):
-        orders = [PROFILE["mode_order"](block, index) for block in range(9)]
+        orders = [
+            PROFILE["mode_order"](block, index) for block in range(PROFILE["BLOCKS"])
+        ]
         for position in range(3):
             assert all(
-                sum(order[position] == mode for order in orders) == 3
+                sum(order[position] == mode for order in orders)
+                == PROFILE["BLOCKS"] // 3
                 for mode in PROFILE["MODES"]
             )
 
@@ -123,7 +126,7 @@ def test_jacobian_variant_round_trips_every_named_model_input(tmp_path):
 
 def test_released_panel_reports_paired_ratios_and_balanced_orders():
     paths = ["first", "second"]
-    records = [
+    records: list[dict[str, Any]] = [
         {
             "model": model,
             "block": i + 1,
@@ -144,6 +147,34 @@ def test_released_panel_reports_paired_ratios_and_balanced_orders():
     records[-1]["order"] = PROFILE["order"](10, 1)
     with pytest.raises(ValueError, match="unbalanced"):
         summarize(records, paths)
+
+
+def test_native_jacobian_summary_excludes_incomplete_accuracy_pairs():
+    paths = ["first", "second"]
+    records: list[dict[str, Any]] = [
+        {
+            "model": model,
+            "block": block + 1,
+            "order": PROFILE["mode_order"](block, index),
+            "ratios": {
+                "solve_analytic_over_fd": 2.0,
+                "compile_analytic_over_fd": 1.0,
+            },
+        }
+        for block in range(PROFILE["BLOCKS"])
+        for index, model in enumerate(paths)
+    ]
+    summarize = PROFILE["jacobian_summary"]
+    result = summarize(records, paths)
+    assert result["solve_analytic_over_fd"]["models"]["first"]["ci"] == [2.0, 2.0]
+    assert result["solve_analytic_over_fd"]["models"]["first"]["holm_p"] < 0.05
+    del records[-1]["ratios"]["solve_analytic_over_fd"]
+    result = summarize(records, paths)
+    assert "second" not in result["solve_analytic_over_fd"]["models"]
+    assert result["solve_analytic_over_fd"]["excluded"]["second"]["valid_pairs"] == 11
+    assert "second" in result["compile_analytic_over_fd"]["models"]
+    with pytest.raises(ValueError, match="Incomplete"):
+        summarize(records[:-1], paths)
 
 
 def test_released_panel_requires_every_strict_cross_engine_agreement():
@@ -194,3 +225,40 @@ def test_native_pair_compares_the_two_measured_trajectories():
     oc["outputs"]["timed"]["values"][1][0] = 1.1
     with pytest.raises(ValueError, match="times"):
         PROFILE["native_pair_agreement"](core, oc)
+
+
+def test_candidate_rejects_different_geometry_counters_and_compiler_settings():
+    sample: dict[str, Any] = {
+        "outputs": {"timed": "same", "agreement": "same"},
+        "stats": {"timed": {"steps": 4}, "agreement": {"steps": 5}},
+        "jacobian": {"states": 3},
+        "native_model": {
+            "compiler": "cc",
+            "compiler_flags": ["-O3"],
+            "source_sha256": "old",
+        },
+        "timing": {"median": 2.0},
+    }
+    candidate = copy.deepcopy(sample)
+    candidate["native_model"]["source_sha256"] = "new"
+    candidate["timing"]["median"] = 1.0
+    assert PROFILE["candidate_ratio"](sample, candidate) == 2.0
+    for field in ("outputs", "stats", "jacobian"):
+        with pytest.raises(ValueError, match=field):
+            PROFILE["candidate_ratio"](sample, {**candidate, field: {}})
+    candidate["native_model"]["compiler_flags"] = ["-Ofast"]
+    with pytest.raises(ValueError, match="compiler_flags"):
+        PROFILE["candidate_ratio"](sample, candidate)
+
+
+def test_candidate_may_change_only_the_source_revision_in_the_entire_lock():
+    base = PROFILE["BASELINE_COMMIT"]
+    candidate = PROFILE["CANDIDATE_COMMIT"]
+    source = "git+https://github.com/matthiaskoenig/sbmlsim-core?"
+    release = f'[[package]]\nname="sbmlsim-engine"\nversion="0.70.1"\nsource="{source}tag=v0.70.1#{base}"\n'
+    pinned = release.replace(f"tag=v0.70.1#{base}", f"rev={candidate}#{candidate}")
+    PROFILE["candidate_locks"](release, pinned)
+    with pytest.raises(ValueError, match="graph"):
+        PROFILE["candidate_locks"](
+            release, pinned + '[[package]]\nname="extra"\nversion="1"\n'
+        )

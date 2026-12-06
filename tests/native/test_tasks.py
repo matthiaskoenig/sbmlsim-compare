@@ -40,8 +40,31 @@ def test_a_task_carries_the_simulation_the_python_path_runs(tmp_path: Path) -> N
     assert task["compile"] == {
         "optimize": True,
         "jacobian": "auto",
-        "parameter_jacobian": True,
+        "parameter_jacobian": False,
     }
+
+
+def test_explicit_parameter_derivatives_change_the_build_but_preserve_the_time_course() -> (
+    None
+):
+    model = tasks.benchmark_models(["repressilator"])[0]
+    ordinary = tasks.build_task(model, "benchmark", "1")
+    explicit = tasks.build_task(model, "benchmark", "1", parameter_jacobian=True)
+    assert ordinary.task["compile"]["parameter_jacobian"] is False
+    assert explicit.task["compile"]["parameter_jacobian"] is True
+    assert ordinary.task["sha256"] != explicit.task["sha256"]
+    assert ordinary.task["simulations"] == explicit.task["simulations"]
+    normal_build = ordinary.model.planning_model().native_c_provenance
+    explicit_build = explicit.model.planning_model().native_c_provenance
+    for field in ("source_sha256", "library_sha256"):
+        assert normal_build[field] != explicit_build[field]
+    for phase in ordinary.simulated:
+        normal, derivatives = ordinary.simulated[phase], explicit.simulated[phase]
+        assert normal.columns == derivatives.columns
+        assert np.array_equal(
+            normal.values.view(np.uint64), derivatives.values.view(np.uint64)
+        )
+        assert normal.stats == derivatives.stats
 
 
 def test_biomodels_native_tasks_keep_the_explicit_output_grid(

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 CORE = "https://github.com/matthiaskoenig/sbmlsim-core"
-ROOTS = ("sbmlsim-abi", "sbmlsim-c", "sbmlsim-engine", "mimalloc")
+ROOTS = ("sbmlsim-abi", "sbmlsim-c", "sbmlsim-engine", "sbmlsim-sbml", "mimalloc")
 
 
 def output(directory: Path, *command: str) -> str:
@@ -125,7 +125,7 @@ def pin(directory: Path, revision: str, *, repository: str = CORE) -> Path:
         manifest,
     )
     if count != len(ROOTS) - 1:
-        raise ValueError("expected three sbmlsim-core Git dependencies")
+        raise ValueError("unexpected number of sbmlsim-core Git dependencies")
     previous = (directory / "Cargo.lock").read_text()
     with tempfile.TemporaryDirectory(dir=directory) as temporary:
         stage = Path(temporary)

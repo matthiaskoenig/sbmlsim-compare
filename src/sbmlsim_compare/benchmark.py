@@ -252,12 +252,15 @@ def simulator(
     return backends.simulator(engine.value, n_workers=n_workers, **settings)
 
 
-def load_model(source: Path, engine: Engine) -> Model:
+def load_model(
+    source: Path, engine: Engine, *, parameter_jacobian: bool = False
+) -> Model:
     """Load a model in an engine: in sbmlsim for the core, in the package otherwise.
 
     Args:
         source: the SBML file of the model.
         engine: the engine.
+        parameter_jacobian: generate parameter derivatives for an explicit Core task.
 
     Returns:
         The loaded model.
@@ -265,7 +268,7 @@ def load_model(source: Path, engine: Engine) -> Model:
     Raises:
         UnsupportedModelError: for a model the engine refuses.
     """
-    return backends.load(engine.value, source)
+    return backends.load(engine.value, source, parameter_jacobian=parameter_jacobian)
 
 
 def engine_label(engine: Engine) -> str:
@@ -2643,7 +2646,7 @@ def _core_compilation(
     loaded = cell.model.planning_model()
     build = backends.native_build(loaded)
     compile_s = backends.cold_native_compile(
-        cell.model.engine_sbml(), build, parameter_jacobian=True
+        cell.model.engine_sbml(), build, parameter_jacobian=False
     )
     instance = _rounds(
         {"instantiate": loaded.instance},

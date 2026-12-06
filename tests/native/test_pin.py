@@ -19,7 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 #: the crates of sbmlsim-core the Rust path depends on
-CRATES = ("sbmlsim-abi", "sbmlsim-c", "sbmlsim-engine")
+CRATES = ("sbmlsim-abi", "sbmlsim-c", "sbmlsim-engine", "sbmlsim-sbml")
 
 
 def _locked_core() -> str:
@@ -107,9 +107,9 @@ def test_pin_uses_the_core_commits_locked_dependency_graph(
     core.mkdir()
     run(core, "git", "init", "-qb", "main")
     (core / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["abi","c","engine"]\nresolver = "2"\n'
+        '[workspace]\nmembers = ["abi","c","engine","sbml"]\nresolver = "2"\n'
     )
-    for member in ("abi", "c", "engine"):
+    for member in ("abi", "c", "engine", "sbml"):
         crate(
             core / member,
             "sbmlsim-" + member,

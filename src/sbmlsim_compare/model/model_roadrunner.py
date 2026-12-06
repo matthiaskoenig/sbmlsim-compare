@@ -29,6 +29,7 @@ from sbmlsim_compare.model.model_engine import (
     IntegratorSetting,
     _flatten,
     _is_helper,
+    real_value,
 )
 from sbmlsim_compare.util.memory import release_freed_memory
 
@@ -46,6 +47,14 @@ RESET_ALL = (
     | roadrunner.SelectionRecord.GLOBAL_PARAMETER
     | roadrunner.SelectionRecord.STOICHIOMETRY
 )
+
+
+def executable_model(r: roadrunner.RoadRunner) -> roadrunner.ExecutableModel:
+    """Get the executable SBML model required for simulation and initialization."""
+    model = r.model
+    if model is None:
+        raise ValueError("RoadRunner has no executable SBML model")
+    return model
 
 
 def reset_all(r: roadrunner.RoadRunner) -> None:
@@ -67,7 +76,7 @@ def reset_all(r: roadrunner.RoadRunner) -> None:
         r: the roadrunner instance.
     """
     r.getIntegrator().setIntegrationStartTime(0.0)
-    r.model.setIntegrationStartTime(0.0)
+    executable_model(r).setIntegrationStartTime(0.0)
     _roadrunner.RoadRunner_reset(r, RESET_ALL)
 
 
@@ -84,7 +93,7 @@ def reset_values(r: roadrunner.RoadRunner) -> None:
     Args:
         r: the roadrunner instance.
     """
-    model = r.model
+    model = executable_model(r)
     r.getIntegrator().setIntegrationStartTime(0.0)
     model.setIntegrationStartTime(0.0)
     _roadrunner.ExecutableModel_reset(model, RESET_ALL)
@@ -104,7 +113,7 @@ def fire_initial_events(r: roadrunner.RoadRunner) -> None:
     Args:
         r: the roadrunner instance.
     """
-    integrator, model = r.getIntegrator(), r.model
+    integrator, model = r.getIntegrator(), executable_model(r)
     integrator.setIntegrationStartTime(0.0)
     model.setIntegrationStartTime(0.0)
     _roadrunner.ExecutableModel_setTime(model, -np.inf)
@@ -482,7 +491,12 @@ class RoadrunnerSBMLModel(EngineModel):
             if a.formula is not None:
                 formula = compile_formula(a.formula)
                 evaluated.append(
-                    (a, formula.evaluate([r.getValue(s) for s in formula.symbols]))
+                    (
+                        a,
+                        formula.evaluate(
+                            [real_value(r.getValue(s)) for s in formula.symbols]
+                        ),
+                    )
                 )
         for a, value in evaluated:
             if a.kind is TargetKind.COMPARTMENT:
@@ -511,7 +525,7 @@ class RoadrunnerSBMLModel(EngineModel):
             elif entity in entities:
                 continue
             elif entity in self.initial_helpers:
-                value = float(r.getValue(self.initial_helpers[entity]))
+                value = real_value(r.getValue(self.initial_helpers[entity]))
             elif entity in symbols.initial_concentration_values:
                 value = symbols.initial_concentration_values[entity]
             else:
@@ -622,15 +636,17 @@ class RoadrunnerSBMLModel(EngineModel):
                     ids=ids,
                     values=_state_values(r),
                     settable=np.array([sid not in rules for sid in ids], dtype=bool),
-                    first_species=len(r.model.getGlobalParameterIds())
-                    + len(r.model.getCompartmentIds()),
+                    first_species=len(executable_model(r).getGlobalParameterIds())
+                    + len(executable_model(r).getCompartmentIds()),
                     concentrations=np.concatenate(
                         [
                             np.asarray(
-                                r.model.getBoundarySpeciesConcentrations(), dtype=float
+                                executable_model(r).getBoundarySpeciesConcentrations(),
+                                dtype=float,
                             ),
                             np.asarray(
-                                r.model.getFloatingSpeciesConcentrations(), dtype=float
+                                executable_model(r).getFloatingSpeciesConcentrations(),
+                                dtype=float,
                             ),
                         ]
                     ),
@@ -683,7 +699,7 @@ class RoadrunnerSBMLModel(EngineModel):
         """
         self._reset_pending = False
         self._initial_events_queued = False
-        self._reached = float(self.r_loaded.model.getTime())
+        self._reached = float(executable_model(self.r_loaded).getTime())
 
     def discard_pending_events(self, horizon: float) -> None:
         """Discard the events of the simulation before which are still pending.
@@ -761,7 +777,7 @@ class RoadrunnerSBMLModel(EngineModel):
         # a species of an assignment rule follows its rule, roadrunner refuses
         # to set it (sbmlsim#300)
         kept = {
-            s: r.getValue(f"[{s}]")
+            s: real_value(r.getValue(f"[{s}]"))
             for s, c in symbols.species_compartment.items()
             if c == compartment
             and s not in amounts
@@ -842,7 +858,7 @@ class RoadrunnerSBMLModel(EngineModel):
             The selections.
         """
         if selections is None:
-            r_model: roadrunner.ExecutableModel = r.model
+            r_model: roadrunner.ExecutableModel = executable_model(r)
             compartments = [
                 cid
                 for cid, size in zip(
@@ -908,7 +924,7 @@ class RoadrunnerSBMLModel(EngineModel):
         Raises:
             RuntimeError: if roadrunner has no selection of the name.
         """
-        return float(self.r_loaded.getValue(selection))
+        return real_value(self.r_loaded.getValue(selection))
 
     @override
     def has_selection(self, selection: str) -> bool:
@@ -967,6 +983,8 @@ class RoadrunnerSBMLModel(EngineModel):
                 tolerance = AbsoluteTolerance.of(value)
                 if not self._has_absolute_tolerance(tolerance, integrator):
                     self._set_absolute_tolerance(tolerance)
+            elif isinstance(value, AbsoluteTolerance):
+                raise ValueError(f"{key} does not accept a per-state tolerance")
             elif integrator.getValue(key) != value:
                 integrator.setValue(key, value)
                 logger.debug("Integrator setting: '%s = %s'", key, value)
@@ -1052,8 +1070,8 @@ class RoadrunnerSBMLModel(EngineModel):
                 weakref.ref(r),
                 dict(
                     zip(
-                        r.model.getCompartmentIds(),
-                        _floats(r.model.getCompartmentInitVolumes()),
+                        executable_model(r).getCompartmentIds(),
+                        _floats(executable_model(r).getCompartmentInitVolumes()),
                         strict=True,
                     )
                 ),
@@ -1077,7 +1095,7 @@ class RoadrunnerSBMLModel(EngineModel):
         """
         r = self.r_loaded
         n = len(r.getRatesOfChange())
-        return [r.model.getStateVectorId(k) for k in range(n)]
+        return [executable_model(r).getStateVectorId(k) for k in range(n)]
 
     def _set_absolute_tolerance(self, tolerance: AbsoluteTolerance) -> None:
         """Set the absolute tolerance of every state, see `tolerances`.
@@ -1110,7 +1128,7 @@ class RoadrunnerSBMLModel(EngineModel):
                     "The compartment '%s' of the model '%s' has the initial volume "
                     "%s; the absolute tolerances of its species use the volume %s.",
                     state.compartment,
-                    self.sid or r.model.getModelName(),
+                    self.sid or executable_model(r).getModelName(),
                     volumes.get(state.compartment),
                     state.volume,
                 )
@@ -1166,7 +1184,7 @@ class RoadrunnerSBMLModel(EngineModel):
 
         :return: pandas DataFrame
         """
-        r_model: roadrunner.ExecutableModel = r.model
+        r_model: roadrunner.ExecutableModel = executable_model(r)
         doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(r.getCurrentSBML())
         model: libsbml.Model = doc.getModel()
         # the helpers of the initial assignments and the markers of the events
@@ -1190,7 +1208,7 @@ class RoadrunnerSBMLModel(EngineModel):
 
         :return: pandas DataFrame
         """
-        r_model: roadrunner.ExecutableModel = r.model
+        r_model: roadrunner.ExecutableModel = executable_model(r)
         sbml_str = r.getCurrentSBML()
 
         doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(sbml_str)
@@ -1210,8 +1228,8 @@ class RoadrunnerSBMLModel(EngineModel):
             ),
             "amount": np.concatenate(
                 [
-                    r.model.getFloatingSpeciesAmounts(),
-                    r.model.getBoundarySpeciesAmounts(),
+                    executable_model(r).getFloatingSpeciesAmounts(),
+                    executable_model(r).getBoundarySpeciesAmounts(),
                 ],
                 axis=0,
             ),
@@ -1308,7 +1326,7 @@ def _changed(current: np.ndarray, state: _State) -> np.ndarray:
 
 def _state_ids(r: roadrunner.RoadRunner) -> list[str]:
     """Get the ids of the values of `_state_values`."""
-    m = r.model
+    m = executable_model(r)
     return [
         *m.getGlobalParameterIds(),
         *m.getCompartmentIds(),
@@ -1319,7 +1337,7 @@ def _state_ids(r: roadrunner.RoadRunner) -> list[str]:
 
 def _state_values(r: roadrunner.RoadRunner) -> np.ndarray:
     """Get the values of the parameters, compartments and the amounts of the species."""
-    m = r.model
+    m = executable_model(r)
     return np.concatenate(
         [
             np.asarray(m.getGlobalParameterValues(), dtype=float),
@@ -1332,7 +1350,7 @@ def _state_values(r: roadrunner.RoadRunner) -> np.ndarray:
 
 def _parameter_values(r: roadrunner.RoadRunner) -> np.ndarray:
     """Get the values of the parameters and the compartments, the first ones of `_state_values`."""
-    m = r.model
+    m = executable_model(r)
     return np.concatenate(
         [
             np.asarray(m.getGlobalParameterValues(), dtype=float),

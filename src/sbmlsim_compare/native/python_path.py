@@ -105,7 +105,13 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
     """
     task = tasks.read_task(path)
     model = _model_of(task)
-    built = tasks.build_task(model, task["corpus"]["name"], task["corpus"]["version"])
+    parameter_jacobian = task["compile"]["parameter_jacobian"]
+    built = tasks.build_task(
+        model,
+        task["corpus"]["name"],
+        task["corpus"]["version"],
+        parameter_jacobian=parameter_jacobian,
+    )
     if built.task["sha256"] != task["sha256"]:
         raise tasks.TaskError(
             f"{path}: the task of the model '{model.id}' is {built.task['sha256']} "
@@ -125,7 +131,6 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
             warmups=warm,
         )
 
-    options = task["compile"]
     source = Path(model.source)
     simulator = benchmark.simulator(
         benchmark.Engine.CORE, **tasks.SETTINGS[tasks.TIMED]
@@ -137,12 +142,14 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
         loaded = built.model.planning_model()
         build = backends.native_build(loaded)
         seconds = backends.cold_native_compile(
-            built.sbml, build, parameter_jacobian=options["parameter_jacobian"]
+            built.sbml, build, parameter_jacobian=parameter_jacobian
         )
         timings["compile"] = m.timing([seconds], calls=1, warmups=0)
         timings["instantiate"] = timed(loaded.instance)
         timings["load"] = timed(
-            lambda: benchmark.load_model(source, benchmark.Engine.CORE)
+            lambda: benchmark.load_model(
+                source, benchmark.Engine.CORE, parameter_jacobian=parameter_jacobian
+            )
         )
         timings["simulate"] = timed(
             lambda: simulator.simulate(built.model, model.simulation), warmups

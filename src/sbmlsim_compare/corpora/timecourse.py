@@ -401,7 +401,9 @@ def run_engines(
             loaded = simulator.load(str(model.source))
             load_timing["load"] = m.timing([time.perf_counter() - started], calls=1)
             if engine == backends.CORE:
-                native_models[model.key] = backends.native_build(loaded.planning_model())
+                native_models[model.key] = backends.native_build(
+                    loaded.planning_model()
+                )
             for phase, seconds in backends.load_phases(loaded).items():
                 load_timing[phase] = m.timing([seconds], calls=1)
         except Exception as err:  # the outcome of every run of the model

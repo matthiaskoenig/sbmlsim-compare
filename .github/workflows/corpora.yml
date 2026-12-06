@@ -30,6 +30,14 @@ on:
         description: Compare released Core and OpenCOR only (native-profile)
         type: boolean
         default: false
+      jacobian-comparison:
+        description: Compare native analytic and finite-difference Jacobians instead of OpenCOR (native-profile)
+        type: boolean
+        default: false
+      candidate-comparison:
+        description: Compare the fixed reviewed native Core revision with its release (native-profile)
+        type: boolean
+        default: false
       base-run:
         description: Published full corpora run ID supplying unchanged measurements for biomodels-python
         type: string
@@ -79,7 +87,7 @@ jobs:
     - name: Resolve approved sbmlsim source
       id: source
       env:
-        REF: ${{ (inputs.scope == 'native-fixtures' || inputs.scope == 'native-profile') && '0.69.8' || inputs.sbmlsim-branch || 'develop' }}
+        REF: ${{ (inputs.scope == 'native-fixtures' || inputs.scope == 'native-profile') && '0.70.0' || inputs.sbmlsim-branch || 'develop' }}
       run: |
         sha=$(scripts/benchmark/runner/resolve-source.sh "$REF")
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -90,10 +98,20 @@ jobs:
         BASE_RUN: ${{ inputs.base-run }}
         PRIOR_KEY: ${{ inputs.input-cache-key }}
         RELEASED_COMPARISON: ${{ inputs.released-comparison }}
+        JACOBIAN_COMPARISON: ${{ inputs.jacobian-comparison }}
+        CANDIDATE_COMPARISON: ${{ inputs.candidate-comparison }}
         GH_TOKEN: ${{ github.token }}
       run: |
         if [[ "$SCOPE" == native-profile || "$RELEASED_COMPARISON" == true ]]; then
           [[ "$SCOPE" == native-profile && "$RELEASED_COMPARISON" == true ]] || { echo "::error::Select native-profile and released-comparison for native C measurements"; exit 1; }
+        fi
+        if [[ "$JACOBIAN_COMPARISON" == true && "$SCOPE" != native-profile ]]; then
+          echo "::error::jacobian-comparison requires scope native-profile"
+          exit 1
+        fi
+        if [[ "$CANDIDATE_COMPARISON" == true && ( "$SCOPE" != native-profile || "$JACOBIAN_COMPARISON" == true ) ]]; then
+          echo "::error::candidate-comparison requires native-profile without jacobian-comparison"
+          exit 1
         fi
         if [[ "$SCOPE" == biomodels-python ]]; then
           [[ "$BASE_RUN" =~ ^[0-9]+$ ]] || { echo "::error::Provide a numeric base-run"; exit 1; }
@@ -364,7 +382,7 @@ jobs:
     - name: Install the matched release environment
       if: ${{ inputs.scope == 'native-profile' || inputs.scope == 'native-fixtures' }}
       run: |
-        uv add --no-sync "sbmlsim==0.69.8" "sbmlsim-core==0.69.5"
+        uv add --no-sync "sbmlsim==0.70.0" "sbmlsim-core==0.70.1"
         # Match the peer builds in the archived tasks, including RoadRunner replay metadata.
         uv lock --upgrade-package "libopencor==2.20261205.0" --upgrade-package "libroadrunner==2.12.0.dev780"
         uv sync --frozen --extra dev
@@ -432,6 +450,8 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ github.token }}
         RELEASED_COMPARISON: ${{ inputs.released-comparison }}
+        JACOBIAN_COMPARISON: ${{ inputs.jacobian-comparison }}
+        CANDIDATE_COMPARISON: ${{ inputs.candidate-comparison }}
       run: uv run --no-sync python scripts/benchmark/native-profile.py profile
     - name: Upload the native profile
       if: ${{ always() && inputs.scope == 'native-profile' }}
@@ -446,7 +466,7 @@ jobs:
     - name: Generate the two release fixtures
       if: ${{ inputs.scope == 'native-fixtures' }}
       run: |
-        uv run --no-sync python -c "from importlib.metadata import version; assert (version('sbmlsim'), version('sbmlsim-core')) == ('0.69.8', '0.69.5')"
+        uv run --no-sync python -c "from importlib.metadata import version; assert (version('sbmlsim'), version('sbmlsim-core')) == ('0.70.0', '0.70.1')"
         uv run --no-sync python -m sbmlsim_compare native tasks benchmark --models repressilator --out fixtures/tasks
         uv run --no-sync python -m sbmlsim_compare native tasks dosing --models midazolam_repeated --out fixtures/tasks
         uv run --no-sync python -m sbmlsim_compare native python fixtures/tasks --out fixtures/measurements
