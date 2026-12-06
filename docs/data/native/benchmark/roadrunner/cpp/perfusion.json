@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T16:40:19+00:00",
+ "created": "2026-12-06T07:13:10+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -126,7 +126,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git 7d0d15d4)",
+  "version": "2.12.0 (git 5665dc66)",
   "options": {
    "jit_optimization": "O2"
   }
@@ -139,39 +139,39 @@
  },
  "timings": {
   "first_compile": {
-   "median": 3.234635291,
+   "median": 3.167114498,
    "rounds": [
-    3.234635291
+    3.167114498
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.48561442,
+   "median": 0.4900442725,
    "rounds": [
-    0.486734668,
-    0.483831234,
-    0.525142666,
-    0.482557626,
-    0.484837101,
-    0.486391739,
-    0.481567117,
-    0.488118255
+    0.488371678,
+    0.487620448,
+    0.519540533,
+    0.508611911,
+    0.510672086,
+    0.484169131,
+    0.483062563,
+    0.491716867
    ],
    "calls": 3,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.120236149,
+   "median": 0.1192724705,
    "rounds": [
-    0.120488484,
-    0.119997035,
-    0.120472834,
-    0.119301077,
-    0.120148424,
-    0.119826176,
-    0.120323874,
-    0.120409414
+    0.119407635,
+    0.119001376,
+    0.118997406,
+    0.119346325,
+    0.118971316,
+    0.119198616,
+    0.119505564,
+    0.120025954
    ],
    "calls": 3,
    "warmups": 1
@@ -180,7 +180,7 @@
  "agreement": {
   "core": {
    "max_abs": 0.0,
-   "max_rel": 7.489442736330267e-06,
+   "max_rel": 1.0299063577587841e-05,
    "worst": "BUF_out",
    "compared": 333199,
    "missing": [],
@@ -213,7 +213,7 @@
  },
  "task": {
   "file": "benchmark/perfusion/task.json",
-  "sha256": "2c9aa075d675388e7349e970319156e5cde46596272018a1a4f06b6cd2092475"
+  "sha256": "45e9d8f4cd17bcbeb11a592e9700389ea4f1189e620de47594c86afad23c4b8f"
  },
  "environment": {
   "python": null,
@@ -244,13 +244,13 @@
     "kind": "vcs",
     "url": "https://github.com/sys-bio/roadrunner",
     "vcs": "git",
-    "commit": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619",
-    "requested_revision": "7d0d15d422585cb18d919dbaa1521a8e6dd1b619"
+    "commit": "5665dc669bc515db9c3449dd0a8c46e9f3f5fac8",
+    "requested_revision": "5665dc669bc515db9c3449dd0a8c46e9f3f5fac8"
    },
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
+    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
     "dirty": true
    }
   }

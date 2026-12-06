@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T16:41:02+00:00",
+ "created": "2026-12-06T07:13:47+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,31 +139,31 @@
  },
  "timings": {
   "load": {
-   "median": 5.8465000000000004e-05,
+   "median": 5.8775e-05,
    "rounds": [
-    6.574e-05,
+    6.419e-05,
     5.984e-05,
-    5.9449e-05,
-    5.858e-05,
-    5.835e-05,
-    5.817e-05,
-    5.802e-05,
-    5.793e-05
+    6.032e-05,
+    5.866e-05,
+    5.826e-05,
+    5.876e-05,
+    5.879e-05,
+    5.836e-05
    ],
    "calls": 3,
    "warmups": 0
   },
   "simulate": {
-   "median": 1.028604814,
+   "median": 0.8577784455,
    "rounds": [
-    1.141597719,
-    1.133215504,
-    1.02377631,
-    1.01247089,
-    1.031785713,
-    1.016504332,
-    1.025423915,
-    1.034770028
+    0.899951665,
+    0.928727243,
+    0.883600878,
+    0.84594954,
+    0.858600235,
+    0.856956656,
+    0.851229954,
+    0.850200434
    ],
    "calls": 3,
    "warmups": 1
@@ -207,13 +207,13 @@
     ]
    },
    "affinity": "120-127",
-   "load": 12.01
+   "load": 2.74
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.7",
-   "sbmlsim-core": "0.69.3",
-   "libroadrunner": "2.12.0.dev780",
+   "sbmlsim": "0.70.0",
+   "sbmlsim-core": "0.70.2",
+   "libroadrunner": "2.12.0.dev781",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
    "libopencor": "2.20261205.0",
@@ -230,15 +230,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
+    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
-    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
+    "commit": "82190f95d81776c7b77557f94e1278e8cf767924",
+    "requested_revision": "82190f95d81776c7b77557f94e1278e8cf767924"
    }
   }
  },
@@ -249,6 +249,6 @@
  },
  "task": {
   "file": "benchmark/perfusion/task.json",
-  "sha256": "2c9aa075d675388e7349e970319156e5cde46596272018a1a4f06b6cd2092475"
+  "sha256": "45e9d8f4cd17bcbeb11a592e9700389ea4f1189e620de47594c86afad23c4b8f"
  }
 }

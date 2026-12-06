@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T16:29:14+00:00",
+ "created": "2026-12-06T07:05:03+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -135,11 +135,75 @@
      "PODOSE_mid": 10.0
     }
    }
-  ]
+  ],
+  "core_stats": {
+   "timed": {
+    "steps": 415,
+    "rhs_evals": 435,
+    "jacobian_evals": 8,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 41,
+    "error_test_failures": 0,
+    "nonlinear_iterations": 432,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 1,
+    "probe_rhs_evals": 1,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 4.558102860999598e-11,
+    "last_time_step": 5.029192159358213,
+    "current_time_step": 5.029192159358213,
+    "current_time": 1440.0
+   },
+   "agreement": {
+    "steps": 675,
+    "rhs_evals": 704,
+    "jacobian_evals": 12,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 56,
+    "error_test_failures": 1,
+    "nonlinear_iterations": 701,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 1,
+    "probe_rhs_evals": 1,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 2.079470138046368e-12,
+    "last_time_step": 7.104327099059668,
+    "current_time_step": 7.104327099059668,
+    "current_time": 1440.0
+   }
+  }
  },
  "engine": {
   "name": "core",
-  "version": "0.69.3"
+  "version": "0.70.2",
+  "integrator_backend": "native",
+  "model_backend": "native-c"
  },
  "path": "python",
  "status": {
@@ -149,61 +213,54 @@
  },
  "timings": {
   "compile": {
-   "median": 0.008137108059599996,
+   "median": 0.5274707274511456,
    "rounds": [
-    0.00825830502435565,
-    0.007780571933835745,
-    0.008055360522121191,
-    0.0082188555970788,
-    0.008240565657615662,
-    0.008045635186135769,
-    0.008245654869824648,
-    0.007597112096846104
+    0.5274707274511456
    ],
-   "calls": 20,
+   "calls": 1,
    "warmups": 0
   },
   "instantiate": {
-   "median": 0.0009460905566811562,
+   "median": 8.389540016651154e-05,
    "rounds": [
-    0.0009221984073519707,
-    0.0008898531086742878,
-    0.0009363880380988121,
-    0.0009458735585212708,
-    0.0009482577443122864,
-    0.0009469580836594105,
-    0.0009479038417339325,
-    0.0009463075548410416
+    8.79550352692604e-05,
+    8.545909076929092e-05,
+    8.352939039468765e-05,
+    8.41100700199604e-05,
+    8.368073031306267e-05,
+    8.41342844069004e-05,
+    8.313078433275223e-05,
+    8.288491517305374e-05
    ],
    "calls": 20,
    "warmups": 0
   },
   "load": {
-   "median": 0.0013743299059569836,
+   "median": 0.0011608239728957415,
    "rounds": [
-    0.0013821320608258247,
-    0.00137754762545228,
-    0.0013728970661759377,
-    0.0013791080564260483,
-    0.0013688327744603157,
-    0.0013757627457380295,
-    0.00137000298127532,
-    0.0013719117268919945
+    0.001159778330475092,
+    0.0011569643393158913,
+    0.0011578639969229698,
+    0.0011607836931943893,
+    0.001162343192845583,
+    0.0011608642525970936,
+    0.0011633089743554592,
+    0.0011621941812336445
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0011861380189657211,
+   "median": 0.0009480940643697977,
    "rounds": [
-    0.0012016473338007927,
-    0.001189962960779667,
-    0.0011906730942428112,
-    0.001081008929759264,
-    0.0011864975094795227,
-    0.001184792723506689,
-    0.001184607855975628,
-    0.0011857785284519196
+    0.0009581092745065689,
+    0.0009495890699326992,
+    0.0009488686919212341,
+    0.0009478088468313217,
+    0.0009475536644458771,
+    0.0009483792819082737,
+    0.0009460989385843277,
+    0.0009467392228543758
    ],
    "calls": 20,
    "warmups": 3
@@ -234,13 +291,13 @@
     ]
    },
    "affinity": "120-127",
-   "load": 16.24
+   "load": 3.17
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.7",
-   "sbmlsim-core": "0.69.3",
-   "libroadrunner": "2.12.0.dev780",
+   "sbmlsim": "0.70.0",
+   "sbmlsim-core": "0.70.2",
+   "libroadrunner": "2.12.0.dev781",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
    "libopencor": "2.20261205.0",
@@ -257,16 +314,30 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
+    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
-    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
+    "commit": "82190f95d81776c7b77557f94e1278e8cf767924",
+    "requested_revision": "82190f95d81776c7b77557f94e1278e8cf767924"
    }
+  },
+  "native_model": {
+   "source_sha256": "adaab302d85320da385243d7181be953ee1ebb40c860889184c282965f52ef20",
+   "library_sha256": "4110672bf31e97d5b0fbfc327704280f540d05c556e99ee72a0f801df302154a",
+   "library_path": "/home/mkoenig/.cache/sbmlsim/c/358a1a999dd936586f0e4bd2e1b6c8c451eb788f1c20f84ad1ab96b29066be8b.so",
+   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ]
   }
  },
  "values": {
@@ -276,6 +347,6 @@
  },
  "task": {
   "file": "benchmark/midazolam/task.json",
-  "sha256": "f86d27500c64695222de31df01fe64ba059d231acdb15bf091c0288ece111cda"
+  "sha256": "9702e43445ce5db215c361982b52aa64b2f4c25826896e6f62a4667970bc0e17"
  }
 }

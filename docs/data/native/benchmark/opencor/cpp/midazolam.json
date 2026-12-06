@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-05T16:41:27+00:00",
+ "created": "2026-12-06T07:14:12+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -763,31 +763,31 @@
  },
  "timings": {
   "instantiate": {
-   "median": 0.071350526,
+   "median": 0.07258596425,
    "rounds": [
-    0.07138198600000001,
-    0.071244931,
-    0.0715284055,
-    0.071341141,
-    0.0714455255,
-    0.071359911,
-    0.071323107,
-    0.0713100405
+    0.0723152675,
+    0.071946653,
+    0.0725026525,
+    0.07191663400000001,
+    0.0728392315,
+    0.07292475100000001,
+    0.07290319149999999,
+    0.072669276
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.00128248475,
+   "median": 0.0012860675,
    "rounds": [
-    0.001284348,
-    0.0012837075,
-    0.0012824569999999999,
-    0.001280742,
-    0.0012806574999999999,
-    0.0012838825,
-    0.0012821475,
-    0.0012825125000000001
+    0.0012895279999999999,
+    0.0012856130000000001,
+    0.0012860225000000001,
+    0.0012890125000000001,
+    0.0012861125,
+    0.001284988,
+    0.0012846774999999999,
+    0.0012881425
    ],
    "calls": 20,
    "warmups": 3
@@ -843,13 +843,13 @@
     ]
    },
    "affinity": "120-127",
-   "load": 12.06
+   "load": 6.94
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.69.7",
-   "sbmlsim-core": "0.69.3",
-   "libroadrunner": "2.12.0.dev780",
+   "sbmlsim": "0.70.0",
+   "sbmlsim-core": "0.70.2",
+   "libroadrunner": "2.12.0.dev781",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
    "libopencor": "2.20261205.0",
@@ -866,15 +866,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "26ad8f4397c63ff8743bf0625cb1c6bba045c7b0",
+    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f",
-    "requested_revision": "8e003c796d00ba1b6c83a7c4cfeceb4a906dde3f"
+    "commit": "82190f95d81776c7b77557f94e1278e8cf767924",
+    "requested_revision": "82190f95d81776c7b77557f94e1278e8cf767924"
    }
   }
  },
@@ -885,6 +885,6 @@
  },
  "task": {
   "file": "benchmark/midazolam/task.json",
-  "sha256": "f86d27500c64695222de31df01fe64ba059d231acdb15bf091c0288ece111cda"
+  "sha256": "9702e43445ce5db215c361982b52aa64b2f4c25826896e6f62a4667970bc0e17"
  }
 }
