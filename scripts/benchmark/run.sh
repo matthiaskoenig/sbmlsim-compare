@@ -35,7 +35,7 @@
 #                       libOpenCOR, each built from source with its native path from the same
 #                       commit; COPASI stays the newest release, which has no repository to build
 #                       from, and so does sbml2cellml, the converter of OpenCOR
-#   SBMLSIM_BRANCH      the branch of sbmlsim the run follows, develop
+#   SBMLSIM_BRANCH      the trusted branch or published tag of sbmlsim, develop
 #   BENCHMARK_CPUS      the CPUs the run is pinned to, one hardware thread per physical core
 #   BENCHMARK_WORKERS   the workers of a parallel scan, one per pinned CPU
 #   BENCHMARK_MAX_LOAD  the largest load average of the last minute to start a phase at
@@ -90,8 +90,8 @@ AMICI_REPOSITORY=https://github.com/AMICI-dev/AMICI
 LIBOPENCOR_REPOSITORY=https://github.com/opencor/libopencor
 SBMLSIM_REPOSITORY=https://github.com/matthiaskoenig/sbmlsim
 
-sbmlsim_commit=$(head_of "$SBMLSIM_REPOSITORY" "refs/heads/$SBMLSIM_BRANCH")
-step "the engines: $BENCHMARK_ENGINES, sbmlsim at the head of $SBMLSIM_BRANCH ($sbmlsim_commit)"
+sbmlsim_commit=$(scripts/benchmark/runner/resolve-source.sh "$SBMLSIM_BRANCH")
+step "the engines: $BENCHMARK_ENGINES, sbmlsim at $SBMLSIM_BRANCH ($sbmlsim_commit)"
 uv add --no-sync "sbmlsim @ git+$SBMLSIM_REPOSITORY@$sbmlsim_commit"
 if [ "$BENCHMARK_ENGINES" = develop ]; then
     core_commit=$(head_of "$CORE_REPOSITORY" HEAD)

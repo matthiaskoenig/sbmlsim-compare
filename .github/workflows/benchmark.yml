@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       sbmlsim-branch:
-        description: the branch of sbmlsim the run follows
+        description: sbmlsim main, develop or a published release tag
         required: false
         default: develop
       engines:
