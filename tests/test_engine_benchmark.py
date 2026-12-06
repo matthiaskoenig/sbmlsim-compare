@@ -903,6 +903,45 @@ def test_the_page_gets_the_tables_of_the_measurements_between_its_markers(
         engine_benchmark.write_page(result, page)
 
 
+def test_archived_failed_agreement_excludes_even_small_recorded_errors(
+    measured: BenchmarkResult,
+) -> None:
+    documents = engine_benchmark.measurements(measured)
+    peer = next(
+        d
+        for d in documents
+        if d["engine"]["name"] == "roadrunner" and d["agreement"]["core"]
+    )
+    check = peer["agreement"]["core"]
+    check.update(passed=False, max_rel=0.0, max_abs=0.0, missing=["unavailable output"])
+    result = result_from_measurements(documents)
+    model = peer["model"]["id"]
+    row = result.rows[model, Engine.ROADRUNNER]
+    assert row.simulate_s is not None
+    assert row.max_relative_difference == 0.0
+    mean = engine_benchmark.relative_means(result, "simulate_s").get(Engine.ROADRUNNER)
+    assert mean is None or model not in mean.models
+
+
+@pytest.mark.parametrize("engine", [Engine.CORE, Engine.ROADRUNNER])
+@pytest.mark.parametrize("check", ["reference", "python"])
+def test_failed_external_check_excludes_cross_engine_ratios_but_keeps_times(
+    measured: BenchmarkResult, engine: Engine, check: str
+) -> None:
+    docs = engine_benchmark.measurements(measured)
+    doc = next(d for d in docs if d["engine"]["name"] == engine)
+    doc["agreement"][check] = {"passed": False}
+    result = result_from_measurements(docs)
+    assert result.rows[doc["model"]["id"], engine].simulate_s is not None
+    rebuilt = engine_benchmark.measurements(result)
+    assert next(d for d in rebuilt if d["engine"]["name"] == engine)["agreement"][
+        check
+    ] == {"passed": False}
+    ratios = engine_benchmark.relative_means(result, "simulate_s")
+    assert Engine.ROADRUNNER not in ratios
+    assert (Engine.CORE in ratios) == (engine != Engine.CORE)
+
+
 def test_any_model_of_a_corpus_is_measured_by_the_method_of_the_benchmark() -> None:
     """A model which is no model of `MODELS` is measured and written as a model of its corpus."""
     from sbmlsim.resources import DEMO_SBML

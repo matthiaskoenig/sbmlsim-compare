@@ -337,12 +337,7 @@ def _opencor_timed_equivalent(document: Mapping[str, Any]) -> bool | None:
     """Compare the applied physical error weights of every actual timed integration."""
     if document["engine"]["name"] != "opencor":
         return None
-    reports = document["simulation"].get("absolute_tolerances", {}).get("timed", [])
-    weights = (report["weights"] for report in reports)
-    values = [w.get("equivalent") for w in weights if not w.get("initial_sample")]
-    if any(v is False for v in values):
-        return False
-    return True if values and all(v is True for v in values) else None
+    return m.timed_weights_equivalent(document["simulation"].get("absolute_tolerances"))
 
 
 def _row(document: Mapping[str, Any]) -> dict[str, Any]:
