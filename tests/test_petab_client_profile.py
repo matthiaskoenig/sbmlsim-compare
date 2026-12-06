@@ -93,3 +93,29 @@ def test_table_projection_and_fingerprinting_are_outside_the_eb5_timer(monkeypat
     assert row["elapsed_ns"] == 3_000_000_000
     assert clock[0] == 203
     assert row["output"]["rows"] == 1
+
+
+def test_actual_worker_payload_matches_preflight_for_both_clients(corpora, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    clock = SimpleNamespace(perf_counter=lambda: 0.0, perf_counter_ns=lambda: 0)
+    worker = PROFILE["sample"]
+    monkeypatch.setitem(worker.__globals__, "time", clock)
+    monkeypatch.setitem(worker.__globals__, "MODELS", ("sbml/0001",))
+    monkeypatch.setitem(PROFILE["petab"]._nominal_numeric.__globals__, "time", clock)
+    preflight = json.loads(PROFILE["preflight"]())
+    samples = [
+        json.loads(json.dumps(worker("sbml/0001", arm), allow_nan=False))
+        for arm in PROFILE["ARMS"]
+    ]
+    request = preflight["sbml/0001"]
+    assert request["solver_tolerances"] == [
+        {"relative": 1e-12, "absolute": {"scalar": 1e-12}}
+    ]
+    assert all(s["request"] == request for s in samples)
+    assert all(
+        s[phase]["output"] == samples[0]["first"]["output"]
+        for s in samples
+        for phase in PROFILE["PHASES"]
+    )
