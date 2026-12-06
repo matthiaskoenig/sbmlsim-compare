@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-06T07:13:17+00:00",
+ "created": "2026-12-06T22:43:42+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -145,31 +145,31 @@
  },
  "timings": {
   "load": {
-   "median": 1.7355e-05,
+   "median": 1.7219999999999998e-05,
    "rounds": [
-    1.858e-05,
-    1.7449999999999997e-05,
-    1.726e-05,
-    1.7485e-05,
-    1.746e-05,
-    1.7149999999999997e-05,
-    1.63645e-05,
-    1.6175e-05
+    1.836e-05,
+    1.7385e-05,
+    1.733e-05,
+    1.739e-05,
+    1.7105e-05,
+    1.7109999999999997e-05,
+    1.6085e-05,
+    1.612e-05
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0098473955,
+   "median": 0.0099301185,
    "rounds": [
-    0.0098376625,
-    0.009818443,
-    0.009857643,
-    0.009852693,
-    0.009852323,
-    0.009879518,
-    0.009842468,
-    0.009825503
+    0.01020304,
+    0.0099500805,
+    0.0099058615,
+    0.009921936,
+    0.0102017155,
+    0.009938301,
+    0.009890256,
+    0.009847996
    ],
    "calls": 20,
    "warmups": 3
@@ -213,13 +213,13 @@
     ]
    },
    "affinity": "120-127",
-   "load": 1.94
+   "load": 22.87
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.70.0",
-   "sbmlsim-core": "0.70.2",
-   "libroadrunner": "2.12.0.dev781",
+   "sbmlsim": "0.71.1",
+   "sbmlsim-core": "0.71.0",
+   "libroadrunner": "2.12.0.dev790",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
    "libopencor": "2.20261205.0",
@@ -236,15 +236,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
+    "commit": "23f0415f8f82410d9a9ebc1d98befcb53ac0ce86",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "82190f95d81776c7b77557f94e1278e8cf767924",
-    "requested_revision": "82190f95d81776c7b77557f94e1278e8cf767924"
+    "commit": "c16714b16aea4bcfc0d9b2084be548be470830f1",
+    "requested_revision": "c16714b16aea4bcfc0d9b2084be548be470830f1"
    }
   }
  },

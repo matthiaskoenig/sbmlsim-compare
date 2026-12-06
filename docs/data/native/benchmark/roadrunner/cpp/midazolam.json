@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-06T07:12:51+00:00",
+ "created": "2026-12-06T22:43:16+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -132,7 +132,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git 5665dc66)",
+  "version": "2.12.0 (git 4a8b625c)",
   "options": {
    "jit_optimization": "O2"
   }
@@ -145,39 +145,39 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.189694758,
+   "median": 0.19365877,
    "rounds": [
-    0.189694758
+    0.19365877
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.01054221,
+   "median": 0.0104799475,
    "rounds": [
-    0.010514527,
-    0.0105572025,
-    0.0105467375,
-    0.010513183,
-    0.010566401999999999,
-    0.010565907,
-    0.010534657,
-    0.0105376825
+    0.0104264695,
+    0.010464909000000001,
+    0.0105034095,
+    0.0104716695,
+    0.010503594,
+    0.010471875,
+    0.01048802,
+    0.0105355945
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0014217947500000001,
+   "median": 0.0014516495,
    "rounds": [
-    0.0014236725,
-    0.001423003,
-    0.0014205175,
-    0.001422167,
-    0.0014206225,
-    0.001420643,
-    0.0014230375,
-    0.0014214225
+    0.0014960314999999998,
+    0.001450432,
+    0.0014501815,
+    0.001453651,
+    0.001451517,
+    0.0014489865,
+    0.001451782,
+    0.001452201
    ],
    "calls": 20,
    "warmups": 3
@@ -250,13 +250,13 @@
     "kind": "vcs",
     "url": "https://github.com/sys-bio/roadrunner",
     "vcs": "git",
-    "commit": "5665dc669bc515db9c3449dd0a8c46e9f3f5fac8",
-    "requested_revision": "5665dc669bc515db9c3449dd0a8c46e9f3f5fac8"
+    "commit": "4a8b625c5f5f71b5635521095b45bd39c7683b17",
+    "requested_revision": "4a8b625c5f5f71b5635521095b45bd39c7683b17"
    },
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
+    "commit": "23f0415f8f82410d9a9ebc1d98befcb53ac0ce86",
     "dirty": true
    }
   }
