@@ -636,6 +636,10 @@ def scaled_passed(
     )
 
 
+#: PEtab's solver receives one absolute tolerance in native state coordinates.
+PETAB_CORE_WEIGHT_REFERENCE = "petab-native-state-scalar/1"
+
+
 def timed_weights_equivalent(reports: Mapping[str, Any] | None) -> bool | None:
     """Get the physical equivalence of OpenCOR weights for all timed integrations."""
     weights = (report["weights"] for report in (reports or {}).get("timed", []))

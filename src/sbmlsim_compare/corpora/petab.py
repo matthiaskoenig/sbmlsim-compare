@@ -434,6 +434,8 @@ def evaluate_core(problem: Problem) -> Evaluation:
         )
     except (bindings.UnsupportedError, bindings.CompileError) as err:
         raise UnsupportedModelError(str(err)) from err
+    metadata = read.simulation_metadata
+    curves = list(zip(metadata["observableId"], metadata["experimentId"], strict=True))
     load = time.perf_counter() - started
     builds = {}
     for model_id, item in read.model_provenance.items():
@@ -442,19 +444,28 @@ def evaluate_core(problem: Problem) -> Evaluation:
         builds[model_id] = item["native_c"]
     if not builds:
         raise ValueError("PEtab problem has no verified native C model")
+    return _nominal_numeric(read, curves, builds, load)
+
+
+def _nominal_numeric(
+    read: Any, curves: list[tuple[str, str]], builds: dict, load: float
+) -> Evaluation:
+    """Collect a nominal evaluation with owned native values and prepared curve keys."""
     started = time.perf_counter()
-    evaluation = core.evaluate(read)
+    evaluation = read.evaluate(simulation_table=False)
     simulate = time.perf_counter() - started
-    if evaluation.failures:
-        raise ValueError("; ".join(evaluation.failures))
-    table = evaluation.simulations
+    if evaluation["failures"]:
+        raise ValueError(
+            "; ".join(
+                f"simulation {index}: {message}"
+                for index, message in evaluation["failures"]
+            )
+        )
     return Evaluation(
-        simulations=table["simulation"].to_numpy(dtype=float),
-        curves=list(
-            zip(_ids(table, "observableId"), _ids(table, "experimentId"), strict=True)
-        ),
-        llh=float(evaluation.llh),
-        chi2=float(evaluation.chi2),
+        simulations=evaluation["simulated"],
+        curves=curves,
+        llh=float(evaluation["llh"]),
+        chi2=float(evaluation["chi2"]),
         native_models=builds,
         timings={"load": load, "simulate": simulate},
     )
@@ -754,7 +765,9 @@ def evaluate_engine(problem: Problem, engine: str) -> Evaluation:
                 experiment_simulation(experiment),
                 replay=len(symbols) > 1,
             ):
-                weights.append({"experiment": experiment, **entry})
+                weights.append(
+                    {"experiment": experiment, **_petab_weights(entry, absolute)}
+                )
         return replace(evaluated, absolute_tolerances=weights)
     return evaluated
 
@@ -805,6 +818,43 @@ def _sbml_files(config: Mapping[str, Any], yaml_file: Path) -> Iterator[Path]:
             location = entry.get("location")
             if location:
                 yield yaml_file.parent / str(location)
+
+
+def _petab_weights(entry: dict[str, Any], absolute: float) -> dict[str, Any]:
+    """Compare OpenCOR's applied scalar with the PEtab scalar in native state coordinates.
+
+    The general mapper resolves the Python SBMLModel's per-state tolerance and
+    its conversion to the CellML solver coordinate for this particular call.
+    PEtab passes one scalar directly to CVodeSStolerances instead. Keep the
+    OpenCOR settings and coverage proof and express its applied scalar in each
+    corresponding native coordinate.
+    """
+    report = entry["weights"]
+    if report.get("initial_sample"):
+        return entry
+    states = []
+    matches = bool(report.get("equivalent"))
+    for state in report.get("states", []):
+        mapped = state["core_target"]
+        if mapped is None or state["sbml"] is None:
+            matches = False
+            states.append(state)
+            continue
+        applied = mapped * (report["scalar"] / state["target"])
+        states.append(
+            {**state, "core_target": absolute, "applied_in_core_coordinate": applied}
+        )
+        matches = matches and applied == absolute
+    return {
+        **entry,
+        "weights": {
+            **report,
+            "states": states,
+            "core_reference": m.PETAB_CORE_WEIGHT_REFERENCE,
+            "core_scalar": absolute,
+            "equivalent": bool(states) and matches,
+        },
+    }
 
 
 def tolerances(settings: Any) -> tuple[float, float]:

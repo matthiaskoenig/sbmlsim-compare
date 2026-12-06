@@ -219,3 +219,68 @@ def test_opencor_skips_a_petab_problem_with_events_in_its_second_model(
     assert document["model"]["sbml_hashes"] == sorted(
         [m.file_sha256(problem.yaml_file.parent / original), m.file_sha256(source)]
     )
+
+
+def test_numeric_evaluation_preserves_public_table_values_and_measurement_order(
+    corpora: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sbmlsim.fit.petab_v2 import core
+
+    problem = p.testsuite_problem(p.fetch_testsuite(), "sbml/0001")
+    assert problem.yaml_file is not None
+    loaded = core.read_problem(problem.yaml_file, problem.settings, backend="native-c")
+    expected = core.evaluate(loaded)
+    numeric = loaded.evaluate(simulation_table=False)
+    assert "simulation_table" not in numeric
+    monkeypatch.setattr(core, "read_problem", lambda *args, **kwargs: loaded)
+    # The consumer needs numeric results and immutable labels only.
+    monkeypatch.setattr(
+        core, "evaluate", lambda *args, **kwargs: pytest.fail("unused table")
+    )
+    actual = p.evaluate_core(problem)
+    assert (
+        actual.simulations.tobytes()
+        == expected.simulations["simulation"].to_numpy().tobytes()
+    )
+    assert actual.llh == expected.llh and actual.chi2 == expected.chi2
+    assert actual.curves == list(
+        zip(
+            expected.simulations["observableId"],
+            expected.simulations["experimentId"],
+            strict=True,
+        )
+    )
+
+
+def test_collection_opencor_weights_use_actual_petab_solver_coordinates(
+    corpora: Path,
+) -> None:
+    from sbmlsim.fit.petab_v2 import core
+
+    if backends.missing("opencor"):
+        pytest.skip("OpenCOR is not installed")
+    problem = p.benchmark_problem(p.fetch_benchmark(), "Boehm_JProteomeRes2014")
+    assert problem.yaml_file is not None
+    read = core.read_problem(problem.yaml_file, problem.settings, backend="native-c")
+    requests = read.requests()
+    assert requests and all(
+        req["settings"]["absolute_tolerance"] == {"scalar": 1e-10} for req in requests
+    )
+    result = p.evaluate_engine(problem, "opencor")
+    reports = result.absolute_tolerances
+    assert reports
+    for entry in reports:
+        weights = entry["weights"]
+        assert weights["scalar"] == 1e-10
+        assert weights["equivalent"] is False
+        assert {state["applied_in_core_coordinate"] for state in weights["states"]} == {
+            1.4e-10,
+            4.5e-11,
+        }
+        assert all(state["core_target"] == 1e-10 for state in weights["states"])
+        assert any(
+            state["core_coordinate"] == "amount"
+            and state["coordinate"] == "concentration"
+            and state["applied_in_core_coordinate"] != state["core_target"]
+            for state in weights["states"]
+        )
