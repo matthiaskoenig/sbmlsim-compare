@@ -544,6 +544,17 @@ export function medianOf(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+/** Give the exclusion reason for speed comparisons; raw measurement tables keep every row. */
+export function timingExclusion(row) {
+  if (row.code !== "ok") return row.result || row.code || "status unknown";
+  if (row.reference_passed === false || row.python_passed === false || row.core_passed === false) return "differs";
+  if (row.result && row.result !== "pass" && row.result !== "ok") return row.result;
+  if (row.path !== "python" && row.python_passed !== true) return "missing Python agreement";
+  if (row.engine !== "core" && row.core_passed !== true) return "missing Core agreement";
+  if (row.engine === "opencor" && row.opencor_timed_equivalent !== true) return "unverified physical tolerances";
+  return null;
+}
+
 /** The time of a row in a phase, `null` without a positive one. */
 export function timeOf(row, phase) {
   const t = row[`p:${phase}`];
@@ -657,7 +668,7 @@ export function comparePhase(rows, definitions, phase, { groups, reference, byDa
   for (const row of rows) {
     const group = seriesKey(row.engine, row.path);
     if (!timed(row, group)) continue;
-    if (group === reference) {
+    if (group === reference && !timingExclusion(row)) {
       const t = timeOf(row, phase);
       if (t != null) referenceTimes[taskKey(row)] = t;
     }
@@ -681,8 +692,10 @@ export function comparePhase(rows, definitions, phase, { groups, reference, byDa
     };
     for (const row of byGroup.get(group)) {
       const seconds = timeOf(row, phase);
-      if (seconds == null) {
-        failed[row.result] = (failed[row.result] ?? 0) + 1;
+      const exclusion = timingExclusion(row);
+      if (seconds == null || exclusion) {
+        const reason = exclusion || "no timing";
+        failed[reason] = (failed[reason] ?? 0) + 1;
         corpus(row.dataset).failed += 1;
         continue;
       }

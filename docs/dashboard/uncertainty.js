@@ -1,19 +1,11 @@
 import { engineColor, formatSeconds } from "./data.js";
-import { DEFAULT_REFERENCE, NATIVE_REFERENCE, seriesKey, seriesLabel, taskKey, timeOf } from "./timings.js";
+import { DEFAULT_REFERENCE, NATIVE_REFERENCE, seriesKey, seriesLabel, taskKey, timeOf, timingExclusion } from "./timings.js";
 import { comparePeers, medianInterval, roundSpread } from "./statistics.js";
 
 const html = value => String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const positive = value => Number.isFinite(value) && value > 0;
 const confidenceRatio = value => positive(value) ? `${Number(value.toPrecision(4))}×` : "-";
 const interval = (values, format = confidenceRatio) => values?.every(positive) ? `${format(values[0])} to ${format(values[1])}` : "unavailable";
-
-/** A timing is comparable only when its available numerical checks passed. */
-export function checkedTiming(row, core = false) {
-  if (row.code !== "ok" || row.reference_passed === false || row.python_passed === false) return false;
-  if (row.path !== "python" && row.python_passed !== true) return false;
-  if (!core && row.core_passed !== true) return false;
-  return core || row.engine !== "opencor" || row.opencor_timed_equivalent === true;
-}
 
 /** Match one workload at a time; the inference reference is always the Core of this mode. */
 export function coreComparison(rows, phase, mode, groups) {
@@ -22,7 +14,7 @@ export function coreComparison(rows, phase, mode, groups) {
   const base = new Map();
   const ambiguous = new Set();
   for (const row of rows) {
-    if (seriesKey(row.engine, row.path) !== reference || !checkedTiming(row, true)) continue;
+    if (seriesKey(row.engine, row.path) !== reference || timingExclusion(row)) continue;
     const seconds = timeOf(row, phase);
     if (!positive(seconds)) continue;
     const key = taskKey(row);
@@ -38,7 +30,7 @@ export function coreComparison(rows, phase, mode, groups) {
     if (!positive(seconds)) continue;
     const task = taskKey(row);
     const core = base.get(task);
-    if (!core || ambiguous.has(task) || !checkedTiming(row)) {
+    if (!core || ambiguous.has(task) || timingExclusion(row)) {
       excluded.set(peer, excluded.get(peer) + 1);
       continue;
     }

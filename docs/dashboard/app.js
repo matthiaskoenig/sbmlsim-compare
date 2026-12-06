@@ -79,6 +79,7 @@ import {
   seriesOf,
   taskKey,
   timeOf,
+  timingExclusion,
   withPhases,
 } from "./timings.js";
 import { timingSpread, uncertaintyPanel } from "./uncertainty.js";
@@ -820,7 +821,7 @@ function renderSelection() {
     const row = byGroup.get(group);
     const t = row ? timeOf(row, phase) : null;
     if (t == null) return `<td class="num">-</td>`;
-    const b = base ? timeOf(base, phase) : null;
+    const b = base && !timingExclusion(base) && !timingExclusion(row) ? timeOf(base, phase) : null;
     const ratio = b && group !== reference ? ` <span class="ratio">${escape(formatRelative(t / b))}</span>` : "";
     return `<td class="num">${escape(formatSeconds(t))}${ratio}</td>`;
   };
@@ -1212,7 +1213,7 @@ async function renderTimings() {
     <div class="hero" id="t-hero">
       <section class="fig-card" aria-labelledby="t-dist-title">
         <header class="fig-head"><h2 class="fig-title" id="t-dist-title">${escape(phaseTitle)} time relative to ${escape(refLabel)}</h2>
-        <p class="fig-sub">The time of every model ÷ the time of the reference on it · solid line: geometric mean · dashed: median</p></header>
+        <p class="fig-sub">Each qualified model time ÷ its qualified reference time · solid line: geometric mean · dashed: median</p></header>
         <div class="figure tfig" id="t-dist"><p class="figure-placeholder">Drawing…</p></div>
       </section>
       <section class="fig-card" aria-labelledby="t-scatter-title">
