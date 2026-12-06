@@ -10,10 +10,10 @@ description = "The native benchmark of sbmlsim-compare on the crates of sbmlsim-
 # Native C model generation, native Rust integration and their shared contracts.
 # The tag is the release whose
 # bindings the python path of the benchmark runs (`uv.lock`), `pin.sh` moves it
-sbmlsim-abi = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.70.1" }
-sbmlsim-c = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.70.1" }
-sbmlsim-engine = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.70.1" }
-sbmlsim-sbml = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.70.1" }
+sbmlsim-abi = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.70.2" }
+sbmlsim-c = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.70.2" }
+sbmlsim-engine = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.70.2" }
+sbmlsim-sbml = { git = "https://github.com/matthiaskoenig/sbmlsim-core", tag = "v0.70.2" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
