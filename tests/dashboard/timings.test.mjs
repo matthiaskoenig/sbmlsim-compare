@@ -42,6 +42,7 @@ import {
   trend,
   withPhases,
 } from "../../docs/dashboard/timings.js";
+import { coreComparison } from "../../docs/dashboard/uncertainty.js";
 import { loadPlot } from "../../docs/dashboard/vendor/sbmlsim-core/plot.mjs";
 
 const VECTORS = JSON.parse(readFileSync(new URL("../data/timing_vectors.json", import.meta.url), "utf8"));
@@ -170,7 +171,8 @@ test("a comparison draws a band per engine and path but the reference and leaves
   const ratios = rr.items.filter((i) => i.ratio != null);
   assert.equal(rr.relative.models, ratios.length);
   const model = distributions(comparison);
-  assert.deepEqual(model.bands.map((b) => b.group), groups.filter((g) => g !== DEFAULT_REFERENCE));
+  assert.equal(rr.relative.models, 0); // Python RoadRunner has no Core check in these native fixtures.
+  assert.deepEqual(model.bands.map((b) => b.group), ["core/rust", "roadrunner/cpp"]);
   // every bin edge is a multiple of the width, so 1× is an edge
   assert.ok(model.edges.some((e) => Math.abs(e) < 1e-9));
   assert.ok(model.lo <= -1 && model.hi >= 1);
@@ -266,7 +268,7 @@ function pooledVector() {
   const vector = VECTORS.pooled;
   const byDataset = new Map();
   for (const r of vector.rows) {
-    const row = { dataset: r.dataset, model: r.model, engine: r.engine, path: r.path, result: "pass", size: { species: r.size, parameters: 0 } };
+    const row = { dataset: r.dataset, model: r.model, engine: r.engine, path: r.path, code: "ok", result: "pass", core_passed: true, python_passed: true, size: { species: r.size, parameters: 0 } };
     for (const p of PHASE_ORDER) row[`p:${p}`] = p === vector.phase ? r.seconds : null;
     if (!byDataset.has(r.dataset)) byDataset.set(r.dataset, []);
     byDataset.get(r.dataset).push(row);
@@ -319,4 +321,46 @@ test("each execution mode pools its corpora, including a run with only one corpu
   assert.deepEqual(poolDatasets(datasetsForMode(all, "native")).members, ["native-biomodels"]);
   assert.equal(poolDatasets(datasetsForMode(ordinary, "native")), null);
   assert.equal(poolDatasets(datasetsForMode(all, "python")).meta.table, "mixed");
+});
+
+test("failed HU BioModels trajectories retain raw timings and do not enter any speed statistic", () => {
+  // HU BioModels artifacts 15971066512 (OpenCOR) and 15971082348 (AMICI).
+  const input = JSON.parse(readFileSync(new URL("../data/hu-accuracy-comparisons.json", import.meta.url), "utf8"));
+  const rows = input.map(row => ({ ...row, "p:simulate": row["t:simulate"] }));
+  const groups = seriesOf(rows);
+  const defs = Object.fromEntries(groups.map(g => [g, {simulate: {sum:["simulate"]}}]));
+  for (const reference of groups) {
+    const c = comparePhase(rows, defs, "simulate", {groups, reference});
+    assert.equal(c.referenceAvailable, reference === DEFAULT_REFERENCE);
+    for (const s of c.series.filter(s => s.group !== DEFAULT_REFERENCE)) {
+      assert.equal(s.items.length, 0);
+      assert.equal(s.relative.models, 0);
+      assert.equal(s.faster, null);
+      assert.equal(s.seconds, null);
+      assert.equal(s.fit, null);
+      assert.equal(s.failed.differs, s.engine === "amici" ? 1 : 2);
+    }
+  }
+  const inference = coreComparison(rows, "simulate", "python", groups);
+  assert.equal(inference.excluded.get("amici/python"), 1);
+  assert.equal(inference.excluded.get("opencor/python"), 2);
+  assert.ok(rows.every(r => r["t:simulate"] > 0));
+});
+
+test("failed references and unverified native comparisons cannot populate relative plots", () => {
+  const groups = ["core/rust", "roadrunner/cpp", "opencor/cpp"];
+  const rows = [
+    {engine: "core", path: "rust", python_passed: true, reference_passed: false},
+    {engine: "roadrunner", path: "cpp", core_passed: true, python_passed: true},
+    {engine: "opencor", path: "cpp", core_passed: true, python_passed: true},
+    {engine: "roadrunner", path: "cpp", core_passed: true, model: "unknown-native"},
+  ].map(r => ({dataset: "native", model: "m", code: "ok", result: "pass", "p:simulate": 1, ...r}));
+  const defs = Object.fromEntries(groups.map(g => [g, {simulate: {sum:["simulate"]}}]));
+  const c = comparePhase(rows, defs, "simulate", {groups, reference: "core/rust"});
+  assert.equal(c.referenceAvailable, false);
+  assert.equal(c.series[1].relative.models, 0);
+  assert.equal(c.series[1].items.length, 1);
+  assert.equal(c.series[1].failed["missing Python agreement"], 1);
+  assert.equal(c.series[2].items.length, 0);
+  assert.equal(c.series[2].failed["unverified physical tolerances"], 1);
 });

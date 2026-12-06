@@ -1,0 +1,68 @@
+[
+  {
+    "model": "BIOMD0000000146",
+    "dataset": "biomodels",
+    "engine": "core",
+    "path": "python",
+    "code": "ok",
+    "result": "pass",
+    "opencor_timed_equivalent": null,
+    "t:simulate": 0.00437211524695158
+  },
+  {
+    "model": "BIOMD0000000146",
+    "dataset": "biomodels",
+    "engine": "opencor",
+    "path": "python",
+    "code": "ok",
+    "result": "differs",
+    "core_passed": false,
+    "core_rel": 2.9114451169509245e-07,
+    "opencor_timed_equivalent": true,
+    "t:simulate": 0.012921946123242378
+  },
+  {
+    "model": "BIOMD0000000206",
+    "dataset": "biomodels",
+    "engine": "core",
+    "path": "python",
+    "code": "ok",
+    "result": "pass",
+    "opencor_timed_equivalent": null,
+    "t:simulate": 0.03671344090253115
+  },
+  {
+    "model": "BIOMD0000000206",
+    "dataset": "biomodels",
+    "engine": "opencor",
+    "path": "python",
+    "code": "ok",
+    "result": "differs",
+    "core_passed": false,
+    "core_rel": 3.6842923668331075e-07,
+    "opencor_timed_equivalent": true,
+    "t:simulate": 0.0373279694467783
+  },
+  {
+    "model": "BIOMD0000000925",
+    "dataset": "biomodels",
+    "engine": "core",
+    "path": "python",
+    "code": "ok",
+    "result": "pass",
+    "opencor_timed_equivalent": null,
+    "t:simulate": 0.0033484753221273422
+  },
+  {
+    "model": "BIOMD0000000925",
+    "dataset": "biomodels",
+    "engine": "amici",
+    "path": "python",
+    "code": "ok",
+    "result": "differs",
+    "core_passed": false,
+    "core_rel": 3.5061298246343095e-07,
+    "opencor_timed_equivalent": null,
+    "t:simulate": 0.01935954298824072
+  }
+]
