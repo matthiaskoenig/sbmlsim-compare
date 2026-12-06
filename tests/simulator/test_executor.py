@@ -11,6 +11,7 @@ from sbmlsim.simulator.plans import simulation_plan
 
 from sbmlsim_compare.model import RoadrunnerSBMLModel
 from sbmlsim_compare.model.event_rows import EVENT_TRIGGER_PREFIX
+from sbmlsim_compare.model.model_roadrunner import executable_model
 from sbmlsim_compare.simulator import Simulator
 from sbmlsim_compare.simulator.executor import (
     SteadyStateError,
@@ -1114,7 +1115,7 @@ def test_a_steady_state_ends_at_the_end_of_its_last_horizon() -> None:
     model.initialize([])
     time = steady_state(model, plan.steady_state)
     model.simulated()
-    assert model.r_loaded.model.getTime() == time
+    assert executable_model(model.r_loaded).getTime() == time
 
 
 #: a model which reads the time, integrated in absolute time
@@ -1703,7 +1704,7 @@ def _pending_at(
     """
     probe = _delayed(trigger, pending - trigger)
     execute(simulation_plan(probe, simulation, model_changes=False), probe, ["X"])
-    found = float(probe.r_loaded.getValue(f"{EVENT_TRIGGER_PREFIX}E"))
+    found = probe.value(f"{EVENT_TRIGGER_PREFIX}E")
     delay = pending - found
     assert found + delay == pending
     return _delayed(trigger, delay), found

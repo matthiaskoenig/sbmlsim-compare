@@ -44,7 +44,7 @@ from typing import Any, Final
 
 import numpy as np
 
-from sbmlsim_compare import benchmark
+from sbmlsim_compare import backends, benchmark
 from sbmlsim_compare import measurement as m
 
 logger = logging.getLogger(__name__)
@@ -434,13 +434,16 @@ class Simulated:
     request: dict[str, Any]
     columns: tuple[str, ...]
     values: np.ndarray
+    stats: dict[str, int | float]
 
 
 class RequestMismatch(RuntimeError):
     """The request of a simulation does not give the output of the Python path."""
 
 
-def simulate(model: NativeModel, settings: Mapping[str, Any]) -> tuple[Any, Simulated]:
+def simulate(
+    model: NativeModel, settings: Mapping[str, Any], *, parameter_jacobian: bool = False
+) -> tuple[Any, Simulated]:
     """Simulate a model on the Python path and get the request of the simulation.
 
     The model is loaded in the engine core and simulated with
@@ -453,6 +456,7 @@ def simulate(model: NativeModel, settings: Mapping[str, Any]) -> tuple[Any, Simu
     Args:
         model: the model.
         settings: the settings of the integrator, by the names of sbmlsim.
+        parameter_jacobian: generate native parameter derivatives for this task.
 
     Returns:
         The loaded model and the simulation.
@@ -465,12 +469,16 @@ def simulate(model: NativeModel, settings: Mapping[str, Any]) -> tuple[Any, Simu
     from sbmlsim.simulator import executor_core
     from sbmlsim.simulator.plans import simulation_plan
 
-    loaded = benchmark.load_model(Path(model.source), benchmark.Engine.CORE)
+    loaded = benchmark.load_model(
+        Path(model.source), benchmark.Engine.CORE, parameter_jacobian=parameter_jacobian
+    )
+    backends.native_build(loaded.planning_model())
     if model.selections is not None:
         loaded.set_selections(list(model.selections))
     result = benchmark.simulator(benchmark.Engine.CORE, **settings).simulate(
         loaded, model.simulation
     )
+    stats = loaded.instance().stats()
     plan = simulation_plan(loaded, model.simulation)
     request = executor_core.request_of(plan, loaded, list(result.columns))
     output = loaded.planning_model().instance().simulate(request)
@@ -487,6 +495,7 @@ def simulate(model: NativeModel, settings: Mapping[str, Any]) -> tuple[Any, Simu
         request=request,
         columns=tuple(result.columns),
         values=np.asarray(result.values),
+        stats=stats,
     )
 
 
@@ -624,13 +633,20 @@ class Built:
     roadrunner: Roadrunner
 
 
-def build_task(model: NativeModel, corpus: str, corpus_version: str) -> Built:
+def build_task(
+    model: NativeModel,
+    corpus: str,
+    corpus_version: str,
+    *,
+    parameter_jacobian: bool = False,
+) -> Built:
     """Build the task of a model.
 
     Args:
         model: the model.
         corpus: its corpus.
         corpus_version: the pinned version of the corpus.
+        parameter_jacobian: generate native parameter derivatives for this task.
 
     Returns:
         The task and what was simulated to build it.
@@ -646,7 +662,9 @@ def build_task(model: NativeModel, corpus: str, corpus_version: str) -> Built:
     records: dict[str, dict[str, Any]] = {}
     timed_model: Any = None
     for name, settings in SETTINGS.items():
-        loaded, simulated[name] = simulate(model, settings)
+        loaded, simulated[name] = simulate(
+            model, settings, parameter_jacobian=parameter_jacobian
+        )
         if name == TIMED:
             timed_model = loaded
         record = {
@@ -675,12 +693,11 @@ def build_task(model: NativeModel, corpus: str, corpus_version: str) -> Built:
             "file": SBML_FILE,
             "sha256": hashlib.sha256(sbml.encode("utf-8")).hexdigest(),
         },
-        # the options of `compiled_model`, and the analytic parameter Jacobian
-        # the bindings compile without the argument (`compile_sbml`)
+        # Both language paths compile exactly the recorded options.
         "compile": {
             "optimize": bool(OPTIMIZE),
             "jacobian": str(JACOBIAN),
-            "parameter_jacobian": True,
+            "parameter_jacobian": parameter_jacobian,
         },
         "measure": {
             "repetitions": model.measure.repetitions,

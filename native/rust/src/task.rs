@@ -204,7 +204,7 @@ mod tests {
         assert_eq!(task.corpus.name, "benchmark");
         assert_eq!(task.model.id, "repressilator");
         assert_eq!(task.compile.jacobian, JacobianChoice::Auto);
-        assert!(task.compile.optimize && task.compile.parameter_jacobian);
+        assert!(task.compile.optimize && !task.compile.parameter_jacobian);
         assert_eq!(
             (
                 task.measure.repetitions,

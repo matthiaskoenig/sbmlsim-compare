@@ -468,6 +468,7 @@ def _native_row(
         engine == "core"
         and path == "rust"
         and document["engine"].get("model_backend") == "native-c"
+        and reference["engine"].get("model_backend") != "native-c"
         and code == m.UNSUPPORTED
     ):
         row.outcome, row.message = "not_compared", document["status"].get("message")
@@ -577,6 +578,24 @@ def _options_problem(
     engine and, for the C++ path, the level the task names: the outputs of
     two levels can agree bit for bit while the timings measure other code.
     """
+    if (
+        document["engine"]["name"] == "core"
+        and _same_engine(reference, document)
+        and document["engine"].get("model_backend") == "native-c"
+        and reference["engine"].get("model_backend") == "native-c"
+    ):
+        build = document["environment"].get("native_model") or {}
+        expected = reference["environment"].get("native_model") or {}
+        for key in ("source_sha256", "library_sha256", "compiler", "compiler_flags"):
+            if not build.get(key) or build[key] != expected.get(key):
+                return f"native C build differs from the Python path in {key}"
+        counters = document["simulation"].get("core_stats") or {}
+        reference_counters = reference["simulation"].get("core_stats") or {}
+        if (
+            set(counters) != {tasks.TIMED, tasks.AGREEMENT}
+            or counters != reference_counters
+        ):
+            return "native C solver counters differ from the Python path"
     if document["engine"]["name"] == "opencor" and document["simulation"].get(
         "absolute_tolerances"
     ) != reference["simulation"].get("absolute_tolerances"):

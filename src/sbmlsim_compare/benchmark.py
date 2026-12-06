@@ -65,21 +65,14 @@ tens of seconds in some engines.
 - `load s`: `load_model` with the engine, `repetitions` loads of a round
   in this process, i.e. with the model already compiled; `first compile s` is
   the first load of that model in this process, the one which compiles it
-  (the LLJIT of roadrunner, the WebAssembly module of sbmlsim-core). It is
-  measured once per model and engine, while the runtime of sbmlsim-core is
-  created once per process (51 ms, `sbmlsim.model.model_core.runtime` is
-  cached), so of a run of several models only the first model of the core
-  pays the runtime in this column. AMICI compiles a model into a cache on
+  (RoadRunner LLJIT or a native C library in Core's model cache). AMICI compiles a model into a cache on
   disk, once per machine and not once per process, which the measurement
   warms before it times anything: its compilation from cold, minutes per
   model, is not measured and not reported, and the first load of its process
   is the import of the compiled module.
-- `compile s` and `instantiate s`: sbmlsim-core only, the compilation of
-  the SBML into its module and the instantiation of that module in the
-  runtime, which `load s` of the other engines does not break out. They are
-  no part of `load s` of the core either, which finds the module compiled
-  (`sbmlsim.model.model_core.compiled_model` keeps it per SBML and process),
-  and they are part of its `first compile s`.
+- `compile s` in Core is one cold SBML-to-C generation, native compilation
+  and library load in an empty private cache. `instantiate s` measures repeated
+  bindings of the loaded library to new native integration engines.
 - `simulate ms`: one `Simulator.simulate` of the simulation of the model at
   the defaults of `Simulator`, `repetitions` simulations after `warmups` in
   a round and `rounds` rounds, the engines of the model taking turns within
@@ -259,12 +252,15 @@ def simulator(
     return backends.simulator(engine.value, n_workers=n_workers, **settings)
 
 
-def load_model(source: Path, engine: Engine) -> Model:
+def load_model(
+    source: Path, engine: Engine, *, parameter_jacobian: bool = False
+) -> Model:
     """Load a model in an engine: in sbmlsim for the core, in the package otherwise.
 
     Args:
         source: the SBML file of the model.
         engine: the engine.
+        parameter_jacobian: generate parameter derivatives for an explicit Core task.
 
     Returns:
         The loaded model.
@@ -272,7 +268,7 @@ def load_model(source: Path, engine: Engine) -> Model:
     Raises:
         UnsupportedModelError: for a model the engine refuses.
     """
-    return backends.load(engine.value, source)
+    return backends.load(engine.value, source, parameter_jacobian=parameter_jacobian)
 
 
 def engine_label(engine: Engine) -> str:
@@ -674,6 +670,7 @@ class BenchmarkRow:
     max_absolute_difference: float | None = None
     note: str | None = None
     absolute_tolerances: dict[str, list[dict[str, Any]]] | None = None
+    native_model: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -868,11 +865,19 @@ def measure(
         if not prepared:
             continue
         rows.update(_loads(prepared, configuration.repetitions, configuration.rounds))
-        reference = _reference(benchmark)
+        try:
+            reference = _reference(benchmark)
+        except UnsupportedModelError:
+            reference = None
         cells: list[_Cell] = []
         for cell in prepared:
             try:
-                relative, absolute = agreement(_tight(cell), reference)
+                observed = _tight(cell)
+                relative, absolute = (
+                    agreement(observed, reference)
+                    if reference is not None
+                    else (None, None)
+                )
             except ValueError as err:
                 # a plan the engine refuses (`UnsupportedModelError`, which is
                 # a `ValueError`) and an output of other rows than the core's
@@ -1940,6 +1945,7 @@ def measurements(
                         calls=(
                             configuration.repetitions
                             if configuration
+                            and not (row.native_model and phase == "compile")
                             and phase
                             in ("load", "compile", "convert", "instantiate", "simulate")
                             else 1
@@ -1953,7 +1959,14 @@ def measurements(
                 if value is not None:
                     timings[phase] = m.timing([value], calls=1)
             against_core = None
-            if engine is not REFERENCE and not row.note:
+            if (
+                engine is not REFERENCE
+                and not row.note
+                and (
+                    row.max_relative_difference is not None
+                    or row.max_absolute_difference is not None
+                )
+            ):
                 relative = row.max_relative_difference
                 absolute = row.max_absolute_difference
                 atol = TIGHT_ABSOLUTE_TOLERANCE
@@ -1992,6 +2005,9 @@ def measurements(
                 m.measurement(
                     **details,
                     engine=engine.value,
+                    native_models={name: row.native_model}
+                    if row.native_model
+                    else None,
                     engine_version=result.versions.get(DISTRIBUTIONS[engine]),
                     status=status,
                     timings=timings,
@@ -2089,6 +2105,7 @@ def result_from_measurements(
                 absolute_tolerances=document["simulation"].get("absolute_tolerances"),
                 load_s=timed(document, "load"),
                 compile_s=timed(document, "compile"),
+                native_model=document["environment"].get("native_model"),
                 instantiate_s=timed(document, "instantiate"),
                 convert_s=timed(document, "convert"),
                 first_compile_s=single(document, "first_compile"),
@@ -2526,6 +2543,8 @@ def _prepare(
     start = time.perf_counter()
     model = load_model(benchmark.source, engine)
     first = time.perf_counter() - start
+    if engine == Engine.CORE:
+        backends.native_build(model.planning_model())
     return _Cell(
         name=name,
         engine=engine,
@@ -2574,6 +2593,9 @@ def _loads(
         rows[cell.key] = BenchmarkRow(
             load_s=warm[cell.key],
             compile_s=compile_s,
+            native_model=backends.native_build(cell.model.planning_model())
+            if cell.engine is Engine.CORE
+            else None,
             instantiate_s=instantiate_s,
             convert_s=convert_s,
             first_compile_s=cell.first_compile_s,
@@ -2620,43 +2642,19 @@ def _opencor_load_steps(
 def _core_compilation(
     cell: _Cell, repetitions: int, rounds: int
 ) -> tuple[Measurement, Measurement]:
-    """Measure the compilation and the instantiation of a model by sbmlsim-core.
-
-    The engine compiles the SBML of a model into a WebAssembly module and the
-    runtime instantiates that module, which `CoreSBMLModel` does once per
-    SBML and process, see `sbmlsim.model.model_core.compiled_model`; the two
-    are measured here with the bindings, on the SBML of the model (which is
-    the SBML the engine compiled: the benchmark adds no parameters) and at
-    the compile options of `CoreSBMLModel`.
-
-    Args:
-        cell: the cell of sbmlsim-core.
-        repetitions: the compilations of a round.
-        rounds: the rounds the median is over.
-
-    Returns:
-        The compilation and the instantiation.
-    """
-    # imported here: nothing of the benchmark of another engine imports the
-    # bindings of sbmlsim-core
-    from sbmlsim.engine import import_core
-    from sbmlsim.model.model_core import JACOBIAN, OPTIMIZE, runtime
-
-    core = import_core()
-    sbml = cell.model.sbml
-    compiled = core.compile_sbml(sbml, optimize=OPTIMIZE, jacobian=JACOBIAN)
-    times = _rounds(
-        {
-            "compile": lambda: core.compile_sbml(
-                sbml, optimize=OPTIMIZE, jacobian=JACOBIAN
-            ),
-            "instantiate": lambda: runtime().load(compiled.wasm, compiled.description),
-        },
+    """Measure one cold native C build/load and repeated native engine instantiation."""
+    loaded = cell.model.planning_model()
+    build = backends.native_build(loaded)
+    compile_s = backends.cold_native_compile(
+        cell.model.engine_sbml(), build, parameter_jacobian=False
+    )
+    instance = _rounds(
+        {"instantiate": loaded.instance},
         repetitions=repetitions,
         warmups=0,
         rounds=rounds,
     )
-    return times["compile"], times["instantiate"]
+    return Measurement.of([compile_s]), instance["instantiate"]
 
 
 def _reference(benchmark: ModelBenchmark) -> TimecourseResult:

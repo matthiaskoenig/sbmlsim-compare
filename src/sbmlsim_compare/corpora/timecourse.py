@@ -361,6 +361,7 @@ def run_engines(
             # the engines before this one finished
             finished(_with_timecourses(documents, pending, model.source, timecourses))
 
+        native_models: dict[str, dict[str, Any]] = {}
         provenance: dict[str, dict[str, Any]] = {}
 
         def document(
@@ -371,6 +372,7 @@ def run_engines(
             engine: str = engine,
             provenance: dict[str, dict[str, Any]] = provenance,
             columns: Mapping[str, np.ndarray] | None = None,
+            native_models: dict[str, dict[str, Any]] = native_models,
         ) -> dict[str, Any]:
             built = m.measurement(
                 corpus=corpus,
@@ -378,6 +380,7 @@ def run_engines(
                 model_id=run.id,
                 source=source,
                 sha256=sha256,
+                native_models=native_models,
                 simulation={**run.description(), **provenance.get(run.id, {})},
                 engine=engine,
                 status=status,
@@ -397,6 +400,10 @@ def run_engines(
             started = time.perf_counter()
             loaded = simulator.load(str(model.source))
             load_timing["load"] = m.timing([time.perf_counter() - started], calls=1)
+            if engine == backends.CORE:
+                native_models[model.key] = backends.native_build(
+                    loaded.planning_model()
+                )
             for phase, seconds in backends.load_phases(loaded).items():
                 load_timing[phase] = m.timing([seconds], calls=1)
         except Exception as err:  # the outcome of every run of the model

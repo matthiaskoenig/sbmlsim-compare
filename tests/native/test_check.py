@@ -322,6 +322,30 @@ def test_another_build_of_the_engine_differs_unless_allowed(
     )
 
 
+def test_matching_native_c_paths_require_identical_code_and_solver_work(
+    documents: Documents,
+) -> None:
+    for path in ("python", "rust"):
+        doc = documents["core", path]
+        doc["engine"]["model_backend"] = "native-c"
+        doc["environment"]["native_model"] = {
+            "source_sha256": "a" * 64,
+            "library_sha256": "b" * 64,
+            "compiler": "cc",
+            "compiler_flags": ["-O3"],
+            "library_path": f"/{path}/model.so",
+        }
+        doc["simulation"]["core_stats"] = {
+            phase: {"steps": 4} for phase in (tasks.TIMED, tasks.AGREEMENT)
+        }
+    assert _row(_check(documents), "rust").outcome == "pass"
+    rust = documents["core", "rust"]
+    rust["simulation"]["core_stats"][tasks.TIMED]["steps"] += 1
+    assert "solver counters" in _message(_row(_check(documents), "rust"))
+    rust["environment"]["native_model"]["library_sha256"] = "c" * 64
+    assert "library_sha256" in _message(_row(_check(documents), "rust"))
+
+
 def test_native_c_and_jit_require_strict_agreement_without_claiming_python_cost(
     documents: Documents,
 ) -> None:
@@ -349,6 +373,7 @@ def test_different_backends_still_require_the_same_output_grid(
 ) -> None:
     rust = documents["core", "rust"]
     rust["engine"]["model_backend"] = "native-c"
+    documents["core", "python"]["engine"]["model_backend"] = "wasmtime-jit"
     rust["outputs"][phase]["values"][50][0] += 0.1
     row = _row(_check(documents), "rust")
     assert row.outcome == "differs" and "output times" in _message(row)
@@ -359,12 +384,25 @@ def test_native_c_refusal_is_explicit_and_never_uses_jit_timing(
 ) -> None:
     rust = documents["core", "rust"]
     rust["engine"]["model_backend"] = "native-c"
+    documents["core", "python"]["engine"]["model_backend"] = "wasmtime-jit"
     rust["status"] = m.status(m.UNSUPPORTED, "native C does not support delay history")
     rust["outputs"] = {}
     rust["timings"] = {}
     row = _row(_check(documents), "rust")
     assert row.outcome == "not_compared" and not row.timings
     assert "delay history" in _message(row)
+
+
+def test_a_native_c_refusal_is_a_difference_when_the_other_native_c_path_succeeded(
+    documents: Documents,
+) -> None:
+    for path in ("rust", "python"):
+        documents["core", path]["engine"]["model_backend"] = "native-c"
+    rust = documents["core", "rust"]
+    rust["status"] = m.status(m.UNSUPPORTED, "native C model refused")
+    rust["outputs"] = {}
+    rust["timings"] = {}
+    assert _row(_check(documents), "rust").outcome == "differs"
 
 
 def test_bindings_built_from_a_commit_are_the_build_of_the_rust_path_of_that_commit(

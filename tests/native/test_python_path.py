@@ -77,17 +77,51 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
         timing = document["timings"]["simulate"]
         assert (timing["calls"], timing["warmups"], len(timing["rounds"])) == (20, 3, 5)
     core = [d for d in documents if d["engine"]["name"] == "core"]
+    for doc in core:
+        assert doc["engine"]["model_backend"] == "native-c"
+        assert doc["timings"]["compile"]["calls"] == 1
+        assert len(doc["timings"]["compile"]["rounds"]) == 1
+        assert len(doc["environment"]["native_model"]["library_sha256"]) == 64
+        assert set(doc["simulation"]["core_stats"]) == {"timed", "agreement"}
     assert set(core[0]["timings"]) == {"compile", "instantiate", "load", "simulate"}
     roadrunner = [d for d in documents if d["engine"]["name"] == "roadrunner"]
     assert set(roadrunner[0]["timings"]) == {"load", "simulate"}
-    # the outputs are the ones of the committed native paths of the same tasks,
-    # of a repeated dose as well
-    native = [d for d in m.read(DATA / "measurements") if d["path"] != "python"]
-    result = check.check(
-        [*documents, *native], tasks_directory=DATA / "tasks", baselines=BASELINES
-    )
+    archive = list(m.read(DATA / "measurements"))
+    result = check.check(archive, tasks_directory=DATA / "tasks", baselines=BASELINES)
     assert result.passed, check.markdown(result)
     assert result.compared == 4
+
+    # Check portability against the same task and engine from the recorded HU run.
+    for fresh in documents:
+        reference = next(
+            d
+            for d in archive
+            if d["path"] == "python"
+            and d["model"]["id"] == fresh["model"]["id"]
+            and d["engine"]["name"] == fresh["engine"]["name"]
+        )
+        assert fresh["engine"] == reference["engine"]
+        assert fresh["task"]["sha256"] == reference["task"]["sha256"]
+        phases = [tasks.TIMED, tasks.AGREEMENT]
+        _, error = check._compare_outputs(reference, fresh, phases, native=False)
+        assert error is None, error
+        if fresh["engine"]["name"] == "core":
+            local = fresh["environment"]["native_model"]
+            archived = reference["environment"]["native_model"]
+            assert local["source_sha256"] == archived["source_sha256"]
+            if local["library_sha256"] == archived["library_sha256"]:
+                assert (
+                    fresh["simulation"]["core_stats"]
+                    == reference["simulation"]["core_stats"]
+                )
+                for phase in phases:
+                    for col, values in check._columns(fresh["outputs"][phase]).items():
+                        assert (
+                            values.tobytes()
+                            == check._columns(reference["outputs"][phase])[
+                                col
+                            ].tobytes()
+                        )
 
 
 def test_a_task_of_another_simulation_is_refused(tmp_path: Path) -> None:

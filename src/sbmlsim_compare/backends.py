@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter
 from typing import Any, Final
 
 from sbmlsim.engine import UnsupportedModelError
@@ -123,18 +125,21 @@ def simulator(engine: str, n_workers: int = 1, **settings: Any) -> Any:
     if engine == CORE:
         from sbmlsim.simulator import Simulator
 
-        return Simulator(n_workers=n_workers, **settings)
+        return Simulator(n_workers=n_workers, backend="native-c", **settings)
     from sbmlsim_compare.simulator import Simulator as EngineSimulator
 
     return EngineSimulator(n_workers=n_workers, engine=engine, **settings)
 
 
-def load(engine: str, source: Path | str | AbstractModel) -> Any:
+def load(
+    engine: str, source: Path | str | AbstractModel, *, parameter_jacobian: bool = False
+) -> Any:
     """Load a model in an engine.
 
     Args:
         engine: the engine.
         source: the SBML file, the SBML or the description of the model.
+        parameter_jacobian: generate native parameter derivatives for an explicit Core task.
 
     Returns:
         The loaded model.
@@ -145,10 +150,43 @@ def load(engine: str, source: Path | str | AbstractModel) -> Any:
     if check(engine) == CORE:
         from sbmlsim.model import load_model
 
-        return load_model(source)
+        return load_model(
+            source, backend="native-c", parameter_jacobian=parameter_jacobian
+        )
     from sbmlsim_compare.model import load_model as load_engine_model
 
     return load_engine_model(source, engine)
+
+
+def native_build(loaded: Any) -> dict[str, Any]:
+    """Read the actual native model and fail before measuring an unintended backend."""
+    if loaded.backend != "native-c" or not (build := loaded.native_c_provenance):
+        raise ValueError("Core benchmark requires a compiled native-c model")
+    return dict(build)
+
+
+def cold_native_compile(
+    sbml: str, expected: Mapping[str, Any], *, parameter_jacobian: bool
+) -> float:
+    """Time one SBML-to-C build and load in a fresh cache, checking the result outside timing."""
+    from sbmlsim.engine import import_core
+
+    with TemporaryDirectory() as cache:
+        runtime = import_core().Runtime(
+            backend="native-c", cache_dir=cache, timeout_ms=0
+        )
+        started = perf_counter()
+        loaded = runtime.load_sbml(sbml, parameter_jacobian=parameter_jacobian)
+        elapsed = perf_counter() - started
+        actual = native_build(loaded)
+        if any(
+            actual[k] != expected[k]
+            for k in ("source_sha256", "library_sha256", "compiler", "compiler_flags")
+        ):
+            raise ValueError(
+                "Cold build differs from the native model used for simulation"
+            )
+        return elapsed
 
 
 def load_phases(model: Any) -> dict[str, float]:

@@ -10,7 +10,12 @@ from sbmlsim.model.symbols import ModelSymbols, TargetKind
 from sbmlsim.simulator.plan import Assignment
 
 from sbmlsim_compare.model import RoadrunnerSBMLModel
-from sbmlsim_compare.model.model_roadrunner import _changed, _State, reset_all
+from sbmlsim_compare.model.model_roadrunner import (
+    _changed,
+    _State,
+    executable_model,
+    reset_all,
+)
 from tests.simulator.models import (
     EVENTS_AT_T0,
     OTHER_BODY_WEIGHT,
@@ -421,7 +426,7 @@ def test_a_value_which_was_not_set_is_not_restored() -> None:
 
 def _values(model: RoadrunnerSBMLModel) -> np.ndarray:
     """The parameters, compartments and amounts of the species of a model."""
-    m = model.r_loaded.model
+    m = executable_model(model.r_loaded)
     return np.concatenate(
         [
             m.getGlobalParameterValues(),

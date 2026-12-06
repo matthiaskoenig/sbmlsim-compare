@@ -19,6 +19,8 @@ from sbmlsim.model.symbols import EventSymbols, TargetKind
 from sbmlsim.simulator.formula import compile_formula
 from sbmlsim.simulator.plan import Plan, PlanEvent
 
+from sbmlsim_compare.model.model_engine import real_value
+
 logger = logging.getLogger(__name__)
 
 #: the most times one event fires after a change, to stop event cycles without
@@ -34,7 +36,7 @@ class ModelValues(Protocol):
     `roadrunner.RoadRunner` satisfies the protocol.
     """
 
-    def getValue(self, selection: str, /) -> float:
+    def getValue(self, selection: str, /) -> float | complex:
         """Get the current value of a selection."""
         ...
 
@@ -92,7 +94,7 @@ def apply_changes(event: PlanEvent, values: ModelValues, plan: Plan) -> None:
             formula = compile_formula(a.formula)
             value = formula.evaluate(
                 [
-                    event.time if s == "time" else values.getValue(s)
+                    event.time if s == "time" else real_value(values.getValue(s))
                     for s in formula.symbols
                 ]
             )
@@ -107,7 +109,7 @@ def apply_changes(event: PlanEvent, values: ModelValues, plan: Plan) -> None:
         # roadrunner keeps the amount of every species; a species of an
         # assignment rule follows its rule, roadrunner refuses to set it (sbmlsim#300)
         kept = {
-            s: values.getValue(f"[{s}]")
+            s: real_value(values.getValue(f"[{s}]"))
             for s, c in symbols.species_compartment.items()
             if c == target
             and s not in symbols.only_substance
@@ -172,7 +174,7 @@ def triggers(
             bool(
                 formula.evaluate(
                     [
-                        time if s == "time" else values.getValue(s)
+                        time if s == "time" else real_value(values.getValue(s))
                         for s in formula.symbols
                     ]
                 )
@@ -258,7 +260,10 @@ def fire_events(
     def evaluate(mathml: str) -> float:
         compiled = compile_math(mathml)
         return compiled.evaluate(
-            [time if s == "time" else values.getValue(s) for s in compiled.symbols]
+            [
+                time if s == "time" else real_value(values.getValue(s))
+                for s in compiled.symbols
+            ]
         )
 
     def assignments(event: EventSymbols) -> list[tuple[str, float]]:

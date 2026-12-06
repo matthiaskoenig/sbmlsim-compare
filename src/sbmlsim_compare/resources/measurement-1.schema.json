@@ -65,6 +65,12 @@
             "relative": {"type": "number"}
           }
         },
+        "core_stats": {
+          "type": "object",
+          "required": ["timed", "agreement"],
+          "description": "Core solver statistics read after each untimed public-API reference trajectory",
+          "additionalProperties": {"type": "object", "additionalProperties": {"type": "number"}}
+        },
         "absolute_tolerances": {
           "type": "object",
           "required": ["timed"],
@@ -186,6 +192,12 @@
             "compiler_flags": {"type": "array", "items": {"type": "string"}},
             "library_path": {"type": "string"}
           }
+        },
+        "native_models": {
+          "type": "object",
+          "minProperties": 2,
+          "description": "verified native C libraries in a multi-model PEtab problem, keyed by model ID",
+          "additionalProperties": {"$ref": "#/properties/environment/properties/native_model"}
         },
         "sources": {
           "type": "object",

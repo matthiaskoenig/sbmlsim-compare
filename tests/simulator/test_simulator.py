@@ -22,6 +22,7 @@ from sbmlsim.simulator.plans import simulation_plan
 
 import sbmlsim_compare.simulator.simulator as simulator_module
 from sbmlsim_compare.model import RoadrunnerSBMLModel
+from sbmlsim_compare.model.model_roadrunner import executable_model
 from sbmlsim_compare.simulator import ScanError, Simulator
 from sbmlsim_compare.simulator.simulator import _at
 from sbmlsim_compare.simulator.worker import MAX_ERRORS
@@ -1015,7 +1016,7 @@ def test_the_tolerances_are_the_ones_of_the_model_as_loaded(volume: str) -> None
     loaded = _vector(model)
     assert loaded == pytest.approx({"A": 1e-6 * 2}, rel=1e-12, abs=0)
     simulator.run(model, Simulation(end=1, steps=2, preinit_changes={"f": 100.0}))
-    assert list(model.r_loaded.model.getCompartmentInitVolumes()) == [200.0]
+    assert list(executable_model(model.r_loaded).getCompartmentInitVolumes()) == [200.0]
     simulator.load(model)
     assert _vector(model) == loaded
     assert list(model.tolerances()["volume"]) == [2.0]
@@ -1374,8 +1375,10 @@ def test_a_compartment_without_a_volume_does_not_set_the_tolerances_again(
     # a membrane of sbmlutils has the size NaN
     doc.getModel().getCompartment("U").setSize(float("nan"))
     model = RoadrunnerSBMLModel(source=libsbml.writeSBMLToString(doc))
-    volumes = model.r_loaded.model.getCompartmentInitVolumes()
-    assert np.isnan(volumes[list(model.r_loaded.model.getCompartmentIds()).index("U")])
+    volumes = executable_model(model.r_loaded).getCompartmentInitVolumes()
+    assert np.isnan(
+        volumes[list(executable_model(model.r_loaded).getCompartmentIds()).index("U")]
+    )
     simulator = Simulator(n_workers=1)
     simulation = Simulation(end=1, steps=2)
     simulator.run(model, simulation)

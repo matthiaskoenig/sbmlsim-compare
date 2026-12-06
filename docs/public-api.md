@@ -48,7 +48,7 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.model` | `AbstractModel`, `SBMLModel`, `load_model`, `model_core`, `model_resources`, `symbols`, `tolerances` |
 | `sbmlsim.model.AbstractModel` | `LanguageType` |
 | `sbmlsim.model.AbstractModel.LanguageType` | `SBML` |
-| `sbmlsim.model.model_core` | `JACOBIAN`, `OPTIMIZE`, `runtime` |
+| `sbmlsim.model.model_core` | `JACOBIAN`, `OPTIMIZE` |
 | `sbmlsim.model.model_resources` | `Source` |
 | `sbmlsim.model.model_resources.Source` | `from_source` |
 | `sbmlsim.model.symbols` | `EVENT_PREFIX`, `EventSymbols`, `ModelSymbols`, `TargetKind`, `read_document`, `selection_math` |

@@ -24,10 +24,18 @@ on:
       scope:
         description: Measurements to run
         type: choice
-        options: [full, biomodels-python, runner-smoke, native-profile]
+        options: [full, biomodels-python, runner-smoke, native-profile, native-fixtures]
         default: full
       released-comparison:
         description: Compare released Core and OpenCOR only (native-profile)
+        type: boolean
+        default: false
+      jacobian-comparison:
+        description: Compare native analytic and finite-difference Jacobians instead of OpenCOR (native-profile)
+        type: boolean
+        default: false
+      candidate-comparison:
+        description: Compare the fixed reviewed native Core revision with its release (native-profile)
         type: boolean
         default: false
       base-run:
@@ -79,7 +87,7 @@ jobs:
     - name: Resolve approved sbmlsim source
       id: source
       env:
-        REF: ${{ inputs.scope == 'native-profile' && '0.69.8' || inputs.sbmlsim-branch || 'develop' }}
+        REF: ${{ (inputs.scope == 'native-fixtures' || inputs.scope == 'native-profile') && '0.70.0' || inputs.sbmlsim-branch || 'develop' }}
       run: |
         sha=$(scripts/benchmark/runner/resolve-source.sh "$REF")
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -90,10 +98,20 @@ jobs:
         BASE_RUN: ${{ inputs.base-run }}
         PRIOR_KEY: ${{ inputs.input-cache-key }}
         RELEASED_COMPARISON: ${{ inputs.released-comparison }}
+        JACOBIAN_COMPARISON: ${{ inputs.jacobian-comparison }}
+        CANDIDATE_COMPARISON: ${{ inputs.candidate-comparison }}
         GH_TOKEN: ${{ github.token }}
       run: |
         if [[ "$SCOPE" == native-profile || "$RELEASED_COMPARISON" == true ]]; then
           [[ "$SCOPE" == native-profile && "$RELEASED_COMPARISON" == true ]] || { echo "::error::Select native-profile and released-comparison for native C measurements"; exit 1; }
+        fi
+        if [[ "$JACOBIAN_COMPARISON" == true && "$SCOPE" != native-profile ]]; then
+          echo "::error::jacobian-comparison requires scope native-profile"
+          exit 1
+        fi
+        if [[ "$CANDIDATE_COMPARISON" == true && ( "$SCOPE" != native-profile || "$JACOBIAN_COMPARISON" == true ) ]]; then
+          echo "::error::candidate-comparison requires native-profile without jacobian-comparison"
+          exit 1
         fi
         if [[ "$SCOPE" == biomodels-python ]]; then
           [[ "$BASE_RUN" =~ ^[0-9]+$ ]] || { echo "::error::Provide a numeric base-run"; exit 1; }
@@ -108,13 +126,13 @@ jobs:
         fi
         echo "valid=true" >> "$GITHUB_OUTPUT"
     - name: Set up uv and python
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
         cache-suffix: corpora-base
     - name: Resolve the newest versions
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       env:
         SBMLSIM_SHA: ${{ steps.source.outputs.sha }}
       # the versions of the corpus jobs, whose sbmlsim converts the PEtab
@@ -124,11 +142,11 @@ jobs:
         uv lock --upgrade
         uv sync --extra dev
     - name: The key of the corpora
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       id: key
       run: echo "key=corpora-${{ inputs.scope == 'biomodels-python' && 'biomodels-' || '' }}${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels*.json') }}" >> "$GITHUB_OUTPUT"
     - name: Restore the corpora
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       id: restore
       uses: actions/cache/restore@v4
       with:
@@ -143,7 +161,7 @@ jobs:
         key: ${{ inputs.input-cache-key }}
         fail-on-cache-miss: true
     - name: Download the corpora
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       id: download
       run: uv run --no-sync python -m sbmlsim_compare fetch ${{ inputs.scope == 'biomodels-python' && 'biomodels' || 'sbml-testsuite petab-testsuite petab-benchmark biomodels' }}
     - name: Save the corpora
@@ -159,12 +177,12 @@ jobs:
         path: ~/.cache/sbmlsim-compare
         key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}
     - name: Pack the fetched inputs for the private runner slots
-      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && steps.validate.outputs.valid == 'true' }}
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && steps.validate.outputs.valid == 'true' }}
       run: |
         mkdir -p ~/.cache/sbmlsim-compare
         tar --zstd -cf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C ~/.cache/sbmlsim-compare .
     - name: Share the inputs of this run
-      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && steps.validate.outputs.valid == 'true' }}
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && steps.validate.outputs.valid == 'true' }}
       uses: actions/upload-artifact@v7
       with:
         name: corpora-inputs
@@ -177,7 +195,7 @@ jobs:
     name: ${{ matrix.corpus }} (${{ matrix.name }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     needs: fetch
     # also after a fetch which failed: a job downloads what the cache lacks
-    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'native-profile' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: hu-gpu-corpora
     # a full run of AMICI on the SBML Test Suite compiles about 1100 models
     # from cold, about an hour on four cores of a workstation; the AMICI rows
@@ -312,7 +330,7 @@ jobs:
     # also after a shard which failed, whose missing entries this job names
     name: biomodels (amici, every shard)
     needs: corpus
-    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && needs.corpus.result != 'skipped' }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && needs.corpus.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -346,7 +364,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: ${{ fromJSON(inputs.scope == 'native-profile' && '["biomodels"]' || inputs.scope == 'runner-smoke' && '["benchmark"]' || '["benchmark","dosing","complex-models","biomodels"]') }}
+        corpus: ${{ fromJSON(inputs.scope == 'native-profile' && '["biomodels"]' || (inputs.scope == 'runner-smoke' || inputs.scope == 'native-fixtures') && '["benchmark"]' || '["benchmark","dosing","complex-models","biomodels"]') }}
     defaults:
       run:
         # bash with pipefail: a failure piped through `tee` fails the step
@@ -361,15 +379,15 @@ jobs:
         python-version: "3.14"
         cache: "false"
         cache-suffix: corpora-base
-    - name: Install the release profile environment
-      if: ${{ inputs.scope == 'native-profile' }}
+    - name: Install the matched release environment
+      if: ${{ inputs.scope == 'native-profile' || inputs.scope == 'native-fixtures' }}
       run: |
-        uv add --no-sync "sbmlsim==0.69.8" "sbmlsim-core==0.69.4"
+        uv add --no-sync "sbmlsim==0.70.0" "sbmlsim-core==0.70.1"
         # Match the peer builds in the archived tasks, including RoadRunner replay metadata.
         uv lock --upgrade-package "libopencor==2.20261205.0" --upgrade-package "libroadrunner==2.12.0.dev780"
         uv sync --frozen --extra dev
     - name: Resolve the newest versions
-      if: ${{ inputs.scope != 'native-profile' }}
+      if: ${{ inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       env:
         SBMLSIM_SHA: ${{ needs.fetch.outputs.source }}
       run: |
@@ -411,18 +429,18 @@ jobs:
           -DLLVM_INSTALL_PREFIX="$ROADRUNNER_WORKSPACE/llvm"
         cmake --build native/cpp/build --parallel "$CMAKE_BUILD_PARALLEL_LEVEL"
     - name: Test the C++ path against the Python path of roadrunner
-      if: ${{ matrix.corpus == 'benchmark' }}
+      if: ${{ matrix.corpus == 'benchmark' && inputs.scope != 'native-fixtures' }}
       env:
         SBMLSIM_COMPARE_CPP: ${{ github.workspace }}/native/cpp/build/sbmlsim-compare-cpp
       run: uv run --no-sync pytest -n 0 tests/native/test_cpp_harness.py
     - name: Download the inputs from this workflow run
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       uses: actions/download-artifact@v8
       with:
         name: corpora-inputs
         path: ${{ runner.temp }}
     - name: Unpack the inputs in the job directory
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       run: |
         mkdir "$RUNNER_TEMP/corpora-inputs"
         tar --zstd -xf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C "$RUNNER_TEMP/corpora-inputs"
@@ -432,6 +450,8 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ github.token }}
         RELEASED_COMPARISON: ${{ inputs.released-comparison }}
+        JACOBIAN_COMPARISON: ${{ inputs.jacobian-comparison }}
+        CANDIDATE_COMPARISON: ${{ inputs.candidate-comparison }}
       run: uv run --no-sync python scripts/benchmark/native-profile.py profile
     - name: Upload the native profile
       if: ${{ always() && inputs.scope == 'native-profile' }}
@@ -443,8 +463,26 @@ jobs:
           uv.lock
           native/rust/Cargo.lock
         if-no-files-found: error
+    - name: Generate the two release fixtures
+      if: ${{ inputs.scope == 'native-fixtures' }}
+      run: |
+        uv run --no-sync python -c "from importlib.metadata import version; assert (version('sbmlsim'), version('sbmlsim-core')) == ('0.70.0', '0.70.1')"
+        uv run --no-sync python -m sbmlsim_compare native tasks benchmark --models repressilator --out fixtures/tasks
+        uv run --no-sync python -m sbmlsim_compare native tasks dosing --models midazolam_repeated --out fixtures/tasks
+        uv run --no-sync python -m sbmlsim_compare native python fixtures/tasks --out fixtures/measurements
+        "$CARGO_TARGET_DIR/release/sbmlsim-compare-native" --out fixtures/measurements fixtures/tasks
+        native/cpp/build/sbmlsim-compare-cpp --out fixtures/measurements fixtures/tasks
+        uv run --no-sync python -m sbmlsim_compare native check fixtures/measurements --tasks fixtures/tasks \
+          --paths python rust cpp --engines core roadrunner --json fixtures/check.json
+    - name: Upload the checked native fixtures
+      if: ${{ inputs.scope == 'native-fixtures' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: native-release-fixtures
+        path: fixtures
+        if-no-files-found: error
     - name: Run the native benchmark
-      if: ${{ inputs.scope != 'native-profile' }}
+      if: ${{ inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       env:
         # the request of the release to the API of GitHub, see fetch_libopencor.sh
         GITHUB_TOKEN: ${{ github.token }}
@@ -460,7 +498,7 @@ jobs:
           --libraries "$XDG_CACHE_HOME/libopencor-cpp" --build "$RUNNER_TEMP/opencor-build"
     - name: Check that the paths agree
       # also after a path which failed, whose models the check names
-      if: ${{ !cancelled() && inputs.scope != 'native-profile' }}
+      if: ${{ !cancelled() && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       run: |
         # the directory of the results is missing when every path failed
         mkdir -p results
@@ -470,7 +508,7 @@ jobs:
           --engines core roadrunner opencor --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
-      if: ${{ always() && inputs.scope != 'native-profile' }}
+      if: ${{ always() && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       uses: actions/upload-artifact@v7
       with:
         name: measurements-native-${{ matrix.corpus }}
@@ -486,7 +524,7 @@ jobs:
     # failed, as long as the run was not cancelled
     name: publish
     needs: [corpus, native, fetch]
-    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # one publication of the branch `results` at a time, with the one of the benchmark

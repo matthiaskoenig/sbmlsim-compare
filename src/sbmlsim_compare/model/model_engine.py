@@ -46,6 +46,13 @@ logger = logging.getLogger(__name__)
 IntegratorSetting = float | int | bool | AbsoluteTolerance
 
 
+def real_value(value: float | complex) -> float:
+    """Read a real SBML selection, rejecting a complex RoadRunner eigenvalue."""
+    if isinstance(value, complex):
+        raise TypeError(f"Expected a real SBML selection, got {value!r}")
+    return value
+
+
 class IntegratorSettings(TypedDict, total=False):
     """The settings of the integrator a simulator takes, by their names in roadrunner.
 

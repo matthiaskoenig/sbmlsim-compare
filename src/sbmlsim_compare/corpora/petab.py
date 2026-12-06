@@ -412,6 +412,7 @@ class Evaluation:
     chi2: float
     timings: dict[str, float]
     absolute_tolerances: list[dict[str, Any]] | None = None
+    native_models: dict[str, dict[str, Any]] | None = None
 
 
 def evaluate_core(problem: Problem) -> Evaluation:
@@ -420,13 +421,27 @@ def evaluate_core(problem: Problem) -> Evaluation:
     Raises:
         ValueError: if a simulation failed.
     """
+    from sbmlsim.engine import UnsupportedModelError, import_core
     from sbmlsim.fit.petab_v2 import core
 
     if problem.yaml_file is None:
         raise ValueError(problem.error)
     started = time.perf_counter()
-    read = core.read_problem(problem.yaml_file, problem.settings)
+    bindings = import_core()
+    try:
+        read = core.read_problem(
+            problem.yaml_file, problem.settings, backend="native-c"
+        )
+    except (bindings.UnsupportedError, bindings.CompileError) as err:
+        raise UnsupportedModelError(str(err)) from err
     load = time.perf_counter() - started
+    builds = {}
+    for model_id, item in read.model_provenance.items():
+        if item["backend"] != "native-c" or not item["native_c"]:
+            raise ValueError(f"PEtab model {model_id} did not load a native C library")
+        builds[model_id] = item["native_c"]
+    if not builds:
+        raise ValueError("PEtab problem has no verified native C model")
     started = time.perf_counter()
     evaluation = core.evaluate(read)
     simulate = time.perf_counter() - started
@@ -440,6 +455,7 @@ def evaluate_core(problem: Problem) -> Evaluation:
         ),
         llh=float(evaluation.llh),
         chi2=float(evaluation.chi2),
+        native_models=builds,
         timings={"load": load, "simulate": simulate},
     )
 
@@ -836,6 +852,8 @@ def run_problem(
         "reference": reference_file,
     }
 
+    native_models = None
+
     def document(
         status: dict[str, Any],
         timings: Mapping[str, float] | None = None,
@@ -851,6 +869,7 @@ def run_problem(
             sha256=m.file_sha256(problem.yaml_file) if problem.yaml_file else None,
             simulation=simulation,
             engine=engine,
+            native_models=native_models,
             status=status,
             timings={k: m.timing([v], calls=1) for k, v in (timings or {}).items()},
             agreement_core=against_core,
@@ -878,6 +897,7 @@ def run_problem(
         message = f"{type(err).__name__}: {str(err).strip()}"[:300]
         return document(m.status(code, message, ERROR)), None
 
+    native_models = evaluation.native_models
     if evaluation.absolute_tolerances is not None:
         simulation["absolute_tolerances"] = {"timed": evaluation.absolute_tolerances}
     expected = problem.expected

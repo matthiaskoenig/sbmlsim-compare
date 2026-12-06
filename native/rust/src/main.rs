@@ -26,11 +26,11 @@ mod timing;
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use sbmlsim_abi::SimulationResult;
-use sbmlsim_c::{BuildOptions, CModel, Library};
+use sbmlsim_c::{BuildOptions, CModel, CSource, Library};
 use sbmlsim_engine::Engine;
 use sha2::{Digest, Sha256};
 
@@ -38,18 +38,24 @@ use measurement::{Measured, Output, Provenance, Status, Timing};
 use task::LoadedTask;
 
 /// The usage of the command line.
-const USAGE: &str = "usage: sbmlsim-compare-native --out DIR TASK...";
+const USAGE: &str = "usage: sbmlsim-compare-native --out DIR TASK...
+       sbmlsim-compare-native --export-native-source --out FILE TASK
+       sbmlsim-compare-native --native-source FILE --out DIR TASK";
 
 /// The command line.
 struct Arguments {
     out: PathBuf,
     tasks: Vec<PathBuf>,
+    native_source: Option<PathBuf>,
+    export_source: bool,
 }
 
 /// Reads the command line; `None` for `--version` and `--help`, which are answered.
 fn arguments() -> Result<Option<Arguments>, String> {
     let mut out = None;
     let mut tasks = Vec::new();
+    let mut native_source = None;
+    let mut export_source = false;
     let mut given = std::env::args().skip(1);
     while let Some(argument) = given.next() {
         match argument.as_str() {
@@ -57,6 +63,14 @@ fn arguments() -> Result<Option<Arguments>, String> {
                 out = Some(PathBuf::from(
                     given.next().ok_or("--out needs a directory")?,
                 ));
+            }
+            "--export-native-source" => export_source = true,
+            "--native-source" => {
+                native_source = Some(PathBuf::from(
+                    given
+                        .next()
+                        .ok_or("--native-source requires an exported JSON file")?,
+                ))
             }
             "--version" => {
                 let provenance = Provenance::of_build();
@@ -81,7 +95,15 @@ fn arguments() -> Result<Option<Arguments>, String> {
     if tasks.is_empty() {
         return Err("no task given".to_string());
     }
-    Ok(Some(Arguments { out, tasks }))
+    if export_source && native_source.is_some() {
+        return Err("cannot export and replay native source together".into());
+    }
+    Ok(Some(Arguments {
+        out,
+        tasks,
+        native_source,
+        export_source,
+    }))
 }
 
 fn main() -> ExitCode {
@@ -100,6 +122,10 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    if (arguments.native_source.is_some() || arguments.export_source) && files.len() != 1 {
+        eprintln!("native source export or replay requires exactly one task");
+        return ExitCode::from(2);
+    }
     let provenance = Provenance::of_build();
     let mut code = ExitCode::SUCCESS;
     for file in files {
@@ -111,7 +137,14 @@ fn main() -> ExitCode {
                 continue;
             }
         };
-        let measured = measure(&loaded);
+        if arguments.export_source {
+            if let Err(message) = export_source(&loaded, &arguments.out) {
+                eprintln!("{message}");
+                return ExitCode::from(1);
+            }
+            continue;
+        }
+        let measured = measure(&loaded, arguments.native_source.as_deref());
         let document = measurement::document(&loaded.task, &measured, &provenance);
         match measurement::write(&document, &loaded.task, &arguments.out) {
             Ok(path) => println!("{}", path.display()),
@@ -127,53 +160,103 @@ fn main() -> ExitCode {
 /// Measures a task: the compilation, the instantiation and the timed simulation, and the
 /// output of every simulation of the task. A model the compiler refuses is `unsupported`, a
 /// load or a simulation which fails is `failed`, with what was measured before it.
-fn measure(loaded: &LoadedTask) -> Measured {
+fn measure(loaded: &LoadedTask, native_source: Option<&Path>) -> Measured {
     let mut measured = Measured {
         status: Status::Ok,
         timings: Vec::new(),
         outputs: Vec::new(),
         native_model: None,
+        core_stats: Default::default(),
     };
-    if let Err(status) = measure_native(loaded, &mut measured) {
+    if let Err(status) = measure_native(loaded, &mut measured, native_source) {
         measured.status = status;
     }
     measured
 }
 
-fn measure_native(loaded: &LoadedTask, measured: &mut Measured) -> Result<(), Status> {
+fn generate_source(loaded: &LoadedTask) -> Result<CSource, Status> {
+    let task = &loaded.task;
+    let document = sbmlsim_sbml::read(&loaded.sbml).map_err(|e| {
+        Status::Unsupported(format!(
+            "The native C compiler cannot compile {}: {e}",
+            task.model.id
+        ))
+    })?;
+    sbmlsim_c::generate_document_with_options(
+        &document,
+        &[],
+        task.compile.optimize,
+        task.compile.jacobian,
+        task.compile.parameter_jacobian,
+    )
+    .map_err(|e| {
+        Status::Unsupported(format!(
+            "The native C compiler cannot compile '{}': {e}",
+            task.model.id
+        ))
+    })
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct NativeSource {
+    task_sha256: String,
+    producer_commit: String,
+    source_sha256: String,
+    code: String,
+    description: sbmlsim_abi::ModelDescription,
+}
+
+fn export_source(loaded: &LoadedTask, file: &Path) -> Result<(), String> {
+    let source = generate_source(loaded).map_err(|status| format!("{status:?}"))?;
+    let artifact = NativeSource {
+        task_sha256: loaded.task.sha256.clone(),
+        producer_commit: Provenance::of_build().core_commit,
+        source_sha256: task::hex(&Sha256::digest(source.code.as_bytes())),
+        code: source.code,
+        description: source.description,
+    };
+    let bytes = serde_json::to_vec(&artifact).map_err(|error| error.to_string())?;
+    std::fs::write(file, bytes).map_err(|error| error.to_string())
+}
+
+fn read_native_source(file: &Path, task_sha256: &str) -> Result<CSource, String> {
+    let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
+    let artifact: NativeSource =
+        serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+    if artifact.task_sha256 != task_sha256
+        || artifact.source_sha256 != task::hex(&Sha256::digest(artifact.code.as_bytes()))
+    {
+        return Err("Native source does not match the task or source digest".into());
+    }
+    Ok(CSource {
+        code: artifact.code,
+        description: artifact.description,
+    })
+}
+
+fn measure_native(
+    loaded: &LoadedTask,
+    measured: &mut Measured,
+    native_source: Option<&Path>,
+) -> Result<(), Status> {
     let task = &loaded.task;
     let config = task.measure;
-    if !task.compile.optimize
-        || task.compile.jacobian == sbmlsim_abi::JacobianChoice::DifferenceQuotient
-    {
-        return Err(Status::Unsupported(
-            "The native C compiler requires optimized analytic model code".to_string(),
-        ));
-    }
-    if task.compile.parameter_jacobian
-        && task
-            .simulations
-            .values()
-            .any(|s| !s.request.sensitivities.is_empty())
-    {
-        return Err(Status::Unsupported("The native C compiler cannot provide the requested parameter Jacobian for sensitivities".to_string()));
-    }
     let fail = |e: String| Status::Failed(format!("Native C model '{}': {e}", task.model.id));
     let cache = tempfile::tempdir().map_err(|e| fail(e.to_string()))?;
     let mut options = BuildOptions::from_env().map_err(|e| fail(e.to_string()))?;
     options.cache_dir = cache.path().to_path_buf();
     let start = std::time::Instant::now();
-    let source = sbmlsim_c::generate(&loaded.sbml).map_err(|e| {
-        Status::Unsupported(format!(
-            "The native C compiler cannot compile '{}': {e}",
-            task.model.id
-        ))
-    })?;
+    let source = match native_source {
+        Some(file) => read_native_source(file, &task.sha256).map_err(fail)?,
+        None => generate_source(loaded)?,
+    };
     let library = Library::build_with(&source.code, &options).map_err(|e| fail(e.to_string()))?;
-    measured.timings.push((
-        "compile".into(),
-        timing(vec![start.elapsed().as_secs_f64()], 1, 0),
-    ));
+    if native_source.is_none() {
+        measured.timings.push((
+            "compile".into(),
+            timing(vec![start.elapsed().as_secs_f64()], 1, 0),
+        ));
+    }
 
     let mut cc = options.compiler.split_whitespace();
     let compiler = std::process::Command::new(cc.next().expect("BuildOptions provides a compiler"))
@@ -219,6 +302,9 @@ fn measure_native(loaded: &LoadedTask, measured: &mut Measured) -> Result<(), St
     for (name, simulation) in ordered(task) {
         match instance.simulate(&simulation.request) {
             Ok(result) => {
+                measured
+                    .core_stats
+                    .insert(name.clone(), serde_json::json!(instance.stats()));
                 if std::env::var_os("SBMLSIM_COMPARE_PROFILE_STATS").is_some() {
                     eprintln!(
                         "profile-stats {}",
@@ -291,8 +377,31 @@ mod tests {
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
-    /// Native libm and the Python model's Wasm math library can round differently.
-    fn check_fixture(actual: &Value, expected: &Value, strict: bool) {
+    fn check_fixture(actual: &Value, expected: &Value) {
+        assert_eq!(actual["task"]["sha256"], expected["task"]["sha256"]);
+        assert_eq!(expected["engine"]["model_backend"], "native-c");
+        let build = &actual["environment"]["native_model"];
+        let archived = &expected["environment"]["native_model"];
+        assert_eq!(build["source_sha256"], archived["source_sha256"]);
+        let exact = build["library_sha256"].as_str().unwrap()
+            == archived["library_sha256"].as_str().unwrap();
+        if exact {
+            assert!(actual["simulation"]["core_stats"].is_object());
+            assert_eq!(
+                actual["simulation"]["core_stats"],
+                expected["simulation"]["core_stats"]
+            );
+        }
+        for phase in ["timed", "agreement"] {
+            check_output(
+                &actual["outputs"][phase],
+                &expected["outputs"][phase],
+                exact,
+            );
+        }
+    }
+
+    fn check_output(actual: &Value, expected: &Value, exact: bool) {
         assert_eq!(actual["columns"], expected["columns"]);
         let cols = actual["columns"].as_array().unwrap();
         let actual = actual["values"].as_array().unwrap();
@@ -305,7 +414,16 @@ mod tests {
         for (i, col) in cols.iter().enumerate() {
             if col == "time" {
                 assert!(actual.iter().zip(expected).all(|(a, b)| a[i] == b[i]));
-            } else if strict {
+            } else if exact {
+                assert!(
+                    actual
+                        .iter()
+                        .zip(expected)
+                        .all(|(a, b)| a[i].as_f64().unwrap().to_bits()
+                            == b[i].as_f64().unwrap().to_bits()),
+                    "{col}"
+                );
+            } else {
                 let scale = expected
                     .iter()
                     .map(|r| r[i].as_f64().unwrap().abs())
@@ -324,7 +442,7 @@ mod tests {
     #[test]
     fn a_task_is_measured_into_a_valid_measurement_with_the_output_of_the_python_path() {
         let loaded = task::read(&data().join("tasks/benchmark/repressilator/task.json")).unwrap();
-        let measured = measure(&loaded);
+        let measured = measure(&loaded, None);
         assert_eq!(measured.status, Status::Ok);
         let phases: Vec<&str> = measured
             .timings
@@ -362,13 +480,7 @@ mod tests {
             serde_json::json!(sbmlsim_c::FLAGS)
         );
         let python = json(&data().join("measurements/benchmark/core/python/repressilator.json"));
-        for name in ["timed", "agreement"] {
-            check_fixture(
-                &document["outputs"][name],
-                &python["outputs"][name],
-                name == "agreement",
-            );
-        }
+        check_fixture(&document, &python);
 
         // and the document is written where the package reads it
         let out =
@@ -386,21 +498,15 @@ mod tests {
             loaded.task.simulations[task::TIMED].request.changes.len(),
             3
         );
-        let measured = measure(&loaded);
+        let measured = measure(&loaded, None);
         assert_eq!(measured.status, Status::Ok);
         let document = measurement::document(&loaded.task, &measured, &Provenance::of_build());
         let python = json(&data().join("measurements/dosing/core/python/midazolam_repeated.json"));
-        for name in ["timed", "agreement"] {
-            check_fixture(
-                &document["outputs"][name],
-                &python["outputs"][name],
-                name == "agreement",
-            );
-        }
+        check_fixture(&document, &python);
     }
 
     #[test]
-    fn a_delay_model_is_reported_without_fallback_or_timings() {
+    fn a_delay_model_runs_natively_using_its_history() {
         let mut loaded =
             task::read(&data().join("tasks/benchmark/repressilator/task.json")).unwrap();
         loaded.sbml = r#"<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
@@ -408,12 +514,40 @@ mod tests {
           <listOfRules><rateRule variable="x"><math xmlns="http://www.w3.org/1998/Math/MathML">
           <apply><csymbol encoding="text" definitionURL="http://www.sbml.org/sbml/symbols/delay">delay</csymbol>
           <ci>x</ci><cn>1</cn></apply></math></rateRule></listOfRules></model></sbml>"#.into();
-        let measured = measure(&loaded);
-        assert!(
-            matches!(measured.status, Status::Unsupported(ref reason) if reason.contains("history (delay)"))
-        );
-        assert!(measured.timings.is_empty() && measured.outputs.is_empty());
-        assert!(measured.native_model.is_none());
+        for simulation in loaded.task.simulations.values_mut() {
+            simulation.request = serde_json::from_value(serde_json::json!({
+                "contract": "simulation/1", "start":0.0, "end":0.5,
+                "output":{"times":[0.0,0.5]}, "selections":["time","x"],
+                "preinit":[], "changes":[], "settings":sbmlsim_abi::IntegratorSettings::default(),
+            }))
+            .unwrap();
+        }
+        loaded.task.measure.repetitions = 1;
+        loaded.task.measure.rounds = 1;
+        loaded.task.measure.warmups = 0;
+        let measured = measure(&loaded, None);
+        assert_eq!(measured.status, Status::Ok);
+        assert!(measured.native_model.is_some());
+        for (_, output) in measured.outputs {
+            let final_x = output.values.last().unwrap();
+            assert!((final_x - 1.5).abs() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn native_source_replays_the_same_model_and_verifies_task_and_code() {
+        let task = task::read(&data().join("tasks/benchmark/repressilator/task.json")).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("source.json");
+        export_source(&task, &path).unwrap();
+        let original = generate_source(&task).unwrap();
+        let replay = read_native_source(&path, &task.task.sha256).unwrap();
+        assert_eq!(original, replay);
+        assert!(read_native_source(&path, "other task").is_err());
+        let mut tampered = json(&path);
+        tampered["code"] = Value::String(String::new());
+        std::fs::write(&path, serde_json::to_vec(&tampered).unwrap()).unwrap();
+        assert!(read_native_source(&path, &task.task.sha256).is_err());
     }
 
     #[test]
@@ -421,7 +555,7 @@ mod tests {
         let mut loaded =
             task::read(&data().join("tasks/benchmark/repressilator/task.json")).unwrap();
         loaded.sbml = "<sbml/>".to_string();
-        let measured = measure(&loaded);
+        let measured = measure(&loaded, None);
         assert!(
             matches!(measured.status, Status::Unsupported(ref m) if m.contains("cannot compile"))
         );

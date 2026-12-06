@@ -32,10 +32,12 @@
   "name": "benchmark",
   "version": "1"
  },
- "created": "2026-12-05T12:07:00+00:00",
+ "created": "2026-12-06T02:38:13+00:00",
  "engine": {
+  "integrator_backend": "native",
+  "model_backend": "native-c",
   "name": "core",
-  "version": "0.69.3 (git f51b7613)"
+  "version": "0.70.1 (git 2fbed890)"
  },
  "environment": {
   "machine": {
@@ -47,31 +49,45 @@
      "avx2",
      "fma"
     ],
-    "model": "12th Gen Intel(R) Core(TM) i7-12700",
-    "vendor": "GenuineIntel"
+    "model": "AMD EPYC 7763 64-Core Processor",
+    "vendor": "AuthenticAMD"
    },
-   "cpus": 20,
+   "cpus": 8,
    "libc": "glibc",
    "processor": "x86_64",
-   "release": "7.0.0-44-generic",
+   "release": "6.8.0-139-generic",
    "system": "Linux"
+  },
+  "native_model": {
+   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ],
+   "library_path": "/data/sbmlsim-compare/corpora/slot-7/tmp/.tmpj6sfRe/2e35446dc2651528e52c92f40bc2547f87c231073c377fd90fec632289823149.so",
+   "library_sha256": "7bff9a565bc76e1e1fcf96dd45df3360be4c2830d1b14611d09c95886ef96835",
+   "source_sha256": "eebee9d75feb3da00502011148614c15ab9bf8bd0e3cd28a9cde2ffe0f8b8846"
   },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.69.3"
+   "sbmlsim-core": "0.70.1"
   },
   "python": null,
   "sources": {
    "sbmlsim-compare-native": {
-    "commit": "683596325b1a0d0107f483f79d67c829a2380d19",
-    "dirty": true,
+    "commit": "29834fd250c22e4328ff6259771e4f80d57eef27",
+    "dirty": false,
     "editable": false,
     "kind": "directory"
    },
    "sbmlsim-core": {
-    "commit": "f51b7613a7aa9e2642976f25b862082953ee2fa1",
+    "commit": "2fbed8901d120e494a8b98877ce87b66e5fc71aa",
     "kind": "vcs",
-    "requested_revision": "v0.69.3",
+    "requested_revision": "v0.70.1",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -1395,7 +1411,7 @@
      13.236499877768448,
      10.358418308424794,
      2.033641139634832,
-     0.10986945740659951,
+     0.10986945740659948,
      1.2896866236421491,
      1.0,
      773.8085609634797,
@@ -9072,6 +9088,68 @@
  "schema": "measurement/1",
  "simulation": {
   "changes": [],
+  "core_stats": {
+   "agreement": {
+    "actual_initial_time_step": 1.265588105154066e-14,
+    "current_order": 5,
+    "current_time": 100.0,
+    "current_time_step": 0.06519839192957017,
+    "error_test_failures": 3,
+    "integrations": 1,
+    "jacobian_evals": 20,
+    "jacobian_fallbacks": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_vector_evals": 0,
+    "last_order": 5,
+    "last_time_step": 0.06519839192957017,
+    "linear_convergence_failures": 0,
+    "linear_iterations": 0,
+    "linear_setups": 89,
+    "nonlinear_convergence_failures": 0,
+    "nonlinear_iterations": 1240,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "probe_rhs_evals": 1,
+    "rhs_evals": 1241,
+    "root_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_rhs_evals": 0,
+    "stability_order_reductions": 0,
+    "steady_state_rhs_evals": 0,
+    "steps": 1183
+   },
+   "timed": {
+    "actual_initial_time_step": 2.334272254077944e-13,
+    "current_order": 5,
+    "current_time": 100.0,
+    "current_time_step": 0.09124835725040717,
+    "error_test_failures": 0,
+    "integrations": 1,
+    "jacobian_evals": 19,
+    "jacobian_fallbacks": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_vector_evals": 0,
+    "last_order": 5,
+    "last_time_step": 0.09124835725040717,
+    "linear_convergence_failures": 0,
+    "linear_iterations": 0,
+    "linear_setups": 77,
+    "nonlinear_convergence_failures": 0,
+    "nonlinear_iterations": 1132,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "probe_rhs_evals": 1,
+    "rhs_evals": 1135,
+    "root_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_rhs_evals": 0,
+    "stability_order_reductions": 0,
+    "steady_state_rhs_evals": 0,
+    "steps": 1081
+   }
+  },
   "end": 100.0,
   "kind": "timecourse",
   "start": 0.0,
@@ -9191,50 +9269,38 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "1dc08fce5814c0acbd63ec4862608e61b218a65dbd50716bc6f09ce0a18477f4"
+  "sha256": "45b340ccdaa9c1795a5aeb24b7f6eeb8102168b7b8ba225daa1afcf8dde15b95"
  },
  "timings": {
   "compile": {
-   "calls": 20,
-   "median": 0.000642739,
+   "calls": 1,
+   "median": 0.098017707,
    "rounds": [
-    0.000652777,
-    0.0006424385,
-    0.000644375,
-    0.000640335,
-    0.000642739
+    0.098017707
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 7.0163e-05,
+   "median": 1.299e-05,
    "rounds": [
-    7.271299999999999e-05,
-    7.0163e-05,
-    6.8995e-05,
-    7.03825e-05,
-    6.90045e-05
-   ],
-   "warmups": 0
-  },
-  "runtime": {
-   "calls": 1,
-   "median": 0.001430839,
-   "rounds": [
-    0.001430839
+    1.4020000000000001e-05,
+    1.3175e-05,
+    1.299e-05,
+    1.0545000000000002e-05,
+    1.047e-05
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.000387118,
+   "median": 0.0005333,
    "rounds": [
-    0.000381328,
-    0.0003827285,
-    0.000387368,
-    0.000387795,
-    0.000387118
+    0.0005319095,
+    0.0005333,
+    0.0005349490000000001,
+    0.0005320139999999999,
+    0.0005333995
    ],
    "warmups": 3
   }

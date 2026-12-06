@@ -45,6 +45,8 @@ def test_a_case_passes_on_the_core_and_roadrunner_which_is_compared_with_it(
             "reactions": 1,
             "events": 0,
         }
+    assert core["engine"]["model_backend"] == "native-c"
+    assert len(core["environment"]["native_model"]["library_sha256"]) == 64
     assert core["agreement"]["core"] is None
     against = roadrunner["agreement"]["core"]
     assert against["passed"] and against["max_rel"] < 1e-6
