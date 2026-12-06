@@ -32,12 +32,12 @@
   "name": "benchmark",
   "version": "1"
  },
- "created": "2026-12-06T07:12:12+00:00",
+ "created": "2026-12-06T22:42:37+00:00",
  "engine": {
   "integrator_backend": "native",
   "model_backend": "native-c",
   "name": "core",
-  "version": "0.70.2 (git 18bc0439)"
+  "version": "0.71.0 (git a2074fd0)"
  },
  "environment": {
   "machine": {
@@ -68,26 +68,26 @@
     "-fPIC",
     "-shared"
    ],
-   "library_path": "/tmp/.tmp9KIoaZ/92aeace62256ab1831486ea40a9b1934d9ad89b05a86cba58601676340a0626b.so",
-   "library_sha256": "631bf9b91add842cecaa9567a00b691e48f249b437c7317e47444ef4920c5e8f",
-   "source_sha256": "cb3206571295329864cd2f8eb356a9650ef9c26fa68e216b6665386d565b56cb"
+   "library_path": "/tmp/.tmpIWtdFT/32cb67cee3ff89cc0f2c4c0a3d4fc5f2f5368ef0ff142fca3dddf9d3e0ffde35.so",
+   "library_sha256": "c1981455f6e791335fb9e8a239e4ddbc77bea174773341f806770fd55a29fb8e",
+   "source_sha256": "8eb55fce3687d7afc45dd1152157f35264c77ef1a119eae2e4e11dc85f8a8e2d"
   },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.70.2"
+   "sbmlsim-core": "0.71.0"
   },
   "python": null,
   "sources": {
    "sbmlsim-compare-native": {
-    "commit": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
+    "commit": "23f0415f8f82410d9a9ebc1d98befcb53ac0ce86",
     "dirty": true,
     "editable": false,
     "kind": "directory"
    },
    "sbmlsim-core": {
-    "commit": "18bc04397419abe80e9e7820b416d492770c4dea",
+    "commit": "a2074fd02aa29e7cf506ed8ffb5342c87bee4f11",
     "kind": "vcs",
-    "requested_revision": "v0.70.2",
+    "requested_revision": "v0.71.0",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -294,39 +294,39 @@
  "timings": {
   "compile": {
    "calls": 1,
-   "median": 0.345867915,
+   "median": 0.346467915,
    "rounds": [
-    0.345867915
+    0.346467915
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 7.7765e-05,
+   "median": 7.613975000000001e-05,
    "rounds": [
-    7.8155e-05,
-    0.000103815,
-    7.7375e-05,
-    7.63045e-05,
-    7.625049999999999e-05,
-    0.0001128545,
-    7.654e-05,
-    7.941e-05
+    7.98245e-05,
+    7.756500000000001e-05,
+    7.586950000000001e-05,
+    7.6215e-05,
+    7.62295e-05,
+    7.593e-05,
+    7.59e-05,
+    7.60645e-05
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.0009339484999999999,
+   "median": 0.0009798399999999998,
    "rounds": [
-    0.001156783,
-    0.0009339484999999999,
-    0.0009351735,
-    0.0009339484999999999,
-    0.0009348935,
-    0.0009324735,
-    0.000933744,
-    0.0009324735
+    0.001054733,
+    0.0009809875,
+    0.0009816830000000001,
+    0.0009800174999999999,
+    0.0009796624999999998,
+    0.000979408,
+    0.0009789830000000001,
+    0.0009792820000000002
    ],
    "warmups": 3
   }
