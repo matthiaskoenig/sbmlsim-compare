@@ -1,11 +1,15 @@
 {
-  "PRODUCER_SHA": "29834fd250c22e4328ff6259771e4f80d57eef27",
-  "GITHUB_SHA": "8ea8a0be63947f41385f00a5694cc36bfd0b4882",
-  "GITHUB_RUN_ID": "47597355753",
-  "GITHUB_RUN_ATTEMPT": "2",
+  "GITHUB_SHA": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
+  "GITHUB_RUN_ID": "47605455986",
+  "GITHUB_RUN_ATTEMPT": "1",
   "RUNNER_NAME": "hu-gpu-corpora-7",
-  "locks": {
+  "PRODUCER_SHA": "eb5bb97891ae243839ebfe9a090fa17988f5483e",
+  "input_locks": {
     "uv.lock": "a1d2494751770662c769481a56772e649ef229d7d6a8168a405ef8fefef327f9",
     "native/rust/Cargo.lock": "659f942914337a4b598aabd3780a685c1bc525049d24ce97ee305f2167d6f491"
+  },
+  "locks": {
+    "uv.lock": "76f5dc5fcf0bf4fc9818bea5f6f94362cc54c4d801e1efc13af27318e5fa8446",
+    "native/rust/Cargo.lock": "f4a8078b98d3cdb8c5bdcc0b6421cf51b95ad5053b1ef8aaa06d4d9d5e82f25b"
   }
 }
