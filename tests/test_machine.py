@@ -1,7 +1,9 @@
 """The machine of the speed benchmarks: its CPUs, the wait for it to be quiet, the conditions."""
 
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -362,6 +364,10 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
         assert "inputs.scope != 'native-fixtures'" in steps[name]["if"]
     fixtures = steps["Generate the two release fixtures"]
     assert fixtures["if"] == "${{ inputs.scope == 'native-fixtures' }}"
+    pins = steps["Install the matched release environment"]["env"]["CORE_VERSION"]
+    assert pins == "${{ inputs.scope == 'native-fixtures' && '0.70.2' || '0.70.1' }}"
+    assert "('0.70.0', '0.70.2')" in fixtures["run"]
+    assert "fixture_provenance.py fixtures" in fixtures["run"]
     assert "--models repressilator" in fixtures["run"]
     assert "--models midazolam_repeated" in fixtures["run"]
     assert "--paths python rust cpp --engines core roadrunner" in fixtures["run"]
@@ -407,3 +413,92 @@ def test_source_resolver_rejects_an_arbitrary_ref_before_git_or_http(
     assert subprocess.check_output(
         ["bash", p, "main"], env=env
     ) == subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"])
+
+    # Exercise the actual release runner, stopping at dependency installation.
+    git = [
+        "git",
+        "-C",
+        str(repo),
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@invalid",
+    ]
+    subprocess.run([*git, "tag", "-a", "0.70.0", "-m", "release"], check=True)
+    curl = tmp_path / "curl"
+    curl.write_text("""#!/bin/sh
+echo '{"tag_name":"0.70.0","draft":false,"prerelease":false}'
+""")
+    uv = tmp_path / "uv"
+    uv.write_text('#!/bin/sh\necho "$@"\nexit 76\n')
+    for exe in (curl, uv):
+        exe.chmod(0o755)
+    result = subprocess.run(
+        ["bash", ROOT / "scripts/benchmark/run.sh", tmp_path / "out"],
+        env={
+            **env,
+            "PATH": f"{tmp_path}:{env['PATH']}",
+            "SBMLSIM_BRANCH": "0.70.0",
+            "BENCHMARK_CACHE": str(tmp_path / "cache"),
+        },
+        capture_output=True,
+        text=True,
+    )
+    sha = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    assert result.returncode == 76, result.stderr
+    assert (
+        f"sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@{sha}"
+        in result.stdout
+    )
+
+
+def test_fixture_provenance_checks_complete_pairs_and_records_both_locks(
+    tmp_path: Path,
+) -> None:
+    lock = tmp_path / "native/rust/Cargo.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_bytes(b"input Rust")
+    (tmp_path / "uv.lock").write_bytes(b"input Python")
+    subprocess.run(["git", "init", "-q", tmp_path], check=True)
+    git = ["git", "-C", str(tmp_path)]
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run(
+        [
+            *git,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@invalid",
+            "commit",
+            "-qm",
+            "locks",
+        ],
+        check=True,
+    )
+    sha = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    lock.write_bytes(b"resolved Rust")
+    shutil.copyfile(ROOT / "tests/data/native/check.json", tmp_path / "check.json")
+    env = {
+        **os.environ,
+        "GITHUB_SHA": sha,
+        "GITHUB_RUN_ID": "12",
+        "GITHUB_RUN_ATTEMPT": "2",
+        "RUNNER_NAME": "hu-gpu-corpora-3",
+    }
+    cmd = [sys.executable, ROOT / "scripts/benchmark/fixture_provenance.py", tmp_path]
+    subprocess.run(cmd, check=True, cwd=tmp_path, env=env)
+    provenance = json.loads((tmp_path / "provenance.json").read_text())
+    assert provenance["PRODUCER_SHA"] == sha
+    assert (
+        provenance["input_locks"]["native/rust/Cargo.lock"]
+        == hashlib.sha256(b"input Rust").hexdigest()
+    )
+    assert (
+        provenance["locks"]["native/rust/Cargo.lock"]
+        == hashlib.sha256(b"resolved Rust").hexdigest()
+    )
+    check = json.loads((tmp_path / "check.json").read_text())
+    check["rows"] = [r for r in check["rows"] if r["path"] != "cpp"]
+    (tmp_path / "check.json").write_text(json.dumps(check))
+    failed = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert failed.returncode and "four matched" in failed.stderr
