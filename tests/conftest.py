@@ -202,7 +202,7 @@ def start_methods(monkeypatch: pytest.MonkeyPatch) -> Callable[[str | None, str]
 
 
 @pytest.fixture
-def repressilator_model_state() -> str:
+def repressilator_model_state() -> bytes:
     """Get repressilator roadrunner state."""
     rr: roadrunner.RoadRunner = roadrunner.RoadRunner(str(REPRESSILATOR_SBML))
     return rr.saveStateS()

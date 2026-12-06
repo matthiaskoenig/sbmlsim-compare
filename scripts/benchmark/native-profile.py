@@ -22,8 +22,8 @@ from sbmlsim_compare import measurement
 from sbmlsim_compare.native import check, opencor_path, outputs, python_path, tasks
 
 HERE = Path(__file__).resolve().parent
-SELECTION = HERE / "native-profile-tasks.json"
-BLOCKS = 9
+SELECTION = HERE / "native-profile-tasks-0.70.0.json"
+BLOCKS = 12
 
 
 def save(path, data):
@@ -33,9 +33,12 @@ def save(path, data):
 
 def order(block, model_index):
     """Counterbalance order across adjacent blocks and models."""
-    return (
-        ("core", "opencor") if (block + model_index) % 2 == 0 else ("opencor", "core")
-    )
+    return pair_order(block, model_index, ("core", "opencor"))
+
+
+def pair_order(block, model_index, arms):
+    """Alternate each matched pair across adjacent blocks and models."""
+    return arms if (block + model_index) % 2 == 0 else arms[::-1]
 
 
 def fingerprints(document):
@@ -66,10 +69,16 @@ def equivalent(document):
     return True
 
 
-def core_measure(binary, path, dest, env=None):
+def core_measure(binary, path, dest, env=None, native_source=None):
     """Run the release Rust harness in a fresh process, collecting untimed counters."""
     completed = subprocess.run(
-        [binary, "--out", dest, path],
+        [
+            binary,
+            "--out",
+            dest,
+            *(["--native-source", native_source] if native_source else []),
+            path,
+        ],
         check=True,
         capture_output=True,
         text=True,
@@ -167,7 +176,7 @@ def variant(task, mode):
 
 
 def mode_order(block, index):
-    """Balance each arm's position over nine blocks and reverse pair orders."""
+    """Balance each arm's position over twelve blocks and reverse pair orders."""
     modes = list(MODES)
     offset = (block + index) % 3
     modes = modes[offset:] + modes[:offset]
@@ -216,6 +225,7 @@ def jacobian_profile(out, paths, reference, core):
                 samples[mode] = entry
                 if doc["status"]["code"] != "ok":
                     continue
+                identity = native_model_identity(doc)
                 prior = first.get((model, mode))
                 sample = checked_sample(
                     doc,
@@ -224,12 +234,19 @@ def jacobian_profile(out, paths, reference, core):
                     prior["stats"] if prior else None,
                     stats,
                 )
+                if prior and identity != prior["native_model"]:
+                    raise ValueError(
+                        f"Native C model identity changed for {model}/{mode}"
+                    )
+                sample["native_model"] = identity
                 if prior is None:
                     first[model, mode] = sample
                     sample["descriptor"] = descriptor
                     save(out / f"{model}-{mode}-jacobian.json", descriptor)
                     measurement.write(doc, out / "jacobian-raw" / mode)
-                entry.update(outputs=sample["outputs"], stats=stats)
+                entry.update(
+                    outputs=sample["outputs"], stats=stats, native_model=identity
+                )
                 entry["agreement_with_baseline"] = {
                     phase: check._compare_outputs(refs[model], doc, (phase,), False)
                     for phase in ("timed", "agreement")
@@ -239,7 +256,10 @@ def jacobian_profile(out, paths, reference, core):
             if (
                 analytic
                 and runtime_fd
-                and analytic["descriptor"] != runtime_fd["descriptor"]
+                and (
+                    analytic["descriptor"] != runtime_fd["descriptor"]
+                    or analytic["native_model"] != runtime_fd["native_model"]
+                )
             ):
                 raise ValueError(
                     f"Different compiled modules in the solver comparison for {model}"
@@ -272,6 +292,35 @@ def jacobian_profile(out, paths, reference, core):
                 }
             )
         save(out / "jacobian-blocks.json", rows)
+    save(out / "jacobian-comparison.json", jacobian_summary(rows, paths))
+
+
+def jacobian_summary(records, paths):
+    """Require complete native pairs and keep quality exclusions visible."""
+    if len(records) != BLOCKS * len(paths):
+        raise ValueError("Incomplete native Jacobian comparison")
+    result = {}
+    for metric in ("solve_analytic_over_fd", "compile_analytic_over_fd"):
+        admitted, excluded = {}, {}
+        for index, model in enumerate(paths):
+            rows = [r for r in records if r["model"] == model]
+            if [(r["block"], r["order"]) for r in rows] != [
+                (block + 1, mode_order(block, index)) for block in range(BLOCKS)
+            ]:
+                raise ValueError(f"Incomplete or unbalanced Jacobian pairs for {model}")
+            ratios = [r["ratios"].get(metric) for r in rows]
+            if any(r is None for r in ratios):
+                excluded[model] = {
+                    "reason": "A paired arm failed or did not match canonical outputs",
+                    "valid_pairs": sum(r is not None for r in ratios),
+                }
+                continue
+            if not all(math.isfinite(r) and r > 0 for r in ratios):
+                raise ValueError(f"Invalid native Jacobian timing for {model}")
+            admitted[model] = summarize(ratios)
+        adjust(admitted)
+        result[metric] = {"models": admitted, "excluded": excluded}
+    return result
 
 
 def diagnostic(command, log):
@@ -395,18 +444,198 @@ def strict_panel(checks, models):
         raise ValueError("Missing or failed strict Core/OpenCOR agreement")
 
 
+# Only an immutable revision reviewed with this controller can run on HU.
+CANDIDATE_COMMIT = "25358a2b8eafdb557a26656c2e869c5632f35dc0"
+BASELINE_COMMIT = "2fbed8901d120e494a8b98877ce87b66e5fc71aa"
+
+
+def candidate_locks(released, candidate):
+    """Require identical Cargo packages, feature dependencies and checksums outside the pin."""
+
+    def source(lock):
+        (engine,) = [
+            p for p in tomllib.loads(lock)["package"] if p["name"] == "sbmlsim-engine"
+        ]
+        return engine["source"]
+
+    old, new = source(released), source(candidate)
+    repository = "git+https://github.com/matthiaskoenig/sbmlsim-core?"
+    if (
+        old != f"{repository}tag=v0.70.1#{BASELINE_COMMIT}"
+        or new != f"{repository}rev={CANDIDATE_COMMIT}#{CANDIDATE_COMMIT}"
+    ):
+        raise ValueError("Unexpected Core candidate or release pin")
+    if tomllib.loads(candidate.replace(new, old)) != tomllib.loads(released):
+        raise ValueError(
+            "The candidate Cargo dependency graph differs from the release"
+        )
+
+
+def candidate_build(out, scratch):
+    """Build the same checked-out harness with its sole change of Core revision."""
+    release = Path("native/rust").resolve()
+    harness = scratch / "rust"
+    shutil.copytree(
+        release, harness, ignore=shutil.ignore_patterns("target", "__pycache__")
+    )
+    subprocess.run([sys.executable, harness / "pin.py", CANDIDATE_COMMIT], check=True)
+    release_lock = (release / "Cargo.lock").read_text()
+    candidate_lock = (harness / "Cargo.lock").read_text()
+    candidate_locks(release_lock, candidate_lock)
+    for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
+        for arm, directory in (("release", release), ("candidate", harness)):
+            shutil.copyfile(directory / name, out / f"{arm}-{name}")
+    env = {**os.environ, "CARGO_TARGET_DIR": str(scratch / "target")}
+    subprocess.run(
+        ["cargo", "build", "--release", "--locked"], cwd=harness, env=env, check=True
+    )
+    binary = scratch / "target/release/sbmlsim-compare-native"
+    identity = subprocess.check_output([binary, "--version"], text=True).strip()
+    if not identity.endswith(
+        f"on sbmlsim-core 0.70.1 ({CANDIDATE_COMMIT} {CANDIDATE_COMMIT})"
+    ):
+        raise ValueError(f"Unexpected candidate executable: {identity}")
+    return binary
+
+
+def native_sources(out, path, task, binaries):
+    """Export the two reviewed C kernels and prove both receive the same model representation."""
+    sources = {}
+    descriptor = None
+    for arm, binary in binaries.items():
+        dest = out / "sources" / arm / f"{task['model']['id']}.json"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [binary, "--export-native-source", "--out", dest, path], check=True
+        )
+        payload = json.loads(dest.read_bytes())
+        expected = BASELINE_COMMIT if arm == "release" else CANDIDATE_COMMIT
+        if (
+            payload["task_sha256"] != task["sha256"]
+            or payload["producer_commit"] != expected
+            or hashlib.sha256(payload["code"].encode()).hexdigest()
+            != payload["source_sha256"]
+        ):
+            raise ValueError(f"Unverified native source for {path}/{arm}")
+        current = json.dumps(payload["description"], sort_keys=True, allow_nan=False)
+        if descriptor is not None and current != descriptor:
+            raise ValueError(
+                f"Candidate changed the native model description for {path}"
+            )
+        descriptor = current
+        sources[arm] = (dest, payload["source_sha256"])
+    return sources
+
+
+def candidate_profile(out, paths, release, candidate):
+    """Replay both generated C kernels in fresh processes of the same native engine."""
+    binaries = {"release": release, "candidate": candidate}
+    sources = {
+        model: native_sources(out, path, tasks.read_task(path), binaries)
+        for model, path in paths.items()
+    }
+    initial, records = {}, []
+    for block in range(BLOCKS):
+        for index, (model, path) in enumerate(paths.items()):
+            task = tasks.read_task(path)
+            arms = pair_order(block, index, ("release", "candidate"))
+            samples = {}
+            for arm in arms:
+                with tempfile.TemporaryDirectory() as tmp:
+                    doc, counters, jacobian = core_measure(
+                        release, path, Path(tmp), native_source=sources[model][arm][0]
+                    )
+                if not counters or task["compile"]["parameter_jacobian"] is not False:
+                    raise ValueError(f"Unmatched native task in {model}")
+                if (
+                    doc["environment"]["sources"]["sbmlsim-core"]["commit"]
+                    != BASELINE_COMMIT
+                    or "compile" in doc["timings"]
+                ):
+                    raise ValueError(
+                        f"Unexpected replay engine or compilation timing for {model}/{arm}"
+                    )
+                previous = initial.get((model, arm))
+                sample = checked_sample(
+                    doc,
+                    task,
+                    previous["outputs"] if previous else None,
+                    previous["stats"] if previous else None,
+                    counters,
+                )
+                sample["native_model"] = native_model_identity(doc)
+                if (
+                    sample["native_model"]["source_sha256"] != sources[model][arm][1]
+                    or jacobian["source_sha256"] != sources[model][arm][1]
+                ):
+                    raise ValueError(
+                        f"Replay compiled different native source for {model}/{arm}"
+                    )
+                sample["jacobian"] = {
+                    k: v for k, v in jacobian.items() if k != "source_sha256"
+                }
+                if previous is not None and (
+                    sample["native_model"] != previous["native_model"]
+                    or sample["jacobian"] != previous["jacobian"]
+                ):
+                    raise ValueError(
+                        f"Native build or Jacobian changed within {model}/{arm}"
+                    )
+                if previous is None:
+                    initial[model, arm] = sample
+                    measurement.write(doc, out / arm)
+                samples[arm] = sample
+            ratio = candidate_ratio(samples["release"], samples["candidate"])
+            records.append(
+                {
+                    "block": block + 1,
+                    "model": model,
+                    "order": arms,
+                    "task": task["sha256"],
+                    "paths": samples,
+                    "release_over_candidate": ratio,
+                }
+            )
+        save(out / "candidate-blocks.json", records)
+    save(
+        out / "candidate-comparison.json",
+        paired_summary(
+            records, paths, ("release", "candidate"), "release_over_candidate"
+        ),
+    )
+
+
+def candidate_ratio(release, candidate):
+    """Refuse different trajectories, solver work, compiler environments or invalid timings."""
+    for key in ("outputs", "stats", "jacobian"):
+        if release[key] != candidate[key]:
+            raise ValueError(f"Candidate differs from the release in {key}")
+    for key in ("compiler", "compiler_flags"):
+        if release["native_model"][key] != candidate["native_model"][key]:
+            raise ValueError(f"Candidate differs from the release in {key}")
+    values = [sample["timing"]["median"] for sample in (release, candidate)]
+    if not all(math.isfinite(value) and value > 0 for value in values):
+        raise ValueError("Invalid candidate timing")
+    return values[0] / values[1]
+
+
 def released_summary(records, paths):
+    """Summarize paired released OpenCOR and Core processes."""
+    return paired_summary(records, paths, ("core", "opencor"), "opencor_over_core")
+
+
+def paired_summary(records, paths, arms, ratio):
     """Require the full counterbalanced panel before reporting within-model paired ratios."""
     results = {}
-    if len(records) != 12 * len(paths):
+    if len(records) != BLOCKS * len(paths):
         raise ValueError("Incomplete released comparison")
     for index, model in enumerate(paths):
         rows = [r for r in records if r["model"] == model]
         if [(r["block"], tuple(r["order"])) for r in rows] != [
-            (i + 1, order(i, index)) for i in range(12)
+            (i + 1, pair_order(i, index, arms)) for i in range(BLOCKS)
         ]:
             raise ValueError(f"Incomplete or unbalanced comparison for {model}")
-        ratios = [r["opencor_over_core"] for r in rows]
+        ratios = [r[ratio] for r in rows]
         if not all(math.isfinite(r) and r > 0 for r in ratios):
             raise ValueError(f"Invalid paired timing for {model}")
         results[model] = summarize(ratios)
@@ -415,7 +644,7 @@ def released_summary(records, paths):
 
 
 def main(out):
-    """Prepare canonical tasks and replays, compare fresh processes, then profile separately."""
+    """Compare released native models in counterbalanced fresh processes on HU."""
     if (
         os.environ.get("GITHUB_ACTIONS") != "true"
         or os.environ.get("RUNNER_OS") != "Linux"
@@ -426,8 +655,8 @@ def main(out):
     out.mkdir()
     selected = json.loads(SELECTION.read_text())
     archived = {
-        "sbmlsim-core": "0.69.5",
-        "sbmlsim": "0.69.8",
+        "sbmlsim-core": "0.70.1",
+        "sbmlsim": "0.70.0",
         "libopencor": "2.20261205.0",
         "libroadrunner": "2.12.0.dev780",
         "sbml2cellml": "0.6.2",
@@ -448,10 +677,6 @@ def main(out):
         or not core_version.endswith(f"on sbmlsim-core {release} (v{release} {commit})")
     ):
         raise ValueError(core_version)
-    cpp = opencor_path.prepare_harness(
-        Path(os.environ["XDG_CACHE_HOME"]) / "libopencor-cpp",
-        Path(os.environ["RUNNER_TEMP"]) / "opencor-build",
-    )
     task_dir, reference = out / "tasks", out / "reference"
     tasks.write_tasks("biomodels", task_dir, list(selected))
     paths = {p.parent.name: p for p in tasks.task_files(task_dir)}
@@ -461,6 +686,50 @@ def main(out):
         if tasks.read_task(path)["sha256"] != selected[model]:
             raise ValueError(f"The archived request or model changed for {model}")
     slot = sorted(os.sched_getaffinity(0))
+    if os.environ.get("CANDIDATE_COMPARISON") == "true":
+        if os.environ.get("JACOBIAN_COMPARISON") == "true" or commit != BASELINE_COMMIT:
+            raise ValueError(
+                "The native candidate requires its exact release baseline alone"
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            candidate = candidate_build(out, Path(tmp))
+            os.sched_setaffinity(0, {slot[0]})
+            save(
+                out / "conditions.json",
+                {
+                    "profile": "native-candidate",
+                    "commit": os.environ["GITHUB_SHA"],
+                    "run": os.environ["GITHUB_RUN_ID"],
+                    "runner": os.environ["RUNNER_NAME"],
+                    "platform": platform.platform(),
+                    "slot_affinity": slot,
+                    "measurement_affinity": sorted(os.sched_getaffinity(0)),
+                    "versions": versions,
+                    "core_revisions": {
+                        "release": commit,
+                        "candidate": CANDIDATE_COMMIT,
+                    },
+                    "integrator_executable_sha256": hashlib.sha256(
+                        core.read_bytes()
+                    ).hexdigest(),
+                    "generator_binaries": {
+                        arm: hashlib.sha256(binary.read_bytes()).hexdigest()
+                        for arm, binary in (("release", core), ("candidate", candidate))
+                    },
+                },
+            )
+            for name, args in {
+                "cpu": ["lscpu"],
+                "cc": ["cc", "--version"],
+                "rust": ["rustc", "-Vv"],
+            }.items():
+                diagnostic(args, out / f"{name}.txt")
+            candidate_profile(out, paths, core, candidate)
+        return
+    cpp = opencor_path.prepare_harness(
+        Path(os.environ["XDG_CACHE_HOME"]) / "libopencor-cpp",
+        Path(os.environ["RUNNER_TEMP"]) / "opencor-build",
+    )
     os.sched_setaffinity(0, {slot[0]})
     generated = python_path.run(task_dir, reference)
     if generated.failed:
@@ -468,7 +737,11 @@ def main(out):
     save(
         out / "conditions.json",
         {
-            "profile": "released-comparison",
+            "profile": (
+                "native-jacobian"
+                if os.environ.get("JACOBIAN_COMPARISON") == "true"
+                else "released-comparison"
+            ),
             "commit": os.environ["GITHUB_SHA"],
             "run": os.environ["GITHUB_RUN_ID"],
             "runner": os.environ["RUNNER_NAME"],
@@ -491,6 +764,22 @@ def main(out):
         "opencor-linkage": ["ldd", str(cpp)],
     }.items():
         diagnostic(args, out / f"{name}.txt")
+    if os.environ.get("JACOBIAN_COMPARISON") == "true":
+        # Generate the canonical Rust/native baseline independently of the
+        # controlled solver variants. Both paths must agree with Python/native.
+        for path in paths.values():
+            with tempfile.TemporaryDirectory() as tmp:
+                doc, _, _ = core_measure(core, path, Path(tmp))
+            native_model_identity(doc)
+            measurement.write(doc, reference)
+        baseline = check.check_directory(
+            reference, tasks_directory=task_dir, engines=("core",)
+        )
+        (out / "native-check.json").write_text(check.to_json(baseline))
+        if not baseline.passed:
+            raise ValueError("Native Rust/Python baseline comparison failed")
+        jacobian_profile(out, paths, reference, core)
+        return
     records, initial = [], {}
     for block in range(12):
         for model_index, (model, path) in enumerate(paths.items()):

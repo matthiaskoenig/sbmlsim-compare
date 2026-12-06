@@ -429,7 +429,9 @@ def evaluate_core(problem: Problem) -> Evaluation:
     started = time.perf_counter()
     bindings = import_core()
     try:
-        read = core.read_problem(problem.yaml_file, problem.settings, backend="native-c")
+        read = core.read_problem(
+            problem.yaml_file, problem.settings, backend="native-c"
+        )
     except (bindings.UnsupportedError, bindings.CompileError) as err:
         raise UnsupportedModelError(str(err)) from err
     load = time.perf_counter() - started

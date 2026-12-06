@@ -54,7 +54,6 @@ sbmlsim.model.AbstractModel.LanguageType:SBML
 sbmlsim.model.AbstractModel:LanguageType
 sbmlsim.model.model_core:JACOBIAN
 sbmlsim.model.model_core:OPTIMIZE
-sbmlsim.model.model_core:runtime
 sbmlsim.model.model_resources.Source:from_source
 sbmlsim.model.model_resources:Source
 sbmlsim.model.symbols.ModelSymbols:from_sbml

@@ -73,7 +73,7 @@ from sbmlsim.simulator.plan import (
 )
 
 from sbmlsim_compare.model.event_rows import EPSILON, at_event_times, event_pairs
-from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel, executable_model
 from sbmlsim_compare.simulator.changes import apply_changes, fire_events, triggers
 
 logger = logging.getLogger(__name__)
@@ -126,7 +126,7 @@ def execute(
     if (
         not local
         and plan.start != 0.0
-        and r.model.getNumEvents() > 0
+        and executable_model(r).getNumEvents() > 0
         and not model.warned_start
     ):
         # roadrunner evaluates the triggers of the events when the model is
@@ -135,7 +135,7 @@ def execute(
             "The model '%s' has events and is simulated from the time %s: "
             "roadrunner evaluates the triggers of the events at the time 0, an "
             "event whose trigger depends on the time may fire at the start.",
-            model.sid or r.model.getModelName(),
+            model.sid or executable_model(r).getModelName(),
             plan.start,
         )
         model.warned_start = True
@@ -271,7 +271,9 @@ def _simulate(
                 # where the segment before it stopped, also a segment which is
                 # not integrated, so an event of the time fires once, and the
                 # end of the steady state for the change at the start
-                before = float(r.model.getTime()) if a == plan.start else stopped
+                before = (
+                    float(executable_model(r).getTime()) if a == plan.start else stopped
+                )
                 triggered = triggers(model_events, r, a if local else before, model)
                 apply_changes(events[a], r, plan)
                 fire_events(model_events, triggered, r, a, model)
@@ -335,7 +337,7 @@ def _simulate(
         # the time the model is at, which roadrunner may integrate one unit
         # in the last place past the stop of the segment to; a segment which
         # is not integrated is at its start
-        stopped = start if held else float(r.model.getTime())
+        stopped = start if held else float(executable_model(r).getTime())
         blocks.append(block)
 
     # the last segment in the time of roadrunner
@@ -386,7 +388,7 @@ def _simulate(
         # the steady state after the end, PEtab's measurement at `inf`, from
         # the time of the model, after the events at the end: an event of the
         # time it fired does not fire again
-        start = 0.0 if local else float(r.model.getTime())
+        start = 0.0 if local else float(executable_model(r).getTime())
         steady_state(model, plan.steady_state_output, start=start)
         row = _state(r, columns, np.inf)
         blocks.append(row[np.newaxis, :])
@@ -660,7 +662,7 @@ def _integrate(r: roadrunner.RoadRunner, times: list[float], steps: bool) -> np.
         if (
             TOO_CLOSE not in str(err)
             or len(times) < 2
-            or float(r.model.getTime()) != start
+            or float(executable_model(r).getTime()) != start
             or not integrable(start, times[1])
         ):
             raise
@@ -710,7 +712,7 @@ def _to_the_end(r: roadrunner.RoadRunner, end: float) -> None:
     Raises:
         RuntimeError: if the integrator fails.
     """
-    if float(r.model.getTime()) == end:
+    if float(executable_model(r).getTime()) == end:
         return
     integrator: roadrunner.Integrator = r.getIntegrator()
     integrator.setValue(VARIABLE_STEP_SIZE, False)
@@ -824,7 +826,7 @@ def steady_state(
         if time - start >= plan.max_time:
             worst = float(np.max(rates)) if rates.size else 0.0
             raise SteadyStateError(
-                f"The model '{model.sid or r.model.getModelName()}' did not reach a "
+                f"The model '{model.sid or executable_model(r).getModelName()}' did not reach a "
                 f"steady state up to the time {plan.max_time}, the largest rate of "
                 f"change is {worst:.3g}."
             )

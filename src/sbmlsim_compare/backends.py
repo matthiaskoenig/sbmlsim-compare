@@ -125,20 +125,21 @@ def simulator(engine: str, n_workers: int = 1, **settings: Any) -> Any:
     if engine == CORE:
         from sbmlsim.simulator import Simulator
 
-        return Simulator(
-            n_workers=n_workers, backend="native-c", parameter_jacobian=True, **settings
-        )
+        return Simulator(n_workers=n_workers, backend="native-c", **settings)
     from sbmlsim_compare.simulator import Simulator as EngineSimulator
 
     return EngineSimulator(n_workers=n_workers, engine=engine, **settings)
 
 
-def load(engine: str, source: Path | str | AbstractModel) -> Any:
+def load(
+    engine: str, source: Path | str | AbstractModel, *, parameter_jacobian: bool = False
+) -> Any:
     """Load a model in an engine.
 
     Args:
         engine: the engine.
         source: the SBML file, the SBML or the description of the model.
+        parameter_jacobian: generate native parameter derivatives for an explicit Core task.
 
     Returns:
         The loaded model.
@@ -149,7 +150,9 @@ def load(engine: str, source: Path | str | AbstractModel) -> Any:
     if check(engine) == CORE:
         from sbmlsim.model import load_model
 
-        return load_model(source, backend="native-c", parameter_jacobian=True)
+        return load_model(
+            source, backend="native-c", parameter_jacobian=parameter_jacobian
+        )
     from sbmlsim_compare.model import load_model as load_engine_model
 
     return load_engine_model(source, engine)
@@ -167,9 +170,7 @@ def cold_native_compile(
 ) -> float:
     """Time one SBML-to-C build and load in a fresh cache, checking the result outside timing."""
     from sbmlsim.engine import import_core
-    from sbmlsim.units import sbml_unit_kinds
 
-    sbml = sbml_unit_kinds(sbml)
     with TemporaryDirectory() as cache:
         runtime = import_core().Runtime(
             backend="native-c", cache_dir=cache, timeout_ms=0
