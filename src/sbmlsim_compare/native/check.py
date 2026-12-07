@@ -109,6 +109,16 @@ DEFAULT_ENGINES: Final = ("core", "roadrunner")
 #: the engines which have a native path
 NATIVE_ENGINES: Final = tuple(dict.fromkeys(engine for engine, _ in NATIVE_PAIRS))
 
+#: the engines which are measured on the Python path alone: the package has
+#: no harness of the C++ API of COPASI, so a check of COPASI reads the row of
+#: its Python path (`python_path._copasi_document`) and compares no native
+#: path with it
+PYTHON_ENGINES: Final = ("copasi",)
+
+#: the engines a check takes, the ones of a native path and the ones of the
+#: Python path alone
+CHECK_ENGINES: Final = (*NATIVE_ENGINES, *PYTHON_ENGINES)
+
 #: the outcomes which fail the check
 FAILING: Final = ("missing", "differs", "changed")
 
@@ -878,7 +888,8 @@ def check(
             than the bindings by the scaled criterion, saying so, instead of
             reporting it as a difference (the run on the head of
             develop of sbmlsim-core).
-        engines: the engines whose native paths of `paths` are checked.
+        engines: the engines whose native paths of `paths` are checked; an
+            engine of `PYTHON_ENGINES` is checked on its Python path alone.
 
     Returns:
         The check.
@@ -971,10 +982,15 @@ def _check_models(
             known.update(read_baselines(baselines, {corpus}))
         task = found_tasks.get((corpus, model))
         task_sha = None if task is None else task["sha256"]
-        # the Python path of every engine of a native path checked, and the
-        # one of the core, the reference of every engine, when it is checked
+        # the Python path of every engine of a native path checked, the one
+        # of the core, the reference of every engine, when it is checked, and
+        # the one of every engine which has no native path (`PYTHON_ENGINES`)
         for engine in dict.fromkeys(
-            [*(["core"] if "core" in engines else []), *(e for e, _ in natives)]
+            [
+                *(["core"] if "core" in engines else []),
+                *(e for e, _ in natives),
+                *(e for e in PYTHON_ENGINES if e in engines and "python" in paths),
+            ]
         ):
             rows.append(
                 _reference_row(

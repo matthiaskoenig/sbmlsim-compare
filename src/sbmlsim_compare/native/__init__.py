@@ -2,9 +2,10 @@
 
 The engine core of sbmlsim is driven through its Python bindings by sbmlsim,
 and the same engine is a set of Rust crates of sbmlsim-core; libroadrunner is
-a C++ library which sbmlsim-compare drives through its Python bindings. The
-native benchmark measures the same simulation on four paths, so the
-difference of two paths of an engine is what its Python layer costs:
+a C++ library which sbmlsim-compare drives through its Python bindings, and
+so are AMICI, libOpenCOR and COPASI. The native benchmark measures the same
+simulation on the paths of these engines, so the difference of two paths of
+an engine is what its Python layer costs:
 
 - `core`, `python`: the engine core through sbmlsim (`Simulator.simulate`),
   the path of the Python benchmark (`sbmlsim_compare.benchmark`);
@@ -18,6 +19,16 @@ difference of two paths of an engine is what its Python layer costs:
   the C++ API of the same build of libroadrunner, which loads the SBML the
   Python path compiles, sets its settings of CVODE and executes the segment
   plan of the simulation as that path does (`segments`).
+
+- `amici`, `python` and `amici`, `cpp`: AMICI through the simulator of
+  sbmlsim-compare, whose calls the harness of `native/amici` replays on the
+  C++ API of the same build (`amici_path`);
+- `opencor`, `python` and `opencor`, `cpp`: libOpenCOR likewise, the harness
+  of `native/opencor` (`opencor_path`);
+- `copasi`, `python`: COPASI through the simulator of sbmlsim-compare, for
+  the comparison of the engines; the package has no harness of the C++ API of
+  COPASI, so COPASI has no native path and the check reads its Python path
+  alone (`check.PYTHON_ENGINES`).
 
 A simulation is a task (`tasks`), written by Python and read by both native
 paths, whose sha256 every measurement records; the equivalence check
