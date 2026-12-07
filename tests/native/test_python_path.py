@@ -30,18 +30,23 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
         (d["corpus"]["name"], d["engine"]["name"], d["path"]) for d in documents
     ) == [
         ("benchmark", "amici", "python"),
+        ("benchmark", "copasi", "python"),
         ("benchmark", "core", "python"),
         ("benchmark", "opencor", "python"),
         ("benchmark", "roadrunner", "python"),
         ("dosing", "amici", "python"),
+        ("dosing", "copasi", "python"),
         ("dosing", "core", "python"),
         ("dosing", "opencor", "python"),
         ("dosing", "roadrunner", "python"),
     ]
     amici = [d for d in documents if d["engine"]["name"] == "amici"]
     opencor = [d for d in documents if d["engine"]["name"] == "opencor"]
+    copasi = [d for d in documents if d["engine"]["name"] == "copasi"]
     documents = [
-        d for d in documents if d["engine"]["name"] not in ("amici", "opencor")
+        d
+        for d in documents
+        if d["engine"]["name"] not in ("amici", "copasi", "opencor")
     ]
     for document in opencor:
         # OpenCOR is an extra: unsupported without it, else the replay of its
@@ -71,6 +76,15 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
         installed = backends.missing("amici") is None
         assert (document["status"]["code"] == m.OK) == installed
         assert replay.is_file() == installed
+    for document in copasi:
+        # COPASI is an extra and has no native path of its own: its Python
+        # path is measured for the comparison of the engines alone
+        m.validate(document)
+        installed = backends.missing("copasi") is None
+        assert (document["status"]["code"] == m.OK) == installed
+        if installed:
+            assert set(document["timings"]) == {"load", "simulate"}
+            assert set(document["outputs"]) == {tasks.TIMED}
     for document in documents:
         m.validate(document)
         assert document["status"]["code"] == m.OK

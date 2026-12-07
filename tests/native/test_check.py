@@ -228,6 +228,30 @@ def test_a_missing_path_fails_and_a_path_not_asked_for_does_not(
     assert _check(without, paths=["python", "rust"]).passed
 
 
+def test_an_engine_of_the_python_path_alone_is_checked_when_it_is_asked_for(
+    documents: Documents,
+) -> None:
+    """COPASI has no native path, so the check reads the row of its Python path alone."""
+    copasi = copy.deepcopy(documents["roadrunner", "python"])
+    copasi["engine"] = {"name": "copasi", "version": "4.49.312"}
+    documents["copasi", "python"] = copasi
+    assert check.PYTHON_ENGINES == ("copasi",)
+    # an engine of the Python path alone is read when it is named and not else
+    assert not [row for row in _check(documents).rows if row.engine == "copasi"]
+    engines = [*check.DEFAULT_ENGINES, "copasi"]
+    result = _check(documents, engines=engines)
+    assert result.passed, check.markdown(result)
+    row = next(row for row in result.rows if row.engine == "copasi")
+    assert (row.path, row.against, row.outcome) == ("python", "-", "pass")
+    # and its measurement must be there when it is named
+    without = {k: d for k, d in documents.items() if k != ("copasi", "python")}
+    missing = _check(without, engines=engines)
+    assert not missing.passed
+    assert (
+        next(row for row in missing.rows if row.engine == "copasi").outcome == "missing"
+    )
+
+
 def test_a_status_of_a_native_path_other_than_its_python_path_is_a_finding(
     documents: Documents,
 ) -> None:

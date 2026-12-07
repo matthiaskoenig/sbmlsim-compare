@@ -123,7 +123,7 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument(
         "--engines",
         nargs="+",
-        choices=list(native_check.NATIVE_ENGINES),
+        choices=list(native_check.CHECK_ENGINES),
         default=list(native_check.DEFAULT_ENGINES),
         help="the engines whose native paths are checked, the core and roadrunner without",
     )
