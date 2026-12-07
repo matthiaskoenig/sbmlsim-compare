@@ -17,6 +17,23 @@ from sbmlsim_compare import measurement as m
 ROOT = Path(__file__).resolve().parents[1]
 
 
+#: the releases the fixtures of `tests/data/native` are recorded at, which
+#: the bump of the lock to them then requires: sbmlsim, sbmlsim-core and the
+#: build of libroadrunner of the index of its branch `develop`
+FIXTURE_RELEASES = ("0.71.1", "0.73.0", "2.12.0.dev790")
+
+
+def _pin(version: str, reviewed: str) -> str:
+    """Get the expression of a version of the native scopes: the fixtures take the release of the lock, the profile its reviewed one."""
+    return (
+        "${{ inputs.scope == 'native-fixtures' && '"
+        + version
+        + "' || '"
+        + reviewed
+        + "' }}"
+    )
+
+
 def test_a_list_of_cpus_is_read_and_written_in_the_format_of_the_kernel() -> None:
     assert machine.parse_cpus("0-3,8,10-11") == [0, 1, 2, 3, 8, 10, 11]
     assert machine.parse_cpus("120-127\n") == list(range(120, 128))
@@ -367,9 +384,14 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
         assert "inputs.scope != 'native-fixtures'" in steps[name]["if"]
     fixtures = steps["Generate the two release fixtures"]
     assert fixtures["if"] == "${{ inputs.scope == 'native-fixtures' }}"
-    pins = steps["Install the matched release environment"]["env"]["CORE_VERSION"]
-    assert pins == "${{ inputs.scope == 'native-fixtures' && '0.70.2' || '0.70.1' }}"
-    assert "('0.70.0', '0.70.2')" in fixtures["run"]
+    # the fixtures are recorded at `FIXTURE_RELEASES`, the profile at the
+    # reviewed revision of its archived tasks
+    pins = steps["Install the matched release environment"]["env"]
+    sbmlsim, core, roadrunner = FIXTURE_RELEASES
+    assert pins["CORE_VERSION"] == _pin(core, "0.70.1")
+    assert pins["SBMLSIM_VERSION"] == _pin(sbmlsim, "0.70.0")
+    assert pins["ROADRUNNER_VERSION"] == _pin(roadrunner, "2.12.0.dev780")
+    assert f"('{sbmlsim}', '{core}')" in fixtures["run"]
     assert "fixture_provenance.py fixtures" in fixtures["run"]
     assert "--models repressilator" in fixtures["run"]
     assert "--models midazolam_repeated" in fixtures["run"]

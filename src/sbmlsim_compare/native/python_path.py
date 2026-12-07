@@ -20,7 +20,9 @@ output of every simulation of the task, `Simulator.simulate` of it. The
 Python path of roadrunner, the reference of the C++ path of libroadrunner,
 of AMICI, the reference of the C++ path of AMICI (`amici_path`), and of
 OpenCOR, the reference of the C++ path of OpenCOR (`opencor_path`), are
-measured on the same task.
+measured on the same task, and so is the Python path of COPASI, which has
+no native path of its own: the package has no harness of the C++ API of
+COPASI, so COPASI is compared on its Python path alone.
 """
 
 from __future__ import annotations
@@ -85,18 +87,20 @@ def _model_of(task: dict[str, Any]) -> tasks.NativeModel:
 
 
 def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
-    """Measure a task on the Python path, of the engine core, of roadrunner, of AMICI and of OpenCOR.
+    """Measure a task on the Python path, of the engine core, of roadrunner, of COPASI, of AMICI and of OpenCOR.
 
     The Python paths of AMICI and of OpenCOR record the replay of their timed
     simulation, which their C++ paths run (`amici_path`, `opencor_path`);
-    without the engine installed its measurement is `unsupported`.
+    without the engine installed its measurement is `unsupported`. COPASI is
+    measured on its Python path alone, which has no native path to be the
+    reference of (`_copasi_document`).
 
     Args:
         path: the file of the task.
 
     Returns:
-        The measurements, of the engine core, of roadrunner, of AMICI and of
-        OpenCOR, and the replays of AMICI and of OpenCOR.
+        The measurements, of the engine core, of roadrunner, of COPASI, of
+        AMICI and of OpenCOR, and the replays of AMICI and of OpenCOR.
 
     Raises:
         TaskError: for a task which is not the task of its model in the
@@ -192,9 +196,75 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
     return [
         document,
         _roadrunner_document(task, model, built.roadrunner, timed),
+        _copasi_document(task, model, timed),
         amici,
         opencor,
     ], Replays(amici=replay, opencor=opencor_replay)
+
+
+def _copasi_document(
+    task: dict[str, Any],
+    model: tasks.NativeModel,
+    timed: Callable[..., dict[str, Any]],
+) -> dict[str, Any]:
+    """Measure the Python path of COPASI on a task, which has no native path.
+
+    The phases: `load`, the model in COPASI, and `simulate`,
+    `Simulator.simulate` of sbmlsim-compare of the timed simulation, the whole
+    Python path of the engine. The output is the one of an untimed simulation
+    of the selections of the task, so that the check reads the same columns as
+    of the other engines. Without python-copasi installed the measurement is
+    `unsupported`, as the one of AMICI is.
+    """
+    config = task["measure"]
+    timings: dict[str, dict[str, Any]] = {}
+    source = Path(model.source)
+    output: dict[str, Any] | None = None
+    reason = backends.missing("copasi")
+    if reason is not None:
+        status = m.status(m.UNSUPPORTED, reason, m.UNSUPPORTED)
+    else:
+        status = m.status(m.OK, outcome="ok")
+        try:
+            loaded = benchmark.load_model(source, benchmark.Engine.COPASI)
+            loaded.set_selections(list(task["selections"]))
+            simulator = benchmark.simulator(
+                benchmark.Engine.COPASI, **tasks.SETTINGS[tasks.TIMED]
+            )
+            simulated = simulator.simulate(loaded, model.simulation)
+            columns = list(simulated.columns)
+            output = outputs.encode(
+                columns, simulated.values, outputs.units_of(source, columns)
+            )
+            timings["load"] = timed(
+                lambda: benchmark.load_model(source, benchmark.Engine.COPASI)
+            )
+            timings["simulate"] = timed(
+                lambda: simulator.simulate(loaded, model.simulation), config["warmups"]
+            )
+        except Exception as err:  # a failure of the model is its measurement
+            code = m.UNSUPPORTED if backends.is_unsupported(err) else m.FAILED
+            status = m.status(code, f"{type(err).__name__}: {err}", code)
+            output = None
+    document = m.measurement(
+        corpus=task["corpus"]["name"],
+        corpus_version=task["corpus"]["version"],
+        model_id=task["model"]["id"],
+        source=task["model"]["source"],
+        sha256=task["model"]["sha256"],
+        simulation=task["simulation"],
+        engine="copasi",
+        path="python",
+        status=status,
+        timings=timings,
+        values={key: float(value) for key, value in config.items()},
+        tags=task["model"]["tags"],
+        size=m.model_size(model.source),
+    )
+    document["task"] = {"file": task["file"], "sha256": task["sha256"]}
+    if output is not None:
+        document["outputs"] = {tasks.TIMED: output}
+    return document
 
 
 @dataclass(frozen=True)

@@ -87,7 +87,7 @@ jobs:
     - name: Resolve approved sbmlsim source
       id: source
       env:
-        REF: ${{ (inputs.scope == 'native-fixtures' || inputs.scope == 'native-profile') && '0.70.0' || inputs.sbmlsim-branch || 'develop' }}
+        REF: ${{ inputs.scope == 'native-fixtures' && '0.71.1' || inputs.scope == 'native-profile' && '0.70.0' || inputs.sbmlsim-branch || 'develop' }}
       run: |
         sha=$(scripts/benchmark/runner/resolve-source.sh "$REF")
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -407,11 +407,13 @@ jobs:
     - name: Install the matched release environment
       if: ${{ inputs.scope == 'native-profile' || inputs.scope == 'native-fixtures' }}
       env:
-        CORE_VERSION: ${{ inputs.scope == 'native-fixtures' && '0.70.2' || '0.70.1' }}
+        CORE_VERSION: ${{ inputs.scope == 'native-fixtures' && '0.73.0' || '0.70.1' }}
+        SBMLSIM_VERSION: ${{ inputs.scope == 'native-fixtures' && '0.71.1' || '0.70.0' }}
+        ROADRUNNER_VERSION: ${{ inputs.scope == 'native-fixtures' && '2.12.0.dev790' || '2.12.0.dev780' }}
       run: |
-        uv add --no-sync "sbmlsim==0.70.0" "sbmlsim-core==${CORE_VERSION}"
+        uv add --no-sync "sbmlsim==${SBMLSIM_VERSION}" "sbmlsim-core==${CORE_VERSION}"
         # Match the peer builds in the archived tasks, including RoadRunner replay metadata.
-        uv lock --upgrade-package "libopencor==2.20261205.0" --upgrade-package "libroadrunner==2.12.0.dev780"
+        uv lock --upgrade-package "libopencor==2.20261205.0" --upgrade-package "libroadrunner==${ROADRUNNER_VERSION}"
         uv sync --frozen --extra dev
     - name: Resolve the newest versions
       if: ${{ inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
@@ -493,7 +495,7 @@ jobs:
     - name: Generate the two release fixtures
       if: ${{ inputs.scope == 'native-fixtures' }}
       run: |
-        uv run --no-sync python -c "from importlib.metadata import version; assert (version('sbmlsim'), version('sbmlsim-core')) == ('0.70.0', '0.70.2')"
+        uv run --no-sync python -c "from importlib.metadata import version; assert (version('sbmlsim'), version('sbmlsim-core')) == ('0.71.1', '0.73.0')"
         uv run --no-sync python -m sbmlsim_compare native tasks benchmark --models repressilator --out fixtures/tasks
         uv run --no-sync python -m sbmlsim_compare native tasks dosing --models midazolam_repeated --out fixtures/tasks
         uv run --no-sync python -m sbmlsim_compare native python fixtures/tasks --out fixtures/measurements
@@ -533,7 +535,7 @@ jobs:
         # the Rust path is the build of the bindings, compared bit for bit, and
         # the C++ path of OpenCOR with its Python path
         uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
-          --engines core roadrunner opencor --json results/native.json | tee results/native.md
+          --engines core roadrunner copasi opencor --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
       if: ${{ always() && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}

@@ -222,5 +222,5 @@ step "the equivalence check of the native paths"
 cp uv.lock "$out/uv.lock"
 cp native/rust/Cargo.lock "$out/Cargo.lock"
 uv run --no-sync python -m sbmlsim_compare native check "$out/native" --tasks "$out/tasks" \
-    --engines core roadrunner amici opencor --out "$out/native.md" --json "$out/native.json"
+    --engines core roadrunner copasi amici opencor --out "$out/native.md" --json "$out/native.json"
 step "done"
