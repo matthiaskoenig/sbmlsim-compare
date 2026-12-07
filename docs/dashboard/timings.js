@@ -747,8 +747,41 @@ export function binWidth(logs) {
   return BIN_WIDTHS.find((w) => w >= width) ?? BIN_WIDTHS.at(-1);
 }
 
-/** The models below which a distribution draws no histogram, only its models as points. */
+/** The models below which a distribution draws no histogram and no box plot, only its models as points. */
 export const HISTOGRAM_MODELS = 8;
+
+/** The reach of the whiskers of a box plot in interquartile ranges, the rule of Tukey. */
+const WHISKER_REACH = 1.5;
+
+/** The quantile of sorted numbers at `p`, interpolated linearly; at 0.5 the median of `medianOf`. */
+function quantileOf(sorted, p) {
+  const at = (sorted.length - 1) * p;
+  const lo = Math.floor(at);
+  return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (at - lo);
+}
+
+/**
+ * The box plot of the relative times of a band: the quartiles of its ratios, whose median is the
+ * median of the band (`medianOf`, the dashed line which crosses the box), the whiskers at the
+ * last ratio within the fence of `WHISKER_REACH` interquartile ranges, taken on the logarithm,
+ * which is the scale of the axis and of the histogram (a fence of the ratios themselves would
+ * reach differently below 1× and above it), and the models beyond them, the outliers.
+ *
+ * @param {object[]} items the models of the band with a relative time (`ratio`)
+ * @returns {{q1: number, median: number, q3: number, low: number, high: number, outliers: object[]}|null}
+ */
+export function boxOf(items) {
+  const ratios = items.map((i) => i.ratio).filter((r) => r > 0 && Number.isFinite(r)).sort((a, b) => a - b);
+  if (ratios.length < 2) return null;
+  const q1 = quantileOf(ratios, 0.25);
+  const median = quantileOf(ratios, 0.5);
+  const q3 = quantileOf(ratios, 0.75);
+  const fence = 10 ** (WHISKER_REACH * (Math.log10(q3) - Math.log10(q1)));
+  const inside = ratios.filter((r) => r >= q1 / fence && r <= q3 * fence);
+  const low = inside.length ? inside[0] : q1;
+  const high = inside.length ? inside.at(-1) : q3;
+  return { q1, median, q3, low, high, outliers: items.filter((i) => i.ratio < low || i.ratio > high) };
+}
 
 /** The models up to which a distribution draws every model as a point. */
 export const POINT_MODELS = 60;
@@ -763,9 +796,9 @@ export function jitter(text) {
   return ((h >>> 0) % 1000) / 1000;
 }
 
-/** Where a model (its task, `taskKey`) is drawn as a point in its band: low beneath a histogram, else in the middle. */
+/** Where a model (its task, `taskKey`) is drawn as a point in its band: in the strip below the box of a band which draws one, else in the middle. */
 export function pointOffset(band, task) {
-  return band.histogram ? 0.06 + 0.16 * jitter(task) : 0.12 + 0.3 * jitter(task);
+  return band.histogram ? POINT_STRIP[0] + (POINT_STRIP[1] - POINT_STRIP[0]) * jitter(task) : 0.12 + 0.3 * jitter(task);
 }
 
 /**
@@ -799,8 +832,9 @@ export function distributions(comparison, hidden = new Set()) {
       members[at].push(item);
     }
     const shares = counts.map((c) => c / items.length);
-    if (items.length >= HISTOGRAM_MODELS) maxShare = Math.max(maxShare, ...shares);
-    return { ...band, ratioItems: items, counts, shares, members, histogram: items.length >= HISTOGRAM_MODELS };
+    const histogram = items.length >= HISTOGRAM_MODELS;
+    if (histogram) maxShare = Math.max(maxShare, ...shares);
+    return { ...band, ratioItems: items, counts, shares, members, histogram, box: histogram ? boxOf(items) : null };
   });
   return { reference: comparison.reference, phase: comparison.phase, lo, hi, width, edges, bands: shaped, maxShare: maxShare || 1 };
 }
@@ -858,24 +892,41 @@ export function logTicks(low, high, label) {
   return { ticks, tick_labels: ticks.map(label) };
 }
 
-/** The height of a band of a distribution, in pixels. */
+/** The height of a band of a distribution, in pixels: its models, its box, its histogram and its labels. */
 export function bandHeight(width, compact = false) {
-  if (compact) return width < 560 ? 40 : 46;
-  return width < 560 ? 50 : 62;
+  if (compact) return width < 560 ? 48 : 58;
+  return width < 560 ? 62 : 80;
 }
 
 /** The room of the axis of a distribution below its bands, in pixels. */
 const AXIS_ROOM = 64;
 
 /** The share of a band its histogram reaches up to, the rest the room of its labels. */
-const BAND_FILL = 0.62;
+const BAND_FILL = 0.78;
+
+/** The floor of the histogram of a band: the room below it, which its box plot and its models take. */
+const BOX_ROOM = 0.37;
+
+/** The middle of the box of a band, and the half heights of its box and of the caps of its whiskers. */
+const BOX_MIDDLE = 0.26;
+const BOX_HALF = 0.055;
+const CAP_HALF = 0.035;
+
+/** The strip of a band its models are drawn in, below its box (`pointOffset`). */
+const POINT_STRIP = [0.035, 0.125];
+
+/** The row of a band its name and its statistics are written in, above its histogram. */
+const LABEL_ROW = 0.9;
 
 /**
  * The figure of the distributions: one plot whose bands are the engines and paths, each the
  * histogram of its relative times (a filled step, a native path lighter and with the line of its
- * path), its models as points where they are few, its geometric mean (a solid line) and median
- * (a dashed line) in the colour of the text, which reads on its fill, and a line at 1× across
- * every band, the reference.
+ * path), below it the box plot of the same ratios (`boxOf`: the box from the first to the third
+ * quartile and the whiskers to the last ratio within the fence of Tukey, the outliers beyond them
+ * where the band draws no models of its own), its models as points below that where they are few,
+ * its geometric mean (a solid line) and median (a dashed line) in the colour of the text, which
+ * reads on its fill and crosses its box at the quartile it is, and a line at 1× across every
+ * band, the reference.
  *
  * @param {object} model the distributions (`distributions`)
  * @param {number} width the width in pixels
@@ -896,24 +947,26 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
   model.bands.forEach((band, k) => {
     const base = n - 1 - k;
     const color = engineColor(band.engine, theme);
-    const scale = BAND_FILL / model.maxShare;
+    const fillOpacity = band.native ? 0.16 : 0.42;
+    const floor = base + BOX_ROOM;
+    const scale = (BAND_FILL - BOX_ROOM) / model.maxShare;
     if (band.histogram) {
       const x = [];
       const to = [];
       band.shares.forEach((share, j) => {
         x.push(10 ** model.edges[j], 10 ** model.edges[j + 1]);
-        to.push(base + share * scale, base + share * scale);
+        to.push(floor + share * scale, floor + share * scale);
       });
       elements.push({
         id: `band/${band.group}/area`,
         kind: "area",
         legend: band.group,
         x,
-        from: x.map(() => base),
+        from: x.map(() => floor),
         to,
         style: {
           color,
-          fill: { color, opacity: band.native ? 0.16 : 0.42 },
+          fill: { color, opacity: fillOpacity },
           line: { type: "none" },
         },
       });
@@ -922,9 +975,51 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
         kind: "curve",
         legend: band.group,
         x: [x[0], ...x, x.at(-1)],
-        y: [base, ...to, base],
+        y: [floor, ...to, floor],
         style: { color, opacity: 1, line: { type: pathLine(band.path), width: band.native ? 1.5 : 1.25 } },
       });
+    }
+    // the box plot of the same ratios, below the histogram: the box of the quartiles, the
+    // whiskers with their caps and, where the models are too many to be drawn, the outliers
+    const box = band.box;
+    if (box) {
+      const middle = base + BOX_MIDDLE;
+      elements.push({
+        id: `band/${band.group}/box`,
+        kind: "area",
+        legend: band.group,
+        x: [box.q1, box.q3],
+        from: [middle - BOX_HALF, middle - BOX_HALF],
+        to: [middle + BOX_HALF, middle + BOX_HALF],
+        style: { color, fill: { color, opacity: fillOpacity }, line: { type: "none" } },
+      });
+      elements.push({
+        id: `band/${band.group}/box-outline`,
+        kind: "curve",
+        legend: band.group,
+        x: [box.q1, box.q3, box.q3, box.q1, box.q1],
+        y: [middle - BOX_HALF, middle - BOX_HALF, middle + BOX_HALF, middle + BOX_HALF, middle - BOX_HALF],
+        style: { color, opacity: 1, line: { type: pathLine(band.path), width: band.native ? 1.5 : 1.25 } },
+      });
+      // the two whiskers and their caps, one element of three strokes each (a null breaks a curve)
+      elements.push({
+        id: `band/${band.group}/whiskers`,
+        kind: "curve",
+        legend: band.group,
+        x: [box.low, box.q1, null, box.q3, box.high, null, box.low, box.low, null, box.high, box.high],
+        y: [middle, middle, null, middle, middle, null, middle - CAP_HALF, middle + CAP_HALF, null, middle - CAP_HALF, middle + CAP_HALF],
+        style: { color, opacity: 1, line: { type: "solid", width: band.native ? 1.5 : 1.25 } },
+      });
+      if (box.outliers.length && band.ratioItems.length > POINT_MODELS) {
+        elements.push({
+          id: `band/${band.group}/outliers`,
+          kind: "curve",
+          legend: band.group,
+          x: box.outliers.map((i) => i.ratio),
+          y: box.outliers.map(() => middle),
+          style: { color, opacity: 0.9, line: { type: "none" }, marker: seriesMarker(band.group, theme, narrow ? 5 : 6) },
+        });
+      }
     }
     // the models as points where they are few, in the lower part of the band
     const points = band.ratioItems.length <= POINT_MODELS ? band.ratioItems : [];
@@ -938,7 +1033,7 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
         style: { color, opacity: 0.9, line: { type: "none" }, marker: seriesMarker(band.group, theme, narrow ? 6 : 7) },
       });
     }
-    // the geometric mean and the median of the band
+    // the geometric mean and the median of the band, across its histogram, its box and its models
     const top = base + BAND_FILL + 0.06;
     if (band.relative.geometric_mean != null) {
       elements.push({
@@ -963,7 +1058,7 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
       id: `band/${band.group}/label`,
       kind: "text",
       x: xAt(0.006),
-      y: base + 0.8,
+      y: base + LABEL_ROW,
       text: seriesLabel(band.group),
       anchor: "start",
       weight: "bold",
@@ -978,7 +1073,7 @@ export function distributionSpec(model, width, theme = "light", options = {}) {
       id: `band/${band.group}/stats`,
       kind: "text",
       x: xAt(0.994),
-      y: base + 0.8,
+      y: base + LABEL_ROW,
       text: stats,
       anchor: "end",
       size: narrow ? 11 : 12,
@@ -1184,10 +1279,11 @@ function valueAt(scale, pixel, low, length) {
 }
 
 /**
- * What is under a pixel of the figure of the distributions: the model of a point within a reach,
- * else the bin of the histogram of a band.
+ * What is under a pixel of the figure of the distributions: the model of a point within a reach
+ * (an outlier of a band of too many models among them), else the box plot of a band where the
+ * pointer is in its strip and between its whiskers, else the bin of the histogram of a band.
  *
- * @returns {{kind: "point", band: object, item: object}|{kind: "bin", band: object, bin: number}|null}
+ * @returns {{kind: "point", band: object, item: object}|{kind: "box", band: object}|{kind: "bin", band: object, bin: number}|null}
  */
 export function hitDistribution(geometry, model, x, y, radius = 8) {
   const drawn = geometry.plots[0];
@@ -1200,10 +1296,11 @@ export function hitDistribution(geometry, model, x, y, radius = 8) {
   let bestDistance = radius * radius;
   model.bands.forEach((band, k) => {
     const base = n - 1 - k;
-    if (band.ratioItems.length > POINT_MODELS) return;
-    for (const item of band.ratioItems) {
-      const offset = pointOffset(band, item.task);
-      const d = (place(drawn.x, item.ratio, rect.x, rect.width) - x) ** 2 + (py(base + offset) - y) ** 2;
+    // the models of a band of too many of them are not drawn, its outliers are
+    const drawnItems = band.ratioItems.length > POINT_MODELS ? band.box?.outliers ?? [] : band.ratioItems;
+    const at = band.ratioItems.length > POINT_MODELS ? () => base + BOX_MIDDLE : (item) => base + pointOffset(band, item.task);
+    for (const item of drawnItems) {
+      const d = (place(drawn.x, item.ratio, rect.x, rect.width) - x) ** 2 + (py(at(item)) - y) ** 2;
       if (d <= bestDistance) {
         bestDistance = d;
         best = { kind: "point", band, item };
@@ -1215,11 +1312,16 @@ export function hitDistribution(geometry, model, x, y, radius = 8) {
   const k = n - 1 - Math.floor(value);
   const band = model.bands[k];
   if (!band || !band.histogram) return null;
-  const log = Math.log10(valueAt(drawn.x, x, rect.x, rect.width));
-  const bin = Math.floor((log - model.lo) / model.width);
+  const ratio = valueAt(drawn.x, x, rect.x, rect.width);
+  const floor = n - 1 - k + BOX_ROOM;
+  if (value < floor) {
+    const box = band.box;
+    return box && ratio >= box.low && ratio <= box.high ? { kind: "box", band } : null;
+  }
+  const bin = Math.floor((Math.log10(ratio) - model.lo) / model.width);
   if (bin < 0 || bin >= band.counts.length || !band.counts[bin]) return null;
-  const top = n - 1 - k + band.shares[bin] * (BAND_FILL / model.maxShare);
-  if (value > Math.max(top, n - 1 - k + 0.12)) return null;
+  const top = floor + band.shares[bin] * ((BAND_FILL - BOX_ROOM) / model.maxShare);
+  if (value > Math.max(top, floor + 0.12)) return null;
   return { kind: "bin", band, bin };
 }
 
@@ -1274,7 +1376,7 @@ export function distributionMarks(geometry, model, highlight) {
     const points = band.ratioItems.length <= POINT_MODELS;
     for (const item of band.ratioItems) {
       if (!highlight.has(item.task)) continue;
-      const value = base + (points ? pointOffset(band, item.task) : 0.12);
+      const value = base + (points ? pointOffset(band, item.task) : BOX_MIDDLE);
       marks.push({ x: place(drawn.x, item.ratio, rect.x, rect.width), y: rect.y + rect.height - place(drawn.y, value, 0, rect.height), task: item.task });
     }
   });

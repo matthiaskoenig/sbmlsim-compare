@@ -53,6 +53,7 @@ from sbmlsim_compare.benchmark import (
     log_axis,
     ratio_tick,
     seconds_tick,
+    version_number,
     wrapped,
 )
 from sbmlsim_compare.palette import engine_colour, engine_name
@@ -122,6 +123,26 @@ def engine_label(engine: str) -> str:
     return engine_name(engine)
 
 
+def figure_label(engine: str, versions: Mapping[str, str | None]) -> str:
+    """Get the row of an engine in a figure: its name and the version measured.
+
+    A figure is read away from the page which names the run and its versions,
+    so every row carries the version of the engine its two dots were measured
+    with (`Pair.version`), as the figures of the engine benchmark do
+    (`benchmark.figure_label`).
+
+    Args:
+        engine: the engine.
+        versions: the version of every engine of the figure.
+
+    Returns:
+        The name and the version, e.g. `roadrunner 2.12.0.dev790`, the name
+        alone for an engine whose version the measurements do not carry.
+    """
+    version = versions.get(engine)
+    return f"{engine_label(engine)} {version}" if version else engine_label(engine)
+
+
 @dataclass(frozen=True)
 class Pair:
     """The two paths of one engine on one model.
@@ -137,6 +158,9 @@ class Pair:
             paths measure the same work.
         comparable_to_core: whether the native result also passed its cross-engine
             accuracy check and any applicable timed physical-weight check.
+        version: the version of the engine the two paths were measured at,
+            which the figures name in the row of the engine
+            (`figure_label`), `None` for a measurement without one.
     """
 
     model: str
@@ -146,6 +170,7 @@ class Pair:
     native: dict[str, float]
     proven: bool
     comparable_to_core: bool = False
+    version: str | None = None
 
     def times(self, phase: str) -> tuple[float, float] | None:
         """Get the native and the Python time of a phase, `None` when a path lacks it."""
@@ -176,6 +201,11 @@ def _medians(document: Mapping[str, Any]) -> dict[str, float]:
         for phase, timing in document.get("timings", {}).items()
         if timing.get("median") is not None
     }
+
+
+def _version(document: Mapping[str, Any]) -> str | None:
+    """Get the version of the engine of a measurement, without the commit beside it."""
+    return version_number(str(document.get("engine", {}).get("version") or "") or None)
 
 
 def _proven(document: Mapping[str, Any]) -> bool:
@@ -225,6 +255,7 @@ def pairs(documents: Iterable[Mapping[str, Any]], corpus: str = CORPUS) -> list[
                     python=_medians(python),
                     native=_medians(native),
                     proven=_proven(native),
+                    version=_version(python) or _version(native),
                     comparable_to_core=all(
                         m.accompanying_checks_pass(doc.get("agreement") or {})
                         for doc in (native, python)
@@ -700,7 +731,9 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
     two dots being the overhead of the bindings; the second the geometric means
     over the models: the overhead `python / native` of the load and of the
     simulation, and every path relative to sbmlsim-core native, with a dashed
-    line at 1.
+    line at 1. The row of an engine carries the version its paths were
+    measured at (`figure_label`), so a figure says on its own which versions
+    it compares.
 
     Returns:
         The files written.
@@ -715,7 +748,9 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
         raise ValueError("No pair of paths was proven to measure the same simulation.")
     models = list(dict.fromkeys(p.model for p in proven))
     engines = [e for e in NATIVE_PATHS if any(p.engine == e for p in proven)]
-    names = [engine_label(e) for e in engines]
+    versions = {p.engine: p.version for p in proven}
+    names = [figure_label(e, versions) for e in engines]
+    rows_of = dict(zip(engines, names, strict=True))
     times_path, means_path = figure_paths(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -752,7 +787,7 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
             times = pair.times("simulate")
             assert times is not None
             native, python = times
-            row = engine_label(pair.engine)
+            row = rows_of[pair.engine]
             plot.curve(
                 [native, python],
                 [row, row],
@@ -814,7 +849,7 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
         for engine in engines:
             mean = averaged.get((engine, phase))
             if mean is not None:
-                _dot(plot, mean.ratio, engine_label(engine), engine, False, None)
+                _dot(plot, mean.ratio, rows_of[engine], engine, False, None)
     shown = [mean.ratio for mean in relative.values()]
     plot = chart.plot(
         0,
@@ -822,7 +857,7 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
         title="simulate: relative to Rust",
         x=log_axis(
             shown,
-            "time ÷ time of sbmlsim-core (Rust)",
+            "÷ sbmlsim-core (Rust)",
             ratio_tick,
             around_one=True,
             margin=1.6,
@@ -839,6 +874,6 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
                 label = None
                 if engine == engines[0]:
                     label = "native (Rust, C++)" if native else "Python bindings"
-                _dot(plot, mean.ratio, engine_label(engine), engine, native, label)
+                _dot(plot, mean.ratio, rows_of[engine], engine, native, label)
     chart.save(means_path, dpi=dpi)
     return [times_path, means_path]

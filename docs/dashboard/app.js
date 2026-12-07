@@ -54,6 +54,7 @@ import {
   PATH_FILTER_LABELS,
   PHASE_LABELS,
   SIZE_LABEL,
+  bandHeight,
   datasetsForMode,
   chooseReference,
   compareSeries,
@@ -857,6 +858,20 @@ function describeDistribution(found, view) {
       ],
     };
   }
+  if (found.kind === "box") {
+    const { band } = found;
+    const { q1, median, q3, low, high, outliers } = band.box;
+    return {
+      title: seriesLabel(band.group),
+      lines: [
+        ["median", formatRatio(median)],
+        ["quartiles", `${formatRatio(q1)} to ${formatRatio(q3)}`],
+        ["whiskers", `${formatRatio(low)} to ${formatRatio(high)}`],
+        ["outliers", `${outliers.length.toLocaleString("en")} of ${band.ratioItems.length.toLocaleString("en")} models`],
+        ["click", "highlight the models of the box"],
+      ],
+    };
+  }
   const { band, bin } = found;
   const low = 10 ** view.distribution.edges[bin];
   const high = 10 ** view.distribution.edges[bin + 1];
@@ -940,6 +955,14 @@ function showPhaseFigures(view, comparison, distId, scatterId, compact) {
         (found) => {
           if (!found) return selectModel(null);
           if (found.kind === "point") return selectModel(found.item);
+          if (found.kind === "box") {
+            const { q1, q3 } = found.band.box;
+            const within = found.band.ratioItems.filter((i) => i.ratio >= q1 && i.ratio <= q3);
+            return brushModels(
+              within.map((i) => i.task),
+              `${seriesLabel(found.band.group)}, the middle half ${formatRatio(q1)} to ${formatRatio(q3)} of ${reference} (${phaseLabel.toLowerCase()})`,
+            );
+          }
           const members = found.band.members[found.bin];
           brushModels(
             members.map((i) => i.task),
@@ -1103,7 +1126,8 @@ function timingTable(rows, view) {
  */
 function figureHeight(view, compact) {
   const bands = Math.max(1, view.bands);
-  return compact ? Math.max(300, bands * 46 + 64) : Math.min(560, Math.max(400, bands * 62 + 64));
+  const band = bandHeight(window.innerWidth, compact);
+  return compact ? Math.max(300, bands * band + 64) : Math.min(560, Math.max(400, bands * band + 64));
 }
 
 async function renderTimings() {

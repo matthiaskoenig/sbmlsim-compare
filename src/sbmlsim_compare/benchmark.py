@@ -1606,10 +1606,11 @@ def figure(result: BenchmarkResult, path: Path) -> None:
     The dot of an engine is the median of its rounds, a `Measurement` keeps
     no spread, see the section The run of `docs/benchmarks.md`. A dot and not
     a bar, since a bar on a logarithmic axis encodes its length as the
-    logarithm of its value; the engine of every row is named on the axis, so
-    the identity of a mark is never its colour alone, and the numbers are the
-    tables of `markdown`. The figures are drawn by the renderer of
-    sbmlsim-core and written as SVG, `figure_paths`.
+    logarithm of its value; the engine of every row is named on the axis with
+    the version it was measured at (`figure_label`), so the identity of a mark
+    is never its colour alone and a figure says on its own which versions it
+    compares, and the numbers are the tables of `markdown`. The figures are
+    drawn by the renderer of sbmlsim-core and written as SVG, `figure_paths`.
 
     Args:
         result: the measurement.
@@ -1695,22 +1696,61 @@ def _reference_rule(plot: Any) -> None:
     )
 
 
-def _dot(plot: Any, value: float, engine: Engine) -> None:
+def _dot(plot: Any, value: float, engine: Engine, row: str) -> None:
     """Draw the dot of an engine in its row.
 
     Args:
         plot: the plot, a `ChartPlot`.
         value: the value of the dot.
-        engine: the engine, which names the row and colours the dot.
+        engine: the engine, whose colour the dot takes.
+        row: the row of the engine on the axis, `figure_label`.
     """
     plot.curve(
         [value],
-        [engine_label(engine)],
+        [row],
         line="none",
         marker="circle",
         size=8,
         color=ENGINE_COLOURS[engine],
     )
+
+
+def version_number(version: str | None) -> str | None:
+    """Get the release of a recorded version, without the commit beside it.
+
+    A version of a measurement carries the commit of a distribution which was
+    installed from a repository (`measurement.exact_version`), e.g.
+    `0.71.1 (git c16714b1)`; a figure names the release alone and the page
+    names the commit next to it.
+
+    Args:
+        version: the version as a measurement records it, `None` for a
+            distribution which was not installed.
+
+    Returns:
+        The release, e.g. `0.71.1`, `None` without a version.
+    """
+    return version.split(" ", 1)[0] if version else None
+
+
+def figure_label(engine: Engine, versions: Mapping[str, str]) -> str:
+    """Get the row of an engine in a figure: its name and the version measured.
+
+    The figures are read away from the page which names the run and its
+    versions, in a talk or a paper, so every row carries the version its dots
+    were measured with (`BenchmarkResult.versions`, the versions of the
+    measurements themselves).
+
+    Args:
+        engine: the engine.
+        versions: the versions of the run by distribution.
+
+    Returns:
+        The name and the version, e.g. `sbmlsim-core 0.73.0`, the name alone
+        for an engine whose version the measurement does not carry.
+    """
+    version = version_number(versions.get(DISTRIBUTIONS[engine]))
+    return f"{engine_label(engine)} {version}" if version else engine_label(engine)
 
 
 def _model_figure(
@@ -1730,7 +1770,8 @@ def _model_figure(
     Returns:
         The chart, a plot per measure, the times in the upper row and the
         times relative to sbmlsim-core in the lower one where the core was
-        measured on the model.
+        measured on the model; the rows carry the versions measured
+        (`figure_label`).
     """
     configuration = result.configurations.get(model)
     points = f", scans of {configuration.points} points" if configuration else ""
@@ -1752,7 +1793,8 @@ def _model_figure(
             else [{"groups": ["reference"], "position": "bottom", "frame": False}]
         ),
     )
-    names = [engine_label(engine) for engine in engines]
+    names = [figure_label(engine, result.versions) for engine in engines]
+    rows_of = dict(zip(engines, names, strict=True))
     for column, measure in enumerate(measures):
         values = {
             engine: value.median
@@ -1773,7 +1815,7 @@ def _model_figure(
             legend=False,
         )
         for engine, value in values.items():
-            _dot(plot, value, engine)
+            _dot(plot, value, engine, rows_of[engine])
         if reference is None:
             continue
         ratios = {
@@ -1797,7 +1839,7 @@ def _model_figure(
         _reference_rule(plot)
         for engine, ratio in ratios.items():
             if ratio is not None:
-                _dot(plot, ratio, engine)
+                _dot(plot, ratio, engine, rows_of[engine])
     return chart
 
 
@@ -1818,7 +1860,9 @@ def _mean_figure(
 
     Returns:
         The chart, a plot per measure of the geometric mean of the time of
-        every engine relative to sbmlsim-core over the models (`relative_means`).
+        every engine relative to sbmlsim-core over the models
+        (`relative_means`); the rows carry the versions measured
+        (`figure_label`).
     """
     chart = Chart(
         width=FIGURE_WIDTH,
@@ -1832,7 +1876,8 @@ def _mean_figure(
         fonts=FIGURE_FONTS,
         legends=[{"groups": ["reference"], "position": "bottom", "frame": False}],
     )
-    names = [engine_label(engine) for engine in engines]
+    names = [figure_label(engine, result.versions) for engine in engines]
+    rows_of = dict(zip(engines, names, strict=True))
     for column, measure in enumerate(measures):
         means = relative_means(result, measure.field)
         plot = chart.plot(
@@ -1848,7 +1893,7 @@ def _mean_figure(
         for engine in engines:
             mean = means.get(engine)
             if mean is not None:
-                _dot(plot, mean.value, engine)
+                _dot(plot, mean.value, engine, rows_of[engine])
     return chart
 
 

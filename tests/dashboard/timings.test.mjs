@@ -14,6 +14,7 @@ import {
   NATIVE_REFERENCE,
   DEFAULT_REFERENCE,
   PHASE_ORDER,
+  boxOf,
   datasetsForMode,
   chooseReference,
   comparePhase,
@@ -254,6 +255,60 @@ test("the distributions and the scatter plots are specs the renderer draws, and 
       }
     }
   }
+});
+
+test("a band draws the box plot of its ratios, whose models a pixel of it finds", () => {
+  const items = (ratios) => ratios.map((ratio, k) => ({ ratio, task: `t${k}`, model: `m${k}`, dataset: "biomodels", seconds: ratio, size: 10 + k }));
+  // the quartiles of the ratios, interpolated as the median of the band is, the whiskers at the
+  // last ratio within the fence of 1.5 interquartile ranges on the logarithm, the rest outliers
+  const box = boxOf(items([1.3, 1.1, 1, 100, 1.5, 1.2, 1.6, 1.4]));
+  close(box.q1, 1.175, "the first quartile");
+  close(box.median, 1.35, "the median");
+  close(box.q3, 1.525, "the third quartile");
+  assert.deepEqual([box.low, box.high], [1, 1.6]);
+  assert.deepEqual(box.outliers.map((i) => i.model), ["m3"]);
+  // fewer than two ratios are no box, and a band of fewer models than `HISTOGRAM_MODELS` has none
+  assert.equal(boxOf(items([2])), null);
+
+  // a band of more models than are drawn as points: its box carries its outliers
+  const ratios = Array.from({ length: 80 }, (_, k) => 2 * 1.02 ** (k - 40));
+  const drawnItems = items([...ratios, 0.001, 900]);
+  const band = (group, native) => ({
+    group, engine: group.split("/")[0], path: group.split("/")[1], native, items: group === "core/python" ? items([1]) : drawnItems,
+    failed: 0, seconds: 1, relative: relativeStats((group === "core/python" ? [1] : drawnItems.map((i) => i.ratio))),
+    faster: 0, withoutReference: 0, corpora: [], fit: null,
+  });
+  const comparison = { phase: "simulate", reference: "core/python", referenceAvailable: true, series: [band("core/python", false), band("roadrunner/python", false)] };
+  const model = distributions(comparison);
+  const shown = model.bands[0];
+  assert.equal(shown.ratioItems.length, 82);
+  assert.deepEqual(shown.box.outliers.map((i) => i.model), ["m80", "m81"]);
+  const spec = distributionSpec(model, 900, "light", { referenceLabel: seriesLabel("core/python") });
+  assert.ok(plot.render(spec).startsWith("<svg"));
+  const element = (suffix) => spec.plots[0].elements.find((e) => e.id === `band/${shown.group}/${suffix}`);
+  assert.ok(element("box") && element("box-outline") && element("whiskers"), "the box, its outline and its whiskers");
+  assert.deepEqual(element("box").x, [shown.box.q1, shown.box.q3]);
+  // the whiskers reach the ends of the box plot and are broken between their strokes
+  assert.deepEqual(element("whiskers").x.slice(0, 5), [shown.box.low, shown.box.q1, null, shown.box.q3, shown.box.high]);
+  // the models of such a band are not drawn, its outliers are
+  assert.equal(element("points"), undefined);
+  assert.deepEqual(element("outliers").x, shown.box.outliers.map((i) => i.ratio));
+  // a pixel in the box finds it, one at an outlier finds that model
+  const geometry = plot.geometry(spec);
+  const drawn = geometry.plots[0];
+  const at = (ratio, value) => [
+    drawn.rect.x + ((Math.log10(ratio) - model.lo) / (model.hi - model.lo)) * drawn.rect.width,
+    drawn.rect.y + drawn.rect.height * (1 - (value - drawn.y.low) / (drawn.y.high - drawn.y.low)),
+  ];
+  const middle = (element("box").from[0] + element("box").to[0]) / 2;
+  const hit = hitDistribution(geometry, model, ...at(shown.box.median, middle));
+  assert.equal(hit?.kind, "box");
+  assert.equal(hit.band.group, shown.group);
+  const outlier = hitDistribution(geometry, model, ...at(shown.box.outliers[0].ratio, middle));
+  assert.equal(outlier?.kind, "point");
+  assert.equal(outlier.item.model, shown.box.outliers[0].model);
+  // and one in the strip of the box beyond its whiskers, away from an outlier, is nothing
+  assert.equal(hitDistribution(geometry, model, ...at(shown.box.high * 1.5, middle)), null);
 });
 
 test("a native path is hollow in every swatch, the Python path filled", () => {
