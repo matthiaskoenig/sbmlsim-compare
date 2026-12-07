@@ -66,22 +66,32 @@ FIGURES = ROOT / "docs" / "images" / "benchmarks"
 
 
 def test_every_engine_of_the_data_is_on_the_page_and_in_its_figures() -> None:
-    """An engine which was measured is named, as the dashboard names it, in every table and figure."""
+    """An engine which was measured is named, as the dashboard names it, in every table and figure.
+
+    A figure names it with the version it was measured at (`benchmark.figure_label`),
+    so the figure says on its own which versions it compares.
+    """
     engine = list(m.read(ROOT / "docs" / "data" / "benchmarks"))
     native = list(m.read(ROOT / "docs" / "data" / "native"))
     page = PAGE.read_text(encoding="utf-8")
     tables = page[page.index(benchmark.TABLES_START) : page.index(benchmark.TABLES_END)]
+    result = benchmark.result_from_measurements(engine)
     for name in {d["engine"]["name"] for d in engine}:
         label = palette.engine_name(name)
         assert f"| {label} |" in tables, label
+        row = benchmark.figure_label(benchmark.Engine(name), result.versions)
+        assert row.startswith(f"{label} ") and row != label, row
         for figure in FIGURES.glob("engines-*.svg"):
-            assert f">{label}<" in figure.read_text(encoding="utf-8"), (label, figure)
+            assert f">{row}<" in figure.read_text(encoding="utf-8"), (row, figure)
     paths = page[page.index(overhead.START) : page.index(overhead.END)]
+    versions = {pair.engine: pair.version for pair in overhead.pairs(native)}
     for name in {d["engine"]["name"] for d in native}:
         label = palette.engine_name(name)
         assert f"| {label} |" in paths, label
+        row = overhead.figure_label(name, versions)
+        assert row.startswith(f"{label} ") and row != label, row
         for figure in overhead.figure_paths(FIGURES / "native.svg"):
-            assert f">{label}<" in figure.read_text(encoding="utf-8"), (label, figure)
+            assert f">{row}<" in figure.read_text(encoding="utf-8"), (row, figure)
     # the models of the native tables are in the order of the engine benchmark
     rows = [
         line.split("|")[1].strip()

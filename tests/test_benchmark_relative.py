@@ -16,12 +16,14 @@ from sbmlsim_compare.benchmark import (
     Measurement,
     ModelConfiguration,
     figure,
+    figure_label,
     figure_paths,
     geometric_mean,
     markdown,
     mean_figure_path,
     relative,
     relative_means,
+    version_number,
 )
 
 
@@ -151,6 +153,33 @@ def test_a_figure_draws_the_relative_times_and_the_geometric_means(
     svg = c.read_text(encoding="utf-8")
     assert RELATIVE_LABEL not in svg
     assert REFERENCE_LABEL not in svg
+
+
+def test_a_figure_names_an_engine_with_the_version_it_was_measured_at(
+    tmp_path: Path,
+) -> None:
+    """The row of an engine carries its version, so a figure needs no page beside it."""
+    versions = {
+        "sbmlsim-core": "0.73.0",
+        "libroadrunner": "2.12.0.dev790",
+        # a distribution installed from a repository records its commit, which the
+        # tables of the page keep and a figure leaves out
+        "amici": "1.2.0 (git abc1234)",
+    }
+    assert figure_label(Engine.CORE, versions) == "sbmlsim-core 0.73.0"
+    assert figure_label(Engine.ROADRUNNER, versions) == "roadrunner 2.12.0.dev790"
+    assert figure_label(Engine.AMICI, versions) == "AMICI 1.2.0"
+    # an engine of a measurement without a version is named alone
+    assert figure_label(Engine.COPASI, versions) == "COPASI"
+    assert version_number(None) is None
+    result = _three_models()
+    result.versions.update(versions)
+    path = tmp_path / "engines.svg"
+    figure(result, path)
+    for drawn in (figure_paths(path, ["a"])[0], mean_figure_path(path)):
+        svg = drawn.read_text(encoding="utf-8")
+        assert ">sbmlsim-core 0.73.0<" in svg
+        assert ">roadrunner 2.12.0.dev790<" in svg
 
 
 def test_one_model_with_the_core_has_no_figure_of_means(tmp_path: Path) -> None:
