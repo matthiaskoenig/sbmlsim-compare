@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-06T22:44:13+00:00",
+ "created": "2026-12-07T16:44:35+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,31 +139,31 @@
  },
  "timings": {
   "load": {
-   "median": 8.007499999999999e-06,
+   "median": 8.017499999999999e-06,
    "rounds": [
-    8.59e-06,
-    8.08e-06,
-    8.024999999999999e-06,
-    8.01e-06,
-    8.004999999999999e-06,
-    7.995e-06,
-    7.8555e-06,
-    7.885e-06
+    8.64e-06,
+    8.255000000000001e-06,
+    8.1145e-06,
+    7.99e-06,
+    8.044999999999998e-06,
+    7.9655e-06,
+    7.8e-06,
+    7.92e-06
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0025645587500000002,
+   "median": 0.0025560552499999997,
    "rounds": [
-    0.002565429,
-    0.0025854485,
-    0.0025733635,
-    0.002912563,
-    0.0025636885000000003,
-    0.0025590435,
-    0.0025580689999999996,
-    0.002562763
+    0.00255625,
+    0.0025536105,
+    0.0025518054999999996,
+    0.0025579,
+    0.002557006,
+    0.002555565,
+    0.0025558605,
+    0.0025571960000000003
    ],
    "calls": 20,
    "warmups": 3
@@ -207,12 +207,12 @@
     ]
    },
    "affinity": "120-127",
-   "load": 17.91
+   "load": 11.81
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
    "sbmlsim": "0.71.1",
-   "sbmlsim-core": "0.71.0",
+   "sbmlsim-core": "0.73.0",
    "libroadrunner": "2.12.0.dev790",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
@@ -230,15 +230,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "23f0415f8f82410d9a9ebc1d98befcb53ac0ce86",
+    "commit": "f823319b7b9eb14f0a8aa85cbcc84d4e9606afcc",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "c16714b16aea4bcfc0d9b2084be548be470830f1",
-    "requested_revision": "c16714b16aea4bcfc0d9b2084be548be470830f1"
+    "commit": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc",
+    "requested_revision": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc"
    }
   }
  },

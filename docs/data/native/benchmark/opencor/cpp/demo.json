@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-06T22:44:16+00:00",
+ "created": "2026-12-07T16:44:38+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -261,31 +261,31 @@
  },
  "timings": {
   "instantiate": {
-   "median": 0.011714126,
+   "median": 0.011853895750000001,
    "rounds": [
-    0.011705461,
-    0.0117058515,
-    0.011694352,
-    0.011710121,
-    0.011718451000000001,
-    0.011719971,
-    0.011718131,
-    0.011736746499999999
+    0.011852043,
+    0.0118458185,
+    0.0118535435,
+    0.011869513,
+    0.011846778499999999,
+    0.0118558885,
+    0.011854248000000001,
+    0.011859773
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 2.748e-05,
+   "median": 2.67475e-05,
    "rounds": [
-    2.77595e-05,
-    2.741e-05,
-    2.747e-05,
-    2.7575e-05,
-    2.7501e-05,
-    2.749e-05,
-    2.7445e-05,
-    2.7379499999999998e-05
+    2.6804499999999997e-05,
+    2.674e-05,
+    2.665e-05,
+    2.683e-05,
+    2.6755e-05,
+    2.665e-05,
+    2.676e-05,
+    2.6585e-05
    ],
    "calls": 20,
    "warmups": 3
@@ -341,12 +341,12 @@
     ]
    },
    "affinity": "120-127",
-   "load": 18.16
+   "load": 11.81
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
    "sbmlsim": "0.71.1",
-   "sbmlsim-core": "0.71.0",
+   "sbmlsim-core": "0.73.0",
    "libroadrunner": "2.12.0.dev790",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
@@ -364,15 +364,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "23f0415f8f82410d9a9ebc1d98befcb53ac0ce86",
+    "commit": "f823319b7b9eb14f0a8aa85cbcc84d4e9606afcc",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "c16714b16aea4bcfc0d9b2084be548be470830f1",
-    "requested_revision": "c16714b16aea4bcfc0d9b2084be548be470830f1"
+    "commit": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc",
+    "requested_revision": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc"
    }
   }
  },
