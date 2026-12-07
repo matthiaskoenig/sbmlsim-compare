@@ -3,10 +3,10 @@
  "version": "86f70fb31890",
  "engine": "opencor",
  "engine_versions": [
-  "2.20261202.0"
+  "2.20261205.0"
  ],
  "n_models": 957,
- "n_passed": 650,
+ "n_passed": 648,
  "outcomes": {
   "BIOMD0000000001": "not_read",
   "BIOMD0000000002": "differs",
@@ -152,7 +152,7 @@
   "BIOMD0000000143": "pass",
   "BIOMD0000000144": "not_read",
   "BIOMD0000000145": "pass",
-  "BIOMD0000000146": "pass",
+  "BIOMD0000000146": "differs",
   "BIOMD0000000147": "differs",
   "BIOMD0000000148": "not_read",
   "BIOMD0000000149": "not_read",
@@ -212,7 +212,7 @@
   "BIOMD0000000203": "pass",
   "BIOMD0000000204": "pass",
   "BIOMD0000000205": "differs",
-  "BIOMD0000000206": "pass",
+  "BIOMD0000000206": "differs",
   "BIOMD0000000207": "pass",
   "BIOMD0000000208": "pass",
   "BIOMD0000000209": "pass",
