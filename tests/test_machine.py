@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -17,10 +18,33 @@ from sbmlsim_compare import measurement as m
 ROOT = Path(__file__).resolve().parents[1]
 
 
-#: the releases the fixtures of `tests/data/native` are recorded at, which
-#: the bump of the lock to them then requires: sbmlsim, sbmlsim-core and the
-#: build of libroadrunner of the index of its branch `develop`
+#: the releases the fixtures of `tests/data/native` are recorded at: sbmlsim,
+#: sbmlsim-core and the build of libroadrunner of the index of its branch
+#: `develop`, the versions of the lock
+#: (`test_the_fixtures_are_recorded_at_the_releases_of_the_lock`)
 FIXTURE_RELEASES = ("0.71.1", "0.73.0", "2.12.0.dev790")
+
+#: the packages of `FIXTURE_RELEASES` in its order
+FIXTURE_PACKAGES = ("sbmlsim", "sbmlsim-core", "libroadrunner")
+
+
+def _locked(package: str) -> str:
+    """Get the version of a package of `uv.lock`, the release of the environment."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    return next(p["version"] for p in lock["package"] if p["name"] == package)
+
+
+def test_the_fixtures_are_recorded_at_the_releases_of_the_lock() -> None:
+    """A bump of the lock which does not record the fixtures again fails here.
+
+    The fixtures of `tests/data/native` pin the portability of the native
+    paths, and the tests which read them compare a fresh measurement with
+    them, which holds for one build of every engine only: a move of the lock
+    is therefore a dispatch of the `native-fixtures` scope of the corpora
+    workflow on the releases of the new lock, and `FIXTURE_RELEASES`, which
+    those pins are checked against, says which ones they are.
+    """
+    assert tuple(_locked(p) for p in FIXTURE_PACKAGES) == FIXTURE_RELEASES
 
 
 def _pin(version: str, reviewed: str) -> str:
