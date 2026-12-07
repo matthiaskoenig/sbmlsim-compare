@@ -65,7 +65,7 @@ dependencies = [
 	# the benchmark on its sparse linear solver KLU (#1450); a direct dependency
 	# so that the source of the index applies to it (`tool.uv.sources`); the
 	# floor is the build the baselines of the corpora were written with
-	"libroadrunner>=2.12.0.dev757",
+	"libroadrunner>=2.12.0.dev790",
 	# the comparison of the installed libroadrunner with this requirement at
 	# `import sbmlsim_compare` (`sbmlsim_compare.engine.check_roadrunner`)
 	"packaging>=25.0",
@@ -98,7 +98,7 @@ amici = [
 # imports its rust converter without libcellml, whose wheels link libxml2.so.2,
 # which ubuntu 26.04 does not ship
 opencor = [
-	"libopencor>=2.20261202.0",
+	"libopencor>=2.20261205.0",
 	"sbml2cellml>=0.6.2",
 ]
 dev = [

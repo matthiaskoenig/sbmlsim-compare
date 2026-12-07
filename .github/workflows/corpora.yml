@@ -87,7 +87,7 @@ jobs:
     - name: Resolve approved sbmlsim source
       id: source
       env:
-        REF: ${{ (inputs.scope == 'native-fixtures' || inputs.scope == 'native-profile') && '0.71.1' || inputs.sbmlsim-branch || 'develop' }}
+        REF: ${{ (inputs.scope == 'native-fixtures' || inputs.scope == 'native-profile') && '0.70.0' || inputs.sbmlsim-branch || 'develop' }}
       run: |
         sha=$(scripts/benchmark/runner/resolve-source.sh "$REF")
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
