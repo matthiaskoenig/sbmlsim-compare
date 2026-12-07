@@ -6,7 +6,7 @@
   "1.2.0"
  ],
  "n_models": 957,
- "n_passed": 614,
+ "n_passed": 613,
  "outcomes": {
   "BIOMD0000000001": "differs",
   "BIOMD0000000002": "differs",
@@ -866,7 +866,7 @@
   "BIOMD0000000920": "differs",
   "BIOMD0000000921": "pass",
   "BIOMD0000000922": "pass",
-  "BIOMD0000000925": "pass",
+  "BIOMD0000000925": "differs",
   "BIOMD0000000926": "pass",
   "BIOMD0000000928": "not_read",
   "BIOMD0000000929": "pass",

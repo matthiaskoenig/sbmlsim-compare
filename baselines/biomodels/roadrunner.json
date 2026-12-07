@@ -3,10 +3,10 @@
  "version": "86f70fb31890",
  "engine": "roadrunner",
  "engine_versions": [
-  "2.12.0.dev780"
+  "2.12.0.dev790"
  ],
  "n_models": 957,
- "n_passed": 784,
+ "n_passed": 785,
  "outcomes": {
   "BIOMD0000000001": "differs",
   "BIOMD0000000002": "differs",
@@ -212,7 +212,7 @@
   "BIOMD0000000203": "pass",
   "BIOMD0000000204": "pass",
   "BIOMD0000000205": "differs",
-  "BIOMD0000000206": "pass",
+  "BIOMD0000000206": "differs",
   "BIOMD0000000207": "pass",
   "BIOMD0000000208": "pass",
   "BIOMD0000000209": "pass",
@@ -566,7 +566,7 @@
   "BIOMD0000000569": "pass",
   "BIOMD0000000570": "differs",
   "BIOMD0000000571": "differs",
-  "BIOMD0000000572": "differs",
+  "BIOMD0000000572": "pass",
   "BIOMD0000000575": "pass",
   "BIOMD0000000576": "pass",
   "BIOMD0000000577": "pass",
@@ -867,7 +867,7 @@
   "BIOMD0000000921": "pass",
   "BIOMD0000000922": "pass",
   "BIOMD0000000925": "pass",
-  "BIOMD0000000926": "differs",
+  "BIOMD0000000926": "pass",
   "BIOMD0000000928": "differs",
   "BIOMD0000000929": "pass",
   "BIOMD0000000930": "pass",
