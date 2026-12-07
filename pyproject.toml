@@ -41,10 +41,15 @@ dependencies = [
 	# results, the units and the engine core which the engines of this package
 	# are compared with; the package builds on its stable names only
 	# (`sbmlsim_api.txt`, `docs/public-api.md`), and the refresh of the complex
-	# models reads the panels of their releases (`ns/panel/2`)
-	"sbmlsim>=0.70.0",
-	# the planner and the engine core the other engines are compared with
-	"sbmlsim-core>=0.70.2",
+	# models reads the panels of their releases (`ns/panel/2`); 0.71.0 keeps the
+	# compiled plan of a simulation and the request text of a run per model and
+	# runs a scan on the batch executor the model keeps, which every timed path
+	# of the benchmark reuses across its repetitions, and builds the dataset of
+	# a `ScanResult` on demand, 0.71.1 the setter of that dataset
+	"sbmlsim>=0.71.1",
+	# the planner and the engine core the other engines are compared with;
+	# 0.71.0 the batch executor a model keeps, which sbmlsim 0.71.0 runs on
+	"sbmlsim-core>=0.73.0",
 	# the SBML of the models, through sbmlsim; a floor of its own, so the lock
 	# takes the latest release of the library (our libraries are always at
 	# their latest release)
@@ -60,7 +65,7 @@ dependencies = [
 	# the benchmark on its sparse linear solver KLU (#1450); a direct dependency
 	# so that the source of the index applies to it (`tool.uv.sources`); the
 	# floor is the build the baselines of the corpora were written with
-	"libroadrunner>=2.12.0.dev757",
+	"libroadrunner>=2.12.0.dev790",
 	# the comparison of the installed libroadrunner with this requirement at
 	# `import sbmlsim_compare` (`sbmlsim_compare.engine.check_roadrunner`)
 	"packaging>=25.0",
@@ -93,7 +98,7 @@ amici = [
 # imports its rust converter without libcellml, whose wheels link libxml2.so.2,
 # which ubuntu 26.04 does not ship
 opencor = [
-	"libopencor>=2.20261202.0",
+	"libopencor>=2.20261205.0",
 	"sbml2cellml>=0.6.2",
 ]
 dev = [
