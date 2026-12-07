@@ -230,7 +230,7 @@ jobs:
       if: ${{ !cancelled() }}
       run: |
         uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
-          --paths python rust cpp --engines core opencor --json results/native.json | tee results/native.md
+          --paths python rust cpp --engines core copasi opencor --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
       if: ${{ always() }}
