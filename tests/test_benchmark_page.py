@@ -85,13 +85,24 @@ def test_every_engine_of_the_data_is_on_the_page_and_in_its_figures() -> None:
             assert f">{row}<" in figure.read_text(encoding="utf-8"), (row, figure)
     paths = page[page.index(overhead.START) : page.index(overhead.END)]
     versions = {pair.engine: pair.version for pair in overhead.pairs(native)}
+    drawn = [
+        f.read_text(encoding="utf-8")
+        for f in overhead.figure_paths(FIGURES / "native.svg")
+    ]
     for name in {d["engine"]["name"] for d in native}:
         label = palette.engine_name(name)
+        if name not in overhead.NATIVE_PATHS:
+            # an engine of the native corpus without a native path, e.g. COPASI,
+            # whose simulations the equivalence check compares through its Python
+            # path alone: it has no overhead of its own to report
+            assert f"| {label} |" not in paths, label
+            assert all(f">{label}" not in figure for figure in drawn), label
+            continue
         assert f"| {label} |" in paths, label
         row = overhead.figure_label(name, versions)
         assert row.startswith(f"{label} ") and row != label, row
-        for figure in overhead.figure_paths(FIGURES / "native.svg"):
-            assert f">{row}<" in figure.read_text(encoding="utf-8"), (row, figure)
+        for figure in drawn:
+            assert f">{row}<" in figure, (row, figure)
     # the models of the native tables are in the order of the engine benchmark
     rows = [
         line.split("|")[1].strip()

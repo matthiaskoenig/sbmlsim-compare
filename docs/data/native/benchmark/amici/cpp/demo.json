@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-06T22:43:38+00:00",
+ "created": "2026-12-07T16:44:00+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -139,31 +139,31 @@
  },
  "timings": {
   "load": {
-   "median": 5.9275e-06,
+   "median": 5.8474999999999995e-06,
    "rounds": [
-    6.41e-06,
-    6.0344999999999996e-06,
-    5.9700000000000004e-06,
-    6.01e-06,
-    5.8795e-06,
-    5.885e-06,
-    5.8750000000000005e-06,
-    5.82e-06
+    6.4900000000000005e-06,
+    6.125e-06,
+    5.9645e-06,
+    5.88e-06,
+    5.75e-06,
+    5.815e-06,
+    5.3255e-06,
+    5.07e-06
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.001618176,
+   "median": 0.0016214645000000001,
    "rounds": [
-    0.001620251,
-    0.001602471,
-    0.001610766,
-    0.0017017809999999999,
-    0.0016316314999999999,
-    0.001616101,
-    0.001609201,
-    0.0017102705
+    0.0016261869999999999,
+    0.0016082515,
+    0.0016089264999999998,
+    0.001611622,
+    0.001621887,
+    0.0016253320000000002,
+    0.001621042,
+    0.001622472
    ],
    "calls": 20,
    "warmups": 3
@@ -207,12 +207,12 @@
     ]
    },
    "affinity": "120-127",
-   "load": 22.95
+   "load": 9.85
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
    "sbmlsim": "0.71.1",
-   "sbmlsim-core": "0.71.0",
+   "sbmlsim-core": "0.73.0",
    "libroadrunner": "2.12.0.dev790",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
@@ -230,15 +230,15 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "23f0415f8f82410d9a9ebc1d98befcb53ac0ce86",
+    "commit": "f823319b7b9eb14f0a8aa85cbcc84d4e9606afcc",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "c16714b16aea4bcfc0d9b2084be548be470830f1",
-    "requested_revision": "c16714b16aea4bcfc0d9b2084be548be470830f1"
+    "commit": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc",
+    "requested_revision": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc"
    }
   }
  },

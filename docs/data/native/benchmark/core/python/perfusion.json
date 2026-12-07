@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-06T22:34:01+00:00",
+ "created": "2026-12-07T15:57:19+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -195,7 +195,7 @@
  },
  "engine": {
   "name": "core",
-  "version": "0.71.0",
+  "version": "0.73.0",
   "integrator_backend": "native",
   "model_backend": "native-c"
  },
@@ -207,54 +207,54 @@
  },
  "timings": {
   "compile": {
-   "median": 48.440896765328944,
+   "median": 28.932982170954347,
    "rounds": [
-    48.440896765328944
+    28.932982170954347
    ],
    "calls": 1,
    "warmups": 0
   },
   "instantiate": {
-   "median": 0.0013648276217281818,
+   "median": 0.0011616731062531471,
    "rounds": [
-    0.0013609081506729126,
-    0.0013450877740979195,
-    0.0013420479372143745,
-    0.0013467473909258842,
-    0.0013748975470662117,
-    0.001368747092783451,
-    0.0013721967115998268,
-    0.0013760477304458618
+    0.001164487563073635,
+    0.001165628433227539,
+    0.0011588586494326591,
+    0.0011671790853142738,
+    0.0011615585535764694,
+    0.0011609382927417755,
+    0.001161208376288414,
+    0.0011617876589298248
    ],
    "calls": 3,
    "warmups": 0
   },
   "load": {
-   "median": 0.042719165328890085,
+   "median": 0.02248907694593072,
    "rounds": [
-    0.03531968966126442,
-    0.033694952726364136,
-    0.04781639575958252,
-    0.04856122471392155,
-    0.06260353699326515,
-    0.039887080900371075,
-    0.045551249757409096,
-    0.03321445547044277
+    0.02345701213926077,
+    0.022420411929488182,
+    0.022557741962373257,
+    0.022375592030584812,
+    0.02235795184969902,
+    0.02241723332554102,
+    0.024300620891153812,
+    0.022703072056174278
    ],
    "calls": 3,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.10226612398400903,
+   "median": 0.0831025424413383,
    "rounds": [
-    0.10843777656555176,
-    0.1027402076870203,
-    0.10179204028099775,
-    0.11162887047976255,
-    0.09805772639811039,
-    0.09919150453060865,
-    0.0988311655819416,
-    0.10331821627914906
+    0.0831164475530386,
+    0.08319064974784851,
+    0.08336055930703878,
+    0.08301184792071581,
+    0.08303450979292393,
+    0.08302688784897327,
+    0.08319316897541285,
+    0.083088637329638
    ],
    "calls": 3,
    "warmups": 1
@@ -285,12 +285,12 @@
     ]
    },
    "affinity": "120-127",
-   "load": 100.45
+   "load": 22.86
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
    "sbmlsim": "0.71.1",
-   "sbmlsim-core": "0.71.0",
+   "sbmlsim-core": "0.73.0",
    "libroadrunner": "2.12.0.dev790",
    "python-copasi": "4.49.312",
    "amici": "1.2.0",
@@ -308,21 +308,21 @@
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "23f0415f8f82410d9a9ebc1d98befcb53ac0ce86",
+    "commit": "f823319b7b9eb14f0a8aa85cbcc84d4e9606afcc",
     "dirty": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "c16714b16aea4bcfc0d9b2084be548be470830f1",
-    "requested_revision": "c16714b16aea4bcfc0d9b2084be548be470830f1"
+    "commit": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc",
+    "requested_revision": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc"
    }
   },
   "native_model": {
-   "source_sha256": "e79e7813befecc51614d90bb4b4e94c7ee4f0960a7e6f18ae316cd38bfd0ffbe",
-   "library_sha256": "fa5af57f9558c56bce4f2e18924726d73f10bf097e1d6b8c8e90a731edf2ed08",
-   "library_path": "/home/mkoenig/.cache/sbmlsim/c/28909c236c71abe2733e8b195e00bd4d6aa105a528496816a0f1339f145db14c.so",
+   "source_sha256": "a93bfce06a1c46da205eefabfe4f2e32ad7c3c04e22df250da6435e76c88f91a",
+   "library_sha256": "f379bde137d96e8be443b932edf3f0457e668c6bc41d6d9237f54bd783b17b1a",
+   "library_path": "/home/mkoenig/.cache/sbmlsim/c/61599419b47752b36cadf799d179ca294c1d7c9268951a7c93dca20378d6cf90.so",
    "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
    "compiler_flags": [
     "-O3",
