@@ -135,8 +135,12 @@ fi
 #    wasm32-wasip1 and needs it; the benchmark machine has one in the
 #    environment of its runner, a cluster has none.
 wasi=$tools/wasi-sdk-$WASI_SDK_VERSION-x86_64-linux
-if [ -x "${WASI_SDK_PATH:-}/bin/clang" ]; then
-    step "the wasi-sdk of the host is $WASI_SDK_PATH, none is installed"
+# the value is tested before it is used as a directory: unset, `${WASI_SDK_PATH:-}/bin/clang`
+# is `/bin/clang`, which a host with clang installed has, and the branch would then read a
+# variable which is not set at all (`set -u`, every job of CI)
+host_wasi=${WASI_SDK_PATH:-}
+if [ -n "$host_wasi" ] && [ -x "$host_wasi/bin/clang" ]; then
+    step "the wasi-sdk of the host is $host_wasi, none is installed"
 elif [ -x "$wasi/bin/clang" ]; then
     step "the wasi-sdk of this run root is $wasi"
     export WASI_SDK_PATH=$wasi

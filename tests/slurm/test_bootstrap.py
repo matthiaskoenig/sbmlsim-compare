@@ -220,6 +220,15 @@ def test_a_host_which_has_the_wasi_sdk_installs_none(tmp_path: Path) -> None:
     assert str(sdk) in printed
 
 
+def test_an_empty_wasi_sdk_path_is_no_sdk_of_the_host(tmp_path: Path) -> None:
+    # unset or empty, the value is no directory: a host which has `clang` in `/bin` would
+    # otherwise answer the test of `$WASI_SDK_PATH/bin/clang`, and the bootstrap would take
+    # the sdk of a host which has none (and read a variable which is not set, `set -u`)
+    printed = _bootstrap(tmp_path, WASI_SDK_PATH="").stdout
+    assert "the wasi-sdk of the host" not in printed, printed
+    assert "would run wasi:" in printed, printed
+
+
 def test_the_builds_see_the_wasi_sdk(tmp_path: Path) -> None:
     printed = _bootstrap(tmp_path).stdout
     assert "WASI_SDK_PATH" in printed
