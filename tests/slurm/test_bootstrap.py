@@ -158,3 +158,33 @@ def test_the_toolchain_of_an_earlier_run_is_used_again(tmp_path: Path) -> None:
     cargo.chmod(0o755)
     printed = _bootstrap(tmp_path).stdout
     assert "would run rust:" not in printed
+
+
+def test_the_bootstrap_runs_where_the_host_has_no_python(tmp_path: Path) -> None:
+    # it installs uv and a python as its first step, and the steps after it
+    # use the one it installed
+    tools = tmp_path / "tools"
+    tools.mkdir(parents=True)
+    (tools / "uv").write_text(
+        '#!/bin/bash\n[ "$1" = python ] && [ "$2" = find ] && '
+        'echo "/usr/bin/python3"\nexit 0\n'
+    )
+    (tools / "uv").chmod(0o755)
+    markers = tmp_path / "markers"
+    markers.mkdir(parents=True)
+    for name in ("uv", "rust", "checkout", "sync", "builds"):
+        (markers / name).touch()
+    binary = tmp_path / "bin"
+    binary.mkdir()
+    for name in ("python3", *(f"python3.{minor}" for minor in range(10, 16))):
+        (binary / name).write_text('#!/bin/bash\n[ "$1" = -c ] && exit 1\n')
+        (binary / name).chmod(0o755)
+    done = _bootstrap(
+        tmp_path,
+        dry_run=False,
+        PATH=f"{binary}:/usr/bin:/bin",
+        BOOTSTRAP_FAIL_AT="corpora",
+    )
+    printed = done.stdout + done.stderr
+    assert "the harness needs python" not in printed, printed
+    assert "failing at corpora" in printed, printed

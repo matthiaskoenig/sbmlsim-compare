@@ -147,9 +147,13 @@ def _loaded(site: str, tmp_path: Path) -> list[str]:
 
 def test_the_modules_of_a_site_are_loaded_where_it_is_resolved(tmp_path: Path) -> None:
     # every script of the harness sources `site.sh`, so the modules of a site
-    # are loaded there and not once per script; the system python of a cluster
-    # may be far older than the harness needs
-    assert _loaded("hu-hpc", tmp_path) == ["load python/3.14.8"]
+    # are loaded there and not once per script
+    profile = tmp_path / "with-modules.env"
+    profile.write_text("SITE_NAME=with-modules\nSITE_MODULES='gcc/14.2.0 cmake/4.4.4'\n")
+    assert _loaded(str(profile), tmp_path) == [
+        "load gcc/14.2.0",
+        "load cmake/4.4.4",
+    ]
 
 
 def test_a_site_without_modules_loads_none(tmp_path: Path) -> None:
@@ -213,3 +217,50 @@ def test_a_site_without_a_usable_interpreter_says_what_to_do(tmp_path: Path) -> 
     printed = done.stdout + done.stderr
     assert "uv python install" in printed
     assert "SITE_PYTHON" in printed
+
+
+def test_the_python_of_the_run_root_is_resolved_where_the_host_has_none(
+    tmp_path: Path,
+) -> None:
+    # the first thing a bootstrap does is install uv and a python into the run
+    # root of its site; every job after it resolves that one, so a cluster
+    # whose nodes carry an old python needs no module of its own
+    tools = tmp_path / "runs/tools"
+    tools.mkdir(parents=True)
+    wanted = tmp_path / "the-python"
+    wanted.write_text('#!/bin/bash\nexec /usr/bin/python3 "$@"\n')
+    wanted.chmod(0o755)
+    (tools / "uv").write_text(
+        f'#!/bin/bash\n[ "$1" = python ] && [ "$2" = find ] && echo "{wanted}"\n'
+    )
+    (tools / "uv").chmod(0o755)
+    binary = tmp_path / "bin"
+    binary.mkdir()
+    for name in ("python3", *(f"python3.{minor}" for minor in range(10, 16))):
+        (binary / name).write_text('#!/bin/bash\n[ "$1" = -c ] && exit 1\n')
+        (binary / name).chmod(0o755)
+    done = _python_of(
+        "default",
+        PATH=f"{binary}:/usr/bin:/bin",
+        SITE_RUN_ROOT=str(tmp_path / "runs"),
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"PYTHON={wanted}" in done.stdout
+
+
+def test_a_script_which_installs_a_python_itself_is_not_ended(tmp_path: Path) -> None:
+    # the bootstrap installs uv and a python as its first step, so it must be
+    # able to run before there is one
+    binary = tmp_path / "bin"
+    binary.mkdir()
+    for name in ("python3", *(f"python3.{minor}" for minor in range(10, 16))):
+        (binary / name).write_text('#!/bin/bash\n[ "$1" = -c ] && exit 1\n')
+        (binary / name).chmod(0o755)
+    done = _python_of(
+        "default",
+        PATH=f"{binary}:/usr/bin:/bin",
+        SITE_RUN_ROOT=str(tmp_path / "runs"),
+        SITE_PYTHON_OPTIONAL="1",
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "PYTHON=" in done.stdout

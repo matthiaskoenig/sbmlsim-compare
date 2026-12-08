@@ -105,6 +105,12 @@ fi
 # its compute nodes (hu-hpc has 3.6 there, and its python modules resolve only
 # on a compute node), so it is resolved rather than assumed. A value the caller
 # or the profile gave is kept as it is.
+# the python of the run root first: the bootstrap of a site installs uv and a
+# python into it as its first step, so every job after it has one whatever the
+# host carries, and the project is never built against the python of a module
+if [ -z "${SITE_PYTHON:-}" ] && [ -x "$SITE_RUN_ROOT/tools/uv" ]; then
+    SITE_PYTHON=$("$SITE_RUN_ROOT/tools/uv" python find '>=3.10' 2> /dev/null || true)
+fi
 if [ -z "${SITE_PYTHON:-}" ]; then
     for _site_candidate in python3 python3.15 python3.14 python3.13 python3.12 \
         python3.11 python3.10; do
@@ -119,10 +125,18 @@ if [ -z "${SITE_PYTHON:-}" ] && command -v uv > /dev/null 2>&1; then
     SITE_PYTHON=$(uv python find '>=3.10' 2> /dev/null || true)
 fi
 if [ -z "${SITE_PYTHON:-}" ]; then
-    echo "site.sh: the harness needs python 3.10 or newer and this host has" \
-        "none ($(python3 -V 2>&1 || echo "no python3")). Install one with" \
-        "\`uv python install 3.14\`, or set SITE_PYTHON to an interpreter." >&2
-    return 2 2> /dev/null || exit 2
+    # the bootstrap installs one as its first step, so it may run before there
+    # is one; every other script needs it now
+    if [ -n "${SITE_PYTHON_OPTIONAL:-}" ]; then
+        echo "site.sh: this host has no python 3.10 or newer yet; the caller" \
+            "said it installs one itself." >&2
+    else
+        echo "site.sh: the harness needs python 3.10 or newer and this host" \
+            "has none ($(python3 -V 2>&1 || echo "no python3")). Install one" \
+            "with \`uv python install 3.14\`, or set SITE_PYTHON to an" \
+            "interpreter." >&2
+        return 2 2> /dev/null || exit 2
+    fi
 fi
 export SITE_PYTHON
 unset _site_candidate

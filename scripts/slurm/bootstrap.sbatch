@@ -40,6 +40,9 @@ if [ ! -r "$here/site.sh" ]; then
         "of scripts/slurm." >&2
     exit 2
 fi
+# the first step installs uv and a python, so this script may run before the
+# host has one `site.sh` can resolve; it resolves the installed one after
+SITE_PYTHON_OPTIONAL=1
 # shellcheck source=site.sh
 . "$here/site.sh" "${SBMLSIM_COMPARE_SITE:-}"
 
@@ -102,6 +105,14 @@ if would uv "install uv and python $PYTHON_VERSION into $tools"; then
     curl -LsSf https://astral.sh/uv/install.sh | env INSTALLER_NO_MODIFY_PATH=1 sh
     "$tools/uv" python install "$PYTHON_VERSION"
     done_with uv
+fi
+
+# the python of the run root, which the steps after this one and every later
+# job run on; the project is built against the python of its lock in any case
+if [ -x "$tools/uv" ]; then
+    SITE_PYTHON=$("$tools/uv" python find ">=3.10" 2> /dev/null || echo "$SITE_PYTHON")
+    export SITE_PYTHON
+    step "the harness runs on $SITE_PYTHON"
 fi
 
 # 2. the rust toolchain, where the host has none. The native rust path is

@@ -34,7 +34,7 @@ A site is a file of `KEY=value` in `scripts/slurm/sites/`. `sites/default.env` c
 | `SITE_BENCHMARK_CPU_SETS` | the CPU sets of the slots by hand, as `0-7;64-71`; derived from the topology of the node without |
 | `SITE_BENCHMARK_MAX_LOAD`, `SITE_BENCHMARK_TIMEOUT` | the wait for a quiet machine, the load raised to admit the sibling slots |
 | `SITE_PYTHON` | the interpreter the scripts of the harness run on (3.10 or newer); empty resolves `python3` and then the python of uv |
-| `SITE_MODULES` | the modules `site.sh` loads when it resolves the site, empty for a site which needs none; hu-hpc names `python/3.14.8`, since the system python there is 3.6 and cannot parse the harness |
+| `SITE_MODULES` | the modules `site.sh` loads when it resolves the site, empty for a site which needs none |
 | `SITE_SBATCH_EXTRA` | the flags every `sbatch` of the site gets |
 | `SITE_MAX_ARRAY_CONCURRENT` | the `%n` of the array, how many of its tasks run at once |
 
@@ -49,7 +49,9 @@ scripts/slurm/submit.sh --site hu-hpc --only bootstrap         # one job of it
 scripts/slurm/submit.sh --site hu-hpc --only corpora --run <run root>   # another job of that run
 ```
 
-The harness runs its own python (the plan module, `cpuset.py`) on `SITE_PYTHON`, resolved when the site is: the login node of a cluster is often older than its compute nodes, and on hu-hpc it carries python 3.6 while the python modules resolve only on a compute node. Install one on the submit host once with `uv python install 3.14`, or name an interpreter in `SITE_PYTHON`. It is not the python of a measurement: every measurement runs through `uv run` in the environment of its checkout, whose interpreter the lock pins.
+The harness runs its own python (the plan module, `cpuset.py`) on `SITE_PYTHON`, resolved when the site is: the python the bootstrap installed into the run root with uv, else the first `python3` of 3.10 or newer on the host, else the python of uv. The bootstrap may run before there is one, since installing uv and a python is its first step. On the submit host, `uv python install 3.14` once, or name an interpreter in `SITE_PYTHON`.
+
+Loading a python module instead looks simpler and is not: it puts a second interpreter ahead of the project's on PATH, and the build scripts of the native paths call `python` by name. On hu-hpc the module python answered them with a stdlib it could not load. `SITE_PYTHON` is not the python of a measurement either: every measurement runs through `uv run` in the environment of its checkout, whose interpreter the lock pins.
 
 `--run` joins the run of an earlier submission instead of making one, which is how the steps of a run are submitted one at a time: the run root is where `plan.tsv`, `channels.txt`, `source.json` and every build and cache of the run live, so a job which does not join it would find none of them. A run which is joined keeps the channels it was made with, which are the ones its bootstrap built the checkouts for.
 
