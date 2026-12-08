@@ -158,9 +158,11 @@ markers = [
 
 [tool.ty.environment]
 # the package lives in the src layout, the examples, scripts and tests are
-# importable from the root of the repository; the checked python version is
-# inferred from `project.requires-python`
-root = ["./src", "."]
+# importable from the root of the repository; `scripts/slurm` holds the modules
+# of the slurm harness, which its jobs run as programs and its tests import by
+# their name; the checked python version is inferred from
+# `project.requires-python`
+root = ["./src", ".", "./scripts/slurm"]
 
 [tool.ty.src]
 include = ["src", "tests", "examples", "scripts"]
