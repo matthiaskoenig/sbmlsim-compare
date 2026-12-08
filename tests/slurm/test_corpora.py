@@ -205,3 +205,11 @@ def test_the_fixtures_job_refuses_a_version_which_is_not_the_locked_one(
     )
     assert done.returncode != 0
     assert "2.11.0" in done.stdout + done.stderr
+
+
+def test_the_unit_is_attempted_again_when_it_fails() -> None:
+    # a transient wipe of the POSIX semaphores of the user kills the worker
+    # pool of a unit at its startup, see `with_attempts` of site.sh
+    text = (ROOT / "scripts/slurm/corpora.sbatch").read_text()
+    assert "with_attempts" in text
+    assert "exec uv run" not in text, "exec cannot be attempted again"

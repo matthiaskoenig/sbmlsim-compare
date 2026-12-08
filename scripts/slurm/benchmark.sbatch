@@ -130,7 +130,7 @@ print(len(parse_list(sys.argv[2])))' "$here" "$cpus")
             export BENCHMARK_MAX_LOAD="$SITE_BENCHMARK_MAX_LOAD"
         [ -z "${SITE_BENCHMARK_TIMEOUT:-}" ] ||
             export BENCHMARK_TIMEOUT="$SITE_BENCHMARK_TIMEOUT"
-        scripts/benchmark/run.sh "$out"
+        with_attempts "the channel $channel" scripts/benchmark/run.sh "$out"
     ) > "$RUN/benchmark-$channel.log" 2>&1 &
     pids+=("$!")
 done

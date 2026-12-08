@@ -266,3 +266,39 @@ def test_a_script_which_installs_a_python_itself_is_not_ended(tmp_path: Path) ->
     )
     assert done.returncode == 0, done.stdout + done.stderr
     assert "PYTHON=" in done.stdout
+
+
+def _after(name: str, snippet: str) -> str:
+    """Run a snippet of a job script after the site was resolved."""
+    done = subprocess.run(
+        ["bash", "-c", f'. "{SITE}" {name}\n{snippet}'],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={"PATH": "/usr/bin:/bin", "USER": "someone"},
+    )
+    return done.stdout + done.stderr
+
+
+def test_a_unit_which_works_is_attempted_once() -> None:
+    printed = _after("hu-hpc", 'with_attempts "a unit" true; echo "code $?"')
+    assert printed.count(", attempt ") == 1, printed
+    assert "attempted again" not in printed
+    assert "code 0" in printed
+
+
+def test_a_unit_which_fails_is_attempted_again() -> None:
+    # the site removes the POSIX semaphores of the user while a job runs
+    # (systemd RemoveIPC), which breaks the worker pool of a unit at its
+    # startup; the wipe is transient, so the unit is attempted again
+    printed = _after(
+        "hu-hpc", 'SITE_UNIT_ATTEMPTS=3 with_attempts "a unit" false; echo "code $?"'
+    )
+    assert printed.count(", attempt ") == 3, printed
+    assert printed.count("attempted again") == 2, printed
+    assert "code 1" in printed
+
+
+def test_the_attempts_of_a_unit_are_a_key_of_the_site() -> None:
+    assert _values(_resolve("hu-hpc"))["SITE_UNIT_ATTEMPTS"] == "3"
+    assert "SITE_UNIT_ATTEMPTS" in _keys(SITES / "default.env")

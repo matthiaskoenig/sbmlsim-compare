@@ -145,3 +145,8 @@ def test_a_channel_without_a_checkout_is_refused(tmp_path: Path) -> None:
     done = _job(root, CHANNELS="release develop")
     assert done.returncode == 2
     assert "benchmark-develop" in done.stderr
+
+
+def test_a_channel_is_attempted_again_when_it_fails() -> None:
+    # as a unit of the array, see `with_attempts` of site.sh
+    assert "with_attempts" in (ROOT / "scripts/slurm/benchmark.sbatch").read_text()

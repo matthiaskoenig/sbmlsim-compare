@@ -79,4 +79,5 @@ cd "$RUN/checkout/corpora"
 
 # word splitting of the arguments of the plan is intended
 # shellcheck disable=SC2086
-exec uv run --no-sync python -m sbmlsim_compare $arguments --out "$out"
+with_attempts "the unit $key" \
+    uv run --no-sync python -m sbmlsim_compare $arguments --out "$out"

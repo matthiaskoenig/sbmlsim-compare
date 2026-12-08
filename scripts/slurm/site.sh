@@ -141,6 +141,30 @@ fi
 export SITE_PYTHON
 unset _site_candidate
 
+# `with_attempts <what> <command...>` runs a command and runs it again when it
+# failed, up to `SITE_UNIT_ATTEMPTS` times, and answers with the code of its
+# last attempt. A site removes the POSIX semaphores of the user while a job
+# runs (systemd `RemoveIPC`, which is at its default `yes` on hu-hpc): the
+# semaphores of a running unit vanish when another job of the user on the node
+# ends, its worker pool dies at its startup with `BrokenProcessPool`, and the
+# unit fails after seconds. The wipe is transient, so the attempt after it
+# measures; the settings of an attempt are the ones of the plan, so a
+# measurement does not depend on which attempt produced it.
+with_attempts() {
+    local what=$1
+    shift
+    local attempts=${SITE_UNIT_ATTEMPTS:-1} attempt=1 code=0
+    while :; do
+        echo "== $(date -u +%FT%TZ) $what, attempt $attempt of $attempts"
+        "$@" && return 0
+        code=$?
+        [ "$attempt" -lt "$attempts" ] || break
+        echo "== $what failed with $code; it is attempted again" >&2
+        attempt=$((attempt + 1))
+    done
+    return "$code"
+}
+
 unset _site_directory _site_default _site_name _site_profile
 unset _site_documented _site_keys _site_measurement _site_unknown
 unset _site_given _site_line _site_key

@@ -37,6 +37,7 @@ A site is a file of `KEY=value` in `scripts/slurm/sites/`. `sites/default.env` c
 | `SITE_MODULES` | the modules `site.sh` loads when it resolves the site, empty for a site which needs none |
 | `SITE_SBATCH_EXTRA` | the flags every `sbatch` of the site gets |
 | `SITE_MAX_ARRAY_CONCURRENT` | the `%n` of the array, how many of its tasks run at once |
+| `SITE_UNIT_ATTEMPTS` | how often a unit or a channel is attempted when it fails, 1 by default |
 
 Where a profile and the plan both say something, the profile wins for the allocation and the plan wins for the measurement. `sites/hu-hpc.env` is the profile of a real cluster; a new site is a copy of it with its own partitions, run root and node size, and needs no change anywhere else. A profile may also live outside this checkout: `site.sh` takes a path as well as a name.
 
@@ -70,6 +71,8 @@ Each benchmark channel needs a checkout of its own: `scripts/benchmark/run.sh` r
 A cluster gives a whole node after a wait, and two whole nodes after a much longer one, so measuring the channels one after the other doubles the wall clock of the run and measuring them on two nodes delays its start. The benchmark job therefore holds one node and runs one channel per slot: a set of `SITE_BENCHMARK_CPUS_PER_SLOT` CPUs of one NUMA node, taken from a different socket per slot where there is more than one and never two hardware siblings of a core (`cpuset.py`, which reads the topology of the node). Two channels then share neither an L3 instance nor a memory controller, and the measurement takes the wall clock of a single channel.
 
 The comparison stays sound because the engines take turns within a model: a load which outlasts their turns reaches every engine of a comparison alike, and a sibling channel on the other socket is such a load, steady for hours and the same for every engine and model. The relative tables and the lower row of every figure, which the dashboard leads with, are unaffected; the absolute times carry a small constant, and the note of the published run says so. What the harness does not do is put two slots on one socket, or share the node with the jobs of other people: either would reach the engines unequally.
+
+A site may take a unit down from outside the run. systemd's `RemoveIPC` is at its default `yes` on hu-hpc, so the POSIX semaphores of the user are removed when one of their sessions on a node ends, and an array task whose sibling on that node finishes loses the semaphores of its live worker pool: the pool dies at its startup with `BrokenProcessPool` and the unit fails after seconds, which is what three of the 22 units of the first run did. The wipe is transient, so `SITE_UNIT_ATTEMPTS` says how often a unit or a benchmark channel is attempted; every attempt runs the settings of the plan, so a measurement never depends on which attempt produced it. A site whose `RemoveIPC` is `no`, or which gives a job its own node, needs no second attempt.
 
 ## Collecting and publishing
 
