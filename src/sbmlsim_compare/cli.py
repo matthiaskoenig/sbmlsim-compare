@@ -59,6 +59,7 @@ check which fails (`native check`) and 2 for a bad command line.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from pathlib import Path
@@ -86,6 +87,7 @@ def _parser() -> argparse.ArgumentParser:
     """Get the parser of the command line."""
     from sbmlsim_compare.backends import ENGINES
     from sbmlsim_compare.corpora import CORPORA
+    from sbmlsim_compare.plan import SCOPES
 
     parser = argparse.ArgumentParser(
         prog="python -m sbmlsim_compare",
@@ -212,6 +214,22 @@ def _parser() -> argparse.ArgumentParser:
         "--reparse",
         action="store_true",
         help="parse the SED-ML of the usable entries of the list again from the cache, without the API",
+    )
+
+    units = commands.add_parser("plan", help="the work units of a run")
+    units.add_argument("scope", choices=list(SCOPES))
+    units.add_argument(
+        "--format",
+        choices=("table", "github", "slurm"),
+        default="table",
+        help="the table for a reader, the matrix of the workflow, the lines of the array",
+    )
+    units.add_argument(
+        "--shards",
+        nargs="*",
+        default=[],
+        metavar="CORPUS:GROUP=N",
+        help="the shards of a group, the ones of the plan without",
     )
 
     publish = commands.add_parser(
@@ -470,6 +488,52 @@ def _publish(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def _plan(arguments: argparse.Namespace) -> int:
+    """Print the work units of a run.
+
+    Args:
+        arguments: the arguments of the command line.
+
+    Returns:
+        The exit code, 2 for a scope or a shard which is not valid.
+    """
+    from sbmlsim_compare import plan as planning
+
+    try:
+        units = planning.plan(
+            arguments.scope, shards=planning.parse_shards(arguments.shards) or None
+        )
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    if arguments.format == "github":
+        print(json.dumps(planning.github_matrix(units)))
+        return 0
+    if arguments.format == "slurm":
+        print("\n".join(planning.slurm_lines(units)))
+        return 0
+    rows = [("unit", "corpus", "engines", "shard", "hours", "cpus", "memory")] + [
+        (
+            unit.key,
+            unit.corpus,
+            " ".join(unit.engines),
+            unit.shard or "",
+            f"{unit.hours} h",
+            str(unit.cpus),
+            f"{unit.memory_gb} G",
+        )
+        for unit in units
+    ]
+    widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]
+    for row in rows:
+        print(
+            "  ".join(
+                cell.ljust(width) for cell, width in zip(row, widths, strict=True)
+            ).rstrip()
+        )
+    return 0
+
+
 def _engines(arguments: argparse.Namespace) -> int:
     """Write the exact versions and sources of the engines of this environment."""
     import json
@@ -571,6 +635,8 @@ def main(argv: list[str] | None = None) -> int:
         return _publish(arguments)
     if arguments.command == "engines":
         return _engines(arguments)
+    if arguments.command == "plan":
+        return _plan(arguments)
     return _baseline(arguments)
 
 

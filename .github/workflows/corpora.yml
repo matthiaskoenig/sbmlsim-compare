@@ -409,7 +409,7 @@ jobs:
       env:
         CORE_VERSION: ${{ inputs.scope == 'native-fixtures' && '0.73.0' || '0.70.1' }}
         SBMLSIM_VERSION: ${{ inputs.scope == 'native-fixtures' && '0.71.1' || '0.70.0' }}
-        ROADRUNNER_VERSION: ${{ inputs.scope == 'native-fixtures' && '2.12.0.dev790' || '2.12.0.dev780' }}
+        ROADRUNNER_VERSION: ${{ inputs.scope == 'native-fixtures' && '2.12.0' || '2.12.0.dev780' }}
       run: |
         uv add --no-sync "sbmlsim==${SBMLSIM_VERSION}" "sbmlsim-core==${CORE_VERSION}"
         # Match the peer builds in the archived tasks, including RoadRunner replay metadata.
@@ -503,6 +503,17 @@ jobs:
         native/cpp/build/sbmlsim-compare-cpp --out fixtures/measurements fixtures/tasks
         uv run --no-sync python -m sbmlsim_compare native check fixtures/measurements --tasks fixtures/tasks \
           --paths python rust cpp --engines core roadrunner --json fixtures/check.json
+        # the python path measures every engine of the environment, and the fixture set is the
+        # four official comparisons the check just made, so the others are removed: the artifact
+        # is the one to copy over tests/data/native, whose set tests/native/test_check.py pins
+        FIXTURE_ENGINES="core roadrunner"
+        find fixtures/measurements -mindepth 2 -maxdepth 2 -type d |
+          while read -r engine; do
+            case " $FIXTURE_ENGINES " in
+              *" $(basename -- "$engine") "*) ;;
+              *) rm -rf "$engine" ;;
+            esac
+          done
         python3 scripts/benchmark/fixture_provenance.py fixtures
     - name: Upload the checked native fixtures
       if: ${{ inputs.scope == 'native-fixtures' }}

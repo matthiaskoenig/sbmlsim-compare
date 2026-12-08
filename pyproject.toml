@@ -59,13 +59,17 @@ dependencies = [
 	"jsonschema>=4.25.1",
 	# the files of the corpora (the solutions of the PEtab suites)
 	"pyyaml>=6.0.3",
-	# the develop builds of matthiaskoenig/roadrunner-wheels: the executor of
-	# roadrunner relies on fixes of libroadrunner which are not released yet
-	# (roadrunner #1381, #1382, #1383, #1384, #1420, #1430, #1445, #1446, #1460),
-	# the benchmark on its sparse linear solver KLU (#1450); a direct dependency
-	# so that the source of the index applies to it (`tool.uv.sources`); the
-	# floor is the build the baselines of the corpora were written with
-	"libroadrunner>=2.12.0.dev790",
+	# the simulator of the engine `roadrunner`, from PyPI: 2.12.0 is the
+	# release which carries the fixes its executor relies on (roadrunner
+	# #1381, #1382, #1383, #1384, #1420, #1430, #1445, #1446, #1460) and the
+	# sparse linear solver KLU the benchmark measures (#1450), so the package
+	# no longer needs a build of the `develop` branch of libroadrunner from
+	# the index of the builds (matthiaskoenig/roadrunner-wheels); the release
+	# before it loads the models and simulates them with other rows at the
+	# events and the changes of a simulation, i.e. it gives wrong results
+	# instead of an error, which is why the floor is checked at the import
+	# (`sbmlsim_compare.engine.check_roadrunner`)
+	"libroadrunner>=2.12.0",
 	# the comparison of the installed libroadrunner with this requirement at
 	# `import sbmlsim_compare` (`sbmlsim_compare.engine.check_roadrunner`)
 	"packaging>=25.0",
@@ -154,9 +158,11 @@ markers = [
 
 [tool.ty.environment]
 # the package lives in the src layout, the examples, scripts and tests are
-# importable from the root of the repository; the checked python version is
-# inferred from `project.requires-python`
-root = ["./src", "."]
+# importable from the root of the repository; `scripts/slurm` holds the modules
+# of the slurm harness, which its jobs run as programs and its tests import by
+# their name; the checked python version is inferred from
+# `project.requires-python`
+root = ["./src", ".", "./scripts/slurm"]
 
 [tool.ty.src]
 include = ["src", "tests", "examples", "scripts"]
@@ -184,14 +190,3 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "src/sbmlsim_compare/__init_
 # moved the numbers of AMICI away from the ones of a machine whose compiler
 # targets x86-64. uv builds the package again when they change
 amici = { CFLAGS = "-ffp-contract=off", CXXFLAGS = "-ffp-contract=off" }
-
-[tool.uv.sources]
-# the builds of the branch `develop` of libroadrunner, a package index of their
-# wheels (matthiaskoenig/roadrunner-wheels, versions `<version>.dev<run>`);
-# `uv lock --upgrade-package libroadrunner` moves the lock to the latest build
-libroadrunner = { index = "roadrunner-dev" }
-
-[[tool.uv.index]]
-name = "roadrunner-dev"
-url = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/"
-explicit = true

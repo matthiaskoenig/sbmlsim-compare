@@ -19,10 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 #: the releases the fixtures of `tests/data/native` are recorded at: sbmlsim,
-#: sbmlsim-core and the build of libroadrunner of the index of its branch
-#: `develop`, the versions of the lock
+#: sbmlsim-core and libroadrunner, the versions of the lock
 #: (`test_the_fixtures_are_recorded_at_the_releases_of_the_lock`)
-FIXTURE_RELEASES = ("0.71.1", "0.73.0", "2.12.0.dev790")
+FIXTURE_RELEASES = ("0.71.1", "0.73.0", "2.12.0")
 
 #: the packages of `FIXTURE_RELEASES` in its order
 FIXTURE_PACKAGES = ("sbmlsim", "sbmlsim-core", "libroadrunner")
@@ -420,6 +419,10 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     assert "--models repressilator" in fixtures["run"]
     assert "--models midazolam_repeated" in fixtures["run"]
     assert "--paths python rust cpp --engines core roadrunner" in fixtures["run"]
+    # the python path measures every engine of the environment, and the fixture
+    # set is the four official comparisons (`tests/native/test_check.py`), so
+    # the step keeps the engines it checked and nothing else
+    assert "FIXTURE_ENGINES" in fixtures["run"]
     assert (
         steps["Upload the checked native fixtures"]["with"]["name"]
         == "native-release-fixtures"
@@ -629,3 +632,68 @@ def test_petab_refresh_refuses_incomplete_or_replaced_base() -> None:
     jobs[-2]["steps"][-1]["conclusion"] = "failure"
     with pytest.raises(ValueError, match="Missing complete"):
         check(run, jobs, artifacts)
+
+
+def test_fixture_provenance_records_a_producer_which_is_no_workflow(
+    tmp_path: Path,
+) -> None:
+    # a run on a cluster records the fixtures from a copy of the source which
+    # carries no `.git` and runs in no workflow: it names the commit it was
+    # copied from, the repository that commit lives in, and its own run
+    source = tmp_path / "source"
+    lock = source / "native/rust/Cargo.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_bytes(b"input Rust")
+    (source / "uv.lock").write_bytes(b"input Python")
+    subprocess.run(["git", "init", "-q", source], check=True)
+    git = ["git", "-C", str(source)]
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run(
+        [
+            *git,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@invalid",
+            "commit",
+            "-qm",
+            "locks",
+        ],
+        check=True,
+    )
+    sha = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+
+    copy = tmp_path / "checkout"  # no .git, as the bootstrap of a run writes it
+    shutil.copytree(source, copy, ignore=shutil.ignore_patterns(".git"))
+    (copy / "native/rust/Cargo.lock").write_bytes(b"resolved Rust")
+    shutil.copyfile(ROOT / "tests/data/native/check.json", copy / "check.json")
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("GITHUB_", "RUNNER_"))
+    }
+    subprocess.run(
+        [sys.executable, ROOT / "scripts/benchmark/fixture_provenance.py", copy],
+        check=True,
+        cwd=copy,
+        env={
+            **environment,
+            "FIXTURE_PRODUCER_SHA": sha,
+            "FIXTURE_SOURCE": str(source),
+            "FIXTURE_RUN": "the run 20261208T071025Z-full of the site hu-hpc",
+        },
+    )
+    provenance = json.loads((copy / "provenance.json").read_text())
+    assert provenance["PRODUCER_SHA"] == sha
+    assert (
+        provenance["FIXTURE_RUN"] == "the run 20261208T071025Z-full of the site hu-hpc"
+    )
+    assert "GITHUB_SHA" not in provenance
+    assert (
+        provenance["input_locks"]["native/rust/Cargo.lock"]
+        == hashlib.sha256(b"input Rust").hexdigest()
+    )
+    assert (
+        provenance["locks"]["native/rust/Cargo.lock"]
+        == hashlib.sha256(b"resolved Rust").hexdigest()
+    )

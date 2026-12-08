@@ -32,7 +32,7 @@
   "name": "benchmark",
   "version": "1"
  },
- "created": "2026-12-07T13:11:31+00:00",
+ "created": "2026-12-08T09:03:56+00:00",
  "engine": {
   "integrator_backend": "native",
   "model_backend": "native-c",
@@ -49,17 +49,17 @@
      "avx2",
      "fma"
     ],
-    "model": "AMD EPYC 7763 64-Core Processor",
+    "model": "AMD EPYC 7713 64-Core Processor",
     "vendor": "AuthenticAMD"
    },
-   "cpus": 8,
+   "cpus": 16,
    "libc": "glibc",
    "processor": "x86_64",
-   "release": "6.8.0-139-generic",
+   "release": "6.12.0-160000.36-default",
    "system": "Linux"
   },
   "native_model": {
-   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "compiler": "cc: cc (SUSE Linux) 15.3.0",
    "compiler_flags": [
     "-O3",
     "-march=native",
@@ -68,8 +68,8 @@
     "-fPIC",
     "-shared"
    ],
-   "library_path": "/data/sbmlsim-compare/corpora/slot-6/tmp/.tmpRIvYm4/1aa038598d7f933f84183cb0825024ae94e0108e208e70a0278b35557aa32f37.so",
-   "library_sha256": "f0f2ae2e917a9f325fe65c288b3607780c3ed7100df0d642a1c6917495990d2e",
+   "library_path": "/tmp/.tmptbOUPc/d59012b4dfbc0338c53a55d7e062f9f3f8a6c1722929c43db888f7f5f890f03c.so",
+   "library_sha256": "0b768aa9a8d0abf1b734bd419210575596a633ea741c80db51a860c1aeb9c7bc",
    "source_sha256": "c66ac3717a6d16ccc6a04e6ab60d42ba4bd3f57b9e1155f7e910f63e44ae6d3a"
   },
   "packages": {
@@ -78,12 +78,6 @@
   },
   "python": null,
   "sources": {
-   "sbmlsim-compare-native": {
-    "commit": "f823319b7b9eb14f0a8aa85cbcc84d4e9606afcc",
-    "dirty": true,
-    "editable": false,
-    "kind": "directory"
-   },
    "sbmlsim-core": {
     "commit": "0bc15fde521aca564d26d48b5f16079de1dba070",
     "kind": "vcs",
@@ -9274,33 +9268,33 @@
  "timings": {
   "compile": {
    "calls": 1,
-   "median": 0.092895713,
+   "median": 0.288422992,
    "rounds": [
-    0.092895713
+    0.288422992
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 1.3545e-05,
+   "median": 1.868e-05,
    "rounds": [
-    1.47345e-05,
-    1.377e-05,
-    1.3539999999999999e-05,
-    1.3545e-05,
-    1.3465e-05
+    2.5428e-05,
+    2.3554e-05,
+    1.868e-05,
+    1.8079e-05,
+    1.8228999999999998e-05
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.000536275,
+   "median": 0.00088692,
    "rounds": [
-    0.000672789,
-    0.00064825,
-    0.000534865,
-    0.000535655,
-    0.000536275
+    0.00088692,
+    0.0008710549999999999,
+    0.0008812589999999999,
+    0.0008976755,
+    0.000888553
    ],
    "warmups": 3
   }

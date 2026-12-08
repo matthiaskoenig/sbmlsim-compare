@@ -1,10 +1,9 @@
 """The check of the installed libroadrunner at `import sbmlsim_compare`.
 
-The executor of roadrunner simulates with a build of the `develop` branch of libroadrunner,
-which the index of the builds serves and PyPI does not have, so an
-environment with another libroadrunner, e.g. the release of PyPI, gives wrong
-results rather than an error. The check reports it at the import, with the
-commands which install the build.
+The executor of roadrunner simulates with libroadrunner 2.12.0 or newer, the
+first release which carries the fixes it relies on, so an environment with an
+earlier release gives wrong results rather than an error. The check reports it
+at the import, with the command which installs the release it needs.
 """
 
 import subprocess
@@ -14,7 +13,7 @@ import pytest
 
 from sbmlsim_compare import engine
 from sbmlsim_compare.engine import (
-    ROADRUNNER_INDEX,
+    INSTALLATION_DOCS,
     SKIP_ROADRUNNER_CHECK,
     check_roadrunner,
     installed_roadrunner,
@@ -24,35 +23,39 @@ from sbmlsim_compare.engine import (
 )
 
 #: the requirement of the package, as `pyproject.toml` has it
-REQUIREMENT = "libroadrunner>=2.12.0.dev790"
+REQUIREMENT = "libroadrunner>=2.12.0"
 
 
-def test_the_release_of_pypi_is_reported() -> None:
+def test_an_earlier_release_is_reported() -> None:
     problem = roadrunner_problem("2.11.0", REQUIREMENT)
     assert problem is not None
     assert "2.11.0" in problem
     assert REQUIREMENT in problem
-    assert ROADRUNNER_INDEX in problem
+    assert INSTALLATION_DOCS in problem
     assert "pip install" in problem
 
 
-@pytest.mark.parametrize(
-    "version", ["2.12.0.dev790", "2.12.0.dev795", "2.12.0.post0.dev12", "2.12.1"]
-)
-def test_a_build_of_the_index_is_no_problem(version: str) -> None:
-    """The floor, a later build, one after a release and a release satisfy it."""
+@pytest.mark.parametrize("version", ["2.12.0", "2.12.1", "2.13.0", "3.0.0"])
+def test_the_release_it_needs_is_no_problem(version: str) -> None:
+    """The floor and every later release satisfy it."""
     assert roadrunner_problem(version, REQUIREMENT) is None
+
+
+@pytest.mark.parametrize("version", ["2.11.0", "2.12.0.dev790", "2.12.0rc1"])
+def test_a_version_below_the_floor_is_reported(version: str) -> None:
+    """A development build and a candidate of 2.12.0 come before its release."""
+    assert roadrunner_problem(version, REQUIREMENT) is not None
 
 
 def test_a_missing_libroadrunner_is_reported() -> None:
     problem = roadrunner_problem(None, REQUIREMENT)
     assert problem is not None
     assert "not installed" in problem
-    assert ROADRUNNER_INDEX in problem
+    assert INSTALLATION_DOCS in problem
 
 
 def test_the_environment_of_the_tests_satisfies_the_requirement() -> None:
-    """The environment is installed from the lock, which pins a build of the index."""
+    """The environment is installed from the lock, which pins the release it needs."""
     requirement = roadrunner_requirement()
     assert requirement is not None
     assert requirement.replace(" ", "") == REQUIREMENT
@@ -60,7 +63,7 @@ def test_the_environment_of_the_tests_satisfies_the_requirement() -> None:
     check_roadrunner()
 
 
-def test_the_check_raises_for_the_release_of_pypi(
+def test_the_check_raises_for_an_earlier_release(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(engine, "installed_roadrunner", lambda: "2.11.0")
@@ -76,7 +79,7 @@ def test_the_variable_skips_the_check(monkeypatch: pytest.MonkeyPatch) -> None:
     check_roadrunner()
 
 
-#: an import of the package with another libroadrunner in the metadata
+#: an import of the package with an earlier libroadrunner in the metadata
 IMPORT_WITH_THE_RELEASE = (
     "import importlib.metadata as metadata\n"
     "version = metadata.version\n"
@@ -86,8 +89,8 @@ IMPORT_WITH_THE_RELEASE = (
 )
 
 
-def test_an_import_with_the_release_of_pypi_names_the_install() -> None:
-    """The import fails with the commands which install the build on the console."""
+def test_an_import_with_an_earlier_release_names_the_install() -> None:
+    """The import fails with the command which installs the release on the console."""
     result = subprocess.run(
         [sys.executable, "-c", IMPORT_WITH_THE_RELEASE],
         capture_output=True,
@@ -98,7 +101,7 @@ def test_an_import_with_the_release_of_pypi_names_the_install() -> None:
     assert result.returncode != 0, result.stdout
     assert "libroadrunner 2.11.0" in result.stderr
     assert REQUIREMENT in result.stderr
-    assert ROADRUNNER_INDEX in result.stderr
+    assert INSTALLATION_DOCS in result.stderr
     assert "pip install" in result.stderr
 
 
@@ -106,9 +109,6 @@ def test_an_import_with_the_variable_set_does_not_check(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv(SKIP_ROADRUNNER_CHECK, "1")
-    # sbmlsim 0.59.0, which the package imports, checks the same requirement
-    # at its own import, under a variable of its own
-    monkeypatch.setenv("SBMLSIM_SKIP_ROADRUNNER_CHECK", "1")
     result = subprocess.run(
         [sys.executable, "-c", IMPORT_WITH_THE_RELEASE],
         capture_output=True,
@@ -122,14 +122,15 @@ def test_an_import_with_the_variable_set_does_not_check(
 @pytest.mark.parametrize(
     ("installed", "requirement", "satisfied"),
     [
-        ("2.12.0.dev790", REQUIREMENT, True),
-        ("2.12.0.dev742", REQUIREMENT, False),
+        ("2.12.0", REQUIREMENT, True),
+        ("2.12.1", REQUIREMENT, True),
+        ("2.12.0.dev790", REQUIREMENT, False),
         ("2.11.0", REQUIREMENT, False),
         # a requirement of another form, parsed with `packaging.requirements`
-        ("2.12.0.dev714", "libroadrunner>=2.12.0.dev714,<3", True),
-        ("3.0.0", "libroadrunner>=2.12.0.dev714,<3", False),
-        ("2.12.0.dev714", "libroadrunner==2.12.0.dev714", True),
-        ("2.11.1.dev700", "libroadrunner==2.12.0.dev714", False),
+        ("2.12.0", "libroadrunner>=2.12.0,<3", True),
+        ("3.0.0", "libroadrunner>=2.12.0,<3", False),
+        ("2.12.0", "libroadrunner==2.12.0", True),
+        ("2.12.0.dev790", "libroadrunner==2.12.0", False),
     ],
 )
 def test_the_comparison_of_a_requirement(

@@ -21,6 +21,7 @@ nav = [
   { "Measurements" = "measurement.md" },
   { "Benchmarks" = "benchmarks.md" },
   { "Native benchmarks" = "native.md" },
+  { "Runs on an HPC cluster" = "hpc.md" },
   { "Published results" = "published-results.md" },
   { "Agreement of the model packages" = [
     { "pkdb_models" = "agreement/pkdb_models/index.md" },

@@ -27,9 +27,8 @@
 #
 # The settings, by variables:
 #
-#   BENCHMARK_ENGINES   `release` (default): the newest release of every engine (libroadrunner the
-#                       newest build of its branch `develop` of roadrunner-wheels, which the
-#                       package requires), the native paths built on them;
+#   BENCHMARK_ENGINES   `release` (default): the newest release of every engine, every one of
+#                       them from PyPI, the native paths built on them;
 #                       `develop`: the head of the default branch of sbmlsim-core, of the branch
 #                       `develop` of roadrunner and of the default branches of AMICI and of
 #                       libOpenCOR, each built from source with its native path from the same
@@ -40,6 +39,8 @@
 #   BENCHMARK_WORKERS   the workers of a parallel scan, one per pinned CPU
 #   BENCHMARK_MAX_LOAD  the largest load average of the last minute to start a phase at
 #   BENCHMARK_TIMEOUT   the seconds the run waits for a quiet machine at most, all waits together
+#   BENCHMARK_BUILD_ONLY  build the engines and the native paths into the cache and measure
+#                       nothing, for a cluster which compiles in one job and measures in another
 #   BENCHMARK_CACHE     the builds kept between runs, each keyed by its commit and its flags: the
 #                       targets of cargo per revision of sbmlsim-core, libroadrunner per commit,
 #                       the harnesses of AMICI, the libraries and harnesses of OpenCOR; a build no
@@ -176,6 +177,13 @@ uv run --no-sync python -m sbmlsim_compare engines "$BENCHMARK_ENGINES" --out "$
 step "the tasks of the native benchmark, before the wait"
 rm -rf "$out/tasks" "$out/native" "$out/benchmark"
 uv run --no-sync python -m sbmlsim_compare native tasks benchmark --min-rounds 8 --out "$out/tasks"
+
+# the builds of a run are no measurement: a cluster compiles them in a job of its own and the node
+# which measures holds every CPU of a machine only for as long as it measures (scripts/slurm)
+if [ "${BENCHMARK_BUILD_ONLY:-0}" != 0 ]; then
+    step "the builds of $BENCHMARK_ENGINES are warm in $BENCHMARK_CACHE, nothing was measured"
+    exit 0
+fi
 
 # wait_quiet FILE: until the pinned CPUs, their siblings and the machine are quiet, within what is
 # left of the time of all waits; the run ends with the exit code of the wait when they are not

@@ -2,6 +2,8 @@
 
 Every run of the workflow `corpora` (started by hand, there is no schedule) and of the workflow `benchmark` publishes its measurements, so the results of the simulators stay readable after the artifacts of a run expire. The [dashboard](dashboard/) reads them: one static page of the site for the visual comparison of the run times of the engines, which it opens on, and of their agreement. It compares every engine and path in the phases compile, load and simulate and their sums, as distributions of the times relative to a reference engine and as scatter plots over the size of the models with the trend of every engine; the tab Agreement filters the results by corpus, engine, path, model and status and sorts them by any column, a model is shown in detail with the time courses of every engine and path overlaid, and the tab History draws the runs. The state of a view is its URL (the run, the corpus, the choice of the paths, the phase, the reference, the hidden engines, the selected model, the filters, the sorting and the tab), so a view can be linked.
 
+A run does not have to come from the workflows: [runs on an HPC cluster](hpc.md) submits the same work units to slurm, and `collect.sh` publishes them into the branch `results` with a note which names the site and the node they were measured on.
+
 ## Refreshing the PEtab Python measurements
 
 For the native numeric readout refresh, dispatch `scope=petab-python` on
