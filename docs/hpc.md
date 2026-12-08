@@ -33,7 +33,7 @@ A site is a file of `KEY=value` in `scripts/slurm/sites/`. `sites/default.env` c
 | `SITE_BENCHMARK_CPUS_PER_SLOT` | the CPUs one measurement pins to, 8 as on the benchmark machine |
 | `SITE_BENCHMARK_CPU_SETS` | the CPU sets of the slots by hand, as `0-7;64-71`; derived from the topology of the node without |
 | `SITE_BENCHMARK_MAX_LOAD`, `SITE_BENCHMARK_TIMEOUT` | the wait for a quiet machine, the load raised to admit the sibling slots |
-| `SITE_MODULES` | the modules loaded before anything, empty for a site which needs none |
+| `SITE_MODULES` | the modules `site.sh` loads when it resolves the site, empty for a site which needs none; hu-hpc names `python/3.14.8`, since the system python there is 3.6 and cannot parse the harness |
 | `SITE_SBATCH_EXTRA` | the flags every `sbatch` of the site gets |
 | `SITE_MAX_ARRAY_CONCURRENT` | the `%n` of the array, how many of its tasks run at once |
 

@@ -125,3 +125,32 @@ def test_a_key_of_the_environment_wins_over_the_profile() -> None:
 def test_a_key_of_the_environment_wins_over_the_default() -> None:
     values = _values(_resolve("", SITE_MAX_ARRAY_CONCURRENT="3"))
     assert values["SITE_MAX_ARRAY_CONCURRENT"] == "3"
+
+
+def _loaded(site: str, tmp_path: Path) -> list[str]:
+    """Get the modules which resolving a site loaded."""
+    record = tmp_path / "loaded.txt"
+    done = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'module() {{ echo "$*" >> "{record}"; }}; . "{SITE}" {site}',
+        ],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(ROOT), "USER": "someone"},
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return record.read_text().splitlines() if record.exists() else []
+
+
+def test_the_modules_of_a_site_are_loaded_where_it_is_resolved(tmp_path: Path) -> None:
+    # every script of the harness sources `site.sh`, so the modules of a site
+    # are loaded there and not once per script; the system python of a cluster
+    # may be far older than the harness needs
+    assert _loaded("hu-hpc", tmp_path) == ["load python/3.14.8"]
+
+
+def test_a_site_without_modules_loads_none(tmp_path: Path) -> None:
+    assert _loaded("default", tmp_path) == []

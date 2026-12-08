@@ -81,6 +81,25 @@ SITE_RUN_ROOT=${SITE_RUN_ROOT//\$\{USER\}/${USER:-}}
 SITE_RUN_ROOT=${SITE_RUN_ROOT//\$\{HOME\}/${HOME:-}}
 export SITE_RUN_ROOT
 
+# the modules of the site, loaded here because every script of the harness
+# sources this file: the system python of a cluster may be far older than the
+# harness needs (hu-hpc has 3.6), and `submit.sh` runs python right after
+# resolving the site. A shell which has no module system loads nothing.
+if [ -n "${SITE_MODULES:-}" ]; then
+    if ! type module > /dev/null 2>&1; then
+        # shellcheck disable=SC1091
+        . /etc/profile.d/modules.sh 2> /dev/null ||
+            . /etc/profile.d/lmod.sh 2> /dev/null || true
+    fi
+    if type module > /dev/null 2>&1; then
+        for _site_module in $SITE_MODULES; do module load "$_site_module"; done
+    else
+        echo "site.sh: the site $SITE_NAME asks for the modules" \
+            "$SITE_MODULES, and this shell has no module command." >&2
+    fi
+    unset _site_module
+fi
+
 unset _site_directory _site_default _site_name _site_profile
 unset _site_documented _site_keys _site_measurement _site_unknown
 unset _site_given _site_line _site_key

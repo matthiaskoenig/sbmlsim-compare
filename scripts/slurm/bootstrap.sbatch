@@ -79,11 +79,6 @@ done_with() {
 
 if [ "$dry" = 0 ]; then
     mkdir -p "$RUN" "$cache" "$tools"
-    if [ -n "$SITE_MODULES" ]; then
-        # shellcheck disable=SC1091
-        . /etc/profile.d/modules.sh 2>/dev/null || true
-        for one in $SITE_MODULES; do module load "$one"; done
-    fi
 fi
 
 export UV_INSTALL_DIR=$tools

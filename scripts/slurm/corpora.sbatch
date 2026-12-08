@@ -62,12 +62,6 @@ export UV_PYTHON_INSTALL_DIR=$RUN_ROOT/tools/python
 export PATH=$RUN_ROOT/tools:$PATH
 export SBMLSIM_AMICI_CACHE=$RUN_ROOT/cache/amici/$key
 
-if [ -n "$SITE_MODULES" ]; then
-    # shellcheck disable=SC1091
-    . /etc/profile.d/modules.sh 2>/dev/null || true
-    for one in $SITE_MODULES; do module load "$one"; done
-fi
-
 echo "== $(date -u +%FT%TZ) the unit $key of the task $index"
 echo "SBMLSIM_COMPARE_CACHE=$SBMLSIM_COMPARE_CACHE"
 mkdir -p "$out" "$SBMLSIM_AMICI_CACHE"
