@@ -29,6 +29,39 @@ def _submit(*arguments: str, **environment: str) -> list[str]:
     return [line for line in done.stdout.splitlines() if line.startswith("sbatch ")]
 
 
+def _really(
+    root: Path, *arguments: str, **environment: str
+) -> tuple[list[str], subprocess.CompletedProcess[str]]:
+    """Submit a run for real, on a fake `sbatch`, and get the command lines.
+
+    A dry run writes nothing, so a test about what a submission writes into its
+    run root has to make one.
+    """
+    binary = root / "bin"
+    binary.mkdir(exist_ok=True)
+    (binary / "sbatch").write_text(
+        '#!/bin/bash\necho "sbatch $*" >> "$RECORD"\necho "$(( ++n + 4200 ))"\nexit 0\n'
+    )
+    (binary / "sbatch").chmod(0o755)
+    record = root / "submitted.txt"
+    done = subprocess.run(
+        ["bash", str(SUBMIT), *arguments],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={
+            "PATH": f"{binary}:/usr/bin:/bin",
+            "HOME": str(root),
+            "USER": "someone",
+            "RECORD": str(record),
+            **environment,
+        },
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = record.read_text().splitlines() if record.exists() else []
+    return lines, done
+
+
 def _tried(*arguments: str, **environment: str) -> subprocess.CompletedProcess[str]:
     """Submit a run and keep the exit code, for a submission which is refused."""
     return subprocess.run(
@@ -130,7 +163,8 @@ def test_only_submits_one_job(tmp_path: Path) -> None:
 
 
 def test_the_channels_of_the_run_reach_the_benchmark(tmp_path: Path) -> None:
-    lines = _submit(
+    lines, _ = _really(
+        tmp_path,
         "--site",
         "hu-hpc",
         "--only",
@@ -145,8 +179,8 @@ def test_the_channels_of_the_run_reach_the_benchmark(tmp_path: Path) -> None:
 
 
 def test_both_channels_are_the_default_of_a_run(tmp_path: Path) -> None:
-    lines = _submit(
-        "--site", "hu-hpc", "--only", "benchmark", "--run-root", str(tmp_path)
+    lines, _ = _really(
+        tmp_path, "--site", "hu-hpc", "--only", "benchmark", "--run-root", str(tmp_path)
     )
     assert (_run_of(lines[0]) / "channels.txt").read_text() == "release develop\n"
 
@@ -154,7 +188,9 @@ def test_both_channels_are_the_default_of_a_run(tmp_path: Path) -> None:
 def test_the_plan_file_is_written_before_the_array_is_submitted(
     tmp_path: Path,
 ) -> None:
-    lines = _submit("--site", "hu-hpc", "--scope", "full", "--run-root", str(tmp_path))
+    lines, _ = _really(
+        tmp_path, "--site", "hu-hpc", "--scope", "full", "--run-root", str(tmp_path)
+    )
     run = _run_of(next(line for line in lines if "corpora.sbatch" in line))
     written = run / "plan.tsv"
     assert written.read_text() == "\n".join(plan.slurm_lines(plan.plan("full"))) + "\n"
@@ -210,13 +246,16 @@ def test_every_job_of_a_site_gets_its_extra_flags(tmp_path: Path) -> None:
 def test_a_job_joins_the_run_of_an_earlier_submission(tmp_path: Path) -> None:
     # the steps of a run are submitted one at a time, and every one of them
     # must reach the run root the bootstrap filled
-    first = _submit(
-        "--site", "hu-hpc", "--only", "bootstrap", "--run-root", str(tmp_path)
+    first, _ = _really(
+        tmp_path, "--site", "hu-hpc", "--only", "bootstrap", "--run-root", str(tmp_path)
     )
     run = _run_of(first[0])
-    second = _submit("--site", "hu-hpc", "--only", "corpora", "--run", str(run))
-    assert _run_of(second[0]) == run
-    assert "corpora.sbatch" in second[0]
+    second, _ = _really(
+        tmp_path, "--site", "hu-hpc", "--only", "corpora", "--run", str(run)
+    )
+    # the fake records every submission, so the one of this call is the last
+    assert _run_of(second[-1]) == run
+    assert "corpora.sbatch" in second[-1]
 
 
 def test_a_run_which_is_not_there_is_refused(tmp_path: Path) -> None:
@@ -240,7 +279,8 @@ def test_a_run_which_is_not_there_is_refused(tmp_path: Path) -> None:
 
 
 def test_the_run_it_joins_keeps_the_channels_of_its_submission(tmp_path: Path) -> None:
-    first = _submit(
+    first, _ = _really(
+        tmp_path,
         "--site",
         "hu-hpc",
         "--only",
@@ -251,7 +291,7 @@ def test_the_run_it_joins_keeps_the_channels_of_its_submission(tmp_path: Path) -
         str(tmp_path),
     )
     run = _run_of(first[0])
-    _submit("--site", "hu-hpc", "--only", "benchmark", "--run", str(run))
+    _really(tmp_path, "--site", "hu-hpc", "--only", "benchmark", "--run", str(run))
     assert (run / "channels.txt").read_text() == "release\n"
 
 
@@ -362,3 +402,15 @@ def test_a_flag_without_its_value_names_itself(tmp_path: Path) -> None:
     done = _tried("--scope")
     assert done.returncode != 0
     assert "--scope" in done.stdout + done.stderr
+
+
+def test_a_dry_run_writes_nothing(tmp_path: Path) -> None:
+    # it printed the submissions and made the run root with its plan and its
+    # channels, so a dry run left a run behind which no job ever ran
+    home = tmp_path / "home"
+    home.mkdir()
+    lines = _submit(HOME=str(home))
+    assert lines
+    assert not list(home.rglob("plan.tsv"))
+    assert not list(home.rglob("channels.txt"))
+    assert not (home / "sbmlsim-compare").exists()

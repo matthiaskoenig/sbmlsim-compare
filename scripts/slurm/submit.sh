@@ -125,14 +125,20 @@ hours=$(( $(of_the_run hours "${shards[@]+${shards[@]}}") * scale ))
 cpus=${SITE_CPUS_PER_UNIT:-$(of_the_run cpus)}
 memory=${SITE_MEMORY_PER_UNIT:-$(of_the_run memory)}
 
-mkdir -p "$run"
-# a run which is joined keeps the channels of the submission which made it,
-# which is what its bootstrap built the checkouts for
-[ -n "$join" ] && [ -s "$run/channels.txt" ] ||
-    printf '%s\n' "${channels[*]}" > "$run/channels.txt"
-read -r -a channels < "$run/channels.txt"
-if [ "$units" -gt 0 ]; then
-    printf '%s\n' "$lines" > "$run/plan.tsv"
+# A dry run writes nothing: it prints the submissions it would make, and a run
+# root with a plan which no job ever runs is not one of them.
+if [ "$dry" = 0 ]; then
+    mkdir -p "$run"
+    # a run which is joined keeps the channels of the submission which made it,
+    # which is what its bootstrap built the checkouts for
+    [ -n "$join" ] && [ -s "$run/channels.txt" ] ||
+        printf '%s\n' "${channels[*]}" > "$run/channels.txt"
+    read -r -a channels < "$run/channels.txt"
+    if [ "$units" -gt 0 ]; then
+        printf '%s\n' "$lines" > "$run/plan.tsv"
+    fi
+elif [ -n "$join" ] && [ -s "$run/channels.txt" ]; then
+    read -r -a channels < "$run/channels.txt"
 fi
 
 # the flags every `sbatch` of the site gets
