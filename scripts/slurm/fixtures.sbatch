@@ -54,6 +54,14 @@ export PATH=$RUN_ROOT/tools:$PATH
 export RUSTUP_HOME=$RUN_ROOT/tools/rust
 export CARGO_HOME=$RUN_ROOT/tools/rust
 export PATH=$CARGO_HOME/bin:$PATH
+# a benchmark channel resolves sbmlsim-core to a git revision, whose build
+# compiles the engine to wasm32-wasip1 with the wasi-sdk the bootstrap put in
+# the run root; a host which has one of its own keeps it
+: "${WASI_SDK_VERSION:=34.0}"
+if [ ! -x "${WASI_SDK_PATH:-}/bin/clang" ]; then
+    export WASI_SDK_PATH=$RUN_ROOT/tools/wasi-sdk-$WASI_SDK_VERSION-x86_64-linux
+fi
+
 
 
 step() { echo "== $(date -u +%FT%TZ) $*"; }

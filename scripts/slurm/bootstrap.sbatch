@@ -51,6 +51,9 @@ SITE_PYTHON_OPTIONAL=1
 : "${SOURCE:=$(cd -- "$here/../.." && pwd)}"
 : "${CHANNELS:=release develop}"
 : "${PYTHON_VERSION:=3.14}"
+# the wasi-sdk the engine of sbmlsim-core is built for wasm32-wasip1 with, the
+# one of the benchmark machine (`scripts/benchmark/runner/setup.sh`)
+: "${WASI_SDK_VERSION:=34.0}"
 
 markers=$RUN/markers
 cache=$RUN_ROOT/cache
@@ -130,7 +133,32 @@ elif would rust "install the rust toolchain with rustup into $tools/rust"; then
     done_with rust
 fi
 
-# 3. a checkout per kind of job: `run.sh` rewrites `pyproject.toml`, `uv.lock`
+# 3. the wasi-sdk, where the host has none. A benchmark channel resolves
+#    sbmlsim-core to a git revision, whose build compiles the engine to
+#    wasm32-wasip1 and needs it; the benchmark machine has one in the
+#    environment of its runner, a cluster has none.
+wasi=$tools/wasi-sdk-$WASI_SDK_VERSION-x86_64-linux
+if [ -x "${WASI_SDK_PATH:-}/bin/clang" ]; then
+    step "the wasi-sdk of the host is $WASI_SDK_PATH, none is installed"
+elif [ -x "$wasi/bin/clang" ]; then
+    step "the wasi-sdk of this run root is $wasi"
+    export WASI_SDK_PATH=$wasi
+elif would wasi "install the wasi-sdk $WASI_SDK_VERSION into $tools"; then
+    curl -LsSf "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/wasi-sdk-$WASI_SDK_VERSION-x86_64-linux.tar.gz" |
+        tar -xzf - -C "$tools"
+    [ -x "$wasi/bin/clang" ] || {
+        echo "bootstrap: the wasi-sdk did not unpack into $wasi." >&2
+        exit 1
+    }
+    export WASI_SDK_PATH=$wasi
+    done_with wasi
+else
+    # a dry run and a step which is done both reach this
+    export WASI_SDK_PATH=$wasi
+fi
+step "the builds run with WASI_SDK_PATH=$WASI_SDK_PATH"
+
+# 4. a checkout per kind of job: `run.sh` rewrites `pyproject.toml`, `uv.lock`
 #    and `native/rust/Cargo.*` of the checkout it runs in, so the two channels
 #    and the array cannot share one. The commit of the source is recorded once.
 checkouts=(corpora)
@@ -157,7 +185,7 @@ JSON
     done_with checkout
 fi
 
-# 4. the environment of every checkout, from the lock, with the extras of the
+# 5. the environment of every checkout, from the lock, with the extras of the
 #    engine groups of the plan: `dev` brings copasi and opencor, amici its own
 if would sync "uv sync --locked --extra dev --extra amici in every checkout"; then
     for name in "${checkouts[@]}"; do
@@ -166,7 +194,7 @@ if would sync "uv sync --locked --extra dev --extra amici in every checkout"; th
     done_with sync
 fi
 
-# 5. every native path and every from-source engine into the cache, so the
+# 6. every native path and every from-source engine into the cache, so the
 #    node which measures only measures
 builds="cargo build --release and native/cpp/build_roadrunner.sh"
 for channel in $CHANNELS; do
@@ -187,7 +215,7 @@ if would builds "$builds"; then
     done_with builds
 fi
 
-# 6. the corpora, into the cache every job shares; `complex-models` is
+# 7. the corpora, into the cache every job shares; `complex-models` is
 #    committed in the repository, so fetching it validates its models
 # the corpora of the run are the corpora of its units; `corpus-matrix.py` is
 # the one program which prints the plan without an installed environment,
@@ -204,7 +232,7 @@ if would corpora "fetch $corpora into $SBMLSIM_COMPARE_CACHE"; then
     done_with corpora
 fi
 
-# 7. the exact versions of the run
+# 8. the exact versions of the run
 if would engines "python -m sbmlsim_compare engines into $RUN/engines.json"; then
     (
         cd "$RUN/checkout/corpora"

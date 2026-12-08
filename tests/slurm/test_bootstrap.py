@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from sbmlsim_compare import plan  # noqa: E402
 
 #: the steps of the bootstrap, in the order the spec gives them
-STEPS = ("uv", "rust", "checkout", "sync", "builds", "corpora", "engines")
+STEPS = ("uv", "rust", "wasi", "checkout", "sync", "builds", "corpora", "engines")
 
 
 def _bootstrap(
@@ -64,6 +64,7 @@ def test_a_step_whose_marker_exists_is_skipped(tmp_path: Path) -> None:
     (markers / "corpora").touch()
     assert _steps(_bootstrap(tmp_path).stdout) == [
         "rust",
+        "wasi",
         "checkout",
         "sync",
         "builds",
@@ -188,3 +189,27 @@ def test_the_bootstrap_runs_where_the_host_has_no_python(tmp_path: Path) -> None
     printed = done.stdout + done.stderr
     assert "the harness needs python" not in printed, printed
     assert "failing at corpora" in printed, printed
+
+
+def test_the_wasi_sdk_is_installed_where_the_host_has_none(tmp_path: Path) -> None:
+    # a benchmark channel resolves sbmlsim-core to a git revision, and building
+    # its engine for wasm32 needs the wasi-sdk; a cluster carries none
+    printed = _bootstrap(tmp_path).stdout
+    wasi = next(line for line in printed.splitlines() if "would run wasi:" in line)
+    assert str(tmp_path / "tools") in wasi
+    assert "wasi-sdk" in wasi
+
+
+def test_a_host_which_has_the_wasi_sdk_installs_none(tmp_path: Path) -> None:
+    sdk = tmp_path / "an-sdk"
+    (sdk / "bin").mkdir(parents=True)
+    (sdk / "bin/clang").write_text("#!/bin/bash\n")
+    (sdk / "bin/clang").chmod(0o755)
+    printed = _bootstrap(tmp_path, WASI_SDK_PATH=str(sdk)).stdout
+    assert "would run wasi:" not in printed
+    assert str(sdk) in printed
+
+
+def test_the_builds_see_the_wasi_sdk(tmp_path: Path) -> None:
+    printed = _bootstrap(tmp_path).stdout
+    assert "WASI_SDK_PATH" in printed

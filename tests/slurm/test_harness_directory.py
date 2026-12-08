@@ -68,3 +68,13 @@ def test_every_job_which_builds_finds_the_toolchain_of_the_run_root(
         text = (SLURM / job).read_text()
         assert "CARGO_HOME" in text, job
         assert "tools/rust" in text, job
+
+
+def test_every_job_which_builds_sees_the_wasi_sdk() -> None:
+    # a benchmark channel resolves sbmlsim-core to a git revision, whose build
+    # compiles the engine to wasm32-wasip1; the bootstrap installs the sdk into
+    # the run root, so the jobs which build must name it there
+    for job in ("benchmark.sbatch", "fixtures.sbatch"):
+        text = (SLURM / job).read_text()
+        assert "WASI_SDK_PATH" in text, job
+        assert "wasi-sdk" in text, job
