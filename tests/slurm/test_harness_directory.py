@@ -78,3 +78,15 @@ def test_every_job_which_builds_sees_the_wasi_sdk() -> None:
         text = (SLURM / job).read_text()
         assert "WASI_SDK_PATH" in text, job
         assert "wasi-sdk" in text, job
+
+
+def test_the_fixtures_job_names_itself_to_the_provenance() -> None:
+    # the checkout of a run carries no `.git` and the job is no workflow, so
+    # the provenance of the fixtures is told the commit, the repository that
+    # commit lives in and which run recorded them
+    text = (SLURM / "fixtures.sbatch").read_text()
+    for named in ("FIXTURE_PRODUCER_SHA", "FIXTURE_SOURCE", "FIXTURE_RUN"):
+        assert named in text, named
+    # the checkouts of a run stay at the commit of `source.json`, while the job
+    # scripts come from the source which submits, so the recorder does too
+    assert '"$SOURCE/scripts/benchmark/fixture_provenance.py"' in text

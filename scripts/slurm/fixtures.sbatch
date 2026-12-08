@@ -121,7 +121,21 @@ step "the check that the paths agree"
 uv run --no-sync python -m sbmlsim_compare native check "$OUT/measurements" --tasks "$OUT/tasks" \
     --paths python rust cpp --engines core roadrunner --json "$OUT/check.json"
 
+# The checkout of a run is a copy without `.git` and the job is no workflow,
+# so the provenance is told what it cannot read: the commit the copy was made
+# from (`source.json` of the bootstrap), the repository that commit lives in,
+# and which run recorded the fixtures.
 step "the provenance of the fixtures"
-"$SITE_PYTHON" scripts/benchmark/fixture_provenance.py "$OUT"
+commit=$("$SITE_PYTHON" - "$RUN/source.json" <<'SHA'
+import json
+import sys
+
+print(json.loads(open(sys.argv[1]).read())["commit"])
+SHA
+)
+FIXTURE_PRODUCER_SHA=$commit \
+FIXTURE_SOURCE=$SOURCE \
+FIXTURE_RUN="the run $(basename -- "$RUN") of the site ${SBMLSIM_COMPARE_SITE:-default}, on the node $(hostname -s)" \
+    "$SITE_PYTHON" "$SOURCE/scripts/benchmark/fixture_provenance.py" "$OUT"
 
 step "the fixtures are in $OUT; copy tasks, measurements and provenance.json over tests/data/native"
