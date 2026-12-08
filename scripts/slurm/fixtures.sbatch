@@ -121,6 +121,19 @@ step "the check that the paths agree"
 uv run --no-sync python -m sbmlsim_compare native check "$OUT/measurements" --tasks "$OUT/tasks" \
     --paths python rust cpp --engines core roadrunner --json "$OUT/check.json"
 
+# The python path measures every engine of the environment, and the fixture set
+# is the four official comparisons the check just made, so the engines which
+# are not part of it are removed: the directory is the one to copy over
+# `tests/data/native`, whose set `tests/native/test_check.py` pins.
+FIXTURE_ENGINES="core roadrunner"
+find "$OUT/measurements" -mindepth 2 -maxdepth 2 -type d |
+    while read -r engine; do
+        case " $FIXTURE_ENGINES " in
+            *" $(basename -- "$engine") "*) ;;
+            *) rm -rf "$engine" ;;
+        esac
+    done
+
 # The checkout of a run is a copy without `.git` and the job is no workflow,
 # so the provenance is told what it cannot read: the commit the copy was made
 # from (`source.json` of the bootstrap), the repository that commit lives in,

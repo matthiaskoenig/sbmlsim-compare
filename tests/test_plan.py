@@ -107,7 +107,7 @@ def test_a_slurm_line_is_the_key_and_the_arguments_of_a_unit() -> None:
     assert lines[0].split("\t")[0] == "sbml-testsuite-core-roadrunner-copasi"
     split = next(line for line in lines if line.startswith("biomodels-amici-1\t"))
     unit = next(unit for unit in units if unit.key == "biomodels-amici-1")
-    assert split.split("\t")[1:] == list(unit.run_arguments())
+    assert split.split("\t")[4:] == list(unit.run_arguments())
     assert "1/8" in split
 
 
@@ -136,3 +136,21 @@ def test_the_command_line_prints_the_units() -> None:
     assert cli.main(["plan", "full", "--format", "slurm"]) == 0
     assert cli.main(["plan", "full", "--format", "github"]) == 0
     assert cli.main(["plan", "full"]) == 0
+
+
+def test_a_line_of_the_plan_carries_what_a_collection_needs() -> None:
+    # the collection reads the plan of the run and never computes it again: a
+    # run planned with other shards is collected as it was measured
+    units = plan.plan("full", shards={("biomodels", "amici"): 4})
+    lines = plan.slurm_lines(units)
+    assert len(lines) == len(units)
+    for line, unit in zip(lines, units, strict=True):
+        key, corpus, checked, shard, *arguments = line.split("\t")
+        assert key == unit.key
+        assert corpus == unit.corpus
+        assert checked == unit.checked
+        assert shard == (unit.shard or "")
+        assert tuple(arguments) == unit.run_arguments()
+    sharded = [line.split("\t") for line in lines if "biomodels-amici" in line]
+    assert len(sharded) == 4
+    assert [row[3] for row in sharded] == ["1/4", "2/4", "3/4", "4/4"]

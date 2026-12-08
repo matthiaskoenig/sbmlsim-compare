@@ -90,3 +90,10 @@ def test_the_fixtures_job_names_itself_to_the_provenance() -> None:
     # the checkouts of a run stay at the commit of `source.json`, while the job
     # scripts come from the source which submits, so the recorder does too
     assert '"$SOURCE/scripts/benchmark/fixture_provenance.py"' in text
+
+
+def test_the_fixtures_job_keeps_only_the_engines_of_the_fixture_set() -> None:
+    # the python path measures every engine of the environment, and the fixture
+    # set is the four official comparisons (`tests/native/test_check.py`), so
+    # the directory the job reports is directly the one to copy
+    assert "FIXTURE_ENGINES" in (SLURM / "fixtures.sbatch").read_text()

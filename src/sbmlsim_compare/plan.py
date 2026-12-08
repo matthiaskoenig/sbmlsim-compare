@@ -259,14 +259,31 @@ def github_matrix(units: Sequence[WorkUnit]) -> list[dict[str, object]]:
 def slurm_lines(units: Sequence[WorkUnit]) -> list[str]:
     """Get the units as the lines of the plan a task of a job array reads.
 
+    The plan of a run is also what collects it: the collection reads these
+    lines instead of planning the run again, so a run measured with other
+    shards is checked and published as it was measured.
+
     Args:
         units: the units of the run.
 
     Returns:
-        One tab separated line per unit, its key and then the arguments which
+        One tab separated line per unit: its key, its corpus, the group whose
+        agreement is checked afterwards (empty for none), its shard (empty for
+        a unit which measures the whole corpus) and then the arguments which
         measure it.
     """
-    return ["\t".join((unit.key, *unit.run_arguments())) for unit in units]
+    return [
+        "\t".join(
+            (
+                unit.key,
+                unit.corpus,
+                unit.checked,
+                unit.shard or "",
+                *unit.run_arguments(),
+            )
+        )
+        for unit in units
+    ]
 
 
 def parse_shards(texts: Sequence[str]) -> dict[tuple[str, str], int]:

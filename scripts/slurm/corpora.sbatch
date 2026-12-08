@@ -57,8 +57,13 @@ if [ -z "$line" ]; then
     exit 2
 fi
 
-key=${line%%$'\t'*}
-arguments=${line#*$'\t'}
+# The fields of a line of the plan: the key, the corpus, the checked group and
+# the shard, which the collection reads, and from the fifth on the arguments
+# which measure the unit. `cut` reads them exactly: a `read` with a tab in
+# `IFS` collapses a run of tabs, and the shard of a unit which measures a whole
+# corpus is empty.
+key=$(printf '%s\n' "$line" | cut -f1)
+mapfile -t arguments < <(printf '%s\n' "$line" | cut -f5- | tr '\t' '\n')
 out=$RUN/measurements/$key
 
 if [ -n "${RESUME:-}" ] && [ -n "$(find "$out" -name '*.json' -print -quit 2>/dev/null)" ]; then
@@ -77,7 +82,5 @@ echo "SBMLSIM_COMPARE_CACHE=$SBMLSIM_COMPARE_CACHE"
 mkdir -p "$out" "$SBMLSIM_AMICI_CACHE"
 cd "$RUN/checkout/corpora"
 
-# word splitting of the arguments of the plan is intended
-# shellcheck disable=SC2086
 with_attempts "the unit $key" \
-    uv run --no-sync python -m sbmlsim_compare $arguments --out "$out"
+    uv run --no-sync python -m sbmlsim_compare "${arguments[@]}" --out "$out"
