@@ -237,3 +237,47 @@ def test_the_run_it_joins_keeps_the_channels_of_its_submission(tmp_path: Path) -
     run = _run_of(first[0])
     _submit("--site", "hu-hpc", "--only", "benchmark", "--run", str(run))
     assert (run / "channels.txt").read_text() == "release\n"
+
+
+def test_only_fixtures_submits_them_whatever_the_scope_has(tmp_path: Path) -> None:
+    # the fixtures job replaces the array for a scope without units, but
+    # `--only fixtures` asks for it and must get it
+    lines = _submit(
+        "--site",
+        "hu-hpc",
+        "--scope",
+        "full",
+        "--only",
+        "fixtures",
+        "--run-root",
+        str(tmp_path),
+    )
+    assert len(lines) == 1
+    assert "fixtures.sbatch" in lines[0]
+
+
+def test_only_a_job_the_scope_has_no_work_for_submits_nothing_and_says_so(
+    tmp_path: Path,
+) -> None:
+    done = subprocess.run(
+        [
+            "bash",
+            str(SUBMIT),
+            "--site",
+            "hu-hpc",
+            "--scope",
+            "native-fixtures",
+            "--only",
+            "corpora",
+            "--run-root",
+            str(tmp_path),
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(ROOT), "USER": "someone"},
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not [line for line in done.stdout.splitlines() if line.startswith("sbatch ")]
+    assert "nothing" in done.stdout + done.stderr

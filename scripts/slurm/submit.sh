@@ -172,6 +172,9 @@ if wanted bootstrap; then
     bootstrap=${submitted[-1]}
 fi
 
+# the array runs the units of the scope and the fixtures job replaces it for a
+# scope which has none; `--only` asks for one job and gets it, so long as there
+# is work for it
 array=
 if [ "$units" -gt 0 ] && wanted corpora; then
     submit corpora "$here/corpora.sbatch" \
@@ -185,7 +188,7 @@ if [ "$units" -gt 0 ] && wanted corpora; then
 fi
 
 fixtures=
-if [ "$units" -eq 0 ] && wanted fixtures; then
+if { [ "$units" -eq 0 ] || [ "$only" = fixtures ]; } && wanted fixtures; then
     submit fixtures "$here/fixtures.sbatch" \
         ${SITE_PARTITION_CORPORA:+--partition=$SITE_PARTITION_CORPORA} \
         --cpus-per-task="${SITE_CPUS_PER_UNIT:-16}" \
@@ -220,6 +223,11 @@ if wanted collect; then
         ${SITE_PARTITION_CORPORA:+--partition=$SITE_PARTITION_CORPORA} \
         --cpus-per-task=4 --mem=16G --time=02:00:00 \
         $(after afterany "$array" "$fixtures" "$benchmark")
+fi
+
+if [ "${#submitted[@]}" -eq 0 ]; then
+    echo "submit.sh: nothing was submitted; the scope $scope has no work for" \
+        "${only:-any job}." >&2
 fi
 
 echo
