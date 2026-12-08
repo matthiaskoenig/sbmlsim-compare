@@ -34,7 +34,6 @@ from sbmlsim_compare.model import RoadrunnerSBMLModel, model_copasi  # noqa: E40
 from sbmlsim_compare.model.model_copasi import COPASI_ATOL_FACTOR, CopasiSBMLModel  # noqa: E402
 from sbmlsim_compare.simulator import Simulator, executor_copasi  # noqa: E402
 from sbmlsim_compare.simulator.executor import SteadyStateError, execute, segment_stop  # noqa: E402
-from tests.engines import COPASI_449_LANDING  # noqa: E402
 from tests.simulator import engine_comparison  # noqa: E402
 from tests.simulator.engine_comparison import (  # noqa: E402
     AT_SIX,
@@ -1159,14 +1158,17 @@ LANDING_SBML = (
 )
 
 
-def test_copasi_449_loops_on_an_event_which_lands_on_a_threshold() -> None:
-    """Pin a defect of COPASI 4.49 without the executor: an event which lands on a threshold fires another again and again.
+def test_copasi_fires_an_event_which_lands_on_a_threshold_once() -> None:
+    """Pin the behaviour of COPASI without the executor: an event which lands on a threshold fires another once.
 
     A time course of COPASI alone, through its API, of `E: X = 0` at the time
     1 and `G: X > 0`: python-copasi 4.48.311 missed the crossing of `G`, which
-    the executor fires (`_TimeCourse._walk`); 4.49.312 fires `G` again and
-    again at the time 1 until LSODA exceeds its internal step limit, inside
-    the integration, where the executor cannot step in.
+    the executor fires (`_TimeCourse._walk`), and 4.49.312 fired `G` again and
+    again at the time 1 until LSODA exceeded its internal step limit, inside
+    the integration, where the executor cannot step in. COPASI 4.49.313 keeps
+    a trigger which toggled at a time from toggling again at that time
+    (`CRootProcessor::calculateTrueValue(time)`, copasi/COPASI issue 3368) and
+    fires `G` once, as roadrunner does.
     """
     dm = COPASI.CRootContainer.addDatamodel()
     try:
@@ -1186,16 +1188,16 @@ def test_copasi_449_loops_on_an_event_which_lands_on_a_threshold() -> None:
         n = series.getData(series.getRecordedSteps() - 1, names.index("Values[n]"))
     finally:
         COPASI.CRootContainer.removeDatamodel(dm)
-    # roadrunner fires `G` once; COPASI stops the run after fifty thousand
-    assert not integrated
-    assert n == 50000.0
+    # roadrunner fires `G` once, and so does COPASI since 4.49.313
+    assert integrated
+    assert n == 1.0
     COPASI.CCopasiMessage.clearDeque()
 
 
 @pytest.mark.parametrize("times", [[0, 1, 1.5, 3, 5], [0, 4, 5], None])
 @pytest.mark.parametrize("name", LANDING)
 def test_an_event_of_the_model_which_sets_a_threshold(
-    name: str, times: list[float] | None, request: pytest.FixtureRequest
+    name: str, times: list[float] | None
 ) -> None:
     """An event COPASI fires which sets another trigger exactly to its threshold.
 
@@ -1204,8 +1206,6 @@ def test_an_event_of_the_model_which_sets_a_threshold(
     `executor_copasi._TimeCourse._integrate`. A change at 0.5 is a write
     between two runs.
     """
-    if name != "reset-on-a-plateau":
-        request.applymarker(pytest.mark.xfail(strict=True, reason=COPASI_449_LANDING))
     simulation = Simulation(end=5, changes=[Change(0.5, {"n": 0.0})], times=times)
     copasi, roadrunner = both(sbml(LANDING[name]), simulation, ["time", "X", "n", "T1"])
     assert copasi["n"][-1] == roadrunner["n"][-1] >= 1.0
@@ -1315,44 +1315,41 @@ def test_a_value_which_copasi_does_not_take_raises(
         model.set_time(1.0)
 
 
-def test_the_states_of_the_roots_raise_if_their_layout_is_not_found(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The states of the roots, read from the layout of the values of COPASI, raise if the layout does not validate."""
-    monkeypatch.setattr(COPASI.CMathContainer, "resetEventsFound", lambda mc: None)
-    with pytest.raises(RuntimeError, match="states of the roots"):
-        CopasiSBMLModel(source=sbml(AT_SIX.replace("6", "2")), settings=SETTINGS)
+def test_the_states_of_the_roots_are_the_ones_of_the_root_processors() -> None:
+    """The state of every root is the one its root processor of COPASI reports.
 
-
-def test_the_states_of_the_roots_raise_if_the_values_of_copasi_moved() -> None:
-    """A read of the states of the roots checks that the roots are right before them in the values of COPASI."""
-    model = CopasiSBMLModel(source=sbml(AT_SIX.replace("6", "2")), settings=SETTINGS)
-    model.initialize([])
-    assert model._root_states is not None
-    model._root_states = model_copasi._RootStates(
-        model._root_states.position + 1, model._root_states.count
-    )
-    with pytest.raises(RuntimeError, match="states of the roots"):
-        model.landed()
-
-
-def test_the_states_of_the_roots_are_found_for_one_root() -> None:
-    """The position of the states of the roots is told by their values, also for a single root.
-
-    The shift of `time >= 2` probed far is the value of its shift parameter
-    as well, which comes earlier in the values of COPASI.
+    `time >= 2` is false before its threshold and true after it, whatever
+    the values of the math container hold.
     """
     model = CopasiSBMLModel(source=sbml(AT_SIX.replace("6", "2")), settings=SETTINGS)
-    assert model._root_states is not None
-    at = model._root_states.position
     model.initialize([])
     model.set_time(1.0)
     model.mc.resetEventsFound()
-    assert model.mc.getValues().get(at) == 0.0
+    assert model_copasi._root_states(model.mc).tolist() == [0.0]
     model.set_time(3.0)
     model.mc.resetEventsFound()
-    assert model.mc.getValues().get(at) == 1.0
+    assert model_copasi._root_states(model.mc).tolist() == [1.0]
 
+
+def test_the_states_of_the_roots_are_in_the_order_of_the_roots() -> None:
+    """The states are in the order of the roots of COPASI, one per root."""
+    model = CopasiSBMLModel(source=sbml(TWO_THRESHOLDS), settings=SETTINGS)
+    model.initialize([])
+    model.set_time(1.5)
+    model.mc.resetEventsFound()
+    assert len(model_copasi._root_states(model.mc)) == len(model._roots())
+    assert model_copasi._root_states(model.mc).tolist() == [1.0, 0.0]
+
+
+#: two triggers whose thresholds the time passes one after the other
+TWO_THRESHOLDS = """
+model thresholds
+  n = 0
+  m = 0
+  E: at (time >= 1), t0=false: n = n + 1
+  F: at (time >= 2), t0=false: m = m + 1
+end
+"""
 
 #: a sawtooth whose reset `E` sets `G` to its threshold in every period
 SAWTOOTH = """
