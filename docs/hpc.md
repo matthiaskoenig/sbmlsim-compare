@@ -1,0 +1,86 @@
+# Runs on an HPC cluster
+
+A complete run of sbmlsim-compare is 22 measurements of the corpora and one speed benchmark per engine channel. The workflows in `.github/workflows/` run them on the self-hosted runners of one machine; `scripts/slurm/` runs the same work on any cluster with slurm, from one command, with every value which belongs to a cluster in a profile and every value which belongs to a measurement in the package.
+
+## One plan, two executors
+
+`sbmlsim_compare.plan` holds the work units of a run. A unit is a corpus, an engine group, an optional shard of it, and the hints of what it needs: `python -m sbmlsim_compare plan full` prints them as a table, `--format github` as the matrix of the trusted dispatch of `corpora.yml`, `--format slurm` as the lines a job array reads. `scripts/benchmark/runner/corpus-matrix.py` is a wrapper of that module, so the matrix of the workflow and the tasks of the array are two readings of one list and cannot drift apart.
+
+Two settings of a unit are measurement relevant and live only there: `WORKERS` (4) and `TIMEOUT` (1800 s). A timing is comparable only against one measured with the same number of workers, so no profile, variable or flag of the harness changes them, and `site.sh` refuses a profile which tries to.
+
+```bash
+python -m sbmlsim_compare plan full                      # the units of a complete run
+python -m sbmlsim_compare plan full --format slurm       # as a job array reads them
+python -m sbmlsim_compare plan full --shards biomodels:amici=4
+```
+
+## The site profile
+
+A site is a file of `KEY=value` in `scripts/slurm/sites/`. `sites/default.env` carries the defaults and is the list of the keys a profile may set: `site.sh` sources it, then the profile, and ends the harness naming any key the defaults do not document, so a typo is never silently ignored. A key which the caller already set in the environment wins over both, as the override of one submission.
+
+| Key | What it is |
+|---|---|
+| `SITE_NAME` | the name of the site, which the note of a published run carries |
+| `SITE_PARTITION_CORPORA`, `SITE_PARTITION_BENCHMARK` | the partitions of the two kinds of job |
+| `SITE_ACCOUNT`, `SITE_QOS` | the account and the QOS of a job, empty for the default of the site |
+| `SITE_RUN_ROOT` | the root of a run, a template which may name `$USER` or `$HOME` |
+| `SITE_CPUS_PER_UNIT`, `SITE_MEMORY_PER_UNIT` | the CPUs and gigabytes of a corpus task |
+| `SITE_HOURS_SCALE` | the hints of the plan times this, for a slower or a faster site |
+| `SITE_BENCHMARK_WHOLE_NODE` | ask for every CPU and nearly all the memory of one node, which `OverSubscribe=NO` makes de facto exclusive |
+| `SITE_BENCHMARK_NODE_CPUS`, `SITE_BENCHMARK_NODE_MEMORY` | the size of that node |
+| `SITE_BENCHMARK_EXCLUSIVE` | add `--exclusive`, for a site which permits it |
+| `SITE_BENCHMARK_SLOTS` | the measurements which run at once on the held node, 2 for the two channels |
+| `SITE_BENCHMARK_CPUS_PER_SLOT` | the CPUs one measurement pins to, 8 as on the benchmark machine |
+| `SITE_BENCHMARK_CPU_SETS` | the CPU sets of the slots by hand, as `0-7;64-71`; derived from the topology of the node without |
+| `SITE_BENCHMARK_MAX_LOAD`, `SITE_BENCHMARK_TIMEOUT` | the wait for a quiet machine, the load raised to admit the sibling slots |
+| `SITE_MODULES` | the modules loaded before anything, empty for a site which needs none |
+| `SITE_SBATCH_EXTRA` | the flags every `sbatch` of the site gets |
+| `SITE_MAX_ARRAY_CONCURRENT` | the `%n` of the array, how many of its tasks run at once |
+
+Where a profile and the plan both say something, the profile wins for the allocation and the plan wins for the measurement. `sites/hu-hpc.env` is the profile of a real cluster; a new site is a copy of it with its own partitions, run root and node size, and needs no change anywhere else. A profile may also live outside this checkout: `site.sh` takes a path as well as a name.
+
+## The jobs
+
+```bash
+scripts/slurm/submit.sh --site hu-hpc --scope full --dry-run   # the command lines, nothing submitted
+scripts/slurm/submit.sh --site hu-hpc --scope full             # the whole run
+scripts/slurm/submit.sh --site hu-hpc --only bootstrap         # one job of it
+```
+
+`submit.sh` makes a run root named after the time and the scope, writes `plan.tsv` and `channels.txt` into it and submits four jobs, each depending on the one before it:
+
+- `bootstrap.sbatch` installs uv and the pinned python into the run root, places a checkout per kind of job, installs the environments from the lock, builds every native path and every from-source engine into the cache, fetches the corpora and records the engines in `engines.json`. Every step is skipped when its marker exists and writes that marker only after it succeeded, so a bootstrap which failed or was evicted resumes where it stopped. It compiles so that nothing else has to.
+- `corpora.sbatch` is the job array. A task reads its line of `plan.tsv` and runs the arguments of its unit into `measurements/<unit key>`, so no two tasks race; an index the plan has no line for ends the task naming it, which is what a plan changed between the submission and the run would otherwise hide.
+- `benchmark.sbatch` holds a whole node and measures every channel on it at once, one per slot (below).
+- `fixtures.sbatch` replaces the array for the scope `native-fixtures`: it records the two release fixtures of the native paths at the versions of the lock, which it reads from the lock and compares with the installed ones.
+- `collect.sbatch` runs `collect.sh` once every other job is done, whether or not they succeeded.
+
+Each benchmark channel needs a checkout of its own: `scripts/benchmark/run.sh` rewrites `pyproject.toml`, `uv.lock` and `native/rust/Cargo.*` of the checkout it runs in, so two channels in one checkout would overwrite each other and the array as well. `BENCHMARK_BUILD_ONLY=1` is how the bootstrap warms a channel without measuring it.
+
+## Why both channels are measured at the same time
+
+A cluster gives a whole node after a wait, and two whole nodes after a much longer one, so measuring the channels one after the other doubles the wall clock of the run and measuring them on two nodes delays its start. The benchmark job therefore holds one node and runs one channel per slot: a set of `SITE_BENCHMARK_CPUS_PER_SLOT` CPUs of one NUMA node, taken from a different socket per slot where there is more than one and never two hardware siblings of a core (`cpuset.py`, which reads the topology of the node). Two channels then share neither an L3 instance nor a memory controller, and the measurement takes the wall clock of a single channel.
+
+The comparison stays sound because the engines take turns within a model: a load which outlasts their turns reaches every engine of a comparison alike, and a sibling channel on the other socket is such a load, steady for hours and the same for every engine and model. The relative tables and the lower row of every figure, which the dashboard leads with, are unaffected; the absolute times carry a small constant, and the note of the published run says so. What the harness does not do is put two slots on one socket, or share the node with the jobs of other people: either would reach the engines unequally.
+
+## Collecting and publishing
+
+`collect.sh` lists the units the plan expects, compares them with the ones which have measurements and refuses to publish a run which is not complete, naming what is missing; `--allow-partial` publishes what there is. It checks the measurements against the baselines, writes the report, and publishes the corpora and every measured channel into a clone of the branch `results` in the run root, each with a note which names the site, the node and the slots which measured at the same time.
+
+It pushes nothing. The clone is read-only and the commit stays in the run root, so no credential of the published results is ever needed on a cluster: bring the run root back and push from a workstation, or pass `--push` where a credential is in place. A benchmark channel which did not finish is a job to submit again, and the corpora of the same run are published without it.
+
+## The files
+
+| File | What it is |
+|---|---|
+| `site.sh` | resolves a site and exports its keys |
+| `sites/default.env` | the defaults and the list of the documented keys |
+| `sites/hu-hpc.env` | the profile of the HPC cluster of the Humboldt-Universität zu Berlin |
+| `cpuset.py` | the CPU set of every benchmark slot, from the topology of the node |
+| `bootstrap.sbatch` | the run root, resumable, with every build warm |
+| `corpora.sbatch` | one work unit of a corpus, as a task of the array |
+| `benchmark.sbatch` | the channels, side by side on a node the run holds |
+| `fixtures.sbatch` | the release fixtures of the native paths |
+| `collect.sh` | the coverage, the baselines, the report and the publishing |
+| `collect.sbatch` | the collection as a job, so it waits for the others |
+| `submit.sh` | the one command which submits a run |
