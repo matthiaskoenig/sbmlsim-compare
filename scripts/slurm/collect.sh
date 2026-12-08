@@ -170,9 +170,23 @@ done
 for group in "${!shard_groups[@]}"; do
     IFS=$'\t' read -r corpus checked <<< "$group"
     step "the shards of $checked on $corpus together"
-    # the directories of the shards and the engines of the group, as above
+    # `baseline` reads one directory, as the job `shards` of the workflow gives
+    # it one which holds the downloaded artifacts of the eight shards. The
+    # shards of a run are outs of their own, so they are gathered into one
+    # directory of hard links (a copy where the filesystem makes none, and
+    # never a symbolic link, which the walk of `rglob` does not follow).
+    together=$RUN/checks/$corpus-${checked// /-}
+    rm -rf "$together"
+    mkdir -p "$together"
+    # word splitting of the directories of the shards is intended
     # shellcheck disable=SC2086
-    uv run --no-sync python -m sbmlsim_compare baseline ${shard_groups[$group]} \
+    for out in ${shard_groups[$group]}; do
+        cp -al "$out" "$together/$(basename -- "$out")" 2>/dev/null ||
+            cp -a "$out" "$together/$(basename -- "$out")"
+    done
+    # word splitting of the engines of the group is intended
+    # shellcheck disable=SC2086
+    uv run --no-sync python -m sbmlsim_compare baseline "$together" \
         --check --full --corpus "$corpus" --engines $checked ||
         differences+=("the shards of $checked on $corpus")
 done

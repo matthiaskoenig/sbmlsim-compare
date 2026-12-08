@@ -283,8 +283,16 @@ def test_a_sharded_unit_is_checked_against_its_own_part(tmp_path: Path) -> None:
         and "--engines amici" in line
     ]
     assert len(together) == 1
-    for part in range(1, 9):
-        assert f"biomodels-amici-{part}" in together[0]
+    # `baseline` takes one directory, as the job `shards` of the workflow gives
+    # it one which holds the artifacts of the eight shards, so the collection
+    # gathers them into one and checks that
+    paths = [word for word in together[0].split() if word.startswith("/")]
+    assert len(paths) == 1, paths
+    gathered = Path(paths[0])
+    measured = {
+        path.relative_to(gathered).parts[0] for path in gathered.rglob("*.json")
+    }
+    assert measured == {f"biomodels-amici-{part}" for part in range(1, 9)}
 
 
 def test_a_unit_which_differs_from_its_baseline_is_not_published(
