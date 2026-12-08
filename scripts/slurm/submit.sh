@@ -2,8 +2,8 @@
 # Submit a complete run of sbmlsim-compare on a slurm cluster: one command.
 #
 #   scripts/slurm/submit.sh --site hu-hpc --scope full [--channels release develop]
-#                           [--run-root DIR] [--only JOB] [--shards CORPUS:GROUP=N]
-#                           [--dry-run]
+#                           [--run-root DIR] [--run DIR] [--only JOB]
+#                           [--shards CORPUS:GROUP=N] [--dry-run]
 #
 # It makes a run root, writes the plan of the run into it, and submits the
 # bootstrap, the job array of the corpora, the benchmark of the channels and a
@@ -12,6 +12,8 @@
 # belongs to a measurement comes from `sbmlsim_compare.plan`.
 #
 #   --only bootstrap|corpora|benchmark|fixtures|collect   submit one job alone
+#   --run DIR    join the run of an earlier submission instead of making one,
+#                which is how the steps of a run are submitted one at a time
 #   --dry-run    print the `sbatch` command lines and submit nothing
 #
 # The scope `native-fixtures` has no units, and its run records the fixtures of
@@ -26,6 +28,7 @@ site=${SBMLSIM_COMPARE_SITE:-default}
 scope=full
 channels=(release develop)
 only=
+join=
 dry=0
 shards=()
 run_root=
@@ -35,6 +38,7 @@ while [ $# -gt 0 ]; do
         --site) site=$2; shift ;;
         --scope) scope=$2; shift ;;
         --run-root) run_root=$2; shift ;;
+        --run) join=$2; shift ;;
         --only) only=$2; shift ;;
         --dry-run) dry=1 ;;
         --channels)
@@ -44,7 +48,7 @@ while [ $# -gt 0 ]; do
         --shards)
             while [ $# -gt 1 ] && [[ $2 != --* ]]; do shards+=("$2"); shift; done
             ;;
-        -h | --help) sed -n '2,19p' "$0"; exit 0 ;;
+        -h | --help) sed -n '2,22p' "$0"; exit 0 ;;
         *) echo "submit.sh: $1 is no argument of it; --help lists them." >&2; exit 2 ;;
     esac
     shift
@@ -54,7 +58,17 @@ done
 . "$here/site.sh" "$site"
 
 : "${run_root:=$SITE_RUN_ROOT}"
-run=$run_root/$(date -u +%Y%m%dT%H%M%SZ)-$scope
+if [ -n "$join" ]; then
+    [ -d "$join" ] || {
+        echo "submit.sh: $join is no run of this site; submit the bootstrap" \
+            "first, or leave --run out to make a run." >&2
+        exit 2
+    }
+    run=$(cd -- "$join" && pwd)
+    run_root=$(dirname -- "$run")
+else
+    run=$run_root/$(date -u +%Y%m%dT%H%M%SZ)-$scope
+fi
 
 # the plan of the run: `lines` is what every task of the array reads its line
 # of, `hours` the largest hint of its units
@@ -89,7 +103,11 @@ units=0
 hours=$(( $(of_the_run hours "${shards[@]+${shards[@]}}") * ${SITE_HOURS_SCALE:-1} ))
 
 mkdir -p "$run"
-printf '%s\n' "${channels[*]}" > "$run/channels.txt"
+# a run which is joined keeps the channels of the submission which made it,
+# which is what its bootstrap built the checkouts for
+[ -n "$join" ] && [ -s "$run/channels.txt" ] ||
+    printf '%s\n' "${channels[*]}" > "$run/channels.txt"
+read -r -a channels < "$run/channels.txt"
 if [ "$units" -gt 0 ]; then
     printf '%s\n' "$lines" > "$run/plan.tsv"
 fi

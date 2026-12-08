@@ -189,3 +189,51 @@ def test_every_job_of_a_site_gets_its_extra_flags(tmp_path: Path) -> None:
     for line in lines:
         assert "--qos=low" in line
         assert "--account=an-account" in line
+
+
+def test_a_job_joins_the_run_of_an_earlier_submission(tmp_path: Path) -> None:
+    # the steps of a run are submitted one at a time, and every one of them
+    # must reach the run root the bootstrap filled
+    first = _submit(
+        "--site", "hu-hpc", "--only", "bootstrap", "--run-root", str(tmp_path)
+    )
+    run = _run_of(first[0])
+    second = _submit("--site", "hu-hpc", "--only", "corpora", "--run", str(run))
+    assert _run_of(second[0]) == run
+    assert "corpora.sbatch" in second[0]
+
+
+def test_a_run_which_is_not_there_is_refused(tmp_path: Path) -> None:
+    done = subprocess.run(
+        [
+            "bash",
+            str(SUBMIT),
+            "--site",
+            "hu-hpc",
+            "--run",
+            str(tmp_path / "nope"),
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(ROOT), "USER": "someone"},
+    )
+    assert done.returncode != 0
+    assert "nope" in done.stdout + done.stderr
+
+
+def test_the_run_it_joins_keeps_the_channels_of_its_submission(tmp_path: Path) -> None:
+    first = _submit(
+        "--site",
+        "hu-hpc",
+        "--only",
+        "bootstrap",
+        "--channels",
+        "release",
+        "--run-root",
+        str(tmp_path),
+    )
+    run = _run_of(first[0])
+    _submit("--site", "hu-hpc", "--only", "benchmark", "--run", str(run))
+    assert (run / "channels.txt").read_text() == "release\n"

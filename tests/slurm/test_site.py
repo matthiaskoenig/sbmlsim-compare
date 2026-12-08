@@ -57,8 +57,12 @@ def test_hu_hpc_holds_a_whole_node_and_refuses_exclusive() -> None:
 
 
 def test_the_run_root_of_a_site_names_the_user_who_runs_it() -> None:
+    # `/scratch` of this cluster is local to the node (a login node has its
+    # own, a compute node a 14 TB `/dev/md0`), so a run root there is unread
+    # by the jobs of the run; its shared filesystems are the NFS home and
+    # lustre, and the run root is on lustre
     assert _values(_resolve("hu-hpc"))["SITE_RUN_ROOT"] == (
-        "/scratch/someone/sbmlsim-compare"
+        "/lustre/biologie/someone/sbmlsim-compare/runs"
     )
 
 

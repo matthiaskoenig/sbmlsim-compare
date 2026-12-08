@@ -45,7 +45,10 @@ Where a profile and the plan both say something, the profile wins for the alloca
 scripts/slurm/submit.sh --site hu-hpc --scope full --dry-run   # the command lines, nothing submitted
 scripts/slurm/submit.sh --site hu-hpc --scope full             # the whole run
 scripts/slurm/submit.sh --site hu-hpc --only bootstrap         # one job of it
+scripts/slurm/submit.sh --site hu-hpc --only corpora --run <run root>   # another job of that run
 ```
+
+`--run` joins the run of an earlier submission instead of making one, which is how the steps of a run are submitted one at a time: the run root is where `plan.tsv`, `channels.txt`, `source.json` and every build and cache of the run live, so a job which does not join it would find none of them. A run which is joined keeps the channels it was made with, which are the ones its bootstrap built the checkouts for.
 
 `submit.sh` makes a run root named after the time and the scope, writes `plan.tsv` and `channels.txt` into it and submits four jobs, each depending on the one before it:
 
