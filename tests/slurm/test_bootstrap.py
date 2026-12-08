@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from sbmlsim_compare import plan  # noqa: E402
 
 #: the steps of the bootstrap, in the order the spec gives them
-STEPS = ("uv", "checkout", "sync", "builds", "corpora", "engines")
+STEPS = ("uv", "rust", "checkout", "sync", "builds", "corpora", "engines")
 
 
 def _bootstrap(
@@ -63,6 +63,7 @@ def test_a_step_whose_marker_exists_is_skipped(tmp_path: Path) -> None:
     (markers / "uv").touch()
     (markers / "corpora").touch()
     assert _steps(_bootstrap(tmp_path).stdout) == [
+        "rust",
         "checkout",
         "sync",
         "builds",
@@ -125,3 +126,35 @@ def test_the_checkout_of_a_channel_is_a_copy_of_the_source(tmp_path: Path) -> No
     for name in ("corpora", "benchmark-release", "benchmark-develop"):
         assert (tmp_path / "checkout" / name / "pyproject.toml").is_file()
         assert (tmp_path / "checkout" / name / "scripts/benchmark/run.sh").is_file()
+
+
+def test_the_rust_toolchain_is_installed_where_the_host_has_none(
+    tmp_path: Path,
+) -> None:
+    # hu-hpc has gcc, cmake and make but no cargo, and offers no rust module
+    printed = _bootstrap(tmp_path).stdout
+    rust = next(line for line in printed.splitlines() if "would run rust:" in line)
+    assert str(tmp_path / "tools/rust") in rust
+    assert "rustup" in rust
+
+
+def test_a_host_which_has_cargo_installs_no_toolchain(tmp_path: Path) -> None:
+    binary = tmp_path / "bin"
+    binary.mkdir()
+    for name in ("cargo", "rustc"):
+        (binary / name).write_text('#!/bin/bash\necho "1.90.0"\n')
+        (binary / name).chmod(0o755)
+    printed = _bootstrap(tmp_path, PATH=f"{binary}:/usr/bin:/bin").stdout
+    assert "would run rust:" not in printed
+    assert "the cargo of the host" in printed
+
+
+def test_the_toolchain_of_an_earlier_run_is_used_again(tmp_path: Path) -> None:
+    # the toolchain lives in the run root of the site, not in the run, so the
+    # runs of a site share it as they share the uv cache
+    cargo = tmp_path / "tools/rust/bin/cargo"
+    cargo.parent.mkdir(parents=True)
+    cargo.write_text('#!/bin/bash\necho "1.90.0"\n')
+    cargo.chmod(0o755)
+    printed = _bootstrap(tmp_path).stdout
+    assert "would run rust:" not in printed

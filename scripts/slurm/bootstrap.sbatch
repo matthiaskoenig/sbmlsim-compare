@@ -104,7 +104,22 @@ if would uv "install uv and python $PYTHON_VERSION into $tools"; then
     done_with uv
 fi
 
-# 2. a checkout per kind of job: `run.sh` rewrites `pyproject.toml`, `uv.lock`
+# 2. the rust toolchain, where the host has none. The native rust path is
+#    built with cargo, and a cluster need not carry it (hu-hpc has gcc, cmake
+#    and make but no cargo and no rust module). It goes into the run root and
+#    not into the run, so the runs of a site share it as they share the caches.
+export RUSTUP_HOME=$tools/rust
+export CARGO_HOME=$tools/rust
+export PATH=$CARGO_HOME/bin:$PATH
+if command -v cargo > /dev/null 2>&1; then
+    step "the cargo of the host is $(command -v cargo), no toolchain is installed"
+elif would rust "install the rust toolchain with rustup into $tools/rust"; then
+    curl -LsSf https://sh.rustup.rs |
+        sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable
+    done_with rust
+fi
+
+# 3. a checkout per kind of job: `run.sh` rewrites `pyproject.toml`, `uv.lock`
 #    and `native/rust/Cargo.*` of the checkout it runs in, so the two channels
 #    and the array cannot share one. The commit of the source is recorded once.
 checkouts=(corpora)
@@ -131,7 +146,7 @@ JSON
     done_with checkout
 fi
 
-# 3. the environment of every checkout, from the lock, with the extras of the
+# 4. the environment of every checkout, from the lock, with the extras of the
 #    engine groups of the plan: `dev` brings copasi and opencor, amici its own
 if would sync "uv sync --locked --extra dev --extra amici in every checkout"; then
     for name in "${checkouts[@]}"; do
@@ -140,7 +155,7 @@ if would sync "uv sync --locked --extra dev --extra amici in every checkout"; th
     done_with sync
 fi
 
-# 4. every native path and every from-source engine into the cache, so the
+# 5. every native path and every from-source engine into the cache, so the
 #    node which measures only measures
 builds="cargo build --release and native/cpp/build_roadrunner.sh"
 for channel in $CHANNELS; do
@@ -161,7 +176,7 @@ if would builds "$builds"; then
     done_with builds
 fi
 
-# 5. the corpora, into the cache every job shares; `complex-models` is
+# 6. the corpora, into the cache every job shares; `complex-models` is
 #    committed in the repository, so fetching it validates its models
 # the corpora of the run are the corpora of its units; `corpus-matrix.py` is
 # the one program which prints the plan without an installed environment,
@@ -178,7 +193,7 @@ if would corpora "fetch $corpora into $SBMLSIM_COMPARE_CACHE"; then
     done_with corpora
 fi
 
-# 6. the exact versions of the run
+# 7. the exact versions of the run
 if would engines "python -m sbmlsim_compare engines into $RUN/engines.json"; then
     (
         cd "$RUN/checkout/corpora"

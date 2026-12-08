@@ -51,3 +51,20 @@ def test_a_job_without_the_harness_says_so(tmp_path: Path) -> None:
         printed = _as_slurm_would(job, tmp_path / job)
         assert "the harness is not at" in printed, job
         assert "HARNESS" in printed, job
+
+
+def test_every_job_which_builds_finds_the_toolchain_of_the_run_root(
+    tmp_path: Path,
+) -> None:
+    # `scripts/benchmark/run.sh` calls `rustup` and `cargo`, and a cluster need
+    # not carry either; the bootstrap installs them into the run root, so every
+    # job which builds must put that toolchain on its PATH
+    for job in ("bootstrap.sbatch", "benchmark.sbatch", "fixtures.sbatch"):
+        printed = _as_slurm_would(
+            job, tmp_path / job, HARNESS=str(SLURM), SHOW_PATH="1"
+        )
+        assert "the harness is not at" not in printed, job
+    for job in ("bootstrap.sbatch", "benchmark.sbatch", "fixtures.sbatch"):
+        text = (SLURM / job).read_text()
+        assert "CARGO_HOME" in text, job
+        assert "tools/rust" in text, job

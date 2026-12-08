@@ -49,6 +49,13 @@ fi
 export UV_CACHE_DIR=$RUN_ROOT/cache/uv
 export UV_PYTHON_INSTALL_DIR=$RUN_ROOT/tools/python
 export PATH=$RUN_ROOT/tools:$PATH
+# `scripts/benchmark/run.sh` calls `rustup` and `cargo`, which a cluster need
+# not carry: the bootstrap installs the toolchain into the run root, and the
+# runs of a site share it as they share the caches.
+export RUSTUP_HOME=$RUN_ROOT/tools/rust
+export CARGO_HOME=$RUN_ROOT/tools/rust
+export PATH=$CARGO_HOME/bin:$PATH
+
 
 step() { echo "== $(date -u +%FT%TZ) $*"; }
 
