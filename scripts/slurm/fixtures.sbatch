@@ -18,7 +18,9 @@
 #
 # By variables, which `submit.sh` sets:
 #
-#   RUN        the root of this run, whose `checkout/corpora` is measured
+#   RUN        the root of this run
+#   SOURCE     the checkout the run was submitted from, which the
+#              provenance of the fixtures names the commit of, whose `checkout/corpora` is measured
 #   RUN_ROOT   the root of the runs of the site, whose `cache` holds the builds
 #   OUT        where the fixtures are written, `$RUN/fixtures` without
 #   LOCK       the lock the versions are read from, the one of the checkout without
@@ -42,7 +44,11 @@ fi
 
 : "${RUN:?RUN is the root of the run}"
 : "${RUN_ROOT:=$RUN}"
+# The provenance of the fixtures is read from the source checkout, which must
+# be there before the measurement and not only after it. `-e` and not `-d`: a
+# git worktree has a file `.git` and not a directory.
 : "${CHECKOUT:=$RUN/checkout/corpora}"
+: "${SOURCE:=$CHECKOUT}"
 : "${OUT:=$RUN/fixtures}"
 
 export UV_CACHE_DIR=$RUN_ROOT/cache/uv
@@ -63,6 +69,13 @@ if [ ! -x "${WASI_SDK_PATH:-}/bin/clang" ]; then
 fi
 
 
+
+if [ ! -e "$SOURCE/.git" ]; then
+    echo "fixtures.sbatch: $SOURCE is no git checkout; SOURCE is the one the" \
+        "run was submitted from, whose commit the provenance of the fixtures" \
+        "names, and the run holds a copy without its history." >&2
+    exit 2
+fi
 
 step() { echo "== $(date -u +%FT%TZ) $*"; }
 

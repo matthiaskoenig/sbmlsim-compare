@@ -204,6 +204,16 @@ def plan(
                 f"The scope {scope} measures no {', '.join(unknown)}, "
                 "so it has no shards of it."
             )
+    unsplittable = sorted(
+        f"{corpus}:{name}"
+        for corpus, name in shards
+        if name == "runner-smoke" and shards[corpus, name] > 1
+    )
+    if unsplittable:
+        raise ValueError(
+            f"The smoke group {', '.join(unsplittable)} measures the models "
+            f"{', '.join(SMOKE_MODELS)} and is never split, so it has no shards."
+        )
     units: list[WorkUnit] = []
     for corpus, name, engines in groups:
         if name == "runner-smoke":

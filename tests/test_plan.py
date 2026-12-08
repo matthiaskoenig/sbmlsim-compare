@@ -166,3 +166,10 @@ def test_a_line_of_the_plan_carries_what_a_collection_needs() -> None:
     sharded = [line.split("\t") for line in lines if "biomodels-amici" in line]
     assert len(sharded) == 4
     assert [row[3] for row in sharded] == ["1/4", "2/4", "3/4", "4/4"]
+
+
+def test_a_shard_of_a_group_the_scope_does_not_split_is_refused() -> None:
+    # `--shards complex-models:runner-smoke=4` was accepted and dropped, so a
+    # run split nothing and said nothing
+    with pytest.raises(ValueError, match="runner-smoke"):
+        plan.plan("runner-smoke", shards={("complex-models", "runner-smoke"): 4})

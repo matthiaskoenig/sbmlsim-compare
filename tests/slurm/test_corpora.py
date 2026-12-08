@@ -213,3 +213,11 @@ def test_the_unit_is_attempted_again_when_it_fails() -> None:
     text = (ROOT / "scripts/slurm/corpora.sbatch").read_text()
     assert "with_attempts" in text
     assert "exec uv run" not in text, "exec cannot be attempted again"
+
+
+def test_the_fixtures_job_names_the_source_it_needs(tmp_path: Path) -> None:
+    # it reads the provenance of its fixtures from the source checkout, so a
+    # job started by hand must learn that before it measures, not after
+    text = FIXTURES.read_text()
+    assert ': "${SOURCE' in text or "SOURCE:?" in text
+    assert "#   SOURCE" in text
