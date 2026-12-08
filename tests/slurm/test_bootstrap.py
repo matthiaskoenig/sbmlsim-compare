@@ -62,7 +62,12 @@ def test_a_step_whose_marker_exists_is_skipped(tmp_path: Path) -> None:
     markers.mkdir(parents=True)
     (markers / "uv").touch()
     (markers / "corpora").touch()
-    assert _steps(_bootstrap(tmp_path).stdout) == ["checkout", "sync", "builds", "engines"]
+    assert _steps(_bootstrap(tmp_path).stdout) == [
+        "checkout",
+        "sync",
+        "builds",
+        "engines",
+    ]
 
 
 def test_a_marker_is_written_only_after_its_step_succeeded(tmp_path: Path) -> None:

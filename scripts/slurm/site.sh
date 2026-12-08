@@ -58,10 +58,13 @@ fi
 
 # the run root is a template of the profile; `$USER` and `$HOME` are expanded
 # in it and nothing else is, so a profile cannot run a command through it
-SITE_RUN_ROOT=${SITE_RUN_ROOT//\$USER/$USER}
-SITE_RUN_ROOT=${SITE_RUN_ROOT//\$HOME/$HOME}
-SITE_RUN_ROOT=${SITE_RUN_ROOT//\$\{USER\}/$USER}
-SITE_RUN_ROOT=${SITE_RUN_ROOT//\$\{HOME\}/$HOME}
+# `${USER:-}` and not `$USER`: a batch job is started with the environment the
+# scheduler gives it, which need not name either, and every script of the
+# harness runs under `set -u`
+SITE_RUN_ROOT=${SITE_RUN_ROOT//\$USER/${USER:-}}
+SITE_RUN_ROOT=${SITE_RUN_ROOT//\$HOME/${HOME:-}}
+SITE_RUN_ROOT=${SITE_RUN_ROOT//\$\{USER\}/${USER:-}}
+SITE_RUN_ROOT=${SITE_RUN_ROOT//\$\{HOME\}/${HOME:-}}
 export SITE_RUN_ROOT
 
 unset _site_directory _site_default _site_name _site_profile

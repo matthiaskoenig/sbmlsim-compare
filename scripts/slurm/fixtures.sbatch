@@ -1,0 +1,102 @@
+#!/bin/bash
+#SBATCH --job-name=sbmlsim-compare-fixtures
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --output=%x-%j.out
+# Record the two release fixtures of the native paths, the job of the scope
+# `native-fixtures`.
+#
+# The same steps the job `native` of `.github/workflows/corpora.yml` runs for
+# that scope: the tasks of the repressilator and of the repeated midazolam
+# dose, measured on the Python, the Rust and the C++ path, checked to agree on
+# the engines core and roadrunner, and stamped with their provenance. The
+# versions are the ones of the lock of the checkout, which is where the release
+# the fixtures belong to is recorded, so there is no second place to keep in
+# step with it.
+#
+#   sbatch scripts/slurm/fixtures.sbatch
+#
+# By variables, which `submit.sh` sets:
+#
+#   RUN        the root of this run, whose `checkout/corpora` is measured
+#   RUN_ROOT   the root of the runs of the site, whose `cache` holds the builds
+#   OUT        where the fixtures are written, `$RUN/fixtures` without
+#   LOCK       the lock the versions are read from, the one of the checkout without
+#   FIXTURES_ONLY   run only one step, `versions` for the check of the versions
+
+set -euo pipefail
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=site.sh
+. "$here/site.sh" "${SBMLSIM_COMPARE_SITE:-}"
+
+: "${RUN:?RUN is the root of the run}"
+: "${RUN_ROOT:=$RUN}"
+: "${CHECKOUT:=$RUN/checkout/corpora}"
+: "${OUT:=$RUN/fixtures}"
+
+export UV_CACHE_DIR=$RUN_ROOT/cache/uv
+export UV_PYTHON_INSTALL_DIR=$RUN_ROOT/tools/python
+export PATH=$RUN_ROOT/tools:$PATH
+
+step() { echo "== $(date -u +%FT%TZ) $*"; }
+
+cd "$CHECKOUT"
+
+# the fixtures must be recorded at the release the lock pins, never at whatever
+# happens to be installed: the versions are read from the lock and compared
+step "the versions of the lock against the installed ones"
+expected=$(python3 -c '
+import sys, tomllib
+with open(sys.argv[1], "rb") as file:
+    lock = tomllib.load(file)
+pinned = {package["name"]: package.get("version") for package in lock["package"]}
+print(" ".join(f"{name}={pinned[name]}" for name in sys.argv[2:]))
+' "${LOCK:-uv.lock}" sbmlsim sbmlsim-core libroadrunner libopencor)
+uv run --no-sync python - "$expected" <<'PY'
+import sys
+from importlib.metadata import version
+
+for pair in sys.argv[1].split():
+    name, _, pinned = pair.partition("=")
+    installed = version(name)
+    if installed != pinned:
+        raise SystemExit(
+            f"{name} {installed} is installed and the lock pins {pinned}: "
+            "the release fixtures are recorded at the versions of the lock."
+        )
+print("the installed versions are the ones of the lock:", sys.argv[1])
+PY
+
+if [ "${FIXTURES_ONLY:-}" = versions ]; then
+    exit 0
+fi
+
+: "${CARGO_TARGET_DIR:=$CHECKOUT/native/rust/target}"
+: "${NATIVE_RUST:=$CARGO_TARGET_DIR/release/sbmlsim-compare-native}"
+: "${NATIVE_CPP:=$CHECKOUT/native/cpp/build/sbmlsim-compare-cpp}"
+for binary in "$NATIVE_RUST" "$NATIVE_CPP"; do
+    if [ ! -x "$binary" ]; then
+        echo "fixtures.sbatch: $binary is not built; the bootstrap builds the native paths." >&2
+        exit 2
+    fi
+done
+
+rm -rf "$OUT"
+step "the tasks of the two fixtures"
+uv run --no-sync python -m sbmlsim_compare native tasks benchmark --models repressilator --out "$OUT/tasks"
+uv run --no-sync python -m sbmlsim_compare native tasks dosing --models midazolam_repeated --out "$OUT/tasks"
+
+step "the three paths"
+uv run --no-sync python -m sbmlsim_compare native python "$OUT/tasks" --out "$OUT/measurements"
+"$NATIVE_RUST" --out "$OUT/measurements" "$OUT/tasks"
+"$NATIVE_CPP" --out "$OUT/measurements" "$OUT/tasks"
+
+step "the check that the paths agree"
+uv run --no-sync python -m sbmlsim_compare native check "$OUT/measurements" --tasks "$OUT/tasks" \
+    --paths python rust cpp --engines core roadrunner --json "$OUT/check.json"
+
+step "the provenance of the fixtures"
+python3 scripts/benchmark/fixture_provenance.py "$OUT"
+
+step "the fixtures are in $OUT; copy tasks, measurements and provenance.json over tests/data/native"
