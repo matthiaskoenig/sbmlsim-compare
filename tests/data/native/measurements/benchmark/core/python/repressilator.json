@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-07T13:10:38+00:00",
+ "created": "2026-12-08T09:01:33+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -207,45 +207,45 @@
  },
  "timings": {
   "compile": {
-   "median": 0.09486548136919737,
+   "median": 0.2304377448745072,
    "rounds": [
-    0.09486548136919737
+    0.2304377448745072
    ],
    "calls": 1,
    "warmups": 0
   },
   "instantiate": {
-   "median": 9.988900274038315e-06,
+   "median": 1.931085716933012e-05,
    "rounds": [
-    1.082010567188263e-05,
-    1.0155141353607178e-05,
-    9.985174983739853e-06,
-    9.988900274038315e-06,
-    9.40496101975441e-06
+    2.5487970560789108e-05,
+    1.9846949726343155e-05,
+    1.931085716933012e-05,
+    1.8730061128735542e-05,
+    1.5133526176214218e-05
    ],
    "calls": 20,
    "warmups": 0
   },
   "load": {
-   "median": 0.000386054627597332,
+   "median": 0.0011507848976179957,
    "rounds": [
-    0.0004020244814455509,
-    0.0003875694237649441,
-    0.000386054627597332,
-    0.0003833649680018425,
-    0.0003817947581410408
+    0.001142850611358881,
+    0.0010902470676228404,
+    0.0011507848976179957,
+    0.0011766240932047367,
+    0.0011594269890338182
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0007427199743688107,
+   "median": 0.0010534825269132853,
    "rounds": [
-    0.0007447092793881893,
-    0.0007425551302731037,
-    0.0007427199743688107,
-    0.0007429150864481926,
-    0.000741184689104557
+    0.0010518794879317284,
+    0.0010534825269132853,
+    0.0010462889913469553,
+    0.0010555965127423406,
+    0.0010652805212885141
    ],
    "calls": 20,
    "warmups": 3
@@ -259,15 +259,15 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "6.8.0-139-generic",
+   "release": "6.12.0-160000.36-default",
    "architecture": "x86_64",
    "processor": "x86_64",
    "cpus": 256,
    "libc": "glibc",
-   "runner": "github-self-hosted",
+   "runner": "local",
    "cpu": {
     "vendor": "AuthenticAMD",
-    "model": "AMD EPYC 7763 64-Core Processor",
+    "model": "AMD EPYC 7713 64-Core Processor",
     "features": [
      "sse4_2",
      "avx",
@@ -275,16 +275,16 @@
      "fma"
     ]
    },
-   "affinity": "48-55",
-   "load": 5.64
+   "affinity": "49-50,53-54,59-60,116-117,177-178,181-182,187-188,244-245",
+   "load": 2593.74
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
    "sbmlsim": "0.71.1",
    "sbmlsim-core": "0.73.0",
-   "libroadrunner": "2.12.0.dev790",
+   "libroadrunner": "2.12.0",
    "python-copasi": "4.49.312",
-   "amici": null,
+   "amici": "1.2.0",
    "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
@@ -298,16 +298,14 @@
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
-    "editable": true,
-    "commit": "f823319b7b9eb14f0a8aa85cbcc84d4e9606afcc",
-    "dirty": true
+    "editable": true
    }
   },
   "native_model": {
    "source_sha256": "c66ac3717a6d16ccc6a04e6ab60d42ba4bd3f57b9e1155f7e910f63e44ae6d3a",
-   "library_sha256": "f0f2ae2e917a9f325fe65c288b3607780c3ed7100df0d642a1c6917495990d2e",
-   "library_path": "/data/sbmlsim-compare/corpora/slot-6/cache/sbmlsim/c/1aa038598d7f933f84183cb0825024ae94e0108e208e70a0278b35557aa32f37.so",
-   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "library_sha256": "0b768aa9a8d0abf1b734bd419210575596a633ea741c80db51a860c1aeb9c7bc",
+   "library_path": "/home/biologie/koenigmx/.cache/sbmlsim/c/d59012b4dfbc0338c53a55d7e062f9f3f8a6c1722929c43db888f7f5f890f03c.so",
+   "compiler": "cc: cc (SUSE Linux) 15.3.0",
    "compiler_flags": [
     "-O3",
     "-march=native",
