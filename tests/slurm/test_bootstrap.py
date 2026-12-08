@@ -213,3 +213,23 @@ def test_a_host_which_has_the_wasi_sdk_installs_none(tmp_path: Path) -> None:
 def test_the_builds_see_the_wasi_sdk(tmp_path: Path) -> None:
     printed = _bootstrap(tmp_path).stdout
     assert "WASI_SDK_PATH" in printed
+
+
+def test_the_engines_of_every_checkout_are_recorded_with_its_channel(
+    tmp_path: Path,
+) -> None:
+    # `python -m sbmlsim_compare engines` records the engines of one
+    # environment and names the channel it belongs to, and a run has three
+    # environments: the corpora, which is the release lock, and one per
+    # benchmark channel
+    printed = _bootstrap(tmp_path).stdout
+    engines = next(
+        line for line in printed.splitlines() if "would run engines:" in line
+    )
+    for named in (
+        "corpora as release",
+        "benchmark-release as release",
+        "benchmark-develop as develop",
+    ):
+        assert named in engines, (named, engines)
+    assert str(tmp_path / "engines") in engines

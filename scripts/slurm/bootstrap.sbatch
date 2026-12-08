@@ -232,12 +232,24 @@ if would corpora "fetch $corpora into $SBMLSIM_COMPARE_CACHE"; then
     done_with corpora
 fi
 
-# 8. the exact versions of the run
-if would engines "python -m sbmlsim_compare engines into $RUN/engines.json"; then
-    (
-        cd "$RUN/checkout/corpora"
-        uv run --no-sync python -m sbmlsim_compare engines --out "$RUN/engines.json"
-    )
+# 8. the exact versions of the engines of every environment of the run. The
+#    command records one environment and names the channel it belongs to: the
+#    checkout of the corpora is the release lock, and every benchmark checkout
+#    is its own channel.
+channel_of() { case $1 in corpora) echo release ;; benchmark-*) echo "${1#benchmark-}" ;; esac; }
+recorded=""
+for name in "${checkouts[@]}"; do
+    recorded="$recorded, $name as $(channel_of "$name")"
+done
+if would engines "python -m sbmlsim_compare engines into $RUN/engines${recorded}"; then
+    for name in "${checkouts[@]}"; do
+        (
+            cd "$RUN/checkout/$name"
+            uv run --no-sync python -m sbmlsim_compare engines \
+                "$(channel_of "$name")" --out "$RUN/engines/$name.json" > /dev/null
+        )
+        step "the engines of $name are in $RUN/engines/$name.json"
+    done
     done_with engines
 fi
 
