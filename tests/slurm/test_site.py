@@ -109,3 +109,15 @@ def test_a_profile_which_is_a_path_is_resolved_as_it_is(tmp_path: Path) -> None:
     assert values["SITE_PARTITION_CORPORA"] == "batch"
     # the keys it does not set keep the defaults
     assert values["SITE_BENCHMARK_CPUS_PER_SLOT"] == "8"
+
+
+def test_a_key_of_the_environment_wins_over_the_profile() -> None:
+    # the profile describes the site, the environment is this submission
+    values = _values(_resolve("hu-hpc", SITE_BENCHMARK_SLOTS="4"))
+    assert values["SITE_BENCHMARK_SLOTS"] == "4"
+    assert values["SITE_NAME"] == "hu-hpc"
+
+
+def test_a_key_of_the_environment_wins_over_the_default() -> None:
+    values = _values(_resolve("", SITE_MAX_ARRAY_CONCURRENT="3"))
+    assert values["SITE_MAX_ARRAY_CONCURRENT"] == "3"

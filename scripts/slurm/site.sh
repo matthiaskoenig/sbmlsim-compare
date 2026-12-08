@@ -27,6 +27,14 @@ if [ ! -f "$_site_profile" ]; then
   exit 2
 fi
 
+# a key which the caller set in the environment is an override of this
+# submission and wins over both files: the defaults are the floor, the profile
+# describes the site, and the environment is what the operator asked for now
+_site_given=$(mktemp)
+while IFS= read -r _site_line; do
+    case $_site_line in SITE_*) printf '%s\n' "$_site_line" >> "$_site_given" ;; esac
+done < <(env)
+
 set -a
 # shellcheck source=sites/default.env
 . "$_site_default"
@@ -56,6 +64,12 @@ if [ "$_site_profile" != "$_site_default" ]; then
   set +a
 fi
 
+while IFS= read -r _site_line; do
+    _site_key=${_site_line%%=*}
+    export "$_site_key=${_site_line#*=}"
+done < "$_site_given"
+rm -f "$_site_given"
+
 # the run root is a template of the profile; `$USER` and `$HOME` are expanded
 # in it and nothing else is, so a profile cannot run a command through it
 # `${USER:-}` and not `$USER`: a batch job is started with the environment the
@@ -69,3 +83,4 @@ export SITE_RUN_ROOT
 
 unset _site_directory _site_default _site_name _site_profile
 unset _site_documented _site_keys _site_measurement _site_unknown
+unset _site_given _site_line _site_key
