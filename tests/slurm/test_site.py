@@ -149,7 +149,9 @@ def test_the_modules_of_a_site_are_loaded_where_it_is_resolved(tmp_path: Path) -
     # every script of the harness sources `site.sh`, so the modules of a site
     # are loaded there and not once per script
     profile = tmp_path / "with-modules.env"
-    profile.write_text("SITE_NAME=with-modules\nSITE_MODULES='gcc/14.2.0 cmake/4.4.4'\n")
+    profile.write_text(
+        "SITE_NAME=with-modules\nSITE_MODULES='gcc/14.2.0 cmake/4.4.4'\n"
+    )
     assert _loaded(str(profile), tmp_path) == [
         "load gcc/14.2.0",
         "load cmake/4.4.4",

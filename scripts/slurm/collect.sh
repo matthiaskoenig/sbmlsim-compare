@@ -58,20 +58,35 @@ step() { echo "== $(date -u +%FT%TZ) $*"; }
 
 cd "$CHECKOUT"
 
-# the units the plan expects against the ones which have measurements; the
-# first field of a line of the plan is the key of its unit, which is also the
-# name of its out
-expected=$(uv run --no-sync python -m sbmlsim_compare plan "$SCOPE" --format slurm | cut -f1)
+# The units the plan expects against the ones which have measurements. The
+# matrix carries per unit its key (the name of its out), its corpus and the
+# engines whose agreement is checked afterwards, which is the group of the unit
+# and not every engine it measured: `core` is measured in three groups of every
+# corpus and checked in one of them, so one check over everything at once would
+# compare it three times.
+units=$(uv run --no-sync python -m sbmlsim_compare plan "$SCOPE" --format github |
+    "$SITE_PYTHON" -c '
+import json
+import sys
+
+for row in json.load(sys.stdin):
+    key = "{corpus}-{name}".format(**row).replace(" ", "-")
+    if row.get("part"):
+        key = "{}-{}".format(key, row["part"])
+    print("\t".join((key, row["corpus"], row.get("checked", ""))))')
 
 missing=()
 measured=()
-for key in $expected; do
+checks=()
+while IFS=$'\t' read -r key corpus checked; do
+    [ -n "$key" ] || continue
     if [ -n "$(find "$RUN/measurements/$key" -name '*.json' -print -quit 2>/dev/null)" ]; then
         measured+=("$RUN/measurements/$key")
+        checks+=("$key"$'\t'"$corpus"$'\t'"$checked")
     else
         missing+=("$key")
     fi
-done
+done <<< "$units"
 
 if [ "${#missing[@]}" -gt 0 ]; then
     echo "collect.sh: ${#missing[@]} of the units of the scope $SCOPE have no" \
@@ -106,9 +121,21 @@ node=${SLURMD_NODENAME:-$(uname -n)}
 held="The run held the whole node"
 [ "${SITE_BENCHMARK_WHOLE_NODE:-0}" != 0 ] || held="The run shared the node"
 
-step "the measurements against the baselines"
-uv run --no-sync python -m sbmlsim_compare baseline "$RUN/measurements" --check --full ||
-    echo "collect.sh: the baselines differ; read the report before publishing." >&2
+step "every measured unit against the baselines"
+differences=()
+for check in "${checks[@]}"; do
+    IFS=$'\t' read -r key corpus checked <<< "$check"
+    [ -n "$checked" ] || continue
+    # word splitting of the engines of the group is intended
+    # shellcheck disable=SC2086
+    uv run --no-sync python -m sbmlsim_compare baseline "$RUN/measurements/$key" \
+        --check --full --corpus "$corpus" --engines $checked ||
+        differences+=("$key")
+done
+if [ "${#differences[@]}" -gt 0 ]; then
+    echo "collect.sh: ${#differences[@]} units differ from the baselines:" \
+        "${differences[*]}. Read the report before publishing." >&2
+fi
 
 step "the report of the run"
 uv run --no-sync python -m sbmlsim_compare report "$RUN/measurements" --out "$RUN/report.md"

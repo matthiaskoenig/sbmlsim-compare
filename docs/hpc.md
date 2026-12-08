@@ -73,7 +73,7 @@ The comparison stays sound because the engines take turns within a model: a load
 
 ## Collecting and publishing
 
-`collect.sh` lists the units the plan expects, compares them with the ones which have measurements and refuses to publish a run which is not complete, naming what is missing; `--allow-partial` publishes what there is. It checks the measurements against the baselines, writes the report, and publishes the corpora and every measured channel into a clone of the branch `results` in the run root, each with a note which names the site, the node and the slots which measured at the same time.
+`collect.sh` lists the units the plan expects, compares them with the ones which have measurements and refuses to publish a run which is not complete, naming what is missing; `--allow-partial` publishes what there is. It then checks every measured unit against the baselines with its own corpus and the engines of its own group, as a job of the workflow does and for the same reason (`core` is measured in three groups of every corpus and checked in one of them), writes the report, and publishes the corpora and every measured channel into a clone of the branch `results` in the run root, each with a note which names the site, the node and the slots which measured at the same time.
 
 It pushes nothing. The clone is read-only and the commit stays in the run root, so no credential of the published results is ever needed on a cluster: bring the run root back and push from a workstation, or pass `--push` where a credential is in place. A benchmark channel which did not finish is a job to submit again, and the corpora of the same run are published without it.
 

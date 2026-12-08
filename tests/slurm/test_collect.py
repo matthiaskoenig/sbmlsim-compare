@@ -200,3 +200,31 @@ def test_a_clone_which_is_there_already_is_not_cloned_again(tmp_path: Path) -> N
     assert done.returncode == 0, done.stdout + done.stderr
     assert _published(root)
     assert not any(line.startswith("git clone") for line in _commands(root))
+
+
+def test_every_unit_is_checked_against_the_baselines_with_its_own_engines(
+    tmp_path: Path,
+) -> None:
+    # the workflow checks a unit with `--corpus` and the engines of its own
+    # group (`matrix.checked`), never every engine of every corpus at once:
+    # `core` is measured in three groups per corpus and checked in one
+    root = _run_root(tmp_path, _every_key(), channels=[])
+    _collect(root)
+    checks = [line for line in _commands(root) if "sbmlsim_compare baseline" in line]
+    assert len(checks) == len(_every_key())
+    amici = next(line for line in checks if "biomodels-amici-1" in line)
+    assert "--corpus biomodels" in amici
+    assert "--engines amici" in amici
+    assert "--check" in amici
+    assert "--full" in amici
+    plain = next(
+        line for line in checks if "sbml-testsuite-core-roadrunner-copasi" in line
+    )
+    assert "--engines core roadrunner copasi" in plain
+
+
+def test_a_unit_which_is_missing_is_not_checked(tmp_path: Path) -> None:
+    root = _run_root(tmp_path, _every_key()[:1], channels=[])
+    _collect(root, "--allow-partial")
+    checks = [line for line in _commands(root) if "sbmlsim_compare baseline" in line]
+    assert len(checks) == 1
