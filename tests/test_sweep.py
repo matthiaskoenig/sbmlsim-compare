@@ -1,6 +1,5 @@
 """The sweep over the output times: a corpus per count, `simulate` alone."""
 
-import json
 from pathlib import Path
 
 import pytest
@@ -142,3 +141,95 @@ def test_a_corpus_of_the_sweep_carries_a_note_which_names_its_count() -> None:
     note = publish.SWEEP_NOTE.format(points=128)
     assert "128 output times" in note
     assert "timed simulation alone" in note
+
+
+def _point(model: str, engine: str, points: int, seconds: float) -> dict:
+    return {
+        "schema": m.SCHEMA_VERSION,
+        "corpus": {"name": benchmark.sweep_corpus(points), "version": "1"},
+        "model": {"id": model},
+        "engine": {"name": engine},
+        "path": "python",
+        "timings": {"simulate": {"median": seconds}},
+    }
+
+
+def test_the_sweep_reads_back_every_count_in_order() -> None:
+    from sbmlsim_compare import sweep
+
+    documents = [
+        _point("demo", "core", 1024, 0.4),
+        _point("repressilator", "roadrunner", 8, 0.2),
+        _point("repressilator", "core", 8, 0.1),
+        {
+            "schema": m.SCHEMA_VERSION,
+            "corpus": {"name": "benchmark"},
+            "model": {"id": "demo"},
+            "engine": {"name": "core"},
+            "path": "python",
+            "timings": {"simulate": {"median": 1.0}},
+        },
+    ]
+    found = sweep.points_of(documents)
+    # the benchmark itself is no part of the sweep
+    assert [(p.model, p.engine, p.points) for p in found] == [
+        ("repressilator", "core", 8),
+        ("repressilator", "roadrunner", 8),
+        ("demo", "core", 1024),
+    ]
+
+
+def test_a_count_without_a_measurement_is_a_gap_and_not_a_value() -> None:
+    """A failed count must be missing, never zero and never carried over."""
+    from sbmlsim_compare import sweep
+
+    failed = _point("demo", "core", 16, 0.0)
+    failed["timings"] = {"simulate": {"median": None}}
+    found = sweep.points_of(
+        [_point("demo", "core", 8, 0.1), failed, _point("demo", "core", 32, 0.3)]
+    )
+    assert [p.points for p in found] == [8, 32]
+
+
+def test_the_factor_of_a_line_is_its_largest_count_over_its_smallest() -> None:
+    from sbmlsim_compare import sweep
+
+    found = sweep.points_of(
+        [_point("demo", "core", 8, 0.1), _point("demo", "core", 1024, 0.4)]
+    )
+    assert sweep.scaling(found) == {("demo", "core"): pytest.approx(4.0)}
+
+
+def test_the_section_names_the_counts_and_the_factors() -> None:
+    from sbmlsim_compare import sweep
+
+    found = sweep.points_of(
+        [_point("demo", "core", 8, 0.1), _point("demo", "core", 1024, 0.4)]
+    )
+    text = sweep.markdown(found, "images/benchmarks/sweep.svg")
+    assert "8 and 1024 output times" in text
+    assert "128 times the output" in text
+    assert "| demo | 4.00 |" in text
+
+
+def test_the_section_says_so_when_no_run_measured_a_sweep() -> None:
+    from sbmlsim_compare import sweep
+
+    assert "no figure" in sweep.markdown([], "x.svg")
+
+
+def test_the_figure_of_a_sweep_is_drawn(tmp_path: Path) -> None:
+    from sbmlsim_compare import sweep
+
+    found = sweep.points_of(
+        [
+            _point(model, engine, points, 0.1 * points)
+            for model in ("repressilator", "demo")
+            for engine in ("core", "roadrunner")
+            for points in (8, 64, 1024)
+        ]
+    )
+    written = sweep.figure(found, tmp_path / "sweep.svg")
+    assert [p.name for p in written] == ["sweep.svg", "sweep.png"]
+    assert all(p.is_file() and p.stat().st_size > 0 for p in written)
+    assert "output times" in (tmp_path / "sweep.svg").read_text(encoding="utf-8")

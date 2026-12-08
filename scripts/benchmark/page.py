@@ -26,7 +26,7 @@ import json
 import shutil
 from pathlib import Path
 
-from sbmlsim_compare import benchmark, heads, overhead
+from sbmlsim_compare import benchmark, heads, overhead, sweep
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare import timings as tp
 
@@ -89,6 +89,11 @@ def write_page() -> None:
     found = overhead.pairs(release.native)
     overhead.write_page(found, PAGE)
     overhead.figures(found, FIGURES / "native.svg")
+    # the sweep over the output times, the engine benchmark at every count
+    points = sweep.points_of(release.engine)
+    if points:
+        sweep.figure(points, FIGURES / "sweep.svg")
+    sweep.write_page(points, PAGE, "images/benchmarks/sweep.svg")
     heads.write_run(
         heads.run_markdown(
             release,

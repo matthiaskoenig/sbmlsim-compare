@@ -155,6 +155,16 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="the figures of the native paths and the Python bindings, the times and the means",
     )
+    report.add_argument(
+        "--sweep-page",
+        type=Path,
+        help="regenerate the section of the sweep over the output times of the page of the benchmark",
+    )
+    report.add_argument(
+        "--sweep-figure",
+        type=Path,
+        help="the figure of the sweep over the output times, one panel per model",
+    )
 
     agreement = commands.add_parser(
         "agreement",
@@ -383,6 +393,19 @@ def _report(arguments: argparse.Namespace) -> int:
             overhead.write_page(found, arguments.native_page)
         if arguments.native_figure:
             overhead.figures(found, arguments.native_figure)
+    if arguments.sweep_page or arguments.sweep_figure:
+        from sbmlsim_compare import sweep as sweep_report
+
+        points = sweep_report.points_of(documents)
+        if arguments.sweep_figure:
+            sweep_report.figure(points, arguments.sweep_figure)
+        if arguments.sweep_page:
+            figure_path = (
+                "images/benchmarks/sweep.svg"
+                if arguments.sweep_figure is None
+                else f"images/benchmarks/{arguments.sweep_figure.name}"
+            )
+            sweep_report.write_page(points, arguments.sweep_page, figure_path)
     return 0
 
 

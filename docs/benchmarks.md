@@ -480,6 +480,12 @@ It measures `simulate` and nothing else. A load and a compilation do not depend 
 uv run --no-sync python -m sbmlsim_compare.benchmark --sweep --measurements results/benchmark
 ```
 
+<!-- the sweep over the output times, written by `report --sweep-page` -->
+
+No run with a sweep over the output times is published yet, so this section has no figure.
+
+<!-- the end of the sweep over the output times -->
+
 ## The width of the output grid
 
 The measurements of this section were made with sbmlsim 0.59 and its own engines, before the benchmark moved into this package; the command is the one which measures it now. It is a record of what a wider grid cost a **scan** then, not a current measurement: [the sweep over the output times](#the-sweep-over-the-output-times) is the current one, of the timed simulation of every engine and path, and the numbers below have not been measured again since sbmlsim 0.59.
