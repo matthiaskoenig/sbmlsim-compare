@@ -1,0 +1,122 @@
+"""The bootstrap of a run root on a cluster."""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+BOOTSTRAP = ROOT / "scripts/slurm/bootstrap.sbatch"
+RUNNER = ROOT / "scripts/benchmark/run.sh"
+sys.path.insert(0, str(ROOT / "src"))
+
+from sbmlsim_compare import plan  # noqa: E402
+
+#: the steps of the bootstrap, in the order the spec gives them
+STEPS = ("uv", "checkout", "sync", "builds", "corpora", "engines")
+
+
+def _bootstrap(
+    run_root: Path, *, dry_run: bool = True, **environment: str
+) -> subprocess.CompletedProcess[str]:
+    """Run the bootstrap, by default without doing anything."""
+    return subprocess.run(
+        ["bash", str(BOOTSTRAP)],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(run_root),
+            "USER": "someone",
+            "SBMLSIM_COMPARE_SITE": "default",
+            "RUN_ROOT": str(run_root),
+            "SOURCE": str(ROOT),
+            **({"BOOTSTRAP_DRY_RUN": "1"} if dry_run else {}),
+            **environment,
+        },
+    )
+
+
+def _steps(printed: str) -> list[str]:
+    """Get the steps a dry run says it would run, in order."""
+    return re.findall(r"^would run (\S+):", printed, re.MULTILINE)
+
+
+def test_a_dry_run_names_every_step_in_order(tmp_path: Path) -> None:
+    done = _bootstrap(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert _steps(done.stdout) == list(STEPS)
+
+
+def test_a_dry_run_writes_no_marker(tmp_path: Path) -> None:
+    done = _bootstrap(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert _steps(done.stdout), "a dry run says what it would do"
+    assert not list(tmp_path.rglob("markers/*"))
+
+
+def test_a_step_whose_marker_exists_is_skipped(tmp_path: Path) -> None:
+    markers = tmp_path / "markers"
+    markers.mkdir(parents=True)
+    (markers / "uv").touch()
+    (markers / "corpora").touch()
+    assert _steps(_bootstrap(tmp_path).stdout) == ["checkout", "sync", "builds", "engines"]
+
+
+def test_a_marker_is_written_only_after_its_step_succeeded(tmp_path: Path) -> None:
+    # every step but the first is replaced by a command which fails
+    done = _bootstrap(tmp_path, dry_run=False, BOOTSTRAP_FAIL_AT="checkout")
+    assert done.returncode != 0
+    assert (tmp_path / "markers/uv").exists()
+    assert not (tmp_path / "markers/checkout").exists()
+
+
+def test_the_run_root_holds_a_checkout_per_benchmark_channel(tmp_path: Path) -> None:
+    printed = _bootstrap(tmp_path).stdout
+    for expected in (
+        "checkout/corpora",
+        "checkout/benchmark-release",
+        "checkout/benchmark-develop",
+    ):
+        assert expected in printed
+
+
+def test_the_builds_warm_the_cache_of_every_channel(tmp_path: Path) -> None:
+    printed = _bootstrap(tmp_path).stdout
+    assert "BENCHMARK_BUILD_ONLY=1" in printed
+    for channel in ("release", "develop"):
+        assert f"BENCHMARK_ENGINES={channel}" in printed
+        assert f"cache/benchmark-{channel}" in printed
+
+
+def test_the_runner_can_stop_after_its_builds() -> None:
+    # the bootstrap compiles so the held node of the benchmark only measures
+    text = RUNNER.read_text()
+    assert "BENCHMARK_BUILD_ONLY" in text
+    build_only = text.index("${BENCHMARK_BUILD_ONLY")
+    assert build_only < text.index('wait_quiet "$out/conditions.json"')
+
+
+def test_the_fetch_names_every_corpus_of_the_plan(tmp_path: Path) -> None:
+    printed = _bootstrap(tmp_path).stdout
+    fetch = next(line for line in printed.splitlines() if "would run corpora:" in line)
+    for corpus in plan.CORPORA_ORDER:
+        assert corpus in fetch
+
+
+def test_the_source_of_the_run_is_recorded_with_its_commit(tmp_path: Path) -> None:
+    _bootstrap(tmp_path, dry_run=False, BOOTSTRAP_ONLY="checkout")
+    recorded = json.loads((tmp_path / "source.json").read_text())
+    assert re.fullmatch(r"[0-9a-f]{40}", recorded["commit"])
+    assert recorded["dirty"] in (True, False)
+    assert recorded["site"] == "default"
+
+
+def test_the_checkout_of_a_channel_is_a_copy_of_the_source(tmp_path: Path) -> None:
+    done = _bootstrap(tmp_path, dry_run=False, BOOTSTRAP_ONLY="checkout")
+    assert done.returncode == 0, done.stderr
+    for name in ("corpora", "benchmark-release", "benchmark-develop"):
+        assert (tmp_path / "checkout" / name / "pyproject.toml").is_file()
+        assert (tmp_path / "checkout" / name / "scripts/benchmark/run.sh").is_file()

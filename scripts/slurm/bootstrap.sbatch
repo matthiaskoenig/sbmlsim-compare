@@ -1,0 +1,185 @@
+#!/bin/bash
+#SBATCH --job-name=sbmlsim-compare-bootstrap
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --output=%x-%j.out
+# Prepare the run root of a complete run of sbmlsim-compare on a cluster.
+#
+# One job on one node which installs the tools, places a checkout per kind of
+# job, installs the environments, builds every native path and every
+# from-source engine the run will measure, downloads the corpora and records
+# the engines. Every step is skipped when its marker exists, so a bootstrap
+# which failed or was evicted resumes where it stopped.
+#
+# It compiles so that nothing else has to: the benchmark holds every CPU of a
+# node, and a compilation is not a measurement and has no business holding
+# them.
+#
+#   sbatch --partition=... scripts/slurm/bootstrap.sbatch
+#
+# By variables, which `submit.sh` sets:
+#
+#   RUN_ROOT   the root of the runs of the site, `$SITE_RUN_ROOT` without
+#   RUN        the root of this run, `$RUN_ROOT` without
+#   SOURCE     the checkout the harness was submitted from, this one without
+#   CHANNELS   the benchmark channels to warm, `release develop` without
+#   BOOTSTRAP_DRY_RUN   print the steps instead of running them
+#   BOOTSTRAP_ONLY      run only the named steps, e.g. `checkout`
+#   BOOTSTRAP_FAIL_AT   fail at the named step, for the tests of the harness
+
+set -euo pipefail
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=site.sh
+. "$here/site.sh" "${SBMLSIM_COMPARE_SITE:-}"
+
+: "${RUN_ROOT:=$SITE_RUN_ROOT}"
+: "${RUN:=$RUN_ROOT}"
+: "${SOURCE:=$(cd -- "$here/../.." && pwd)}"
+: "${CHANNELS:=release develop}"
+: "${PYTHON_VERSION:=3.14}"
+
+markers=$RUN/markers
+cache=$RUN_ROOT/cache
+tools=$RUN_ROOT/tools
+dry=${BOOTSTRAP_DRY_RUN:-0}
+
+step() { echo "== $(date -u +%FT%TZ) $*"; }
+
+# would <name> <what>: whether the step must run, and what it does; a dry run
+# prints it and runs nothing, a marker of an earlier run skips it
+would() {
+    local name=$1 what=$2
+    if [ -n "${BOOTSTRAP_ONLY:-}" ] && [[ " $BOOTSTRAP_ONLY " != *" $name "* ]]; then
+        return 1
+    fi
+    if [ -e "$markers/$name" ]; then
+        step "$name is done"
+        return 1
+    fi
+    if [ "$dry" != 0 ]; then
+        echo "would run $name: $what"
+        return 1
+    fi
+    step "$name: $what"
+    if [ "${BOOTSTRAP_FAIL_AT:-}" = "$name" ]; then
+        echo "bootstrap: failing at $name, as asked" >&2
+        return 2
+    fi
+    return 0
+}
+
+# done_with <name>: the marker of a step, written only after it succeeded, so a
+# step which failed half way runs again
+done_with() {
+    mkdir -p "$markers"
+    : > "$markers/$1"
+    step "$1 is done"
+}
+
+if [ "$dry" = 0 ]; then
+    mkdir -p "$RUN" "$cache" "$tools"
+    if [ -n "$SITE_MODULES" ]; then
+        # shellcheck disable=SC1091
+        . /etc/profile.d/modules.sh 2>/dev/null || true
+        for one in $SITE_MODULES; do module load "$one"; done
+    fi
+fi
+
+export UV_INSTALL_DIR=$tools
+export UV_CACHE_DIR=$cache/uv
+export UV_PYTHON_INSTALL_DIR=$tools/python
+export PATH=$tools:$PATH
+export SBMLSIM_COMPARE_CACHE=$cache/corpora
+
+# 1. uv and the pinned python, standalone and in the run root
+if would uv "install uv and python $PYTHON_VERSION into $tools"; then
+    curl -LsSf https://astral.sh/uv/install.sh | env INSTALLER_NO_MODIFY_PATH=1 sh
+    "$tools/uv" python install "$PYTHON_VERSION"
+    done_with uv
+fi
+
+# 2. a checkout per kind of job: `run.sh` rewrites `pyproject.toml`, `uv.lock`
+#    and `native/rust/Cargo.*` of the checkout it runs in, so the two channels
+#    and the array cannot share one. The commit of the source is recorded once.
+checkouts=(corpora)
+for channel in $CHANNELS; do checkouts+=("benchmark-$channel"); done
+if would checkout "rsync $SOURCE into $RUN/${checkouts[*]/#/checkout\/}"; then
+    for name in "${checkouts[@]}"; do
+        mkdir -p "$RUN/checkout/$name"
+        rsync -a --delete --exclude .git --exclude .venv --exclude target \
+            --exclude .superpowers --exclude results \
+            "$SOURCE/" "$RUN/checkout/$name/"
+    done
+    commit=$(git -C "$SOURCE" rev-parse HEAD)
+    dirty=false
+    [ -z "$(git -C "$SOURCE" status --porcelain)" ] || dirty=true
+    cat > "$RUN/source.json" <<JSON
+{
+  "commit": "$commit",
+  "dirty": $dirty,
+  "site": "$SITE_NAME",
+  "source": "$SOURCE",
+  "bootstrapped": "$(date -u +%FT%TZ)"
+}
+JSON
+    done_with checkout
+fi
+
+# 3. the environment of every checkout, from the lock, with the extras of the
+#    engine groups of the plan: `dev` brings copasi and opencor, amici its own
+if would sync "uv sync --locked --extra dev --extra amici in every checkout"; then
+    for name in "${checkouts[@]}"; do
+        (cd "$RUN/checkout/$name" && uv sync --locked --extra dev --extra amici)
+    done
+    done_with sync
+fi
+
+# 4. every native path and every from-source engine into the cache, so the
+#    node which measures only measures
+builds="cargo build --release and native/cpp/build_roadrunner.sh"
+for channel in $CHANNELS; do
+    builds="$builds, BENCHMARK_BUILD_ONLY=1 BENCHMARK_ENGINES=$channel run.sh into $cache/benchmark-$channel"
+done
+if would builds "$builds"; then
+    (cd "$RUN/checkout/corpora/native/rust" && cargo build --release)
+    (cd "$RUN/checkout/corpora" && native/cpp/build_roadrunner.sh)
+    for channel in $CHANNELS; do
+        (
+            cd "$RUN/checkout/benchmark-$channel"
+            BENCHMARK_BUILD_ONLY=1 \
+            BENCHMARK_ENGINES="$channel" \
+            BENCHMARK_CACHE="$cache/benchmark-$channel" \
+                scripts/benchmark/run.sh "$RUN/builds/benchmark-$channel"
+        )
+    done
+    done_with builds
+fi
+
+# 5. the corpora, into the cache every job shares; `complex-models` is
+#    committed in the repository, so fetching it validates its models
+# the corpora of the run are the corpora of its units; `corpus-matrix.py` is
+# the one program which prints the plan without an installed environment,
+# which there is none of before the step `sync`
+corpora=$(python3 "$SOURCE/scripts/benchmark/runner/corpus-matrix.py" full |
+    python3 -c 'import json, sys; print(" ".join(dict.fromkeys(row["corpus"] for row in json.load(sys.stdin))))')
+if would corpora "fetch $corpora into $SBMLSIM_COMPARE_CACHE"; then
+    (
+        cd "$RUN/checkout/corpora"
+        # word splitting of the corpora is intended
+        # shellcheck disable=SC2086
+        uv run --no-sync python -m sbmlsim_compare fetch $corpora
+    )
+    done_with corpora
+fi
+
+# 6. the exact versions of the run
+if would engines "python -m sbmlsim_compare engines into $RUN/engines.json"; then
+    (
+        cd "$RUN/checkout/corpora"
+        uv run --no-sync python -m sbmlsim_compare engines --out "$RUN/engines.json"
+    )
+    done_with engines
+fi
+
+step "the run root $RUN is ready"
