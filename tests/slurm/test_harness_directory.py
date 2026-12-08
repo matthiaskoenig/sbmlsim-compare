@@ -1,0 +1,53 @@
+"""Every job script finds the harness when slurm has copied it away."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SLURM = ROOT / "scripts/slurm"
+JOBS = ("bootstrap.sbatch", "corpora.sbatch", "benchmark.sbatch", "fixtures.sbatch")
+
+
+def _as_slurm_would(job: str, tmp_path: Path, **environment: str) -> str:
+    """Run a job script from a copy of it, as slurm runs a batch script.
+
+    Slurm copies the script into the spool directory of the job and runs that
+    copy, so `BASH_SOURCE` of a job names a file with nothing beside it.
+    """
+    spool = tmp_path / "spool"
+    spool.mkdir(parents=True)
+    shutil.copy(SLURM / job, spool / "slurm_script")
+    done = subprocess.run(
+        ["bash", str(spool / "slurm_script")],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(tmp_path),
+            "USER": "someone",
+            "SBMLSIM_COMPARE_SITE": "default",
+            "RUN": str(tmp_path / "run"),
+            "RUN_ROOT": str(tmp_path / "run"),
+            "SOURCE": str(ROOT),
+            # the scripts must find the harness, not do the work of a run
+            "BOOTSTRAP_DRY_RUN": "1",
+            **environment,
+        },
+    )
+    return done.stdout + done.stderr
+
+
+def test_a_job_finds_the_harness_through_its_environment(tmp_path: Path) -> None:
+    for job in JOBS:
+        printed = _as_slurm_would(job, tmp_path / job, HARNESS=str(SLURM))
+        assert "the harness is not at" not in printed, job
+        assert "site.sh: No such file" not in printed, job
+
+
+def test_a_job_without_the_harness_says_so(tmp_path: Path) -> None:
+    for job in JOBS:
+        printed = _as_slurm_would(job, tmp_path / job)
+        assert "the harness is not at" in printed, job
+        assert "HARNESS" in printed, job

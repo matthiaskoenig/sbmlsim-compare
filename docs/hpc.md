@@ -90,3 +90,5 @@ It pushes nothing. The clone is read-only and the commit stays in the run root, 
 | `collect.sh` | the coverage, the baselines, the report and the publishing |
 | `collect.sbatch` | the collection as a job, so it waits for the others |
 | `submit.sh` | the one command which submits a run |
+
+Slurm copies a batch script into the spool directory of its job and runs that copy, so a job script cannot find the harness beside itself: `submit.sh` exports `HARNESS`, the directory of `scripts/slurm`, and a job which is started without it says so. That is also how a job started by hand finds the harness: `HARNESS=... sbatch scripts/slurm/corpora.sbatch`.

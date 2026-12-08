@@ -124,6 +124,7 @@ common=(--parsable)
 # carries a separator of its own goes into the run root, where `plan.tsv` and
 # `source.json` already are, and the jobs read it from there
 environment=(
+    "HARNESS=$here"
     "RUN=$run"
     "RUN_ROOT=$run_root"
     "SOURCE=$source_checkout"
