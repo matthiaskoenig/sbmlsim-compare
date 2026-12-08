@@ -1,0 +1,191 @@
+"""The one command which submits a complete run."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SUBMIT = ROOT / "scripts/slurm/submit.sh"
+sys.path.insert(0, str(ROOT / "src"))
+
+from sbmlsim_compare import plan  # noqa: E402
+
+
+def _submit(*arguments: str, **environment: str) -> list[str]:
+    """Submit a run without submitting anything, and get the command lines."""
+    done = subprocess.run(
+        ["bash", str(SUBMIT), *arguments, "--dry-run"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(ROOT),
+            "USER": "someone",
+            **environment,
+        },
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return [line for line in done.stdout.splitlines() if line.startswith("sbatch ")]
+
+
+def _run_of(line: str) -> Path:
+    """Get the run root a command line exports."""
+    exported = line.split("--export=", 1)[1]
+    return Path(
+        next(
+            one.removeprefix("RUN=")
+            for one in exported.split(",")
+            if one.startswith("RUN=")
+        )
+    )
+
+
+def test_the_dry_run_prints_the_jobs_in_order_with_their_dependencies(
+    tmp_path: Path,
+) -> None:
+    lines = _submit("--site", "hu-hpc", "--scope", "full", "--run-root", str(tmp_path))
+    assert len(lines) == 4
+    assert "bootstrap.sbatch" in lines[0]
+    assert "--dependency" not in lines[0]
+    assert "corpora.sbatch" in lines[1]
+    assert "--array=1-22%22" in lines[1]
+    assert "--dependency=afterok:" in lines[1]
+    assert "benchmark.sbatch" in lines[2]
+    assert "--dependency=afterok:" in lines[2]
+    assert "collect" in lines[3]
+    assert "--dependency=afterany:" in lines[3]
+
+
+def test_the_benchmark_holds_a_whole_node_without_exclusive(tmp_path: Path) -> None:
+    lines = _submit("--site", "hu-hpc", "--run-root", str(tmp_path))
+    benchmark = next(line for line in lines if "benchmark.sbatch" in line)
+    assert "--cpus-per-task=256" in benchmark
+    assert "--mem=1000G" in benchmark
+    assert "--exclusive" not in benchmark
+
+
+def test_a_site_which_permits_exclusive_asks_for_it(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site", "hu-hpc", "--run-root", str(tmp_path), SITE_BENCHMARK_EXCLUSIVE="1"
+    )
+    assert "--exclusive" in next(line for line in lines if "benchmark.sbatch" in line)
+
+
+def test_the_partition_and_the_time_come_from_the_site_and_the_plan(
+    tmp_path: Path,
+) -> None:
+    lines = _submit("--site", "hu-hpc", "--scope", "full", "--run-root", str(tmp_path))
+    array = next(line for line in lines if "corpora.sbatch" in line)
+    assert "--partition=standard" in array
+    assert "--cpus-per-task=16" in array
+    assert "--mem=64G" in array
+    # the largest hours hint of the units of the array, the 6 of amici
+    assert "--time=06:00:00" in array
+
+
+def test_the_hours_of_a_site_are_scaled(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site", "hu-hpc", "--run-root", str(tmp_path), SITE_HOURS_SCALE="2"
+    )
+    assert "--time=12:00:00" in next(line for line in lines if "corpora.sbatch" in line)
+
+
+def test_a_scope_without_units_submits_no_array(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site", "hu-hpc", "--scope", "native-fixtures", "--run-root", str(tmp_path)
+    )
+    assert not any("corpora.sbatch" in line for line in lines)
+    assert any("fixtures.sbatch" in line for line in lines)
+
+
+def test_a_scope_with_units_submits_no_fixtures(tmp_path: Path) -> None:
+    lines = _submit("--site", "hu-hpc", "--scope", "full", "--run-root", str(tmp_path))
+    assert not any("fixtures.sbatch" in line for line in lines)
+
+
+def test_only_submits_one_job(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site", "hu-hpc", "--only", "benchmark", "--run-root", str(tmp_path)
+    )
+    assert len(lines) == 1
+    assert "benchmark.sbatch" in lines[0]
+    assert "--dependency" not in lines[0]
+
+
+def test_the_channels_of_the_run_reach_the_benchmark(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site",
+        "hu-hpc",
+        "--only",
+        "benchmark",
+        "--channels",
+        "release",
+        "--run-root",
+        str(tmp_path),
+    )
+    # `sbatch --export` separates with commas, so they are written into the run
+    assert (_run_of(lines[0]) / "channels.txt").read_text() == "release\n"
+
+
+def test_both_channels_are_the_default_of_a_run(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site", "hu-hpc", "--only", "benchmark", "--run-root", str(tmp_path)
+    )
+    assert (_run_of(lines[0]) / "channels.txt").read_text() == "release develop\n"
+
+
+def test_the_plan_file_is_written_before_the_array_is_submitted(
+    tmp_path: Path,
+) -> None:
+    lines = _submit("--site", "hu-hpc", "--scope", "full", "--run-root", str(tmp_path))
+    run = _run_of(next(line for line in lines if "corpora.sbatch" in line))
+    written = run / "plan.tsv"
+    assert written.read_text() == "\n".join(plan.slurm_lines(plan.plan("full"))) + "\n"
+
+
+def test_the_shards_of_the_command_line_reach_the_plan(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site",
+        "hu-hpc",
+        "--scope",
+        "full",
+        "--shards",
+        "biomodels:amici=2",
+        "--run-root",
+        str(tmp_path),
+    )
+    assert "--array=1-16%22" in next(line for line in lines if "corpora.sbatch" in line)
+
+
+def test_an_unknown_scope_is_refused(tmp_path: Path) -> None:
+    done = subprocess.run(
+        ["bash", str(SUBMIT), "--site", "hu-hpc", "--scope", "nosuch", "--dry-run"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(ROOT), "USER": "someone"},
+    )
+    assert done.returncode != 0
+    assert "nosuch" in done.stdout + done.stderr
+
+
+def test_the_run_root_of_a_run_is_named_after_its_scope(tmp_path: Path) -> None:
+    lines = _submit("--site", "hu-hpc", "--scope", "full", "--run-root", str(tmp_path))
+    run = _run_of(next(line for line in lines if "corpora.sbatch" in line))
+    assert run.parent == tmp_path
+    assert run.name.endswith("-full")
+
+
+def test_every_job_of_a_site_gets_its_extra_flags(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site",
+        "hu-hpc",
+        "--run-root",
+        str(tmp_path),
+        SITE_SBATCH_EXTRA="--qos=low",
+        SITE_ACCOUNT="an-account",
+    )
+    for line in lines:
+        assert "--qos=low" in line
+        assert "--account=an-account" in line

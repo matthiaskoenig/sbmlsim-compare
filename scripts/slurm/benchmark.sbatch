@@ -33,7 +33,8 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 : "${RUN:?RUN is the root of the run}"
 : "${RUN_ROOT:=$RUN}"
-: "${CHANNELS:=release develop}"
+# the channels of the run, which the submission wrote into the run root
+: "${CHANNELS:=$(cat "$RUN/channels.txt" 2>/dev/null || echo "release develop")}"
 
 export UV_CACHE_DIR=$RUN_ROOT/cache/uv
 export UV_PYTHON_INSTALL_DIR=$RUN_ROOT/tools/python

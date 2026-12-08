@@ -87,7 +87,8 @@ step "${#measured[@]} measured units and ${#missing[@]} missing"
 
 # the channels of the benchmark which were measured
 channels=()
-for channel in ${CHANNELS:-release develop}; do
+channels_of_the_run=${CHANNELS:-$(cat "$RUN/channels.txt" 2>/dev/null || echo "release develop")}
+for channel in $channels_of_the_run; do
     if [ -n "$(find "$RUN/benchmark-$channel" -name '*.json' -print -quit 2>/dev/null)" ]; then
         channels+=("$channel")
     fi
