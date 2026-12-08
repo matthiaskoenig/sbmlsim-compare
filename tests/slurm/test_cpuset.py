@@ -117,3 +117,13 @@ def test_the_command_line_prints_one_set_per_line() -> None:
     assert len(lines) == 2
     assert lines[0] == "0,1,2,3,4,5,6,7"
     assert len(lines[1].split(",")) == 8
+
+
+def test_given_sets_are_checked_for_their_count_size_and_overlap() -> None:
+    assert cpuset.check_sets(("0-7", "64-71"), slots=2, cpus_per_slot=8) == ()
+    assert cpuset.check_sets(("0-7",), slots=2, cpus_per_slot=8)
+    assert cpuset.check_sets(("0-7", "0-7"), slots=2, cpus_per_slot=8)
+    assert cpuset.check_sets(("0-3", "64-71"), slots=2, cpus_per_slot=8)
+    # the problems name the CPUs they are about, so a profile can be fixed
+    problems = cpuset.check_sets(("0-7", "4-11"), slots=2, cpus_per_slot=8)
+    assert any("4" in problem for problem in problems)

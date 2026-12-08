@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -212,6 +213,50 @@ def slots(
     ]
 
 
+def check_sets(
+    sets: Sequence[str], *, slots: int, cpus_per_slot: int
+) -> tuple[str, ...]:
+    """Check the CPU sets a site states by hand.
+
+    They are used as they are, so they get the guarantees `slots` gives the
+    derived ones: one set per slot, every set of the stated size, and no CPU in
+    two of them, since two slots on one CPU contend and every timing of the run
+    would be wrong without a warning.
+
+    Args:
+        sets: the CPU sets, each a list such as `0-7` or `0,2,4`.
+        slots: the slots of the node, one measurement each.
+        cpus_per_slot: the CPUs one measurement pins to.
+
+    Returns:
+        One sentence per problem, empty for sets which may be used.
+    """
+    problems: list[str] = []
+    if len(sets) != slots:
+        problems.append(f"{len(sets)} sets for {slots} slots")
+    seen: dict[int, int] = {}
+    for index, text in enumerate(sets):
+        try:
+            cpus = parse_list(text)
+        except ValueError as error:
+            problems.append(f"the set {index + 1} is no list of CPUs: {error}")
+            continue
+        if len(cpus) != cpus_per_slot:
+            problems.append(
+                f"the set {index + 1} ({text}) has {len(cpus)} CPUs,"
+                f" not the {cpus_per_slot} of a slot"
+            )
+        for cpu in cpus:
+            if cpu in seen:
+                problems.append(
+                    f"the CPU {cpu} is in the sets {seen[cpu] + 1} and {index + 1},"
+                    " so the two slots would contend on it"
+                )
+            else:
+                seen[cpu] = index
+    return tuple(problems)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Print the CPU set of every slot, one per line."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -226,7 +271,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=Path,
         help="a recorded topology; the sysfs of the machine without",
     )
+    parser.add_argument(
+        "--check",
+        help="check these CPU sets, as `0-7;64-71`, instead of deriving them",
+    )
     arguments = parser.parse_args(argv)
+    if arguments.check is not None:
+        problems = check_sets(
+            [text for text in arguments.check.split(";") if text],
+            slots=arguments.slots,
+            cpus_per_slot=arguments.cpus_per_slot,
+        )
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        return 2 if problems else 0
     topology = (
         Topology.from_dict(json.loads(arguments.topology.read_text()))
         if arguments.topology
@@ -237,12 +295,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         if arguments.allowed
         else tuple(sorted(os.sched_getaffinity(0)))
     )
-    for one in slots(
-        allowed,
-        slots=arguments.slots,
-        cpus_per_slot=arguments.cpus_per_slot,
-        topology=topology,
-    ):
+    try:
+        chosen = slots(
+            allowed,
+            slots=arguments.slots,
+            cpus_per_slot=arguments.cpus_per_slot,
+            topology=topology,
+        )
+    except ValueError as error:
+        print(f"cpuset.py: {error}", file=sys.stderr)
+        return 2
+    for one in chosen:
         print(format_list(one))
     return 0
 

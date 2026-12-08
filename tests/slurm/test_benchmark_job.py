@@ -147,6 +147,34 @@ def test_a_channel_without_a_checkout_is_refused(tmp_path: Path) -> None:
     assert "benchmark-develop" in done.stderr
 
 
-def test_a_channel_is_attempted_again_when_it_fails() -> None:
-    # as a unit of the array, see `with_attempts` of site.sh
-    assert "with_attempts" in (ROOT / "scripts/slurm/benchmark.sbatch").read_text()
+def test_cpu_sets_of_a_site_which_overlap_are_refused(tmp_path: Path) -> None:
+    # two slots on one set of CPUs contend on one cache, and every timing of
+    # the run would be wrong with no warning
+    done = _job(
+        _run_root(tmp_path, ("release", "develop")), SITE_BENCHMARK_CPU_SETS="0-7;0-7"
+    )
+    assert done.returncode != 0
+    assert "SITE_BENCHMARK_CPU_SETS" in done.stdout + done.stderr
+
+
+def test_cpu_sets_of_the_wrong_count_are_refused(tmp_path: Path) -> None:
+    done = _job(
+        _run_root(tmp_path, ("release", "develop")), SITE_BENCHMARK_CPU_SETS="0-7"
+    )
+    assert done.returncode != 0
+    assert "SITE_BENCHMARK_CPU_SETS" in done.stdout + done.stderr
+
+
+def test_cpu_sets_of_the_wrong_size_are_refused(tmp_path: Path) -> None:
+    done = _job(
+        _run_root(tmp_path, ("release", "develop")), SITE_BENCHMARK_CPU_SETS="0-3;64-71"
+    )
+    assert done.returncode != 0
+    assert "SITE_BENCHMARK_CPU_SETS" in done.stdout + done.stderr
+
+
+def test_a_channel_is_measured_once_and_not_attempted_again(tmp_path: Path) -> None:
+    # a second attempt resolves the engines again and runs beside no sibling,
+    # so it would measure something else than the note of the run says
+    text = (ROOT / "scripts/slurm/benchmark.sbatch").read_text()
+    assert "with_attempts" not in text

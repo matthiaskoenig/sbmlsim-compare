@@ -29,6 +29,22 @@ def _submit(*arguments: str, **environment: str) -> list[str]:
     return [line for line in done.stdout.splitlines() if line.startswith("sbatch ")]
 
 
+def _tried(*arguments: str, **environment: str) -> subprocess.CompletedProcess[str]:
+    """Submit a run and keep the exit code, for a submission which is refused."""
+    return subprocess.run(
+        ["bash", str(SUBMIT), *arguments],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(ROOT),
+            "USER": "someone",
+            **environment,
+        },
+    )
+
+
 def _run_of(line: str) -> Path:
     """Get the run root a command line exports."""
     exported = line.split("--export=", 1)[1]
@@ -313,3 +329,36 @@ def test_a_run_which_is_not_resumed_measures_every_unit(tmp_path: Path) -> None:
         str(tmp_path),
     )
     assert "RESUME" not in lines[0]
+
+
+def test_a_scope_without_a_benchmark_submits_no_benchmark(tmp_path: Path) -> None:
+    # the release fixtures are two models on one node; a whole node for twelve
+    # hours is not what an operator who asks for them wants
+    lines = _submit("--scope", "native-fixtures")
+    assert not [line for line in lines if "benchmark.sbatch" in line]
+    assert [line for line in lines if "fixtures.sbatch" in line]
+
+
+def test_the_channels_of_a_run_may_be_none(tmp_path: Path) -> None:
+    lines = _submit("--channels")
+    assert not [line for line in lines if "benchmark.sbatch" in line]
+
+
+def test_the_cpus_of_a_unit_are_the_ones_of_its_plan(tmp_path: Path) -> None:
+    # the plan states the CPUs and the memory of a unit; a site replaces them
+    lines = _submit(SITE_CPUS_PER_UNIT="", SITE_MEMORY_PER_UNIT="")
+    array = next(line for line in lines if "corpora.sbatch" in line)
+    assert f"--cpus-per-task={plan.CPUS}" in array
+    assert f"--mem={plan.MEMORY_GB}G" in array
+
+
+def test_a_scale_of_the_hours_which_is_no_number_is_refused(tmp_path: Path) -> None:
+    done = _tried("--dry-run", SITE_HOURS_SCALE="1.5")
+    assert done.returncode != 0
+    assert "SITE_HOURS_SCALE" in done.stdout + done.stderr
+
+
+def test_a_flag_without_its_value_names_itself(tmp_path: Path) -> None:
+    done = _tried("--scope")
+    assert done.returncode != 0
+    assert "--scope" in done.stdout + done.stderr

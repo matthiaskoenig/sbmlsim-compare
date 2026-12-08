@@ -20,6 +20,9 @@ case $_site_name in
   *) _site_profile=$_site_directory/sites/$_site_name.env ;;
 esac
 
+_site_given=
+_site_leave() { [ -z "$_site_given" ] || rm -f "$_site_given"; }
+
 if [ ! -f "$_site_profile" ]; then
   echo "site.sh: $_site_name is no site: $_site_profile is no file." >&2
   echo "site.sh: the sites of this checkout are" \
@@ -41,27 +44,49 @@ set -a
 set +a
 
 if [ "$_site_profile" != "$_site_default" ]; then
-  _site_documented=$(grep -oE '^SITE_[A-Z0-9_]+' "$_site_default" | sort -u)
-  _site_keys=$(grep -oE '^SITE_[A-Z0-9_]+' "$_site_profile" | sort -u)
+  # every form `set -a` sets a key in: flush left, indented and exported, so a
+  # typo is checked whichever way the profile writes it
+  _site_documented=$(grep -oE '^[[:space:]]*(export[[:space:]]+)?SITE_[A-Z0-9_]+' \
+    "$_site_default" | grep -oE 'SITE_[A-Z0-9_]+' | sort -u)
+  _site_keys=$(grep -oE '^[[:space:]]*(export[[:space:]]+)?SITE_[A-Z0-9_]+' \
+    "$_site_profile" | grep -oE 'SITE_[A-Z0-9_]+' | sort -u)
   _site_measurement=$(echo "$_site_keys" | grep -E '^SITE_(WORKERS|TIMEOUT)$' || true)
   if [ -n "$_site_measurement" ]; then
     echo "site.sh: $_site_profile sets $(echo "$_site_measurement" | tr '\n' ' ')," \
       "which no profile may: the workers of a measurement and the seconds a" \
       "model may take belong to sbmlsim_compare.plan, so a timing of one site" \
       "is comparable with a timing of another." >&2
+    _site_leave
     exit 2
   fi
   _site_unknown=$(comm -23 <(echo "$_site_keys") <(echo "$_site_documented"))
   if [ -n "$_site_unknown" ]; then
     echo "site.sh: $_site_profile sets $(echo "$_site_unknown" | tr '\n' ' ')," \
-      "which sites/default.env does not document; a key of a profile must be" \
-      "one of its keys, so a misspelled one is not silently ignored." >&2
+      "which is no key of a site: sites/default.env does not document it, and" \
+      "a misspelled key would silently keep the default." >&2
+    rm -f "$_site_given"
     exit 2
   fi
   set -a
   # shellcheck disable=SC1090
   . "$_site_profile"
   set +a
+fi
+
+# A key of the environment is an override of this submission, and is checked
+# the same way: a typo there would keep the default just as silently. The
+# defaults are read from the file and not from the environment, which already
+# carries them when a job inherits the environment of a submission.
+_site_documented=$(grep -oE '^[[:space:]]*(export[[:space:]]+)?SITE_[A-Z0-9_]+' \
+  "$_site_default" | grep -oE 'SITE_[A-Z0-9_]+' | sort -u)
+_site_given_keys=$(sed -n 's/^\(SITE_[A-Z0-9_]*\)=.*/\1/p' "$_site_given" | sort -u)
+_site_unknown=$(comm -23 <(echo "$_site_given_keys") <(echo "$_site_documented"))
+if [ -n "$_site_unknown" ]; then
+  echo "site.sh: the environment sets $(echo "$_site_unknown" | tr '\n' ' ')," \
+    "which is no key of a site: sites/default.env does not document it, and" \
+    "a misspelled key would silently keep the default." >&2
+  rm -f "$_site_given"
+  exit 2
 fi
 
 while IFS= read -r _site_line; do

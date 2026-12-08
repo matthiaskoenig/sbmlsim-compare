@@ -419,6 +419,10 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     assert "--models repressilator" in fixtures["run"]
     assert "--models midazolam_repeated" in fixtures["run"]
     assert "--paths python rust cpp --engines core roadrunner" in fixtures["run"]
+    # the python path measures every engine of the environment, and the fixture
+    # set is the four official comparisons (`tests/native/test_check.py`), so
+    # the step keeps the engines it checked and nothing else
+    assert "FIXTURE_ENGINES" in fixtures["run"]
     assert (
         steps["Upload the checked native fixtures"]["with"]["name"]
         == "native-release-fixtures"

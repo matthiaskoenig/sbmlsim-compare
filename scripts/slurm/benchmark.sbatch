@@ -87,15 +87,30 @@ done
 # the CPU sets: the ones the site states by hand, else those of the topology of
 # the node, one NUMA node and one socket per slot
 if [ -n "${SITE_BENCHMARK_CPU_SETS:-}" ]; then
+    # the sets of the site get the guarantees the derived ones have: one per
+    # slot, of the size of a slot, and no CPU in two of them
+    "$SITE_PYTHON" "$here/cpuset.py" --check "$SITE_BENCHMARK_CPU_SETS" \
+        --slots "$slots" --cpus-per-slot "${SITE_BENCHMARK_CPUS_PER_SLOT:-8}" || {
+        echo "benchmark.sbatch: SITE_BENCHMARK_CPU_SETS of the site" \
+            "${SITE_NAME:-default} is $SITE_BENCHMARK_CPU_SETS, which the slots" \
+            "of this node cannot be: the measurements would contend." >&2
+        exit 2
+    }
     IFS=';' read -r -a sets <<< "$SITE_BENCHMARK_CPU_SETS"
 else
-    mapfile -t sets < <(
-        "$SITE_PYTHON" "$here/cpuset.py" \
-            --slots "$slots" \
-            --cpus-per-slot "${SITE_BENCHMARK_CPUS_PER_SLOT:-8}" \
-            ${BENCHMARK_ALLOWED:+--allowed "$BENCHMARK_ALLOWED"} \
-            ${BENCHMARK_TOPOLOGY:+--topology "$BENCHMARK_TOPOLOGY"}
-    )
+    # the exit code of the derivation, which a process substitution would drop
+    derived=$RUN/benchmark-cpu-sets.txt
+    "$SITE_PYTHON" "$here/cpuset.py" \
+        --slots "$slots" \
+        --cpus-per-slot "${SITE_BENCHMARK_CPUS_PER_SLOT:-8}" \
+        ${BENCHMARK_ALLOWED:+--allowed "$BENCHMARK_ALLOWED"} \
+        ${BENCHMARK_TOPOLOGY:+--topology "$BENCHMARK_TOPOLOGY"} > "$derived" || {
+        echo "benchmark.sbatch: the CPU sets of the slots cannot be derived" \
+            "from the topology of this node; SITE_BENCHMARK_CPU_SETS states" \
+            "them by hand." >&2
+        exit 2
+    }
+    mapfile -t sets < "$derived"
 fi
 if [ "${#sets[@]}" -lt "${#channels[@]}" ]; then
     echo "benchmark.sbatch: ${#sets[@]} CPU sets for ${#channels[@]} channels." >&2
@@ -130,7 +145,12 @@ print(len(parse_list(sys.argv[2])))' "$here" "$cpus")
             export BENCHMARK_MAX_LOAD="$SITE_BENCHMARK_MAX_LOAD"
         [ -z "${SITE_BENCHMARK_TIMEOUT:-}" ] ||
             export BENCHMARK_TIMEOUT="$SITE_BENCHMARK_TIMEOUT"
-        with_attempts "the channel $channel" scripts/benchmark/run.sh "$out"
+        # measured once and never attempted again: a second attempt resolves
+        # the engines of its channel again and runs beside no sibling, so it
+        # would measure something other than the note of the run says. A
+        # channel which failed is a job to submit again, with `--only
+        # benchmark`, which measures both channels as this one did.
+        scripts/benchmark/run.sh "$out"
     ) > "$RUN/benchmark-$channel.log" 2>&1 &
     pids+=("$!")
 done

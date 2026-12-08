@@ -38,11 +38,11 @@ run_root=
 
 while [ $# -gt 0 ]; do
     case $1 in
-        --site) site=$2; shift ;;
-        --scope) scope=$2; shift ;;
-        --run-root) run_root=$2; shift ;;
-        --run) join=$2; shift ;;
-        --only) only=$2; shift ;;
+        --site) site=${2:?--site takes the name of a site} ; shift ;;
+        --scope) scope=${2:?--scope takes the name of a scope} ; shift ;;
+        --run-root) run_root=${2:?--run-root takes a directory} ; shift ;;
+        --run) join=${2:?--run takes the root of a run} ; shift ;;
+        --only) only=${2:?--only takes the name of a job} ; shift ;;
         --resume) resume=1 ;;
         --dry-run) dry=1 ;;
         --channels)
@@ -96,6 +96,10 @@ except ValueError as error:
     raise SystemExit(f"submit.sh: {error}")
 if what == "hours":
     print(max((unit.hours for unit in units), default=1))
+elif what == "cpus":
+    print(max((unit.cpus for unit in units), default=module.CPUS))
+elif what == "memory":
+    print(max((unit.memory_gb for unit in units), default=module.MEMORY_GB))
 else:
     print("\n".join(module.slurm_lines(units)))
 PLAN
@@ -104,7 +108,22 @@ PLAN
 lines=$(of_the_run lines "${shards[@]+${shards[@]}}")
 units=0
 [ -z "$lines" ] || units=$(printf '%s\n' "$lines" | wc -l)
-hours=$(( $(of_the_run hours "${shards[@]+${shards[@]}}") * ${SITE_HOURS_SCALE:-1} ))
+scale=${SITE_HOURS_SCALE:-1}
+case $scale in
+    *[!0-9]* | "")
+        echo "submit.sh: SITE_HOURS_SCALE is $scale, which is no whole number;" \
+            "the hours of a unit are multiplied by it." >&2
+        exit 2
+        ;;
+esac
+[ "$scale" -gt 0 ] || {
+    echo "submit.sh: SITE_HOURS_SCALE is 0; a unit would get no time." >&2
+    exit 2
+}
+hours=$(( $(of_the_run hours "${shards[@]+${shards[@]}}") * scale ))
+# the CPUs and the memory of a unit, which the plan states and a site replaces
+cpus=${SITE_CPUS_PER_UNIT:-$(of_the_run cpus)}
+memory=${SITE_MEMORY_PER_UNIT:-$(of_the_run memory)}
 
 mkdir -p "$run"
 # a run which is joined keeps the channels of the submission which made it,
@@ -175,8 +194,8 @@ bootstrap=
 if wanted bootstrap; then
     submit bootstrap "$here/bootstrap.sbatch" \
         ${SITE_PARTITION_CORPORA:+--partition=$SITE_PARTITION_CORPORA} \
-        --cpus-per-task="${SITE_CPUS_PER_UNIT:-16}" \
-        --mem="${SITE_MEMORY_PER_UNIT:-64}G" \
+        --cpus-per-task="$cpus" \
+        --mem="${memory}G" \
         --time=08:00:00
     bootstrap=${submitted[-1]}
 fi
@@ -189,8 +208,8 @@ if [ "$units" -gt 0 ] && wanted corpora; then
     submit corpora "$here/corpora.sbatch" \
         ${SITE_PARTITION_CORPORA:+--partition=$SITE_PARTITION_CORPORA} \
         --array="1-$units%${SITE_MAX_ARRAY_CONCURRENT:-8}" \
-        --cpus-per-task="${SITE_CPUS_PER_UNIT:-16}" \
-        --mem="${SITE_MEMORY_PER_UNIT:-64}G" \
+        --cpus-per-task="$cpus" \
+        --mem="${memory}G" \
         --time="$(printf '%02d:00:00' "$hours")" \
         $(after afterok "$bootstrap")
     array=${submitted[-1]}
@@ -200,15 +219,15 @@ fixtures=
 if { [ "$units" -eq 0 ] || [ "$only" = fixtures ]; } && wanted fixtures; then
     submit fixtures "$here/fixtures.sbatch" \
         ${SITE_PARTITION_CORPORA:+--partition=$SITE_PARTITION_CORPORA} \
-        --cpus-per-task="${SITE_CPUS_PER_UNIT:-16}" \
-        --mem="${SITE_MEMORY_PER_UNIT:-64}G" \
+        --cpus-per-task="$cpus" \
+        --mem="${memory}G" \
         --time=04:00:00 \
         $(after afterok "$bootstrap")
     fixtures=${submitted[-1]}
 fi
 
 benchmark=
-if wanted benchmark; then
+if [ "${#channels[@]}" -gt 0 ] && [ "$units" -gt 0 ] && wanted benchmark; then
     node=()
     if [ "${SITE_BENCHMARK_WHOLE_NODE:-0}" != 0 ]; then
         # a whole node, which `OverSubscribe=NO` makes de facto exclusive for a

@@ -40,9 +40,11 @@ if [ ! -r "$here/site.sh" ]; then
         "of scripts/slurm." >&2
     exit 2
 fi
-# the first step installs uv and a python, so this script may run before the
-# host has one `site.sh` can resolve; it resolves the installed one after
-SITE_PYTHON_OPTIONAL=1
+# The first step installs uv and a python, so this script may run before the
+# host has one `site.sh` can resolve; it resolves the installed one after.
+# Exported, since `site.sh` reads the keys of a site from the environment: a
+# variable of this script alone would be overwritten by the default profile.
+export SITE_PYTHON_OPTIONAL=1
 # shellcheck source=site.sh
 . "$here/site.sh" "${SBMLSIM_COMPARE_SITE:-}"
 

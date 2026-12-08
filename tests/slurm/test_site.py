@@ -302,3 +302,21 @@ def test_a_unit_which_fails_is_attempted_again() -> None:
 def test_the_attempts_of_a_unit_are_a_key_of_the_site() -> None:
     assert _values(_resolve("hu-hpc"))["SITE_UNIT_ATTEMPTS"] == "3"
     assert "SITE_UNIT_ATTEMPTS" in _keys(SITES / "default.env")
+
+
+def test_a_key_which_is_exported_or_indented_is_checked_too(tmp_path: Path) -> None:
+    # `export KEY=value` is a common form of an env file, and `set -a` sets an
+    # indented key as well, so a typo in either must not be silent
+    for line in ("export SITE_NOSUCH_KEY=1", "  SITE_BENCHMARK_SLOT=2"):
+        profile = tmp_path / "typo.env"
+        profile.write_text(f"SITE_NAME=typo\n{line}\n")
+        done = _resolve(str(profile))
+        assert done.returncode != 0, line
+        assert "no key of a site" in done.stdout + done.stderr
+
+
+def test_a_key_of_the_environment_is_checked_too(tmp_path: Path) -> None:
+    (tmp_path / "plain.env").write_text("SITE_NAME=plain\n")
+    done = _resolve(str(tmp_path / "plain.env"), SITE_MAX_ARRAY_CONCURENT="4")
+    assert done.returncode != 0
+    assert "SITE_MAX_ARRAY_CONCURENT" in done.stdout + done.stderr
