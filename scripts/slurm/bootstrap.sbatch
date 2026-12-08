@@ -196,13 +196,30 @@ fi
 
 # 6. every native path and every from-source engine into the cache, so the
 #    node which measures only measures
-builds="cargo build --release and native/cpp/build_roadrunner.sh"
+#    The C++ path builds the commit of the wheel the python path of
+#    roadrunner installed, so both run one build, and the harness of
+#    `native/cpp` is a cmake project of its own next to that install; the
+#    workspace of the build belongs to the run root and not to the home of
+#    the user, as the cache of the workflow holds it per commit.
+builds="cargo build --release, build_roadrunner.sh at the commit of"
+builds="$builds \`native roadrunner-commit\` into $cache/roadrunner/<commit>,"
+builds="$builds cmake --build native/cpp/build"
 for channel in $CHANNELS; do
     builds="$builds, BENCHMARK_BUILD_ONLY=1 BENCHMARK_ENGINES=$channel run.sh into $cache/benchmark-$channel"
 done
 if would builds "$builds"; then
     (cd "$RUN/checkout/corpora/native/rust" && cargo build --release)
-    (cd "$RUN/checkout/corpora" && native/cpp/build_roadrunner.sh)
+    (
+        cd "$RUN/checkout/corpora"
+        commit=$(uv run --no-sync python -m sbmlsim_compare native roadrunner-commit)
+        workspace=$cache/roadrunner/$commit
+        step "the C++ path builds libroadrunner $commit into $workspace"
+        native/cpp/build_roadrunner.sh -c "$commit" -w "$workspace"
+        cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
+            -DROADRUNNER_INSTALL_PREFIX="$workspace/install" \
+            -DLLVM_INSTALL_PREFIX="$workspace/llvm"
+        cmake --build native/cpp/build --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
+    )
     for channel in $CHANNELS; do
         (
             cd "$RUN/checkout/benchmark-$channel"

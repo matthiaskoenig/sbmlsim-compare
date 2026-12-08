@@ -233,3 +233,17 @@ def test_the_engines_of_every_checkout_are_recorded_with_its_channel(
     ):
         assert named in engines, (named, engines)
     assert str(tmp_path / "engines") in engines
+
+
+def test_the_builds_configure_and_build_the_cpp_harness(tmp_path: Path) -> None:
+    # `build_roadrunner.sh` installs libroadrunner; the harness itself is a
+    # cmake project of its own, which the fixtures job needs built, and its
+    # workspace belongs in the run root and not in the home of the user
+    builds = next(
+        line
+        for line in _bootstrap(tmp_path).stdout.splitlines()
+        if "would run builds:" in line
+    )
+    assert "native roadrunner-commit" in builds
+    assert str(tmp_path / "cache/roadrunner") in builds
+    assert "cmake --build native/cpp/build" in builds
