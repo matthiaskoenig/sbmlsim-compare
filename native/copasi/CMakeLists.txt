@@ -31,8 +31,18 @@ if (NOT EXISTS "${COPASI_LIBRARY}")
 endif ()
 
 # every static library of the dependencies the build of COPASI linked; their order does not
-# matter, the linker is told to resolve them against one another (`--start-group`)
-file(GLOB COPASI_DEPENDENCY_LIBRARIES "${COPASI_DEPENDENCY_DIR}/lib/*.a")
+# matter, the linker is told to resolve them against one another (`--start-group`). CMake
+# installs into `lib` on some distributions and into `lib64` on others (openSUSE, the cluster),
+# so both are searched and an empty result is an error rather than a link which fails in the
+# middle with undefined references to libsbml
+file(GLOB COPASI_DEPENDENCY_LIBRARIES
+    "${COPASI_DEPENDENCY_DIR}/lib/*.a" "${COPASI_DEPENDENCY_DIR}/lib64/*.a")
+list(LENGTH COPASI_DEPENDENCY_LIBRARIES COPASI_DEPENDENCY_COUNT)
+if (COPASI_DEPENDENCY_COUNT EQUAL 0)
+    message(FATAL_ERROR
+        "'${COPASI_DEPENDENCY_DIR}' holds no static library of the dependencies of COPASI "
+        "in lib or lib64: run build_copasi.sh again.")
+endif ()
 
 add_executable(sbmlsim-compare-copasi src/main.cpp)
 target_include_directories(sbmlsim-compare-copasi PRIVATE
