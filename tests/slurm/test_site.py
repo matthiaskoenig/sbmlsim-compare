@@ -1,0 +1,111 @@
+"""The profile of a slurm site and the keys it may set."""
+
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SITE = ROOT / "scripts/slurm/site.sh"
+SITES = ROOT / "scripts/slurm/sites"
+KEY = re.compile(r"^(SITE_[A-Z0-9_]+)=", re.MULTILINE)
+
+
+def _keys(profile: Path) -> set[str]:
+    """Get the keys a profile sets."""
+    return set(KEY.findall(profile.read_text()))
+
+
+def _resolve(name: str, **environment: str) -> subprocess.CompletedProcess[str]:
+    """Resolve a site and print its keys, as a script of the harness does."""
+    return subprocess.run(
+        ["bash", "-c", f'. "{SITE}" {name}\nenv | grep "^SITE_" | sort'],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={"PATH": "/usr/bin:/bin", "USER": "someone", **environment},
+    )
+
+
+def _values(resolved: subprocess.CompletedProcess[str]) -> dict[str, str]:
+    """Read the keys a resolution exported."""
+    assert resolved.returncode == 0, resolved.stderr
+    return dict(
+        line.split("=", 1) for line in resolved.stdout.splitlines() if "=" in line
+    )
+
+
+def test_the_default_profile_documents_every_key_a_profile_sets() -> None:
+    documented = _keys(SITES / "default.env")
+    assert documented
+    for profile in sorted(SITES.glob("*.env")):
+        assert _keys(profile) <= documented, profile.name
+
+
+def test_hu_hpc_holds_a_whole_node_and_refuses_exclusive() -> None:
+    values = _values(_resolve("hu-hpc"))
+    assert values["SITE_NAME"] == "hu-hpc"
+    assert values["SITE_PARTITION_CORPORA"] == "standard"
+    assert values["SITE_PARTITION_BENCHMARK"] == "standard"
+    assert values["SITE_BENCHMARK_WHOLE_NODE"] == "1"
+    assert values["SITE_BENCHMARK_EXCLUSIVE"] == "0"
+    assert values["SITE_BENCHMARK_SLOTS"] == "2"
+    assert values["SITE_BENCHMARK_CPUS_PER_SLOT"] == "8"
+    assert values["SITE_BENCHMARK_NODE_CPUS"] == "256"
+    assert values["SITE_BENCHMARK_NODE_MEMORY"] == "1000"
+    assert values["SITE_CPUS_PER_UNIT"] == "16"
+    assert values["SITE_MEMORY_PER_UNIT"] == "64"
+
+
+def test_the_run_root_of_a_site_names_the_user_who_runs_it() -> None:
+    assert _values(_resolve("hu-hpc"))["SITE_RUN_ROOT"] == (
+        "/scratch/someone/sbmlsim-compare"
+    )
+
+
+def test_a_site_without_a_profile_is_the_default() -> None:
+    assert _values(_resolve(""))["SITE_NAME"] == "default"
+
+
+def test_the_site_of_the_environment_is_resolved_without_an_argument() -> None:
+    values = _values(_resolve("", SBMLSIM_COMPARE_SITE="hu-hpc"))
+    assert values["SITE_NAME"] == "hu-hpc"
+
+
+def test_an_unknown_site_is_refused() -> None:
+    resolved = _resolve("nosuch")
+    assert resolved.returncode == 2
+    assert "nosuch" in resolved.stderr
+
+
+def test_a_key_the_default_does_not_document_is_refused(tmp_path: Path) -> None:
+    profile = tmp_path / "typo.env"
+    profile.write_text("SITE_NAME=typo\nSITE_BENCHMARK_SLOT=2\n")
+    resolved = _resolve(str(profile))
+    assert resolved.returncode == 2
+    assert "SITE_BENCHMARK_SLOT" in resolved.stderr
+
+
+def test_a_profile_cannot_change_the_workers_of_a_measurement(tmp_path: Path) -> None:
+    profile = tmp_path / "workers.env"
+    profile.write_text("SITE_NAME=workers\nSITE_WORKERS=16\n")
+    resolved = _resolve(str(profile))
+    assert resolved.returncode == 2
+    assert "SITE_WORKERS" in resolved.stderr
+
+
+def test_a_profile_cannot_change_the_timeout_of_a_measurement(tmp_path: Path) -> None:
+    profile = tmp_path / "timeout.env"
+    profile.write_text("SITE_NAME=timeout\nSITE_TIMEOUT=60\n")
+    resolved = _resolve(str(profile))
+    assert resolved.returncode == 2
+    assert "SITE_TIMEOUT" in resolved.stderr
+
+
+def test_a_profile_which_is_a_path_is_resolved_as_it_is(tmp_path: Path) -> None:
+    profile = tmp_path / "elsewhere.env"
+    profile.write_text("SITE_NAME=elsewhere\nSITE_PARTITION_CORPORA=batch\n")
+    values = _values(_resolve(str(profile)))
+    assert values["SITE_NAME"] == "elsewhere"
+    assert values["SITE_PARTITION_CORPORA"] == "batch"
+    # the keys it does not set keep the defaults
+    assert values["SITE_BENCHMARK_CPUS_PER_SLOT"] == "8"
