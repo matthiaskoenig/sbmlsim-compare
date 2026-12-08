@@ -48,6 +48,7 @@ scripts/slurm/submit.sh --site hu-hpc --scope full --dry-run   # the command lin
 scripts/slurm/submit.sh --site hu-hpc --scope full             # the whole run
 scripts/slurm/submit.sh --site hu-hpc --only bootstrap         # one job of it
 scripts/slurm/submit.sh --site hu-hpc --only corpora --run <run root>   # another job of that run
+scripts/slurm/submit.sh --site hu-hpc --only corpora --run <run root> --resume   # the units which are missing
 ```
 
 The harness runs its own python (the plan module, `cpuset.py`) on `SITE_PYTHON`, resolved when the site is: the python the bootstrap installed into the run root with uv, else the first `python3` of 3.10 or newer on the host, else the python of uv. The bootstrap may run before there is one, since installing uv and a python is its first step. On the submit host, `uv python install 3.14` once, or name an interpreter in `SITE_PYTHON`.

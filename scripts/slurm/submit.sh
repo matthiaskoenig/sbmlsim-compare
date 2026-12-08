@@ -3,7 +3,7 @@
 #
 #   scripts/slurm/submit.sh --site hu-hpc --scope full [--channels release develop]
 #                           [--run-root DIR] [--run DIR] [--only JOB]
-#                           [--shards CORPUS:GROUP=N] [--dry-run]
+#                           [--shards CORPUS:GROUP=N] [--resume] [--dry-run]
 #
 # It makes a run root, writes the plan of the run into it, and submits the
 # bootstrap, the job array of the corpora, the benchmark of the channels and a
@@ -11,6 +11,8 @@
 # cluster comes from the profile of the site (`sites/`), and every value which
 # belongs to a measurement comes from `sbmlsim_compare.plan`.
 #
+#   --resume   the array keeps the units which have measurements and runs
+#              the ones which are missing, e.g. after a unit failed
 #   --only bootstrap|corpora|benchmark|fixtures|collect   submit one job alone
 #   --run DIR    join the run of an earlier submission instead of making one,
 #                which is how the steps of a run are submitted one at a time
@@ -29,6 +31,7 @@ scope=full
 channels=(release develop)
 only=
 join=
+resume=
 dry=0
 shards=()
 run_root=
@@ -40,6 +43,7 @@ while [ $# -gt 0 ]; do
         --run-root) run_root=$2; shift ;;
         --run) join=$2; shift ;;
         --only) only=$2; shift ;;
+        --resume) resume=1 ;;
         --dry-run) dry=1 ;;
         --channels)
             channels=()
@@ -123,6 +127,10 @@ common=(--parsable)
 # `sbatch --export` separates its assignments with commas, so a value which
 # carries a separator of its own goes into the run root, where `plan.tsv` and
 # `source.json` already are, and the jobs read it from there
+# a resumed run keeps the units which have measurements, so the array measures
+# the ones which are missing (a unit which failed, a task which was evicted)
+[ -z "${resume:-}" ] || environment_resume=("RESUME=1")
+
 environment=(
     "HARNESS=$here"
     "RUN=$run"
@@ -130,6 +138,7 @@ environment=(
     "SOURCE=$source_checkout"
     "SBMLSIM_COMPARE_SITE=$site"
     "SCOPE=$scope"
+    ${environment_resume[@]+"${environment_resume[@]}"}
 )
 
 # submit <name> <script> [flags...]: the job, or its command line for a dry run

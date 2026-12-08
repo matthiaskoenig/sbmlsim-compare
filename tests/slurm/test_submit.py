@@ -281,3 +281,35 @@ def test_only_a_job_the_scope_has_no_work_for_submits_nothing_and_says_so(
     assert done.returncode == 0, done.stdout + done.stderr
     assert not [line for line in done.stdout.splitlines() if line.startswith("sbatch ")]
     assert "nothing" in done.stdout + done.stderr
+
+
+def test_a_resumed_run_tells_the_array_to_keep_what_is_measured(tmp_path: Path) -> None:
+    # the array skips a unit which has measurements only with RESUME, so a run
+    # whose units partly failed is continued with one command
+    lines = _submit(
+        "--site",
+        "hu-hpc",
+        "--scope",
+        "full",
+        "--only",
+        "corpora",
+        "--run-root",
+        str(tmp_path),
+        "--resume",
+    )
+    exported = lines[0].split("--export=", 1)[1].split()[0].split(",")
+    assert "RESUME=1" in exported
+
+
+def test_a_run_which_is_not_resumed_measures_every_unit(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site",
+        "hu-hpc",
+        "--scope",
+        "full",
+        "--only",
+        "corpora",
+        "--run-root",
+        str(tmp_path),
+    )
+    assert "RESUME" not in lines[0]
