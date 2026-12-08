@@ -25,7 +25,6 @@
 #   CHANNELS   the benchmark channels to warm, `release develop` without
 #   BOOTSTRAP_DRY_RUN   print the steps instead of running them
 #   BOOTSTRAP_ONLY      run only the named steps, e.g. `checkout`
-#   BOOTSTRAP_FAIL_AT   fail at the named step, for the tests of the harness
 
 set -euo pipefail
 
@@ -80,10 +79,6 @@ would() {
         return 1
     fi
     step "$name: $what"
-    if [ "${BOOTSTRAP_FAIL_AT:-}" = "$name" ]; then
-        echo "bootstrap: failing at $name, as asked" >&2
-        return 2
-    fi
     return 0
 }
 

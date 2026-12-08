@@ -73,11 +73,23 @@ def test_a_step_whose_marker_exists_is_skipped(tmp_path: Path) -> None:
 
 
 def test_a_marker_is_written_only_after_its_step_succeeded(tmp_path: Path) -> None:
-    # every step but the first is replaced by a command which fails
-    done = _bootstrap(tmp_path, dry_run=False, BOOTSTRAP_FAIL_AT="checkout")
+    # the body of the step fails, not the hook which announces it: a step whose
+    # work failed half way must run again, and a marker would skip it
+    binary = tmp_path / "bin"
+    binary.mkdir(parents=True)
+    (binary / "rsync").write_text('#!/bin/bash\necho "rsync: no space" >&2\nexit 11\n')
+    (binary / "rsync").chmod(0o755)
+    done = _bootstrap(
+        tmp_path,
+        dry_run=False,
+        BOOTSTRAP_ONLY="checkout",
+        PATH=f"{binary}:/usr/bin:/bin",
+    )
     assert done.returncode != 0
-    assert (tmp_path / "markers/uv").exists()
+    assert "rsync: no space" in done.stdout + done.stderr
     assert not (tmp_path / "markers/checkout").exists()
+    # and the step is the one which failed, not one skipped before it
+    assert not (tmp_path / "source.json").exists()
 
 
 def test_the_run_root_holds_a_checkout_per_benchmark_channel(tmp_path: Path) -> None:
@@ -173,22 +185,20 @@ def test_the_bootstrap_runs_where_the_host_has_no_python(tmp_path: Path) -> None
     (tools / "uv").chmod(0o755)
     markers = tmp_path / "markers"
     markers.mkdir(parents=True)
-    for name in ("uv", "rust", "checkout", "sync", "builds"):
+    # every step of an earlier run, so the test installs and downloads nothing:
+    # what it is about is the resolution of the python before the first step
+    for name in STEPS:
         (markers / name).touch()
     binary = tmp_path / "bin"
     binary.mkdir()
     for name in ("python3", *(f"python3.{minor}" for minor in range(10, 16))):
         (binary / name).write_text('#!/bin/bash\n[ "$1" = -c ] && exit 1\n')
         (binary / name).chmod(0o755)
-    done = _bootstrap(
-        tmp_path,
-        dry_run=False,
-        PATH=f"{binary}:/usr/bin:/bin",
-        BOOTSTRAP_FAIL_AT="corpora",
-    )
+    done = _bootstrap(tmp_path, dry_run=False, PATH=f"{binary}:/usr/bin:/bin")
     printed = done.stdout + done.stderr
+    assert done.returncode == 0, printed
     assert "the harness needs python" not in printed, printed
-    assert "failing at corpora" in printed, printed
+    assert "uv is done" in printed, printed
 
 
 def test_the_wasi_sdk_is_installed_where_the_host_has_none(tmp_path: Path) -> None:

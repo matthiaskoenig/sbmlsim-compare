@@ -24,17 +24,29 @@ def _matrix_of_the_script(scope: str) -> list[dict[str, object]]:
     return json.loads(printed.stdout)
 
 
-def test_the_scope_full_is_the_matrix_of_the_workflow() -> None:
-    units = plan.plan("full")
-    assert len(units) == 22
-    assert plan.github_matrix(units) == _matrix_of_the_script("full")
+# The matrix of every scope as the script of the workflow printed it before the
+# plan module existed (commit 53b3a5e0), the rows the published history of the
+# dashboard was measured from. The script is now a wrapper of
+# `plan.github_matrix`, so comparing the two with each other proves nothing: a
+# change of the plan would move both. These files are the independent record.
+RECORDED = ROOT / "tests/data/matrix"
+SCOPES = ["full", "biomodels-python", "petab-python", "runner-smoke", "native-fixtures"]
 
 
-@pytest.mark.parametrize(
-    "scope", ["biomodels-python", "petab-python", "runner-smoke", "native-fixtures"]
-)
-def test_every_scope_is_the_matrix_of_the_workflow(scope: str) -> None:
-    assert plan.github_matrix(plan.plan(scope)) == _matrix_of_the_script(scope)
+@pytest.mark.parametrize("scope", SCOPES)
+def test_every_scope_is_the_matrix_the_workflow_measured(scope: str) -> None:
+    recorded = json.loads((RECORDED / f"{scope}.json").read_text())
+    assert plan.github_matrix(plan.plan(scope)) == recorded
+
+
+@pytest.mark.parametrize("scope", SCOPES)
+def test_the_script_of_the_workflow_prints_that_matrix(scope: str) -> None:
+    recorded = json.loads((RECORDED / f"{scope}.json").read_text())
+    assert _matrix_of_the_script(scope) == recorded
+
+
+def test_the_scope_full_is_the_twentytwo_rows_of_the_workflow() -> None:
+    assert len(plan.plan("full")) == 22
 
 
 def test_every_unit_measures_with_the_workers_and_timeout_of_the_workflow() -> None:
