@@ -27,6 +27,7 @@ python -m sbmlsim_compare native check results --tasks tasks --write-baselines
 
 # the commit of sys-bio/roadrunner the installed libroadrunner was built from
 python -m sbmlsim_compare native roadrunner-commit
+python -m sbmlsim_compare native copasi-version
 ```
 
 The exit code is 0, 1 for a check which fails, a model set without any task
@@ -155,6 +156,10 @@ def _parser() -> argparse.ArgumentParser:
         "roadrunner-commit",
         help="the commit of sys-bio/roadrunner of the installed libroadrunner",
     )
+    commands.add_parser(
+        "copasi-version",
+        help="the version of the installed python-copasi, which the C++ path builds",
+    )
     return parser
 
 
@@ -220,6 +225,11 @@ def main(argv: list[str]) -> int:
         from sbmlsim_compare.native import roadrunner_build
 
         print(roadrunner_build.commit_of())
+        return 0
+    if arguments.command == "copasi-version":
+        from sbmlsim_compare.native import copasi_build
+
+        print(copasi_build.installed_version())
         return 0
 
     result = native_check.check_directory(
