@@ -73,6 +73,7 @@ from typing import Any, Final
 
 import numpy as np
 
+from sbmlsim_compare import benchmark
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare import timings as tp
 from sbmlsim_compare.backends import ENGINES
@@ -225,6 +226,17 @@ DATASET_NOTES: Final[dict[str, str]] = {
     "petab-benchmark": "A PEtab problem has no time course: its values are the "
     "simulations of its measurements and its log-likelihood.",
 }
+
+#: the note of a corpus of the sweep over the output times, which names its
+#: count; the counts are datasets of their own, so a model measured at eight
+#: counts is eight entries and no count drops another
+SWEEP_NOTE: Final[str] = (
+    "The models of the benchmark simulated on {points} output times, the "
+    "timed simulation alone: the sweep over the output times says how an "
+    "engine scales with the output and measures no load, no compilation and "
+    "no scan, which depend on other things. The 101 output times of the "
+    "benchmark stay in the `benchmark` dataset, so its history is unchanged."
+)
 
 
 def dataset_of(document: Mapping[str, Any]) -> str:
@@ -805,6 +817,8 @@ def _summary(
     }
     if dataset in DATASET_NOTES:
         content["note"] = DATASET_NOTES[dataset]
+    elif benchmark.is_sweep(dataset):
+        content["note"] = SWEEP_NOTE.format(points=dataset[len("sweep-") :])
     return content
 
 

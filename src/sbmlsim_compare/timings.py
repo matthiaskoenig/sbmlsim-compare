@@ -275,13 +275,18 @@ def table_of(corpus: str, kind: str) -> str:
     """Get the table of a dataset: `warm` for the benchmarks, `cold` for the runs of the corpora.
 
     Args:
-        corpus: the corpus of the dataset, e.g. `benchmark` or `biomodels`.
+        corpus: the corpus of the dataset, e.g. `benchmark`, `biomodels` or
+            `sweep-128`, a count of the sweep over the output times, whose
+            simulations are warm as the ones of the benchmark are.
         kind: the kind of the dataset, `corpus` or `native`.
 
     Returns:
         The key of `PHASE_TABLE`.
     """
-    return "warm" if kind == "native" or corpus == "benchmark" else "cold"
+    from sbmlsim_compare.benchmark import is_sweep
+
+    warm = kind == "native" or corpus == "benchmark" or is_sweep(corpus)
+    return "warm" if warm else "cold"
 
 
 def entry_of(table: str, engine: str, path: str) -> dict[str, dict[str, Any]]:

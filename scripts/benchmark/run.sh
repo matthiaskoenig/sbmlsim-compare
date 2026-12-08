@@ -21,6 +21,8 @@
 #   OUT/conditions.json    the CPUs, the load and every look of the wait, before the measurement
 #   OUT/conditions-models.json   the same before every model of the engine benchmark
 #   OUT/conditions-native.json   the same before the native benchmark
+#   OUT/sweep.md                 the table of the sweep over the output times
+#   OUT/conditions-sweep.json    the same before every model of the sweep
 #   OUT/conditions-native-cpp.json   the same before its native paths, after the AMICI harnesses
 #   OUT/after.json         the conditions after it
 #   OUT/uv.lock, OUT/Cargo.lock   the exact versions the run measured
@@ -152,6 +154,13 @@ cmake -S native/cpp -B native/cpp/build -DCMAKE_BUILD_TYPE=Release \
     -DROADRUNNER_INSTALL_PREFIX="$workspace/install" -DLLVM_INSTALL_PREFIX="$workspace/llvm"
 cmake --build native/cpp/build --parallel
 
+step "COPASI of the C++ path of COPASI, from the source of the wheel the Python path runs"
+copasi_version=$(uv run --no-sync python -m sbmlsim_compare native copasi-version)
+copasi_workspace="$BENCHMARK_CACHE/copasi/$copasi_version"
+native/copasi/build_copasi.sh -v "$copasi_version" -w "$copasi_workspace"
+touch "$copasi_workspace"
+mkdir -p "$BENCHMARK_CACHE/copasi/build"
+
 step "the C++ library of libOpenCOR of the C++ path of OpenCOR"
 if [ "$BENCHMARK_ENGINES" = develop ]; then
     opencor_library=$(native/opencor/build_libopencor.sh "$libopencor_commit" \
@@ -165,7 +174,8 @@ mkdir -p "$BENCHMARK_CACHE/opencor/build"
 
 # the builds no run used for 30 days
 for kept in "$BENCHMARK_CACHE/cargo-targets" "$BENCHMARK_CACHE/roadrunner" \
-    "$BENCHMARK_CACHE/opencor/libopencor" "$BENCHMARK_CACHE/opencor/build"; do
+    "$BENCHMARK_CACHE/opencor/libopencor" "$BENCHMARK_CACHE/opencor/build" \
+    "$BENCHMARK_CACHE/copasi"; do
     if [ -d "$kept" ]; then
         find "$kept" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
     fi
@@ -213,6 +223,8 @@ step "the native benchmark: the Python paths, Rust, the C++ of roadrunner, of AM
 # a second wait
 uv run --no-sync python -m sbmlsim_compare native opencor "$out/tasks" --out "$out/native" \
     "${opencor_option[@]}" --build "$BENCHMARK_CACHE/opencor/build" --build-only
+uv run --no-sync python -m sbmlsim_compare native copasi "$out/tasks" --out "$out/native" \
+    --workspace "$copasi_workspace" --build "$BENCHMARK_CACHE/copasi/build" --build-only
 wait_quiet "$out/conditions-native.json"
 pinned uv run --no-sync python -m sbmlsim_compare native python "$out/tasks" --out "$out/native"
 uv run --no-sync python -m sbmlsim_compare native amici "$out/tasks" --out "$out/native" \
@@ -224,7 +236,17 @@ pinned uv run --no-sync python -m sbmlsim_compare native amici "$out/tasks" --ou
     --build "$BENCHMARK_CACHE/amici"
 pinned uv run --no-sync python -m sbmlsim_compare native opencor "$out/tasks" --out "$out/native" \
     "${opencor_option[@]}" --build "$BENCHMARK_CACHE/opencor/build"
+pinned uv run --no-sync python -m sbmlsim_compare native copasi "$out/tasks" --out "$out/native" \
+    --workspace "$copasi_workspace" --build "$BENCHMARK_CACHE/copasi/build"
 uv run --no-sync python -m sbmlsim_compare.machine conditions --cpus "$BENCHMARK_CPUS" --out "$out/after.json"
+
+step "the sweep over the output times, the timed simulation of every model at every count"
+# a corpus per count (`sweep-8` ... `sweep-1024`), `simulate` alone: the 101 output times of
+# the benchmark above stay in the `benchmark` dataset, so its history is unchanged
+pinned uv run --no-sync python -m sbmlsim_compare.benchmark --sweep --min-rounds 8 \
+    --workers "$workers" --measurements "$out/benchmark" \
+    --quiet "$BENCHMARK_CPUS" --max-load "$BENCHMARK_MAX_LOAD" --quiet-timeout "$(remaining)" \
+    --conditions "$out/conditions-sweep.json" --out "$out/sweep.md"
 
 step "the equivalence check of the native paths"
 cp uv.lock "$out/uv.lock"

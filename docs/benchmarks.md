@@ -469,9 +469,20 @@ The first parallel scan of a process costs roadrunner 5.0 times its warm one, be
 
 A serial scan has no cold run worth the name: the same four runs give 0.758 s cold against 0.755 s warm for sbmlsim-core, 1.52 against 1.50 for roadrunner, 11.5 against 11.4 for COPASI and 9.81 against 9.83 for AMICI, every one of them within the noise of its own measurement. The pool of worker processes is what a cold scan pays for.
 
+## The sweep over the output times
+
+Every table above measures one output grid, 101 output times, which says nothing about how an engine scales with the output. The sweep measures the timed simulation of every model of the benchmark at **8, 16, 32, 64, 128, 256, 512 and 1024 output times** and publishes each count as a dataset of its own (`sweep-8` to `sweep-1024` of the [dashboard](dashboard/?run=benchmark)), so a reader sees a line per engine and path over the output count and reads off where an engine stops being cheap.
+
+It measures `simulate` and nothing else. A load and a compilation do not depend on the output at all, and a scan depends on its points as well as on the grid, so neither belongs in a figure of the output times; the [cold and warm scans](#a-cold-scan-and-a-warm-scan-are-different-measurements) and the [scan over the grid](#the-width-of-the-output-grid) below stay what they are. Every count is a dataset of its own because the published data keys an entry by its dataset, model, engine and path: one model measured at eight counts under one dataset would be one entry and seven silently dropped repeats. The counts are warm measurements, in rounds after warm ups as the benchmark is, so they are not pooled with the cold runs of the corpora.
+
+```bash
+# the sweep, a corpus per count, next to the benchmark above
+uv run --no-sync python -m sbmlsim_compare.benchmark --sweep --measurements results/benchmark
+```
+
 ## The width of the output grid
 
-The measurements of this section were made with sbmlsim 0.59 and its own engines, before the benchmark moved into this package; the command is the one which measures it now.
+The measurements of this section were made with sbmlsim 0.59 and its own engines, before the benchmark moved into this package; the command is the one which measures it now. It is a record of what a wider grid cost a **scan** then, not a current measurement: [the sweep over the output times](#the-sweep-over-the-output-times) is the current one, of the timed simulation of every engine and path, and the numbers below have not been measured again since sbmlsim 0.59.
 
 A thread of sbmlsim-core integrates while the one python process of the run assembles every result, so the wider the output grid of a point, the more of the run is that assembly. `--steps` scans every model on another equidistant grid, here the same scan of HCTZ, 1000 points on 8 workers, warm, with the two engines taking turns in one process:
 

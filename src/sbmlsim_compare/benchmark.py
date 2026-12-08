@@ -795,6 +795,7 @@ def measure(
     cold: bool = False,
     steps: int | None = None,
     catalogue: Mapping[str, ModelBenchmark] | None = None,
+    phases: frozenset[str] | None = None,
 ) -> BenchmarkResult:
     """Measure every model with every engine which is installed, see the module.
 
@@ -816,6 +817,11 @@ def measure(
             a corpus is measured by the same method as a `ModelBenchmark`,
             its SBML, a simulation with an equidistant output and the entity
             its scan sets.
+        phases: the phases to measure (`load`, `simulate`, `scan_serial`,
+            `scan_parallel`), every one without; the agreement with the
+            engine core is checked whatever they are, so a measurement of one
+            phase is of a simulation which was compared. The sweep measures
+            `simulate` alone (`SWEEP_PHASES`).
 
     Returns:
         The measurement, see `markdown` for its table.
@@ -835,6 +841,12 @@ def measure(
         raise ValueError(f"The warm ups must not be negative, not {warmups}.")
     if steps is not None:
         _check(steps=steps)
+    measured = None if phases is None else frozenset(phases)
+    if measured is not None and not measured <= set(PHASES):
+        raise ValueError(
+            f"The phases of a measurement are {sorted(PHASES)}, "
+            f"not {sorted(measured - set(PHASES))}."
+        )
     benchmarks = {name: _benchmark(name, steps, catalogue) for name in models}
     available, skipped = _installed(engines)
     rows: dict[tuple[str, Engine], BenchmarkRow] = {}
@@ -867,7 +879,13 @@ def measure(
             prepared.append(cell)
         if not prepared:
             continue
-        rows.update(_loads(prepared, configuration.repetitions, configuration.rounds))
+        if measured is None or "load" in measured:
+            rows.update(
+                _loads(prepared, configuration.repetitions, configuration.rounds)
+            )
+        else:
+            for cell in prepared:
+                rows.setdefault(cell.key, BenchmarkRow())
         try:
             reference = _reference(benchmark)
         except UnsupportedModelError:
@@ -906,14 +924,15 @@ def measure(
             cells.append(cell)
         if not cells:
             continue
-        simulations = _simulations(
-            cells,
-            configuration.repetitions,
-            configuration.warmups,
-            configuration.rounds,
-        )
-        for key, measurement in simulations.items():
-            rows[key] = replace(rows[key], simulate_s=measurement)
+        if measured is None or "simulate" in measured:
+            simulations = _simulations(
+                cells,
+                configuration.repetitions,
+                configuration.warmups,
+                configuration.rounds,
+            )
+            for key, measurement in simulations.items():
+                rows[key] = replace(rows[key], simulate_s=measurement)
         for cell in cells:
             if cell.engine == Engine.OPENCOR:
                 weights = backends.applied_tolerances(
@@ -926,15 +945,17 @@ def measure(
                         "timed": weights,
                     },
                 )
-        for key, (first, warm) in _scans(
-            cells, configuration.rounds, parallel=False
-        ).items():
+        for key, (first, warm) in (
+            _scans(cells, configuration.rounds, parallel=False).items()
+            if measured is None or "scan_serial" in measured
+            else ()
+        ):
             rows[key] = replace(
                 rows[key],
                 scan_serial_s=warm,
                 scan_serial_cold_s=first if cold else None,
             )
-        if workers > 1:
+        if workers > 1 and (measured is None or "scan_parallel" in measured):
             for key, (first, warm) in _scans(
                 cells, configuration.rounds, parallel=True
             ).items():
@@ -1904,6 +1925,38 @@ CORPUS: Final[str] = "benchmark"
 #: when one of them changes
 CORPUS_VERSION: Final[str] = "1"
 
+#: the counts of the output times the sweep measures `simulate` at, powers
+#: of two: the benchmark measures one grid (`steps=100`, 101 output times)
+#: and says nothing about how an engine scales with the output, which is what
+#: a reader of the dashboard asks of a simulator next. Every count is a
+#: corpus of its own (`sweep_corpus`), since `publish` keys an entry by its
+#: dataset, model, engine and path and drops a repeat without a word
+SWEEP_POINTS: Final[tuple[int, ...]] = (8, 16, 32, 64, 128, 256, 512, 1024)
+
+#: the prefix of the corpus of a count of the sweep
+SWEEP_PREFIX: Final[str] = "sweep-"
+
+#: the version of a corpus of the sweep: its models, its simulations and the
+#: phases it measures, raised when one of them changes
+SWEEP_VERSION: Final[str] = "1"
+
+#: the phases the sweep measures: the timed simulation and nothing else. A
+#: scan depends on its points as well as on the output grid, and the load and
+#: the compilation of a model do not depend on the output at all, so neither
+#: belongs in a figure of the output times
+SWEEP_PHASES: Final[frozenset[str]] = frozenset({"simulate"})
+
+
+def sweep_corpus(points: int) -> str:
+    """Get the corpus of a count of output times of the sweep, `sweep-128`."""
+    return f"{SWEEP_PREFIX}{points}"
+
+
+def is_sweep(corpus: str) -> bool:
+    """Whether a corpus is one of the sweep over the output times."""
+    return corpus.startswith(SWEEP_PREFIX) and corpus[len(SWEEP_PREFIX) :].isdigit()
+
+
 #: the timed fields of a row by the phase of the measurement JSON
 PHASES: Final[dict[str, str]] = {
     "load": "load_s",
@@ -2413,6 +2466,13 @@ def main(argv: list[str] | None = None) -> int:
         help="with --quiet, write the conditions of the wait before every model "
         "into this file, a JSON object by model",
     )
+    parser.add_argument(
+        "--sweep",
+        action="store_true",
+        help="measure the sweep over the output times instead of the benchmark: "
+        f"the models simulated at {', '.join(str(p) for p in SWEEP_POINTS)} output "
+        "times, the timed simulation alone, every count a corpus of its own",
+    )
     parser.add_argument("--out", type=Path, help="write the table into this file")
     parser.add_argument(
         "--figure",
@@ -2422,6 +2482,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     waits = _Waits(args.quiet, args.max_load, args.quiet_timeout, args.conditions)
+    if args.sweep:
+        return sweep(args, waits)
     if args.from_measurements:
         result = result_from_measurements(list(m.read(args.from_measurements)))
     else:
@@ -2463,6 +2525,75 @@ def main(argv: list[str] | None = None) -> int:
         args.out.write_text(table, encoding="utf-8")
     if args.figure:
         figure(result, args.figure)
+    return machine.TIMED_OUT if waits.timed_out else 0
+
+
+def sweep(args: argparse.Namespace, waits: _Waits) -> int:
+    """Measure the sweep over the output times, a corpus per count.
+
+    Every count of `SWEEP_POINTS` is measured on every model of the run, the
+    timed simulation alone (`SWEEP_PHASES`), and written under the corpus
+    `sweep-<count>`: a model measured at eight counts is eight entries of the
+    dashboard, since `publish` keys an entry by its dataset, model, engine
+    and path and drops a repeat without a word. The model of a count is
+    measured with its own configuration (its points, repetitions and rounds),
+    as the benchmark measures it, and a count whose measurement failed is
+    absent from its corpus rather than carried over from another.
+
+    The counts of a model follow one another and the models follow the
+    counts, so the engines of a count take turns within it as they do in the
+    benchmark, and the run waits for a quiet machine before every model.
+
+    Args:
+        args: the command line.
+        waits: the waits for a quiet machine.
+
+    Returns:
+        The exit code, 0, or 75 when the machine did not become quiet.
+    """
+    engines = [resolve_engine(engine) for engine in args.engines]
+    lines = [
+        "| model | engine | output times | simulate s |",
+        "| --- | --- | --: | --: |",
+    ]
+    for model in args.models:
+        if not waits.before(model):
+            break
+        for points in SWEEP_POINTS:
+            part = measure(
+                [model],
+                engines,
+                repetitions=args.repetitions,
+                rounds=args.rounds,
+                min_rounds=args.min_rounds,
+                warmups=WARMUPS,
+                points=args.points,
+                workers=args.workers,
+                steps=points - 1,
+                phases=SWEEP_PHASES,
+            )
+            if args.measurements:
+                for document in measurements(
+                    part, corpus=sweep_corpus(points), corpus_version=SWEEP_VERSION
+                ):
+                    m.write(document, args.measurements)
+            for engine in engines:
+                row = part.rows.get((model, engine))
+                value = None if row is None else row.simulate_s
+                lines.append(
+                    f"| {model} | {engine_label(engine)} | {points} | "
+                    f"{'-' if value is None else f'{value.median:.6g}'} |"
+                )
+    table = "\n".join(lines)
+    print(table)
+    if args.out:
+        args.out.write_text(table + "\n", encoding="utf-8")
+    if waits.timed_out:
+        print(
+            f"the machine did not become quiet before {waits.timed_out}, "
+            "the models after it were not measured",
+            file=sys.stderr,
+        )
     return machine.TIMED_OUT if waits.timed_out else 0
 
 
