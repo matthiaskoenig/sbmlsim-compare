@@ -94,7 +94,7 @@ for channel in $channels_of_the_run; do
     fi
 done
 
-commit=$(python3 -c '
+commit=$("$SITE_PYTHON" -c '
 import json, sys
 
 with open(sys.argv[1]) as file:

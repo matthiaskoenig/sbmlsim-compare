@@ -73,7 +73,7 @@ fi
 # the plan of the run: `lines` is what every task of the array reads its line
 # of, `hours` the largest hint of its units
 of_the_run() {
-    python3 - "$source_checkout" "$1" "$scope" "${@:2}" <<'PLAN'
+    "$SITE_PYTHON" - "$source_checkout" "$1" "$scope" "${@:2}" <<'PLAN'
 import importlib.util
 import sys
 

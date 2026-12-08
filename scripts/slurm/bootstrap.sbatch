@@ -156,8 +156,8 @@ fi
 # the corpora of the run are the corpora of its units; `corpus-matrix.py` is
 # the one program which prints the plan without an installed environment,
 # which there is none of before the step `sync`
-corpora=$(python3 "$SOURCE/scripts/benchmark/runner/corpus-matrix.py" full |
-    python3 -c 'import json, sys; print(" ".join(dict.fromkeys(row["corpus"] for row in json.load(sys.stdin))))')
+corpora=$("$SITE_PYTHON" "$SOURCE/scripts/benchmark/runner/corpus-matrix.py" full |
+    "$SITE_PYTHON" -c 'import json, sys; print(" ".join(dict.fromkeys(row["corpus"] for row in json.load(sys.stdin))))')
 if would corpora "fetch $corpora into $SBMLSIM_COMPARE_CACHE"; then
     (
         cd "$RUN/checkout/corpora"

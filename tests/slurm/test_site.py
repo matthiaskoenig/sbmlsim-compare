@@ -154,3 +154,62 @@ def test_the_modules_of_a_site_are_loaded_where_it_is_resolved(tmp_path: Path) -
 
 def test_a_site_without_modules_loads_none(tmp_path: Path) -> None:
     assert _loaded("default", tmp_path) == []
+
+
+def _python_of(site: str, **environment: str) -> subprocess.CompletedProcess[str]:
+    """Resolve a site and print the interpreter of the harness."""
+    return subprocess.run(
+        # every script of the harness sources it under `set -e`, where a
+        # sourced file which returns non-zero ends the caller
+        ["bash", "-c", f'set -e; . "{SITE}" {site}; echo "PYTHON=$SITE_PYTHON"'],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(ROOT),
+            "USER": "someone",
+            **environment,
+        },
+    )
+
+
+def test_the_interpreter_of_the_harness_runs_the_plan() -> None:
+    # the login node of a cluster may carry a python far older than the plan
+    # module, whose dataclasses need 3.10, so the interpreter is resolved and
+    # not assumed
+    done = _python_of("hu-hpc")
+    assert done.returncode == 0, done.stdout + done.stderr
+    resolved = done.stdout.split("PYTHON=", 1)[1].strip()
+    version = subprocess.run(
+        [resolved, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+        capture_output=True,
+        text=True,
+    )
+    assert version.returncode == 0, resolved
+    assert tuple(int(one) for one in version.stdout.split(".")) >= (3, 10)
+
+
+def test_an_interpreter_the_caller_names_is_kept(tmp_path: Path) -> None:
+    named = tmp_path / "my-python"
+    named.write_text('#!/bin/bash\nexec /usr/bin/python3 "$@"\n')
+    named.chmod(0o755)
+    done = _python_of("hu-hpc", SITE_PYTHON=str(named))
+    assert f"PYTHON={named}" in done.stdout, done.stdout + done.stderr
+
+
+def test_a_site_without_a_usable_interpreter_says_what_to_do(tmp_path: Path) -> None:
+    # a PATH whose every python is too old and which has no uv
+    binary = tmp_path / "bin"
+    binary.mkdir()
+    for name in ("python3", *(f"python3.{minor}" for minor in range(10, 16))):
+        old_python = binary / name
+        old_python.write_text(
+            '#!/bin/bash\n[ "$1" = -c ] && exit 1\necho "Python 3.6.15"\n'
+        )
+        old_python.chmod(0o755)
+    done = _python_of("hu-hpc", PATH=f"{binary}:/usr/bin:/bin")
+    assert done.returncode != 0
+    printed = done.stdout + done.stderr
+    assert "uv python install" in printed
+    assert "SITE_PYTHON" in printed

@@ -100,6 +100,33 @@ if [ -n "${SITE_MODULES:-}" ]; then
     unset _site_module
 fi
 
+# The interpreter the scripts of the harness run on. The plan module needs
+# python 3.10 or newer, and the login node of a cluster may be much older than
+# its compute nodes (hu-hpc has 3.6 there, and its python modules resolve only
+# on a compute node), so it is resolved rather than assumed. A value the caller
+# or the profile gave is kept as it is.
+if [ -z "${SITE_PYTHON:-}" ]; then
+    for _site_candidate in python3 python3.15 python3.14 python3.13 python3.12 \
+        python3.11 python3.10; do
+        if "$_site_candidate" -c 'import sys; raise SystemExit(
+            0 if sys.version_info >= (3, 10) else 1)' > /dev/null 2>&1; then
+            SITE_PYTHON=$_site_candidate
+            break
+        fi
+    done
+fi
+if [ -z "${SITE_PYTHON:-}" ] && command -v uv > /dev/null 2>&1; then
+    SITE_PYTHON=$(uv python find '>=3.10' 2> /dev/null || true)
+fi
+if [ -z "${SITE_PYTHON:-}" ]; then
+    echo "site.sh: the harness needs python 3.10 or newer and this host has" \
+        "none ($(python3 -V 2>&1 || echo "no python3")). Install one with" \
+        "\`uv python install 3.14\`, or set SITE_PYTHON to an interpreter." >&2
+    return 2 2> /dev/null || exit 2
+fi
+export SITE_PYTHON
+unset _site_candidate
+
 unset _site_directory _site_default _site_name _site_profile
 unset _site_documented _site_keys _site_measurement _site_unknown
 unset _site_given _site_line _site_key

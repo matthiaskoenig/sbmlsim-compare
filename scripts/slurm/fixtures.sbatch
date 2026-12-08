@@ -46,7 +46,7 @@ cd "$CHECKOUT"
 # the fixtures must be recorded at the release the lock pins, never at whatever
 # happens to be installed: the versions are read from the lock and compared
 step "the versions of the lock against the installed ones"
-expected=$(python3 -c '
+expected=$("$SITE_PYTHON" -c '
 import sys, tomllib
 with open(sys.argv[1], "rb") as file:
     lock = tomllib.load(file)
@@ -97,6 +97,6 @@ uv run --no-sync python -m sbmlsim_compare native check "$OUT/measurements" --ta
     --paths python rust cpp --engines core roadrunner --json "$OUT/check.json"
 
 step "the provenance of the fixtures"
-python3 scripts/benchmark/fixture_provenance.py "$OUT"
+"$SITE_PYTHON" scripts/benchmark/fixture_provenance.py "$OUT"
 
 step "the fixtures are in $OUT; copy tasks, measurements and provenance.json over tests/data/native"

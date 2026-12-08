@@ -65,7 +65,7 @@ if [ -n "${SITE_BENCHMARK_CPU_SETS:-}" ]; then
     IFS=';' read -r -a sets <<< "$SITE_BENCHMARK_CPU_SETS"
 else
     mapfile -t sets < <(
-        python3 "$here/cpuset.py" \
+        "$SITE_PYTHON" "$here/cpuset.py" \
             --slots "$slots" \
             --cpus-per-slot "${SITE_BENCHMARK_CPUS_PER_SLOT:-8}" \
             ${BENCHMARK_ALLOWED:+--allowed "$BENCHMARK_ALLOWED"} \
@@ -87,7 +87,7 @@ for index in "${!channels[@]}"; do
     out=$RUN/benchmark-$channel
     mkdir -p "$out"
     step "the channel $channel on the CPUs $cpus, into $out"
-    workers=$(python3 -c '
+    workers=$("$SITE_PYTHON" -c '
 import sys
 
 sys.path.insert(0, sys.argv[1])
