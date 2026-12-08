@@ -161,13 +161,13 @@ def test_a_figure_names_an_engine_with_the_version_it_was_measured_at(
     """The row of an engine carries its version, so a figure needs no page beside it."""
     versions = {
         "sbmlsim-core": "0.73.0",
-        "libroadrunner": "2.12.0.dev790",
+        "libroadrunner": "2.12.0",
         # a distribution installed from a repository records its commit, which the
         # tables of the page keep and a figure leaves out
         "amici": "1.2.0 (git abc1234)",
     }
     assert figure_label(Engine.CORE, versions) == "sbmlsim-core 0.73.0"
-    assert figure_label(Engine.ROADRUNNER, versions) == "roadrunner 2.12.0.dev790"
+    assert figure_label(Engine.ROADRUNNER, versions) == "roadrunner 2.12.0"
     assert figure_label(Engine.AMICI, versions) == "AMICI 1.2.0"
     # an engine of a measurement without a version is named alone
     assert figure_label(Engine.COPASI, versions) == "COPASI"
@@ -179,7 +179,7 @@ def test_a_figure_names_an_engine_with_the_version_it_was_measured_at(
     for drawn in (figure_paths(path, ["a"])[0], mean_figure_path(path)):
         svg = drawn.read_text(encoding="utf-8")
         assert ">sbmlsim-core 0.73.0<" in svg
-        assert ">roadrunner 2.12.0.dev790<" in svg
+        assert ">roadrunner 2.12.0<" in svg
 
 
 def test_one_model_with_the_core_has_no_figure_of_means(tmp_path: Path) -> None:

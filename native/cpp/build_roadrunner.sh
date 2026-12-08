@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds and installs libroadrunner from sys-bio/roadrunner at a pinned commit of its develop
-# branch, against the prebuilt dependencies and LLVM its own continuous integration uses
+# Builds and installs libroadrunner from sys-bio/roadrunner at a pinned commit, against the
+# prebuilt dependencies and LLVM its own continuous integration uses
 # (its `scripts/build_roadrunner.sh` and `scripts/versions.env`).
 #
 #   native/cpp/build_roadrunner.sh [-c commit] [-w workspace] [-p python]
 #
-#   -c  the commit, `ROADRUNNER_COMMIT` by default: the build of the wheel of libroadrunner
+#   -c  the commit, `ROADRUNNER_COMMIT` by default: the commit of the wheel of libroadrunner
 #       the python path of sbmlsim-compare runs (`uv.lock`), so the C++ path and the python
 #       path simulate with the same roadrunner; `develop` builds the head of the branch
 #   -w  the folder of the source, the downloads and the install, by default
@@ -24,8 +24,8 @@
 # built again. Needs git, curl, unzip, cmake and a C++17 compiler.
 set -euo pipefail
 
-#: the commit of the build 2.12.0.dev757 of the develop branch (BuildRoadRunner run 757)
-ROADRUNNER_COMMIT=edc2a7bb292cdf1879a542a613813718ce3eeb73
+#: the commit of the release 2.12.0 of libroadrunner (its tag v2.12.0)
+ROADRUNNER_COMMIT=daa01183b2ec9a5c51219ad9ecfd89fa63122d6b
 REPOSITORY=https://github.com/sys-bio/roadrunner
 #: the flags of every C and C++ compilation of libroadrunner and of the harness: no fused
 #: multiply-add contracted from a multiplication and an addition, and on x86-64 the baseline of

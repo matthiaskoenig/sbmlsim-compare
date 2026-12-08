@@ -505,16 +505,16 @@ wheels = [
 
 [[package]]
 name = "libroadrunner"
-version = "2.12.0.dev790"
-source = { registry = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/" }
+version = "2.12.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
 wheels = [
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev790/libroadrunner-2.12.0.dev790-cp310-abi3-macosx_15_0_arm64.whl", hash = "sha256:031f66f694730b2098276937df0261d709e7ff098c892167a50913979bb36c1c" },
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev790/libroadrunner-2.12.0.dev790-cp310-abi3-macosx_15_0_x86_64.whl", hash = "sha256:3ba6dd8464c1679502df3baf9be3ce4747d26821baa1a456a7bde16cb195ba73" },
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev790/libroadrunner-2.12.0.dev790-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:1992964a43b4304aba4491b2d39df42a5921b2f89c6ed74ca8dcd22d5c68c5c1" },
-    { url = "https://github.com/matthiaskoenig/roadrunner-wheels/releases/download/v2.12.0.dev790/libroadrunner-2.12.0.dev790-cp310-abi3-win_amd64.whl", hash = "sha256:f9f9e1bc7195a021eefb02994f2d2b376376ab9535fdbdb06e63c6fe8ebc1741" },
+    { url = "https://files.pythonhosted.org/packages/75/e1/73694f3bfc8df0e7cbb0cf6a46a8b2b54161691877a7215e21a1bf190b65/libroadrunner-2.12.0-cp310-abi3-macosx_15_0_arm64.whl", hash = "sha256:e280755b2835e5371d0c99fb8320ce14896b711f3b40991778e570ead26ad367", size = 48197999, upload-time = "2026-12-08T03:44:54.417Z" },
+    { url = "https://files.pythonhosted.org/packages/98/40/c7544befdbc059b391c0b6094e30fd3bf41a221db7215b3d5a733c60b1f0/libroadrunner-2.12.0-cp310-abi3-macosx_15_0_x86_64.whl", hash = "sha256:52e5a141943c976c401d5e1ad4c297f6bfaacf17a9c34865f1286e9276db449b", size = 57402482, upload-time = "2026-12-08T03:45:00.453Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/19/215990664717722a0bf47c6de8a18055631727eb82047a63b908bc07d1b5/libroadrunner-2.12.0-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:7a883e1d7c55cc478f342fbcd5f1c71a2e42ee7b9efd2f5344a901cd9e1fb5af", size = 74263030, upload-time = "2026-12-08T03:45:05.342Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/a3/aa94b3405336c70ab05068d1b44f18fa17895fc7030cafbeb9f9e882f883/libroadrunner-2.12.0-cp310-abi3-win_amd64.whl", hash = "sha256:a190fa6e3d48aa8d0b859083c2ed6323911681c1dca83f40828e9351825985fa", size = 38008506, upload-time = "2026-12-08T03:45:08.818Z" },
 ]
 
 [[package]]
@@ -1657,7 +1657,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.25.1" },
     { name = "libopencor", marker = "extra == 'dev'", specifier = ">=2.20261205.0" },
     { name = "libopencor", marker = "extra == 'opencor'", specifier = ">=2.20261205.0" },
-    { name = "libroadrunner", specifier = ">=2.12.0.dev790", index = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/" },
+    { name = "libroadrunner", specifier = ">=2.12.0" },
     { name = "mkdocstrings-python", marker = "extra == 'dev'", specifier = ">=2.0.9" },
     { name = "ninja", marker = "extra == 'amici'" },
     { name = "numpy", specifier = ">=2.5.3" },

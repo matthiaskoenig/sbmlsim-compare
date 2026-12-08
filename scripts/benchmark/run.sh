@@ -27,9 +27,8 @@
 #
 # The settings, by variables:
 #
-#   BENCHMARK_ENGINES   `release` (default): the newest release of every engine (libroadrunner the
-#                       newest build of its branch `develop` of roadrunner-wheels, which the
-#                       package requires), the native paths built on them;
+#   BENCHMARK_ENGINES   `release` (default): the newest release of every engine, every one of
+#                       them from PyPI, the native paths built on them;
 #                       `develop`: the head of the default branch of sbmlsim-core, of the branch
 #                       `develop` of roadrunner and of the default branches of AMICI and of
 #                       libOpenCOR, each built from source with its native path from the same
