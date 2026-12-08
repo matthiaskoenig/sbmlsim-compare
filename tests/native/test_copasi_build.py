@@ -149,3 +149,20 @@ def test_the_build_matches_the_jit_of_the_wheel() -> None:
     jit = "ON" if platform.machine() in ("x86_64", "AMD64") else "OFF"
     assert f"-DENABLE_JIT={jit}" in out
     assert f"-DBUILD_NativeJIT={jit}" in out
+
+
+def test_the_build_refuses_an_interpreter_which_has_no_sbmlsim_compare() -> None:
+    """The lookup of the source distribution runs in the package, so its interpreter must have it.
+
+    A job which calls the script outside the environment resolved `python3`
+    of the host and failed in the middle of the build with an import error.
+    """
+    result = subprocess.run(
+        [str(SCRIPT), "-n", "-p", "/bin/false", "-w", "/datam2/tmp/does-not-exist"],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+    )
+    assert result.returncode == 1
+    assert "cannot import sbmlsim_compare" in result.stderr

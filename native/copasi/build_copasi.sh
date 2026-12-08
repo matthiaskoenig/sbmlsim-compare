@@ -51,12 +51,12 @@ case "$(uname -m)" in
     *) JIT=OFF ;;
 esac
 
-version= ws= python_bin=${PYTHON:-} dry=
+version= ws= python_bin=${PYTHON:-} given_python= dry=
 while getopts v:w:p:n opt; do
     case $opt in
         v) version=$OPTARG ;;
         w) ws=$OPTARG ;;
-        p) python_bin=$OPTARG ;;
+        p) python_bin=$OPTARG ; given_python=1 ;;
         n) dry=1 ;;
         *) exit 2 ;;
     esac
@@ -65,9 +65,23 @@ done
 if [ -z "$python_bin" ]; then
     if [ -n "${VIRTUAL_ENV:-}" ] && [ -x "$VIRTUAL_ENV/bin/python" ]; then
         python_bin=$VIRTUAL_ENV/bin/python
+    elif [ -x "./.venv/bin/python" ]; then
+        python_bin=./.venv/bin/python
     else
         python_bin=$(command -v python3)
     fi
+fi
+# the lookup of the source distribution runs in sbmlsim-compare, so an interpreter which cannot
+# import it is no interpreter for it: a job which calls this script outside the environment, e.g.
+# `scripts/benchmark/run.sh` before `uv run`, would otherwise fail in the middle of the build
+if ! "$python_bin" -c 'import sbmlsim_compare' > /dev/null 2>&1; then
+    if [ -z "$given_python" ] && command -v uv > /dev/null 2>&1 && [ -d .venv ]; then
+        python_bin=$(uv run --no-sync python -c 'import sys; print(sys.executable)')
+    fi
+    "$python_bin" -c 'import sbmlsim_compare' > /dev/null 2>&1 || {
+        echo "the interpreter '$python_bin' cannot import sbmlsim_compare: name one with -p" >&2
+        exit 1
+    }
 fi
 if [ -z "$version" ]; then
     version=$("$python_bin" -c \

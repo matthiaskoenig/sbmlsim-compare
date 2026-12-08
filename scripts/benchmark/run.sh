@@ -157,7 +157,7 @@ cmake --build native/cpp/build --parallel
 step "COPASI of the C++ path of COPASI, from the source of the wheel the Python path runs"
 copasi_version=$(uv run --no-sync python -m sbmlsim_compare native copasi-version)
 copasi_workspace="$BENCHMARK_CACHE/copasi/$copasi_version"
-native/copasi/build_copasi.sh -v "$copasi_version" -w "$copasi_workspace"
+uv run --no-sync native/copasi/build_copasi.sh -v "$copasi_version" -w "$copasi_workspace"
 touch "$copasi_workspace"
 mkdir -p "$BENCHMARK_CACHE/copasi/build"
 
