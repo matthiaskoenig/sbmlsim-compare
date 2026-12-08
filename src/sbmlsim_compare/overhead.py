@@ -62,6 +62,7 @@ from sbmlsim_compare.palette import engine_colour, engine_name
 NATIVE_PATHS: Final[dict[str, str]] = {
     "core": "rust",
     "roadrunner": "cpp",
+    "copasi": "cpp",
     "amici": "cpp",
     "opencor": "cpp",
 }
@@ -100,6 +101,12 @@ PHASES: Final[dict[str, tuple[Phase, ...]]] = {
         Phase("simulate", "simulate", "simulate"),
     ),
     "amici": (Phase("load", "load", "load"), Phase("simulate", "simulate", "simulate")),
+    # COPASI compiles a model on every load, on both paths, so the load of
+    # both is the import of the SBML into COPASI
+    "copasi": (
+        Phase("load", "load", "load"),
+        Phase("simulate", "simulate", "simulate"),
+    ),
     # the C++ path reads the CellML the Python path converted, so the load of
     # both is the load of the CellML in libOpenCOR, without the conversion
     "opencor": (
@@ -416,6 +423,7 @@ LOAD_STEPS: Final[dict[str, str]] = {
     "roadrunner": "roadrunner reads the symbols and the units of the model in sbmlsim-compare beside the load from the cache of its JIT.",
     "amici": "AMICI imports the extension of the model and reads and transforms its SBML to find it in the cache, where the C++ path has the model linked in and only creates it.",
     "opencor": "OpenCOR loads the same CellML into libOpenCOR on both paths.",
+    "copasi": "COPASI imports the same SBML and compiles the model on both paths; the Python path reads the symbols and the units of the model in sbmlsim-compare and shifts the comparisons of its triggers besides.",
 }
 
 
@@ -644,7 +652,7 @@ def markdown(found: Sequence[Pair]) -> str:
     )
     lines += [
         "",
-        "- `native` is the native path of the engine: the Rust crates of sbmlsim-core, the C++ API of libroadrunner, the generated C++ of the model with the C++ runtime of AMICI and the C++ library of libOpenCOR. COPASI has no native path, see [Native benchmarks](native.md#copasi).",
+        "- `native` is the native path of the engine: the Rust crates of sbmlsim-core, the C++ API of libroadrunner, the generated C++ of the model with the C++ runtime of AMICI, the C++ library of libOpenCOR and a build of COPASI from the source of the wheel of python-copasi, see [Native benchmarks](native.md#copasi).",
         "- `simulate` is the timed simulation of the model, at the settings of a run. `load` is a compiled model made ready to simulate: on the Python path `load_model` of the engine, which finds the model compiled, and on the native path the instantiation of the compiled module (sbmlsim-core), the load from the cache of the JIT (roadrunner) and the creation of the generated model (AMICI); for OpenCOR both paths are the load of the CellML in libOpenCOR with its instantiation (`instantiate`), which compiles the model, and the conversion of the SBML to CellML by sbml2cellml, which only the Python path runs, is no part of it.",
         "- `Python ÷ native` is the overhead of the bindings, how many times the native time the Python path takes, and `Python − native` what they add per call in milliseconds. The rows `over n models` are the geometric mean of the ratios over the models, the mean of ratios, and the median of the differences.",
         "- The last table puts every path of every engine relative to sbmlsim-core native (Rust) on the same model and phase, which is exactly 1; its rows `geometric mean` are the geometric mean over the models.",

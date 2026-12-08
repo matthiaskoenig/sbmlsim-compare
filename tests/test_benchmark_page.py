@@ -89,12 +89,13 @@ def test_every_engine_of_the_data_is_on_the_page_and_in_its_figures() -> None:
         f.read_text(encoding="utf-8")
         for f in overhead.figure_paths(FIGURES / "native.svg")
     ]
+    measured = {pair.engine for pair in overhead.pairs(native)}
     for name in {d["engine"]["name"] for d in native}:
         label = palette.engine_name(name)
-        if name not in overhead.NATIVE_PATHS:
-            # an engine of the native corpus without a native path, e.g. COPASI,
-            # whose simulations the equivalence check compares through its Python
-            # path alone: it has no overhead of its own to report
+        if name not in measured:
+            # an engine of the native corpus whose two paths this data has no
+            # pair of, e.g. COPASI before the run which measures its C++ path:
+            # it has no overhead of its own to report yet
             assert f"| {label} |" not in paths, label
             assert all(f">{label}" not in figure for figure in drawn), label
             continue

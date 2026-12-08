@@ -393,7 +393,14 @@ class CopasiSBMLModel(EngineModel):
         self.start_events: tuple[bool, ...]
         started, self.start_events = _with_triggers_true_at_the_start(shifted, self)
         targeted, self._not_a_number = _with_targets_event(started, self)
-        targeted = _importable(targeted, self.label)
+        #: the SBML COPASI imported: the SBML of the model with the
+        #: comparisons of its triggers shifted, the triggers which are true
+        #: at the start and the targets of the events added and the
+        #: annotations and the package distrib removed. The C++ path of the
+        #: native benchmark imports this text, so both paths of COPASI import
+        #: one SBML (`sbmlsim_compare.native.copasi_path`)
+        self.imported_sbml: str = _importable(targeted, self.label)
+        targeted = self.imported_sbml
         try:
             with kept_encoding():
                 imported = dm.importSBMLFromString(targeted)

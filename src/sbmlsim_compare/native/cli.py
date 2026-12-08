@@ -26,6 +26,7 @@ python -m sbmlsim_compare native check results --tasks tasks --engines core road
 python -m sbmlsim_compare native check results --tasks tasks --write-baselines
 
 # the commit of sys-bio/roadrunner the installed libroadrunner was built from
+python -m sbmlsim_compare native copasi <tasks> --out <measurements>
 python -m sbmlsim_compare native roadrunner-commit
 python -m sbmlsim_compare native copasi-version
 ```
@@ -110,6 +111,31 @@ def _parser() -> argparse.ArgumentParser:
         "--build-only",
         action="store_true",
         help="download the library and build the harness and measure nothing",
+    )
+    copasi = commands.add_parser(
+        "copasi", help="measure the tasks on the C++ path of COPASI"
+    )
+    copasi.add_argument("tasks", type=Path)
+    copasi.add_argument("--out", type=Path, required=True)
+    copasi.add_argument(
+        "--workspace",
+        type=Path,
+        help="the workspace of the build of COPASI (native/copasi/build_copasi.sh), "
+        "its default for the installed python-copasi without",
+    )
+    copasi.add_argument(
+        "--build",
+        type=Path,
+        default=Path("native") / "copasi" / "build",
+        help="the directory of the builds of the harness, one per build of COPASI",
+    )
+    copasi.add_argument(
+        "--models", nargs="+", help="the ids of the models, all without"
+    )
+    copasi.add_argument(
+        "--build-only",
+        action="store_true",
+        help="build the harness and measure nothing",
     )
     verify = commands.add_parser("check", help="check that the paths agree")
     verify.add_argument("measurements", type=Path)
@@ -218,6 +244,21 @@ def main(argv: list[str]) -> int:
             return 0
         for path in opencor_path.run_cpp(
             arguments.tasks, arguments.out, harness, arguments.models
+        ):
+            print(path)
+        return 0
+    if arguments.command == "copasi":
+        from sbmlsim_compare.native import copasi_path
+
+        if arguments.build_only:
+            print(copasi_path.build_harness(arguments.build, arguments.workspace))
+            return 0
+        for path in copasi_path.run_cpp(
+            arguments.tasks,
+            arguments.out,
+            arguments.build,
+            arguments.models,
+            root=arguments.workspace,
         ):
             print(path)
         return 0
