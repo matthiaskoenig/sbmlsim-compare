@@ -39,8 +39,9 @@ its Python path; a task the C++ harness does not execute (the reason is in the
 task, `roadrunner.unsupported`) is `not_compared`, and the table counts them
 per corpus.
 
-The agreement of the C++ path with the engine core is no equivalence of two
-paths but one of two engines: it is the scaled criterion of the Python
+The agreement of a native path with the engine core is no equivalence of two
+paths but one of two engines, and every native path of an engine other than
+the core has one: it is the scaled criterion of the Python
 benchmark (`measurement.scaled_agreement`, 2.7e-7 with the absolute tolerance
 1e-12) on the simulation `agreement`, whose outcome (`pass`, `differs`,
 `not_compared`) is recorded per model with its largest differences in a
@@ -630,6 +631,22 @@ def _options_problem(
     return None
 
 
+def _no_common_columns(core: Mapping[str, Any], document: Mapping[str, Any]) -> bool:
+    """Whether the agreement of a native path shares no column with the core's.
+
+    A path whose output is the values of its own engine, e.g. the states and
+    the expressions of AMICI of the C++ path of AMICI, has no column of the
+    model in common with the core and no agreement with it, which is not a
+    difference of the two engines. The time is not such a column: every
+    output has it, and it alone compares nothing.
+    """
+    names = (core.get("outputs") or {}).get(tasks.AGREEMENT) or {}
+    theirs = (document.get("outputs") or {}).get(tasks.AGREEMENT) or {}
+    columns = set(names.get("columns") or ()) - {"time"}
+    shared = columns & (set(theirs.get("columns") or ()) - {"time"})
+    return bool(columns) and not shared
+
+
 def _core_row(
     core: Mapping[str, Any] | None,
     document: Mapping[str, Any] | None,
@@ -657,6 +674,16 @@ def _core_row(
     elif problem := _task_sha(document, core, None):
         row.outcome, row.message = "differs", problem
         return row
+    elif _no_common_columns(core, document):
+        # the native path of AMICI measures the states and the expressions of
+        # AMICI and not the selections of the model, so it shares no column
+        # with the core and there is nothing to compare; reporting every
+        # column as a difference would read as a disagreement of the engines
+        row.core_outcome = "not_compared"
+        row.message = (
+            "no column of the core: the path measures the values of its engine "
+            "and not the selections of the model"
+        )
     else:
         agreement, problem = _compare_outputs(core, document, [tasks.AGREEMENT], False)
         row.agreement = agreement
@@ -1012,18 +1039,22 @@ def _check_models(
             )
             rows.append(row)
             compared += int(was_compared)
-        for engine_path in (BASELINE_PATH, ("opencor", "cpp")):
-            if engine_path in natives:
-                rows.append(
-                    _core_row(
-                        found.get(("core", "python")),
-                        found.get(engine_path),
-                        corpus,
-                        model,
-                        known,
-                        engine_path,
-                    )
+        # every native path of an engine other than the core is compared with
+        # the core on the simulation of the agreement; the Rust path of the
+        # core is compared with its own Python path and not with itself
+        for engine_path in natives:
+            if engine_path[0] == "core":
+                continue
+            rows.append(
+                _core_row(
+                    found.get(("core", "python")),
+                    found.get(engine_path),
+                    corpus,
+                    model,
+                    known,
+                    engine_path,
                 )
+            )
 
     for documents in models:
         by_key: dict[tuple[str, str], dict[tuple[str, str], Mapping[str, Any]]] = (

@@ -30,6 +30,7 @@
 #include <functional>
 #include <iostream>
 #include <set>
+#include <utility>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -59,9 +60,9 @@
 namespace {
 
 const char* const USAGE = "usage: sbmlsim-compare-copasi REPLAY RESULT";
-const char* const REPLAY_SCHEMA = "copasireplay/1";
-const char* const RESULT_SCHEMA = "copasireplay-result/1";
-const char* const HARNESS_VERSION = "1";
+const char* const REPLAY_SCHEMA = "copasireplay/2";
+const char* const RESULT_SCHEMA = "copasireplay-result/2";
+const char* const HARNESS_VERSION = "2";
 
 // A parameter of LSODA the Python path set, by its name in COPASI.
 struct Parameter {
@@ -83,12 +84,19 @@ struct Column {
     double factor = 1.0;
 };
 
+// The parameters of LSODA of one simulation of the replay: the timed one, which the harness
+// measures, and the one of the agreement with the engine core, which it runs once.
+struct Phase {
+    std::string name;
+    std::vector<Parameter> method;
+};
+
 struct Replay {
     size_t repetitions = 0;
     size_t warmups = 0;
     size_t rounds = 0;
     std::string sbml;
-    std::vector<Parameter> method;
+    std::vector<Phase> phases;
     std::vector<double> loaded;
     std::vector<Initial> initial;
     std::vector<Column> columns;
@@ -176,23 +184,30 @@ Replay read_replay(const std::string& path) {
         }
     }
     size_t count = 0;
-    {
-        std::istringstream line = next_line(in);
-        if (!(line >> word) || word != "method" || !(line >> count)) {
-            throw std::runtime_error("expected 'method <count>'");
+    // a method block per simulation, `method <phase> <count>`: the timed one and the one of
+    // the agreement with the engine core, whose tolerances are the tighter ones
+    for (size_t phase = 0; phase < 2; ++phase) {
+        Phase found;
+        {
+            std::istringstream line = next_line(in);
+            if (!(line >> word) || word != "method" || !(line >> found.name >> count)) {
+                throw std::runtime_error("expected 'method <phase> <count>'");
+            }
         }
-    }
-    for (size_t k = 0; k < count; ++k) {
-        std::istringstream line = next_line(in);
-        Parameter parameter;
-        std::string number;
-        if (!(line >> word) || word != "parameter" || !(line >> parameter.kind >> number)) {
-            throw std::runtime_error("expected 'parameter <kind> <value> <name>'");
+        for (size_t k = 0; k < count; ++k) {
+            std::istringstream line = next_line(in);
+            Parameter parameter;
+            std::string number;
+            if (!(line >> word) || word != "parameter" ||
+                !(line >> parameter.kind >> number)) {
+                throw std::runtime_error("expected 'parameter <kind> <value> <name>'");
+            }
+            parameter.value = parameter.kind == "uint" ? std::strtod(number.c_str(), nullptr)
+                                                       : hex(number);
+            parameter.name = rest(line);
+            found.method.push_back(parameter);
         }
-        parameter.value = parameter.kind == "uint" ? std::strtod(number.c_str(), nullptr)
-                                                   : hex(number);
-        parameter.name = rest(line);
-        replay.method.push_back(parameter);
+        replay.phases.push_back(found);
     }
     {
         std::istringstream line = next_line(in);
@@ -282,19 +297,6 @@ CTrajectoryTask* prepare(CDataModel* dm, const Replay& replay) {
         throw std::runtime_error("the model has no time course");
     }
     task->setMethodType(CTaskEnum::Method::deterministic);
-    CCopasiMethod* method = task->getMethod();
-    for (const Parameter& parameter : replay.method) {
-        CCopasiParameter* found = method->getParameter(parameter.name);
-        if (found == nullptr) {
-            throw std::runtime_error("LSODA has no parameter '" + parameter.name + "'");
-        }
-        if (parameter.kind == "uint") {
-            found->setValue<unsigned C_INT32>(
-                static_cast<unsigned C_INT32>(parameter.value));
-        } else {
-            found->setValue<C_FLOAT64>(parameter.value);
-        }
-    }
     task->setUpdateModel(false);
     CTrajectoryProblem* problem = dynamic_cast<CTrajectoryProblem*>(task->getProblem());
     problem->setTimeSeriesRequested(false);
@@ -312,6 +314,23 @@ CTrajectoryTask* prepare(CDataModel* dm, const Replay& replay) {
     problem->setUseValues(true);
     problem->setDuration(replay.duration);
     return task;
+}
+
+// The parameters of LSODA of one simulation, set before it runs.
+void set_method(CTrajectoryTask* task, const std::vector<Parameter>& parameters) {
+    CCopasiMethod* method = task->getMethod();
+    for (const Parameter& parameter : parameters) {
+        CCopasiParameter* found = method->getParameter(parameter.name);
+        if (found == nullptr) {
+            throw std::runtime_error("LSODA has no parameter '" + parameter.name + "'");
+        }
+        if (parameter.kind == "uint") {
+            found->setValue<unsigned C_INT32>(
+                static_cast<unsigned C_INT32>(parameter.value));
+        } else {
+            found->setValue<C_FLOAT64>(parameter.value);
+        }
+    }
 }
 
 // The entity of a common name, whose initial value an initialization sets.
@@ -469,9 +488,18 @@ int main(int argc, char** argv) {
         for (const Column& column : replay.columns) {
             (void)column_of(dm, column.cn);
         }
-        // the rows of one run, before the timed ones
-        std::vector<double> rows;
-        run(dm, task, replay, entities, &rows);
+        // the rows of one run of every simulation, before the timed ones: the timed
+        // simulation, which the rounds below measure, and the one of the agreement with the
+        // engine core at its own tolerances, which runs once
+        std::vector<std::pair<std::string, std::vector<double> > > phases;
+        for (const Phase& phase : replay.phases) {
+            set_method(task, phase.method);
+            std::vector<double> rows;
+            run(dm, task, replay, entities, &rows);
+            phases.push_back(std::make_pair(phase.name, rows));
+        }
+        // the timed simulation is the first phase, whose settings the rounds measure
+        set_method(task, replay.phases.at(0).method);
         const auto load = rounds(replay.repetitions, 0, replay.rounds, [&sbml] {
             CDataModel* imported = import(sbml);
             CRootContainer::removeDatamodel(imported);
@@ -487,13 +515,16 @@ int main(int argc, char** argv) {
         write_rounds(out, "load", load);
         write_rounds(out, "simulate", simulate);
         const size_t width = replay.columns.size();
-        const size_t count = width == 0 ? 0 : rows.size() / width;
-        out << "rows " << count << ' ' << width << '\n';
-        for (size_t row = 0; row < count; ++row) {
-            for (size_t k = 0; k < width; ++k) {
-                out << (k == 0 ? "" : " ") << hexadecimal(rows[row * width + k]);
+        for (size_t p = 0; p < phases.size(); ++p) {
+            const std::vector<double>& rows = phases[p].second;
+            const size_t count = width == 0 ? 0 : rows.size() / width;
+            out << "rows " << phases[p].first << ' ' << count << ' ' << width << '\n';
+            for (size_t row = 0; row < count; ++row) {
+                for (size_t k = 0; k < width; ++k) {
+                    out << (k == 0 ? "" : " ") << hexadecimal(rows[row * width + k]);
+                }
+                out << '\n';
             }
-            out << '\n';
         }
         if (!out) {
             throw std::runtime_error(std::string("cannot write ") + argv[2]);

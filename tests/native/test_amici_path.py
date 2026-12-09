@@ -39,14 +39,17 @@ def _calls() -> list[amici_path.Call]:
 
 def test_a_replay_writes_every_number_exactly() -> None:
     measure = {"repetitions": 20, "warmups": 3, "rounds": 5}
-    text = amici_path.replay_text(_calls(), measure) + amici_path.notes_text(
-        Path("/cache/model"), "abc", ["A", "B"], ["v"]
-    )
+    text = amici_path.replay_text(
+        {tasks.TIMED: _calls(), tasks.AGREEMENT: _calls()}, measure
+    ) + amici_path.notes_text(Path("/cache/model"), "abc", ["A", "B"], ["v"])
     lines = text.splitlines()
+    # a block of calls per simulation: the timed one and the one of the
+    # agreement with the engine core, which the check compares with it
+    assert f"phase {tasks.AGREEMENT} 2" in lines
     assert lines[:4] == [
         amici_path.REPLAY_SCHEMA,
         "measure 20 3 5",
-        "calls 2",
+        f"phase {tasks.TIMED} 2",
         "initial_state",
     ]
     solver = next(line for line in lines if line.startswith("solver"))
@@ -61,7 +64,7 @@ def test_a_replay_writes_every_number_exactly() -> None:
     notes = amici_path.read_notes(text)
     assert notes == amici_path.Notes(Path("/cache/model"), "abc", ["A", "B"], ["v"])
     with pytest.raises(ValueError, match="no notes"):
-        amici_path.read_notes(amici_path.replay_text(_calls(), measure))
+        amici_path.read_notes(amici_path.replay_text({tasks.TIMED: _calls()}, measure))
 
 
 def test_the_result_of_the_harness_is_read_bit_for_bit() -> None:
@@ -72,7 +75,7 @@ def test_the_result_of_the_harness_is_read_bit_for_bit() -> None:
             "harness 0.1.0",
             f"load {(1e-5).hex()} {(2e-5).hex()}",
             f"simulate {(3e-3).hex()}",
-            "calls 2",
+            f"phase {tasks.TIMED} 2",
             "call initial_state 0 1 2 0",
             f"{(0.0).hex()} {(2.0).hex()} {(3.0).hex()}",
             "call simulate 0 2 2 1",
@@ -82,13 +85,14 @@ def test_the_result_of_the_harness_is_read_bit_for_bit() -> None:
     )
     result = amici_path.read_result(text)
     assert result.timings == {"load": [1e-5, 2e-5], "simulate": [3e-3]}
-    assert [(kind, status, rows.shape) for kind, status, rows in result.calls] == [
+    calls = result.phases[tasks.TIMED]
+    assert [(kind, status, rows.shape) for kind, status, rows in calls] == [
         ("initial_state", 0, (1, 3)),
         ("simulate", 0, (2, 4)),
     ]
-    assert result.calls[1][2][1, 1] == third
-    assert math.isnan(result.calls[1][2][1, 3])
-    with pytest.raises(ValueError, match="not amicireplay-result/1"):
+    assert calls[1][2][1, 1] == third
+    assert math.isnan(calls[1][2][1, 3])
+    with pytest.raises(ValueError, match="not amicireplay-result/2"):
         amici_path.read_result("something else\n")
 
 
@@ -120,7 +124,9 @@ def _pair(**changes: Any) -> list[dict[str, Any]]:
         amici_path.output_values([c.rows[:, :3] for c in _calls()], 1, 1),
     )
     status = m.status(m.OK, outcome="ok")
-    python = amici_path._document(task, None, "python", status, {}, output, "1.2.0")
+    python = amici_path._document(
+        task, None, "python", status, {}, {tasks.TIMED: output}, "1.2.0"
+    )
     python["engine"]["options"] = {"model_library": "0" * 64}
     python["timings"] = {
         "load": m.timing([0.05], calls=20, warmups=0),
@@ -200,7 +206,9 @@ def test_a_replay_of_another_task_is_refused(tmp_path: Path) -> None:
     replay = amici_path.replay_file("benchmark", "repressilator", tmp_path)
     replay.parent.mkdir(parents=True)
     replay.write_text(
-        amici_path.replay_text([], {"repetitions": 1, "warmups": 0, "rounds": 1})
+        amici_path.replay_text(
+            {tasks.TIMED: []}, {"repetitions": 1, "warmups": 0, "rounds": 1}
+        )
         + amici_path.notes_text(tmp_path, "another", [], []),
         encoding="utf-8",
     )

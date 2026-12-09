@@ -773,3 +773,62 @@ def test_a_directory_is_checked_one_model_at_a_time(
     assert streamed.compared == at_once.compared
     assert streamed.versions == at_once.versions
     assert streamed.passed == at_once.passed
+
+
+def test_every_native_path_is_compared_with_the_engine_core(
+    documents: Documents,
+) -> None:
+    """A native path with an agreement output gets its row against the core.
+
+    The comparison with the core was the C++ path of roadrunner and of
+    OpenCOR by name, so COPASI and AMICI had no row however much they
+    measured, and the dashboard drew none for them.
+    """
+    for engine in ("copasi", "amici"):
+        for path in ("python", "cpp"):
+            document = copy.deepcopy(documents["roadrunner", path])
+            document["engine"] = {"name": engine, "version": "1.0"}
+            document["path"] = path
+            documents[engine, path] = document
+    engines = [*check.DEFAULT_ENGINES, "copasi", "amici"]
+    result = _check(documents, engines=engines)
+    for engine in ("copasi", "amici"):
+        row = next(
+            r
+            for r in result.rows
+            if r.engine == engine and r.path == "cpp" and r.against == "core python"
+        )
+        assert row.core_outcome == "pass", (engine, row.message)
+        assert row.agreement is not None
+
+
+def test_a_native_path_in_another_column_space_is_not_compared_with_the_core(
+    documents: Documents,
+) -> None:
+    """AMICI measures the states and expressions of AMICI, not the selections of the model.
+
+    Its columns share none with the core's, so there is nothing to compare:
+    the row says so instead of reporting every column as a difference, which
+    would read as a disagreement of the engines where there is no comparison
+    at all.
+    """
+    for path in ("python", "cpp"):
+        document = copy.deepcopy(documents["roadrunner", path])
+        document["engine"] = {"name": "amici", "version": "1.2.0"}
+        document["path"] = path
+        output = document["outputs"][tasks.AGREEMENT]
+        # the time is the one column AMICI shares with the core, which is no
+        # comparison of the engines by itself
+        output["columns"] = [
+            name if name == "time" else f"x:{name}" for name in output["columns"]
+        ]
+        documents["amici", path] = document
+    result = _check(documents, engines=[*check.DEFAULT_ENGINES, "amici"])
+    row = next(
+        r
+        for r in result.rows
+        if r.engine == "amici" and r.path == "cpp" and r.against == "core python"
+    )
+    assert row.core_outcome == "not_compared"
+    assert "column" in (row.message or "")
+    assert row.agreement is None
