@@ -1068,3 +1068,22 @@ def test_round_floor_applies_after_perfusion_override(
         workers=1,
     )
     assert result.configurations["perfusion"].rounds == expected
+
+
+def test_the_measurement_records_the_tolerances_of_the_timed_and_the_agreement_run(
+    measured: BenchmarkResult,
+) -> None:
+    """The speed is measured at `TIMED` and the agreement at `TIGHT`: a reader sees both."""
+    from sbmlsim_compare.benchmark import TIGHT, TIMED
+
+    for document in engine_benchmark.measurements(measured):
+        simulation = document["simulation"]
+        assert simulation["tolerances"] == {
+            "absolute": TIMED["absolute_tolerance"],
+            "relative": TIMED["relative_tolerance"],
+        }
+        assert simulation["agreement_tolerances"] == {
+            "absolute": TIGHT["absolute_tolerance"],
+            "relative": TIGHT["relative_tolerance"],
+        }
+        engine_benchmark.m.validate(document)

@@ -24,6 +24,35 @@ What we cannot promise:
 
 If an engine is driven in a way its authors would not recommend, or a setting would be a fairer default, please [open an issue](https://github.com/matthiaskoenig/sbmlsim-compare/issues): a correction of this kind is the most useful contribution this project can get.
 
+## How the simulations were run
+
+Every number on this page and in the [dashboard](dashboard/) comes from the same recipe. The dashboard repeats it under **How this was measured** of each view, read from the run itself, so a published measurement always says what it was measured with.
+
+**The simulation.** One timecourse per model, the same for every engine: the plan sbmlsim compiles from its `Simulation` (start, end, the changes at their times, the steady states), handed to each engine through the calls of [How each engine is run](engines.md#how-each-engine-is-run). The benchmark asks for **101 equidistant output times**; the [sweep](#the-sweep-over-the-output-times) asks for 8, 16, 32, 64, 128, 256, 512 and 1024 of them and measures the timed simulation alone.
+
+**The tolerances.** Every engine integrates at the same accuracy.
+
+| | relative | absolute |
+|---|---:|---:|
+| the timed simulation | `1e-10` | `1e-10` of every state |
+| the simulation compared with sbmlsim-core | `1e-10` | `1e-12` |
+
+The absolute tolerance is per state where an engine has one per state (sbmlsim-core, roadrunner, AMICI, OpenCOR). COPASI has a single absolute tolerance for the whole system, and gets the smallest of the per-state ones times `COPASI_ATOL_FACTOR` (`1e-2`), so it never integrates more loosely than its neighbour. The integrator of each engine is its own default for a stiff system: CVODE in sbmlsim-core, roadrunner and AMICI, LSODA in COPASI, CVODE in libOpenCOR.
+
+The speed is measured at the first row and the agreement at the second: a time is only compared once that engine's result, integrated again at the tighter tolerances, agrees with sbmlsim-core on the model, see [Agreement](agreement/). An engine is never timed at one accuracy and checked at another looser one.
+
+**What a cell is.** A measurement is not one call of a clock.
+
+| | |
+|---|---|
+| warm-ups | 3 simulations before the timed ones, not measured |
+| a round | the median of 20 timed simulations |
+| a cell | the median of 5 rounds, never fewer than 3 |
+
+A large model is measured in fewer and shorter rounds, since one of its simulations is seconds in some engines; the run records the number for every model and the dashboard shows the range. Scans are measured over **1000 points** for a small model and fewer for a large one.
+
+**What is measured apart.** `load`, `compile` and the scans are phases of their own, so the simulation is the integration and not the compilation of the model, see [What an engine runs](engines.md#what-an-engine-runs). OpenCOR's conversion of the SBML to CellML (`convert`) and the instantiation which compiles the code of its model (`instantiate`) are measured as their own phases for the same reason.
+
 ## The run
 
 The speed benchmarks run on a fixed machine, never on the shared runners of GitHub Actions, whose CPUs and neighbours change from one job to the next: the workflow `benchmark` (`.github/workflows/benchmark.yml`, started by hand, not on a schedule) runs `scripts/benchmark/run.sh` on the self-hosted runner of the machine `hu-gpu`, and publishes its measurements as a run of the kind `benchmark` of the [published results](published-results.md), which the [dashboard](dashboard/?run=benchmark&tab=timings&timing=overhead) shows. The run, step by step:
@@ -571,6 +600,10 @@ The first parallel scan of a process costs roadrunner 5.0 times its warm one, be
 A serial scan has no cold run worth the name: the same four runs give 0.758 s cold against 0.755 s warm for sbmlsim-core, 1.52 against 1.50 for roadrunner, 11.5 against 11.4 for COPASI and 9.81 against 9.83 for AMICI, every one of them within the noise of its own measurement. The pool of worker processes is what a cold scan pays for.
 
 ## The sweep over the output times
+
+[**Open the sweep in the dashboard**](dashboard/?run=benchmark&tab=sweep){ .md-button .md-button--primary }
+
+The dashboard draws it twice: the seconds, which say what a simulation costs, and the same lines each divided by its own time at 64 output times, which say how an engine scales whatever its constant cost, with the factor from the smallest count to the largest below them.
 
 Every table above measures one output grid, 101 output times, which says nothing about how an engine scales with the output. The sweep measures the timed simulation of every model of the benchmark at **8, 16, 32, 64, 128, 256, 512 and 1024 output times** and publishes each count as a dataset of its own (`sweep-8` to `sweep-1024` of the [dashboard](dashboard/?run=benchmark)), so a reader sees a line per engine and path over the output count and reads off where an engine stops being cheap.
 

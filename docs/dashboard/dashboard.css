@@ -2,6 +2,10 @@
 
 :root {
   color-scheme: light;
+  /* the width of the page: a dashboard reads better the wider it is, and the prose inside it keeps
+     its own measure (`.section-note`, `.measured-note`), so a wide screen shows more plots and more
+     columns of a table rather than longer lines of text */
+  --page-width: 1760px;
   --page: #f6f7f9;
   --surface: #ffffff;
   --surface-2: #f0f2f5;
@@ -143,7 +147,7 @@ code {
 }
 
 .top-inner {
-  max-width: 1360px;
+  max-width: var(--page-width);
   margin: 0 auto;
   padding: 10px 24px;
   display: flex;
@@ -217,7 +221,7 @@ body:not([data-loaded]) .page {
 }
 
 .page {
-  max-width: 1360px;
+  max-width: var(--page-width);
   margin: 0 auto;
   padding: 16px 24px 40px;
   display: flex;
@@ -1497,7 +1501,7 @@ input:disabled,
 }
 
 .foot {
-  max-width: 1360px;
+  max-width: var(--page-width);
   margin: 0 auto;
   padding: 16px 24px 32px;
   color: var(--ink-2);
@@ -1749,4 +1753,72 @@ input:disabled,
   .uncertainty-table td:nth-child(6)::before { content: "Conclusion"; }
   .uncertainty-table td[colspan] { grid-column: 1 / -1; }
   .uncertainty-glyph { max-width: 100%; }
+}
+
+/* ------------------------------------------------------------------------------------------- */
+/* the sweep over the output times */
+
+/* a grid of a panel per model: it is read across the models, so it takes the width it is given */
+.figure-wide {
+  min-height: 320px;
+}
+
+/* the lead of a tab, prose which keeps its measure on a wide page */
+.section-note {
+  margin: 0 0 14px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 110ch;
+}
+
+.section-note.lead {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+/* what the simulations of a dataset were measured with: open from a summary, never in the way */
+.measured {
+  margin: 0 0 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.measured > summary {
+  padding: 10px 14px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.measured[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.measured-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 14px;
+}
+
+.measured-list dt {
+  color: var(--ink-2);
+}
+
+.measured-list dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.measured-note {
+  margin: 0;
+  padding: 0 14px 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+  max-width: 110ch;
 }

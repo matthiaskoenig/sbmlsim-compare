@@ -946,3 +946,83 @@ def test_published_engine_detail_keeps_the_physical_tolerances_of_each_experimen
     assert "absolute_tolerances" not in details["core"]
     assert "absolute_tolerances" not in model["simulation"]
     assert m.file_of(opencor, measured).read_bytes() == before
+
+
+def test_the_summary_of_a_dataset_says_what_its_simulations_were_measured_with(
+    tmp_path: Path,
+) -> None:
+    """A reader of the dashboard sees the tolerances and the rounds of a dataset."""
+    documents = _corpus_run(corpus="benchmark")
+    for document in documents:
+        document["simulation"].update(
+            tolerances={"absolute": 1e-10, "relative": 1e-10},
+            agreement_tolerances={"absolute": 1e-12, "relative": 1e-10},
+        )
+        document["values"] = {
+            "output_times": 101,
+            "points": 1000,
+            "repetitions": 20,
+            "warmups": 3,
+            "rounds": 5,
+            "workers": 1,
+        }
+    published = publish.publish(
+        [_write(documents, tmp_path / "in")],
+        tmp_path / "out",
+        "run",
+        created=_created(29),
+    )
+    summary = json.loads(
+        (published.directory / "summary" / "benchmark.json").read_text()
+    )
+    measured = summary["measured"]
+    assert measured["tolerances"] == {"absolute": 1e-10, "relative": 1e-10}
+    assert measured["agreement_tolerances"] == {"absolute": 1e-12, "relative": 1e-10}
+    assert measured["models"]["m1"] == {
+        "output_times": 101,
+        "points": 1000,
+        "repetitions": 20,
+        "warmups": 3,
+        "rounds": 5,
+    }
+
+
+def test_a_dataset_without_recorded_settings_has_no_measured_block(
+    tmp_path: Path,
+) -> None:
+    """A corpus which records no tolerances and no rounds publishes no empty block."""
+    published = publish.publish(
+        [_write(_corpus_run(), tmp_path / "in")],
+        tmp_path / "out",
+        "run",
+        created=_created(29),
+    )
+    summary = json.loads(
+        (published.directory / "summary" / "biomodels.json").read_text()
+    )
+    assert "measured" not in summary
+
+
+def test_a_measurement_of_the_older_key_publishes_no_timed_tolerances(
+    tmp_path: Path,
+) -> None:
+    """Before `agreement_tolerances`, `tolerances` was the agreement run and not the timed one.
+
+    Such a measurement publishes the rounds it records and no tolerances, rather
+    than the tolerances of another run under the name of the timed one.
+    """
+    documents = _corpus_run(corpus="benchmark")
+    for document in documents:
+        document["simulation"]["tolerances"] = {"absolute": 1e-12, "relative": 1e-10}
+        document["values"] = {"output_times": 101, "rounds": 5}
+    published = publish.publish(
+        [_write(documents, tmp_path / "in")],
+        tmp_path / "out",
+        "run",
+        created=_created(29),
+    )
+    measured = json.loads(
+        (published.directory / "summary" / "benchmark.json").read_text()
+    )["measured"]
+    assert "tolerances" not in measured
+    assert measured["models"]["m1"] == {"output_times": 101, "rounds": 5}

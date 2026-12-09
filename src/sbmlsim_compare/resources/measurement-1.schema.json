@@ -60,6 +60,17 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["absolute", "relative"],
+          "description": "the tolerances of the integrator the timed simulation ran at; the absolute one is of every state where an engine has one per state",
+          "properties": {
+            "absolute": {"type": "number"},
+            "relative": {"type": "number"}
+          }
+        },
+        "agreement_tolerances": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["absolute", "relative"],
+          "description": "the tolerances the untimed simulation which is compared with the engine core ran at, tighter than the timed ones",
           "properties": {
             "absolute": {"type": "number"},
             "relative": {"type": "number"}

@@ -85,6 +85,13 @@ import {
   withPhases,
 } from "./timings.js";
 import { timingSpread, uncertaintyPanel } from "./uncertainty.js";
+import {
+  SWEEP_BASELINE,
+  scalingRows,
+  sweepDatasets,
+  sweepSeries,
+  sweepSpec,
+} from "./sweep.js";
 
 /** Where the published results are, relative to the page. */
 const RESULTS = new URL("../results/", document.baseURI);
@@ -251,6 +258,8 @@ const data = {
   summaries: new Map(),
   // the phases of the comparison of every dataset of a run, by `<run>/<dataset>` (`withPhases`)
   phases: new Map(),
+  // what the simulations of a dataset were measured with, published by `publish._measured_block`
+  measured: new Map(),
   rows: [],
 };
 
@@ -258,6 +267,7 @@ const data = {
 function readSummary(run, dataset, content) {
   const rows = rowsOf(content);
   data.phases.set(`${run}/${dataset}`, withPhases(rows, content));
+  if (content.measured) data.measured.set(`${run}/${dataset}`, content.measured);
   return rows;
 }
 
@@ -460,6 +470,7 @@ function syncControls() {
   $("#f-path").value = state.path;
   $("#f-status").value = state.status;
   if ($("#f-q").value !== state.q) $("#f-q").value = state.q;
+  $("#tab-sweep").hidden = !sweepOfRun().length;
   for (const tab of TABS) {
     const button = $(`#tab-${tab}`);
     const selected = state.tab === tab;
@@ -1280,7 +1291,7 @@ async function renderTimings() {
   const sorted = sortRows(chosen.rows, state.sort, state.dir);
   const { rows: pageRows, page, pages } = pageOf(sorted, state.page);
   state.page = page;
-  $("#panel").innerHTML = `${datasetNote(chosen.id)}
+  $("#panel").innerHTML = `${datasetNote(chosen.id)}${measuredHtml(measuredOf(chosen.id))}
     <div class="tc" role="group" aria-label="The comparison">
       <div class="tc-field"><span class="field-label" id="tc-paths-label">Engines</span>${controls}</div>
       <div class="tc-field tc-phase"><span class="field-label">Phase</span>${segmented("phase", "Phase", TIMING_PHASE_ORDER, phase, PHASE_LABELS, unavailablePhases)}</div>
@@ -1440,9 +1451,132 @@ function renderHistory() {
   showFigure(container, (width, theme) => historySpec(data.index, state, width, theme));
 }
 
+// ------------------------------------------------------------------------------------------------
+// the sweep over the output times
+
+/** The sweep datasets of the run shown, ascending by the count each measures. */
+function sweepOfRun() {
+  return data.run ? sweepDatasets(data.run.datasets) : [];
+}
+
+/** The settings of a dataset as the summary publishes them (`publish._measured_block`). */
+function measuredOf(dataset) {
+  return data.measured.get(`${data.run.id}/${dataset}`) ?? null;
+}
+
+/** A number as the page writes a tolerance, `1e-10`. */
+function exponential(value) {
+  return Number(value).toExponential().replace("e-", "e-").replace(/e\+?0$/, "");
+}
+
+/**
+ * The block which says what the simulations of a dataset were measured with: the tolerances of the
+ * timed run and of the agreement run, and the output times, scan points, repetitions, warm-ups and
+ * rounds of its models, which differ between models (a large model is measured in fewer and
+ * shorter rounds). A value every model shares is one number, values which differ are their range.
+ */
+function measuredHtml(measured, { title = "How this was measured" } = {}) {
+  if (!measured) return "";
+  const items = [];
+  if (measured.tolerances) {
+    items.push([
+      "Tolerances, timed",
+      `relative ${exponential(measured.tolerances.relative)}, absolute ${exponential(measured.tolerances.absolute)} per state`,
+    ]);
+  }
+  if (measured.agreement_tolerances) {
+    items.push([
+      "Tolerances, agreement",
+      `relative ${exponential(measured.agreement_tolerances.relative)}, absolute ${exponential(measured.agreement_tolerances.absolute)}`,
+    ]);
+  }
+  const models = Object.values(measured.models ?? {});
+  const span = (name) => {
+    const values = [...new Set(models.map((m) => m[name]).filter((v) => v != null))].sort((a, b) => a - b);
+    if (!values.length) return null;
+    return values.length === 1 ? String(values[0]) : `${values[0]} to ${values[values.length - 1]}`;
+  };
+  for (const [name, label] of [
+    ["output_times", "Output times"],
+    ["points", "Points of the scans"],
+    ["repetitions", "Timed simulations of a round"],
+    ["warmups", "Warm-ups before them"],
+    ["rounds", "Rounds the median is over"],
+  ]) {
+    const value = span(name);
+    if (value) items.push([label, value]);
+  }
+  if (!items.length) return "";
+  return `<details class="measured"><summary>${escape(title)}</summary>
+    <dl class="measured-list">${items.map(([k, v]) => `<dt>${escape(k)}</dt><dd>${escape(v)}</dd>`).join("")}</dl>
+    <p class="measured-note">Every engine integrates the same simulation at the same tolerances and is driven through the calls its own documentation uses; a cell is the median of the rounds, each the median of its timed simulations after the warm-ups. <a href="../benchmarks/#how-the-simulations-were-run">How the simulations were run</a> · <a href="../benchmarks/#how-fair-is-this-benchmark">How fair is this benchmark?</a></p>
+  </details>`;
+}
+
+/** The table of the factors from the smallest to the largest count of the sweep. */
+function scalingHtml(series, counts) {
+  const [first, last] = [counts[0], counts[counts.length - 1]];
+  const rows = scalingRows(series, first, last);
+  if (!rows.length) return "";
+  const models = [...new Set(rows.map((r) => r.model))];
+  const groups = [...new Set(rows.map((r) => r.series))];
+  const factor = new Map(rows.map((r) => [`${r.model}/${r.series}`, r.factor]));
+  const header = groups
+    .map((group) => {
+      const [engine, path] = group.split("/");
+      return `<th class="num"><span class="engine-swatch" style="background:${escape(engineColor(engine, currentTheme()))}" aria-hidden="true"></span>${escape(lineLabel(engine, path))}</th>`;
+    })
+    .join("");
+  const body = models
+    .map((model) => {
+      const cells = groups
+        .map((group) => {
+          const value = factor.get(`${model}/${group}`);
+          return `<td class="num">${value == null ? "-" : `${escape(value.toFixed(2))}×`}</td>`;
+        })
+        .join("");
+      return `<tr><th scope="row" class="mono">${escape(model)}</th>${cells}</tr>`;
+    })
+    .join("");
+  return `<h2 class="section-title">The factor from ${first} to ${last} output times</h2>
+    <p class="section-note">${last / first}× the output: what the same simulation then costs. A factor near 1 is an engine whose time is the integration and not the output.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="The factor over the sweep"><table class="table compact"><thead><tr><th scope="col">Model</th>${header}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+async function renderSweep() {
+  const datasets = sweepOfRun();
+  if (!datasets.length) {
+    const other = elsewhere(data.runs, data.run).find((e) => e.what.includes("sweep"));
+    const link = other
+      ? ` <a href="#" data-run="${escape(other.run.id)}">Show the run which does →</a>`
+      : "";
+    $("#panel").innerHTML = `<p class="empty">This run measures no sweep over the output times: the sweep is measured on the benchmark machine, beside the speed benchmark.${link}</p>`;
+    return;
+  }
+  const parts = await Promise.all(datasets.map((d) => summary(data.run.id, d.id)));
+  const byCount = new Map(datasets.map((d, k) => [d.count, parts[k]]));
+  const series = sweepSeries(byCount);
+  const counts = datasets.map((d) => d.count);
+  const measured = measuredOf(datasets.find((d) => d.count === SWEEP_BASELINE)?.id ?? datasets[0].id);
+  $("#panel").innerHTML = `
+    <p class="section-note lead">The timed simulation of every model of the benchmark at ${counts[0]} to ${counts[counts.length - 1]} output times, measured on the benchmark machine. It is the simulation alone: no load, no compilation and no scan, which do not depend on the output. The seconds say what a simulation costs, the second figure divides every line by its own time at ${SWEEP_BASELINE} output times and says how an engine scales whatever its constant cost.</p>
+    ${measuredHtml(measured, { title: "How these simulations were measured" })}
+    <h2 class="section-title">Seconds</h2>
+    <div class="figure figure-wide" id="sweep-absolute"></div>
+    <h2 class="section-title">Relative to ${SWEEP_BASELINE} output times</h2>
+    <div class="figure figure-wide" id="sweep-relative"></div>
+    ${scalingHtml(series, counts)}`;
+  showFigure($("#sweep-absolute"), (width, figureTheme) => sweepSpec(series, { mode: "absolute" }, width, figureTheme));
+  showFigure($("#sweep-relative"), (width, figureTheme) => sweepSpec(series, { mode: "relative", baseline: SWEEP_BASELINE }, width, figureTheme));
+}
+
 async function renderResults() {
   if (!data.run) return;
   disposeFigures();
+  if (state.tab === "sweep") {
+    await renderSweep();
+    return;
+  }
   if (state.tab === "history") {
     renderHistory();
     return;
@@ -1592,10 +1726,10 @@ async function render() {
   $("#detail").hidden = !detail;
   $("#results").hidden = detail;
   // the comparison of the run times has its own controls, the filters are the agreement's
-  $("#filters").hidden = detail || state.tab === "timings";
+  $("#filters").hidden = detail || state.tab === "timings" || state.tab === "sweep";
   renderNotes();
   // the notes of the run follow the plots of the comparison, which come first
-  $("#notes").hidden = !detail && state.tab === "timings";
+  $("#notes").hidden = !detail && (state.tab === "timings" || state.tab === "sweep");
   if (detail) {
     await renderDetail();
     return;
@@ -1738,7 +1872,10 @@ function bind() {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
       if (!step) return;
       event.preventDefault();
-      const next = (k + step + TABS.length) % TABS.length;
+      let next = k;
+      do {
+        next = (next + step + TABS.length) % TABS.length;
+      } while (tabs[next].hidden && next !== k);
       tabs[next].focus();
       update({ tab: TABS[next], page: 1 });
     });

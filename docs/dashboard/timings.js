@@ -849,7 +849,7 @@ export function distributions(comparison, hidden = new Set()) {
 }
 
 /** The neutral colours of the figures: the text, its second tone and the line at 1×. */
-function inks(theme) {
+export function inks(theme) {
   return theme === "dark" ? { ink: "#eceef1", ink2: "#a3a9b2" } : { ink: "#191919", ink2: "#555b65" };
 }
 
