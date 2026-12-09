@@ -13,6 +13,7 @@ import {
   benchmarkChannels,
   channelOf,
   defaultRun,
+  elsewhere,
   runOf,
   DEFAULT_STATE,
   corpusFilter,
@@ -313,6 +314,41 @@ test("a view shows the latest run of the corpora unless a link names a run of th
   assert.equal(runOf(runs.slice(1), BENCHMARK_RUN).id, "2026-12-04-2");
 });
 
+test("a run which measures no native path and no sweep says which run does", () => {
+  // the default view is a run of the corpora, which measures neither, so without
+  // this a reader never learns that either is published
+  const runs = [
+    {
+      id: "2026-12-09-a",
+      kind: "benchmark",
+      channel: "develop",
+      counts: { benchmark: {}, "native-benchmark": {}, "sweep-8": {} },
+    },
+    {
+      id: "2026-12-09-b",
+      kind: "benchmark",
+      channel: "release",
+      counts: { benchmark: {}, "native-benchmark": {}, "sweep-8": {}, "sweep-1024": {} },
+    },
+    { id: "2026-12-09-c", kind: "corpora", counts: { biomodels: {}, "sbml-testsuite": {} } },
+  ];
+  // the releases are named and not the development heads, which come first in the index
+  assert.deepEqual(
+    elsewhere(runs, runs[2]).map((e) => [e.what, e.run.id]),
+    [
+      ["the native paths", "2026-12-09-b"],
+      ["the sweep over the output times", "2026-12-09-b"],
+    ],
+  );
+  // a run which has them says nothing
+  assert.deepEqual(elsewhere(runs, runs[1]), []);
+  // and neither does one whose index has no run with them
+  assert.deepEqual(elsewhere([runs[2]], runs[2]), []);
+  // the datasets of a loaded run are objects of an id
+  const loaded = { id: "2026-12-09-b", datasets: [{ id: "native-benchmark" }, { id: "sweep-8" }] };
+  assert.deepEqual(elsewhere([loaded, runs[1]], loaded), []);
+});
+
 test("a run of the benchmark measured the releases or the development heads of the engines", () => {
   const runs = [
     { id: "2026-12-07-5", kind: "benchmark", channel: "develop" },
@@ -351,4 +387,17 @@ test("Core backend disclosure distinguishes native, JIT, historical and mixed re
   assert.match(coreBackendNote([row, {...row, model_backend: "wasmtime-jit"}], "native"), /combine different/);
   assert.equal(coreBackendNote([row], "python"), "");
   assert.equal(modelBackendLabel("native-c"), "Native compiled model");
+});
+
+test("a corpus of the sweep is labelled by its output times and ordered by them", () => {
+  // the ids sort as text (1024 before 128 before 16 before 8), which reads as
+  // noise beside the corpora; the label names what the count is
+  assert.equal(datasetLabel("sweep-8"), "Sweep, 8 output times");
+  assert.equal(datasetLabel("sweep-1024"), "Sweep, 1024 output times");
+  assert.deepEqual(
+    sortDatasets(["sweep-128", "sweep-8", "benchmark", "sweep-1024", "native-benchmark", "sweep-16"]),
+    ["Benchmark models", "sweep-8", "sweep-16", "sweep-128", "sweep-1024", "native-benchmark"].map(
+      (id) => (id === "Benchmark models" ? "benchmark" : id),
+    ),
+  );
 });

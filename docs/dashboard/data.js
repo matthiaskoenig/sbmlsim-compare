@@ -59,16 +59,33 @@ const CORPUS_LABELS = {
 export function datasetLabel(id) {
   const native = id.startsWith("native-");
   const corpus = native ? id.slice("native-".length) : id;
-  const label = CORPUS_LABELS[corpus] ?? corpus;
+  const swept = /^sweep-(\d+)$/.exec(corpus);
+  const label = swept
+    ? `Sweep, ${swept[1]} output times`
+    : (CORPUS_LABELS[corpus] ?? corpus);
   return native ? `${label} (native)` : label;
 }
 
-/** The order of datasets: the corpora runs first, then the native benchmark, by label. */
+/** The output times of a corpus of the sweep, `null` for any other dataset. */
+function sweepCount(id) {
+  const found = /^sweep-(\d+)$/.exec(id);
+  return found ? Number(found[1]) : null;
+}
+
+/**
+ * The order of datasets: the corpora runs first, then the counts of the sweep over the output
+ * times by their count and not by their label, which sorts as text (1024 before 128 before 16),
+ * then the native benchmark, each by label.
+ */
 export function sortDatasets(ids) {
   return [...ids].sort((a, b) => {
     const na = a.startsWith("native-");
     const nb = b.startsWith("native-");
     if (na !== nb) return na ? 1 : -1;
+    const sa = sweepCount(a);
+    const sb = sweepCount(b);
+    if ((sa === null) !== (sb === null)) return sa === null ? -1 : 1;
+    if (sa !== null && sb !== null) return sa - sb;
     return datasetLabel(a).localeCompare(datasetLabel(b));
   });
 }
@@ -352,6 +369,42 @@ export function benchmarkChannels(runs, run) {
   return Object.keys(CHANNEL_LABELS)
     .map((channel) => ({ channel, run: channel === own ? run : latestBenchmark(runs, channel) }))
     .filter((entry) => entry.run !== undefined);
+}
+
+/** The ids of the datasets of a run, of an entry of the index (`counts`) or of a loaded run. */
+function datasetIds(run) {
+  if (Array.isArray(run.datasets)) return run.datasets.map((d) => d.id ?? d);
+  return Object.keys(run.counts ?? {});
+}
+
+/** What a run measures beside the corpora, by the name a reader is shown. */
+const ELSEWHERE = [
+  ["the native paths", (id) => id.startsWith("native-")],
+  ["the sweep over the output times", (id) => /^sweep-\d+$/.test(id)],
+];
+
+/**
+ * What the run a view shows does not measure and another run of the index does: the native paths
+ * and the sweep over the output times, which the benchmark machine measures and a run of the
+ * corpora does not. The view without a choice is a run of the corpora (`defaultRun`), so without
+ * this a reader of the dashboard never learns that either is published.
+ *
+ * @param {object[]} runs the runs of the index, the latest first
+ * @param {object} run the run a view shows
+ * @returns {{what: string, run: object}[]} what is measured elsewhere, with the run which has
+ *   it: the latest of the releases, else the latest of any channel
+ */
+export function elsewhere(runs, run) {
+  const own = datasetIds(run);
+  const found = [];
+  for (const [what, test] of ELSEWHERE) {
+    if (own.some(test)) continue;
+    const has = runs.filter((r) => r.id !== run.id && datasetIds(r).some(test));
+    // the releases are the headline of the benchmark, as `runOf` reads its link
+    const other = has.find((r) => channelOf(r) === "release") ?? has[0];
+    if (other) found.push({ what, run: other });
+  }
+  return found;
 }
 
 /**

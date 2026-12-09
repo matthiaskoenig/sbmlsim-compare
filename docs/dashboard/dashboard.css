@@ -288,6 +288,14 @@ h2,
   margin: 0 6px;
 }
 
+/* what a run does not measure and another one does, e.g. the native paths and the sweep over
+   the output times of the benchmark machine beside a run of the corpora */
+.run-elsewhere {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
 /* the releases of the engines or their development heads, beside a run of the benchmark */
 .channels {
   display: flex;
