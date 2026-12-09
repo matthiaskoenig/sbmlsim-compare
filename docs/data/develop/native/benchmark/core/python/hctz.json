@@ -1,0 +1,378 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-12-08T23:15:45+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "hctz",
+  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/hctz_body_flat.xml",
+  "sha256": "e47e40b60ff28f8d3a12b0b99d09482ed3cba8e239dcb5cd9cc14cadae48f82c",
+  "size": {
+   "species": 23,
+   "parameters": 88,
+   "compartments": 28,
+   "reactions": 31,
+   "events": 0
+  }
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 1440.0,
+  "steps": 100,
+  "times": [
+   0.0,
+   14.4,
+   28.8,
+   43.2,
+   57.6,
+   72.0,
+   86.4,
+   100.8,
+   115.2,
+   129.6,
+   144.0,
+   158.4,
+   172.8,
+   187.20000000000002,
+   201.6,
+   216.0,
+   230.4,
+   244.8,
+   259.2,
+   273.6,
+   288.0,
+   302.40000000000003,
+   316.8,
+   331.2,
+   345.6,
+   360.0,
+   374.40000000000003,
+   388.8,
+   403.2,
+   417.6,
+   432.0,
+   446.40000000000003,
+   460.8,
+   475.2,
+   489.6,
+   504.0,
+   518.4,
+   532.8000000000001,
+   547.2,
+   561.6,
+   576.0,
+   590.4,
+   604.8000000000001,
+   619.2,
+   633.6,
+   648.0,
+   662.4,
+   676.8000000000001,
+   691.2,
+   705.6,
+   720.0,
+   734.4,
+   748.8000000000001,
+   763.2,
+   777.6,
+   792.0,
+   806.4,
+   820.8000000000001,
+   835.2,
+   849.6,
+   864.0,
+   878.4,
+   892.8000000000001,
+   907.2,
+   921.6,
+   936.0,
+   950.4,
+   964.8000000000001,
+   979.2,
+   993.6,
+   1008.0,
+   1022.4,
+   1036.8,
+   1051.2,
+   1065.6000000000001,
+   1080.0,
+   1094.4,
+   1108.8,
+   1123.2,
+   1137.6000000000001,
+   1152.0,
+   1166.4,
+   1180.8,
+   1195.2,
+   1209.6000000000001,
+   1224.0,
+   1238.4,
+   1252.8,
+   1267.2,
+   1281.6000000000001,
+   1296.0,
+   1310.4,
+   1324.8,
+   1339.2,
+   1353.6000000000001,
+   1368.0,
+   1382.4,
+   1396.8,
+   1411.2,
+   1425.6000000000001,
+   1440.0
+  ],
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": [
+   {
+    "preinit": {
+     "PODOSE_hctz": 25.0
+    }
+   }
+  ],
+  "core_stats": {
+   "timed": {
+    "steps": 834,
+    "rhs_evals": 880,
+    "jacobian_evals": 15,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 72,
+    "error_test_failures": 3,
+    "nonlinear_iterations": 879,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 1,
+    "probe_rhs_evals": 1,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 2.7701735588603614e-13,
+    "last_time_step": 4.113548692669379,
+    "current_time_step": 4.113548692669379,
+    "current_time": 1440.0
+   },
+   "agreement": {
+    "steps": 1110,
+    "rhs_evals": 1163,
+    "jacobian_evals": 19,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 90,
+    "error_test_failures": 4,
+    "nonlinear_iterations": 1162,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 0,
+    "integrations": 1,
+    "probe_rhs_evals": 1,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 2.7701735588603618e-14,
+    "last_time_step": 4.552738472324559,
+    "current_time_step": 4.552738472324559,
+    "current_time": 1440.0
+   }
+  }
+ },
+ "engine": {
+  "name": "core",
+  "version": "0.75.0 (git 024c18da)",
+  "integrator_backend": "native",
+  "model_backend": "native-c"
+ },
+ "path": "python",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "compile": {
+   "median": 0.39079667115584016,
+   "rounds": [
+    0.39079667115584016
+   ],
+   "calls": 1,
+   "warmups": 0
+  },
+  "instantiate": {
+   "median": 5.4572534281760454e-05,
+   "rounds": [
+    5.715235602110624e-05,
+    5.5189128033816814e-05,
+    5.456758663058281e-05,
+    5.4933479987084866e-05,
+    5.45774819329381e-05,
+    5.398690700531006e-05,
+    5.412707105278969e-05,
+    5.34900464117527e-05
+   ],
+   "calls": 20,
+   "warmups": 0
+  },
+  "load": {
+   "median": 0.0017585286987014115,
+   "rounds": [
+    0.0017659179866313934,
+    0.0017620904836803675,
+    0.001758959493599832,
+    0.0017562245484441519,
+    0.001757196499966085,
+    0.0017577274702489376,
+    0.0018803725251927972,
+    0.001758097903802991
+   ],
+   "calls": 20,
+   "warmups": 0
+  },
+  "simulate": {
+   "median": 0.0009680090588517487,
+   "rounds": [
+    0.0009727580472826958,
+    0.000968283973634243,
+    0.0009683490497991443,
+    0.0009682344971224666,
+    0.0009665666148066521,
+    0.0009663203964009881,
+    0.0009677836205810308,
+    0.0009668359998613596
+   ],
+   "calls": 20,
+   "warmups": 3
+  }
+ },
+ "agreement": {
+  "core": null,
+  "reference": null
+ },
+ "environment": {
+  "python": "3.14.10",
+  "machine": {
+   "system": "Linux",
+   "release": "6.12.0-160000.36-default",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7713 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "64-71",
+   "load": 2.82
+  },
+  "packages": {
+   "sbmlsim-compare": "0.1.0.dev0",
+   "sbmlsim": "0.71.1",
+   "sbmlsim-core": "0.75.0",
+   "libroadrunner": "2.12.0",
+   "python-copasi": "4.49.313",
+   "amici": "1.2.0",
+   "libopencor": "2.20261205.0",
+   "sbml2cellml": "0.6.2",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.21.0",
+   "petab": "0.10.0",
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
+  },
+  "sources": {
+   "sbmlsim-compare": {
+    "kind": "directory",
+    "editable": true
+   },
+   "sbmlsim": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0",
+    "requested_revision": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0"
+   },
+   "sbmlsim-core": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim-core",
+    "vcs": "git",
+    "commit": "024c18da8fda9a5016e5611b5bae3f56e174fe98",
+    "requested_revision": "024c18da8fda9a5016e5611b5bae3f56e174fe98"
+   },
+   "libroadrunner": {
+    "kind": "vcs",
+    "url": "https://github.com/sys-bio/roadrunner",
+    "vcs": "git",
+    "commit": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b",
+    "requested_revision": "develop"
+   },
+   "amici": {
+    "kind": "vcs",
+    "url": "https://github.com/AMICI-dev/AMICI",
+    "vcs": "git",
+    "commit": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096",
+    "requested_revision": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096"
+   },
+   "libopencor": {
+    "kind": "vcs",
+    "url": "https://github.com/opencor/libopencor",
+    "vcs": "git",
+    "commit": "6abd51066da91274f0223a7703156d9096a0fbb4",
+    "requested_revision": "6abd51066da91274f0223a7703156d9096a0fbb4"
+   }
+  },
+  "native_model": {
+   "source_sha256": "d58f91756f682aa64a6ea08ee7d0000bfa92156e2c2829041f4a635bb6863ae0",
+   "library_sha256": "a89be31c4dd3abc01ffaed6e50d9bf85ed355f20014cb20244627e9df4bed30f",
+   "library_path": "/home/biologie/koenigmx/.cache/sbmlsim/c/2c8acf297e2449aeb1b266acfa8d6c2118e33e4d838965a8dae3cc3a3ace2058.so",
+   "compiler": "cc: cc (SUSE Linux) 15.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ]
+  }
+ },
+ "values": {
+  "repetitions": 20.0,
+  "warmups": 3.0,
+  "rounds": 8.0
+ },
+ "task": {
+  "file": "benchmark/hctz/task.json",
+  "sha256": "6712358000000bd0bb9e875e23b9caaf2a8901cde5bcd4233de4e617bad96a03"
+ }
+}

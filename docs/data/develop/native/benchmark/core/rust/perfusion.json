@@ -1,0 +1,327 @@
+{
+ "agreement": {
+  "core": {
+   "max_abs": 0.0,
+   "max_rel": 0.0,
+   "worst": null,
+   "compared": 333199,
+   "missing": [],
+   "criterion": {
+    "kind": "native",
+    "absolute": 0.0,
+    "relative": 0.0
+   },
+   "passed": true
+  },
+  "reference": null,
+  "python": {
+   "max_abs": 0.0,
+   "max_rel": 0.0,
+   "worst": null,
+   "compared": 333199,
+   "missing": [],
+   "criterion": {
+    "kind": "native",
+    "absolute": 0.0,
+    "relative": 0.0
+   },
+   "passed": true
+  }
+ },
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "created": "2026-12-09T00:02:30+00:00",
+ "engine": {
+  "integrator_backend": "native",
+  "model_backend": "native-c",
+  "name": "core",
+  "version": "0.75.0 (git 024c18da)"
+ },
+ "environment": {
+  "machine": {
+   "architecture": "x86_64",
+   "cpu": {
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ],
+    "model": "AMD EPYC 7713 64-Core Processor",
+    "vendor": "AuthenticAMD"
+   },
+   "cpus": 8,
+   "libc": "glibc",
+   "processor": "x86_64",
+   "release": "6.12.0-160000.36-default",
+   "system": "Linux"
+  },
+  "native_model": {
+   "compiler": "cc: cc (SUSE Linux) 15.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ],
+   "library_path": "/tmp/.tmpTfA5sL/ce03b5361e847e70af33d4baf92a34603d982fa21b7f808be5090dc17cb11c43.so",
+   "library_sha256": "40092efb4f152f0eb6b49ea92522196a3f86bc676da81fd8646d3217a8f43be9",
+   "source_sha256": "5c15a67a5f1e99744ef35c47344285b42da62435f6942bfc7c7a004ea115a311"
+  },
+  "packages": {
+   "sbmlsim-compare-native": "0.1.0",
+   "sbmlsim-core": "0.75.0"
+  },
+  "python": null,
+  "sources": {
+   "sbmlsim-core": {
+    "commit": "024c18da8fda9a5016e5611b5bae3f56e174fe98",
+    "kind": "vcs",
+    "requested_revision": "024c18da8fda9a5016e5611b5bae3f56e174fe98",
+    "url": "https://github.com/matthiaskoenig/sbmlsim-core",
+    "vcs": "git"
+   }
+  }
+ },
+ "model": {
+  "id": "perfusion",
+  "sha256": "e5c2df74949f8937f431b13b61d2bc73d535a4d8827dfdd36cef37a4723eb841",
+  "source": "benchmarks/models/machine_perfusion_liver_flat.xml"
+ },
+ "path": "rust",
+ "schema": "measurement/1",
+ "simulation": {
+  "changes": [],
+  "core_stats": {
+   "agreement": {
+    "actual_initial_time_step": 1.7060027797168916e-12,
+    "current_order": 5,
+    "current_time": 60.0,
+    "current_time_step": 0.027106770191139138,
+    "error_test_failures": 133,
+    "integrations": 1,
+    "jacobian_evals": 56,
+    "jacobian_fallbacks": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_vector_evals": 0,
+    "last_order": 5,
+    "last_time_step": 0.027106770191139138,
+    "linear_convergence_failures": 0,
+    "linear_iterations": 0,
+    "linear_setups": 343,
+    "nonlinear_convergence_failures": 0,
+    "nonlinear_iterations": 3957,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "probe_rhs_evals": 0,
+    "rhs_evals": 3960,
+    "root_evals": 3313,
+    "sensitivity_jac_p_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_rhs_evals": 0,
+    "stability_order_reductions": 0,
+    "steady_state_rhs_evals": 0,
+    "steps": 3213
+   },
+   "timed": {
+    "actual_initial_time_step": 5.037985561955816e-10,
+    "current_order": 5,
+    "current_time": 60.0,
+    "current_time_step": 0.05510767207493212,
+    "error_test_failures": 96,
+    "integrations": 1,
+    "jacobian_evals": 40,
+    "jacobian_fallbacks": 0,
+    "jacobian_rhs_evals": 0,
+    "jacobian_vector_evals": 0,
+    "last_order": 5,
+    "last_time_step": 0.05510767207493212,
+    "linear_convergence_failures": 0,
+    "linear_iterations": 0,
+    "linear_setups": 249,
+    "nonlinear_convergence_failures": 0,
+    "nonlinear_iterations": 2946,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "probe_rhs_evals": 0,
+    "rhs_evals": 2949,
+    "root_evals": 2410,
+    "sensitivity_jac_p_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_rhs_evals": 0,
+    "stability_order_reductions": 0,
+    "steady_state_rhs_evals": 0,
+    "steps": 2310
+   }
+  },
+  "end": 60.0,
+  "kind": "timecourse",
+  "start": 0.0,
+  "steps": 100,
+  "times": [
+   0.0,
+   0.6,
+   1.2,
+   1.7999999999999998,
+   2.4,
+   3.0,
+   3.5999999999999996,
+   4.2,
+   4.8,
+   5.3999999999999995,
+   6.0,
+   6.6,
+   7.199999999999999,
+   7.8,
+   8.4,
+   9.0,
+   9.6,
+   10.2,
+   10.799999999999999,
+   11.4,
+   12.0,
+   12.6,
+   13.2,
+   13.799999999999999,
+   14.399999999999999,
+   15.0,
+   15.6,
+   16.2,
+   16.8,
+   17.4,
+   18.0,
+   18.599999999999998,
+   19.2,
+   19.8,
+   20.4,
+   21.0,
+   21.599999999999998,
+   22.2,
+   22.8,
+   23.4,
+   24.0,
+   24.599999999999998,
+   25.2,
+   25.8,
+   26.4,
+   27.0,
+   27.599999999999998,
+   28.2,
+   28.799999999999997,
+   29.4,
+   30.0,
+   30.599999999999998,
+   31.2,
+   31.799999999999997,
+   32.4,
+   33.0,
+   33.6,
+   34.199999999999996,
+   34.8,
+   35.4,
+   36.0,
+   36.6,
+   37.199999999999996,
+   37.8,
+   38.4,
+   39.0,
+   39.6,
+   40.199999999999996,
+   40.8,
+   41.4,
+   42.0,
+   42.6,
+   43.199999999999996,
+   43.8,
+   44.4,
+   45.0,
+   45.6,
+   46.199999999999996,
+   46.8,
+   47.4,
+   48.0,
+   48.6,
+   49.199999999999996,
+   49.8,
+   50.4,
+   51.0,
+   51.6,
+   52.199999999999996,
+   52.8,
+   53.4,
+   54.0,
+   54.6,
+   55.199999999999996,
+   55.8,
+   56.4,
+   57.0,
+   57.599999999999994,
+   58.199999999999996,
+   58.8,
+   59.4,
+   60.0
+  ],
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  }
+ },
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "task": {
+  "file": "benchmark/perfusion/task.json",
+  "sha256": "45e9d8f4cd17bcbeb11a592e9700389ea4f1189e620de47594c86afad23c4b8f"
+ },
+ "timings": {
+  "compile": {
+   "calls": 1,
+   "median": 31.399258857,
+   "rounds": [
+    31.399258857
+   ],
+   "warmups": 0
+  },
+  "instantiate": {
+   "calls": 3,
+   "median": 0.001145648,
+   "rounds": [
+    0.001193643,
+    0.001140894,
+    0.001148579,
+    0.001145693,
+    0.001140142,
+    0.001145233,
+    0.001145603,
+    0.001148107
+   ],
+   "warmups": 0
+  },
+  "simulate": {
+   "calls": 3,
+   "median": 0.0747323575,
+   "rounds": [
+    0.074649582,
+    0.074704675,
+    0.075309141,
+    0.07476004,
+    0.074628453,
+    0.074652498,
+    0.075501223,
+    0.074795226
+   ],
+   "warmups": 1
+  }
+ },
+ "values": {
+  "repetitions": 3,
+  "rounds": 8,
+  "warmups": 1
+ }
+}

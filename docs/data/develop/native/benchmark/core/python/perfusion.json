@@ -1,0 +1,372 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-12-08T23:18:38+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "perfusion",
+  "source": "benchmarks/models/machine_perfusion_liver_flat.xml",
+  "sha256": "e5c2df74949f8937f431b13b61d2bc73d535a4d8827dfdd36cef37a4723eb841",
+  "size": {
+   "species": 839,
+   "parameters": 570,
+   "compartments": 43,
+   "reactions": 1007,
+   "events": 0
+  }
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 60.0,
+  "steps": 100,
+  "times": [
+   0.0,
+   0.6,
+   1.2,
+   1.7999999999999998,
+   2.4,
+   3.0,
+   3.5999999999999996,
+   4.2,
+   4.8,
+   5.3999999999999995,
+   6.0,
+   6.6,
+   7.199999999999999,
+   7.8,
+   8.4,
+   9.0,
+   9.6,
+   10.2,
+   10.799999999999999,
+   11.4,
+   12.0,
+   12.6,
+   13.2,
+   13.799999999999999,
+   14.399999999999999,
+   15.0,
+   15.6,
+   16.2,
+   16.8,
+   17.4,
+   18.0,
+   18.599999999999998,
+   19.2,
+   19.8,
+   20.4,
+   21.0,
+   21.599999999999998,
+   22.2,
+   22.8,
+   23.4,
+   24.0,
+   24.599999999999998,
+   25.2,
+   25.8,
+   26.4,
+   27.0,
+   27.599999999999998,
+   28.2,
+   28.799999999999997,
+   29.4,
+   30.0,
+   30.599999999999998,
+   31.2,
+   31.799999999999997,
+   32.4,
+   33.0,
+   33.6,
+   34.199999999999996,
+   34.8,
+   35.4,
+   36.0,
+   36.6,
+   37.199999999999996,
+   37.8,
+   38.4,
+   39.0,
+   39.6,
+   40.199999999999996,
+   40.8,
+   41.4,
+   42.0,
+   42.6,
+   43.199999999999996,
+   43.8,
+   44.4,
+   45.0,
+   45.6,
+   46.199999999999996,
+   46.8,
+   47.4,
+   48.0,
+   48.6,
+   49.199999999999996,
+   49.8,
+   50.4,
+   51.0,
+   51.6,
+   52.199999999999996,
+   52.8,
+   53.4,
+   54.0,
+   54.6,
+   55.199999999999996,
+   55.8,
+   56.4,
+   57.0,
+   57.599999999999994,
+   58.199999999999996,
+   58.8,
+   59.4,
+   60.0
+  ],
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": [],
+  "core_stats": {
+   "timed": {
+    "steps": 2310,
+    "rhs_evals": 2949,
+    "jacobian_evals": 40,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 249,
+    "error_test_failures": 96,
+    "nonlinear_iterations": 2946,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 2410,
+    "integrations": 1,
+    "probe_rhs_evals": 0,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 5.037985561955816e-10,
+    "last_time_step": 0.05510767207493212,
+    "current_time_step": 0.05510767207493212,
+    "current_time": 60.0
+   },
+   "agreement": {
+    "steps": 3213,
+    "rhs_evals": 3960,
+    "jacobian_evals": 56,
+    "jacobian_rhs_evals": 0,
+    "jacobian_fallbacks": 0,
+    "linear_setups": 343,
+    "error_test_failures": 133,
+    "nonlinear_iterations": 3957,
+    "nonlinear_convergence_failures": 0,
+    "root_evals": 3313,
+    "integrations": 1,
+    "probe_rhs_evals": 0,
+    "steady_state_rhs_evals": 0,
+    "linear_iterations": 0,
+    "linear_convergence_failures": 0,
+    "jacobian_vector_evals": 0,
+    "preconditioner_evals": 0,
+    "preconditioner_solves": 0,
+    "sensitivity_rhs_evals": 0,
+    "sensitivity_model_rhs_evals": 0,
+    "sensitivity_jac_p_evals": 0,
+    "stability_order_reductions": 0,
+    "last_order": 5,
+    "current_order": 5,
+    "actual_initial_time_step": 1.7060027797168916e-12,
+    "last_time_step": 0.027106770191139138,
+    "current_time_step": 0.027106770191139138,
+    "current_time": 60.0
+   }
+  }
+ },
+ "engine": {
+  "name": "core",
+  "version": "0.75.0 (git 024c18da)",
+  "integrator_backend": "native",
+  "model_backend": "native-c"
+ },
+ "path": "python",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "compile": {
+   "median": 31.18953098496422,
+   "rounds": [
+    31.18953098496422
+   ],
+   "calls": 1,
+   "warmups": 0
+  },
+  "instantiate": {
+   "median": 0.0011258599115535617,
+   "rounds": [
+    0.0011258148588240147,
+    0.0011259049642831087,
+    0.0011225792113691568,
+    0.0011149148922413588,
+    0.0011291210539638996,
+    0.0011241929605603218,
+    0.0012723100371658802,
+    0.001127168070524931
+   ],
+   "calls": 3,
+   "warmups": 0
+  },
+  "load": {
+   "median": 0.02163293946068734,
+   "rounds": [
+    0.022004042053595185,
+    0.021817892091348767,
+    0.021748322062194347,
+    0.02164252195507288,
+    0.0215910158585757,
+    0.021513991989195347,
+    0.021578151965513825,
+    0.0216233569663018
+   ],
+   "calls": 3,
+   "warmups": 0
+  },
+  "simulate": {
+   "median": 0.07648864400107414,
+   "rounds": [
+    0.07660724199377,
+    0.07649347791448236,
+    0.07647984311915934,
+    0.07652012794278562,
+    0.07648381008766592,
+    0.0764708558563143,
+    0.07646520505659282,
+    0.07653432502411306
+   ],
+   "calls": 3,
+   "warmups": 1
+  }
+ },
+ "agreement": {
+  "core": null,
+  "reference": null
+ },
+ "environment": {
+  "python": "3.14.10",
+  "machine": {
+   "system": "Linux",
+   "release": "6.12.0-160000.36-default",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7713 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "64-71",
+   "load": 2.09
+  },
+  "packages": {
+   "sbmlsim-compare": "0.1.0.dev0",
+   "sbmlsim": "0.71.1",
+   "sbmlsim-core": "0.75.0",
+   "libroadrunner": "2.12.0",
+   "python-copasi": "4.49.313",
+   "amici": "1.2.0",
+   "libopencor": "2.20261205.0",
+   "sbml2cellml": "0.6.2",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.21.0",
+   "petab": "0.10.0",
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
+  },
+  "sources": {
+   "sbmlsim-compare": {
+    "kind": "directory",
+    "editable": true
+   },
+   "sbmlsim": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0",
+    "requested_revision": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0"
+   },
+   "sbmlsim-core": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim-core",
+    "vcs": "git",
+    "commit": "024c18da8fda9a5016e5611b5bae3f56e174fe98",
+    "requested_revision": "024c18da8fda9a5016e5611b5bae3f56e174fe98"
+   },
+   "libroadrunner": {
+    "kind": "vcs",
+    "url": "https://github.com/sys-bio/roadrunner",
+    "vcs": "git",
+    "commit": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b",
+    "requested_revision": "develop"
+   },
+   "amici": {
+    "kind": "vcs",
+    "url": "https://github.com/AMICI-dev/AMICI",
+    "vcs": "git",
+    "commit": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096",
+    "requested_revision": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096"
+   },
+   "libopencor": {
+    "kind": "vcs",
+    "url": "https://github.com/opencor/libopencor",
+    "vcs": "git",
+    "commit": "6abd51066da91274f0223a7703156d9096a0fbb4",
+    "requested_revision": "6abd51066da91274f0223a7703156d9096a0fbb4"
+   }
+  },
+  "native_model": {
+   "source_sha256": "5c15a67a5f1e99744ef35c47344285b42da62435f6942bfc7c7a004ea115a311",
+   "library_sha256": "40092efb4f152f0eb6b49ea92522196a3f86bc676da81fd8646d3217a8f43be9",
+   "library_path": "/home/biologie/koenigmx/.cache/sbmlsim/c/ce03b5361e847e70af33d4baf92a34603d982fa21b7f808be5090dc17cb11c43.so",
+   "compiler": "cc: cc (SUSE Linux) 15.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ]
+  }
+ },
+ "values": {
+  "repetitions": 3.0,
+  "warmups": 1.0,
+  "rounds": 8.0
+ },
+ "task": {
+  "file": "benchmark/perfusion/task.json",
+  "sha256": "45e9d8f4cd17bcbeb11a592e9700389ea4f1189e620de47594c86afad23c4b8f"
+ }
+}

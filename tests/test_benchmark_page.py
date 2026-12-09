@@ -15,14 +15,19 @@ PAGE = ROOT / "docs" / "benchmarks.md"
 
 def test_the_measurements_of_the_page_are_valid_and_its_tables() -> None:
     documents = list(m.read(ROOT / "docs" / "data" / "benchmarks"))
-    # five models on five engines
-    assert len(documents) == 25
+    # the benchmark, five models on five engines, and the sweep over the
+    # output times beside it, a corpus of the same five models per count
+    measured = [d for d in documents if d["corpus"]["name"] == benchmark.CORPUS]
+    swept = [d for d in documents if benchmark.is_sweep(d["corpus"]["name"])]
+    assert len(measured) == 25
+    assert len(swept) == 25 * len(benchmark.SWEEP_POINTS)
+    assert len(documents) == len(measured) + len(swept)
     for document in documents:
         m.validate(document)
         assert document["environment"]["sources"]["sbmlsim"]["commit"]
         # measured on the benchmark machine, pinned
         assert document["environment"]["machine"]["affinity"]
-    tables = benchmark.markdown(benchmark.result_from_measurements(documents))
+    tables = benchmark.markdown(benchmark.result_from_measurements(measured))
     page = PAGE.read_text(encoding="utf-8")
     start = page.index(benchmark.TABLES_START) + len(benchmark.TABLES_START)
     assert (

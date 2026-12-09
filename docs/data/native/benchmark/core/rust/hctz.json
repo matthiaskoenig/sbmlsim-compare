@@ -32,12 +32,12 @@
   "name": "benchmark",
   "version": "1"
  },
- "created": "2026-12-07T16:43:00+00:00",
+ "created": "2026-12-08T23:55:41+00:00",
  "engine": {
   "integrator_backend": "native",
   "model_backend": "native-c",
   "name": "core",
-  "version": "0.73.0 (git 0bc15fde)"
+  "version": "0.75.0 (git 024c18da)"
  },
  "environment": {
   "machine": {
@@ -49,17 +49,17 @@
      "avx2",
      "fma"
     ],
-    "model": "AMD EPYC 7763 64-Core Processor",
+    "model": "AMD EPYC 7713 64-Core Processor",
     "vendor": "AuthenticAMD"
    },
    "cpus": 8,
    "libc": "glibc",
    "processor": "x86_64",
-   "release": "6.8.0-139-generic",
+   "release": "6.12.0-160000.36-default",
    "system": "Linux"
   },
   "native_model": {
-   "compiler": "cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+   "compiler": "cc: cc (SUSE Linux) 15.3.0",
    "compiler_flags": [
     "-O3",
     "-march=native",
@@ -68,26 +68,20 @@
     "-fPIC",
     "-shared"
    ],
-   "library_path": "/tmp/.tmpW3G8O3/e10a9ca240ed24ff763252ddbcd2ee51e4c6da52c25cf443cdac38219c2c0330.so",
-   "library_sha256": "cdb2302507fdba895454b98c60d2038c181152c799b1c9219988bb0cf431341f",
-   "source_sha256": "6718f19d3afedf805a6e4fe716dc7f4dce27ac05e743c09f8784e9b292cc3079"
+   "library_path": "/tmp/.tmpcYc1k9/2c8acf297e2449aeb1b266acfa8d6c2118e33e4d838965a8dae3cc3a3ace2058.so",
+   "library_sha256": "a89be31c4dd3abc01ffaed6e50d9bf85ed355f20014cb20244627e9df4bed30f",
+   "source_sha256": "d58f91756f682aa64a6ea08ee7d0000bfa92156e2c2829041f4a635bb6863ae0"
   },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.73.0"
+   "sbmlsim-core": "0.75.0"
   },
   "python": null,
   "sources": {
-   "sbmlsim-compare-native": {
-    "commit": "f823319b7b9eb14f0a8aa85cbcc84d4e9606afcc",
-    "dirty": true,
-    "editable": false,
-    "kind": "directory"
-   },
    "sbmlsim-core": {
-    "commit": "0bc15fde521aca564d26d48b5f16079de1dba070",
+    "commit": "024c18da8fda9a5016e5611b5bae3f56e174fe98",
     "kind": "vcs",
-    "requested_revision": "v0.73.0",
+    "requested_revision": "v0.75.0",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -294,39 +288,39 @@
  "timings": {
   "compile": {
    "calls": 1,
-   "median": 0.348299545,
+   "median": 0.401289601,
    "rounds": [
-    0.348299545
+    0.401289601
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 6.109474999999999e-05,
+   "median": 5.929375e-05,
    "rounds": [
-    6.4295e-05,
-    6.09795e-05,
-    6.02145e-05,
-    6.1875e-05,
-    6.1405e-05,
-    6.120999999999999e-05,
-    6.0895000000000006e-05,
-    6.0885e-05
+    6.07285e-05,
+    5.83245e-05,
+    6.0679e-05,
+    5.9391499999999995e-05,
+    5.9521499999999996e-05,
+    5.9196e-05,
+    5.88e-05,
+    5.87855e-05
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.00093678325,
+   "median": 0.00086180475,
    "rounds": [
-    0.000941203,
-    0.0009395675,
-    0.0009350585000000001,
-    0.000937428,
-    0.000935848,
-    0.000936139,
-    0.0009368085000000001,
-    0.000936758
+    0.0008634529999999999,
+    0.0008628710000000001,
+    0.000861805,
+    0.000861875,
+    0.0008618045,
+    0.0008614639999999999,
+    0.0008606325,
+    0.000860227
    ],
    "warmups": 3
   }

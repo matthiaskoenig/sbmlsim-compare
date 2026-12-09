@@ -2,6 +2,9 @@
  "corpus": "petab-testsuite",
  "version": "d09985e7bb03280b461599a24337137533d931e2",
  "engine": "copasi",
+ "engine_versions": [
+  "4.49.313"
+ ],
  "n_models": 51,
  "n_passed": 51,
  "outcomes": {

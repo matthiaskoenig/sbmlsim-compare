@@ -184,14 +184,18 @@ def figure(found: Sequence[Point], path: Path, dpi: float = 200) -> list[Path]:
                 min=counts[0] / 1.5,
                 max=counts[-1] * 1.5,
                 ticks=list(counts),
-                tick_labels=[str(c) for c in counts],
+                # every other count is labelled: eight labels of up to four
+                # digits run into one another in a panel of a third of the
+                # width, and the grid lines carry the ones between
+                tick_labels=[
+                    str(c) if j % 2 == 0 else "" for j, c in enumerate(counts)
+                ],
             ),
-            y=benchmark.log_axis(
-                values,
-                "simulate",
-                benchmark.seconds_tick,
-                ticks_visible=k % columns == 0,
-            ),
+            # every panel has the times of its own model, which are orders
+            # apart between the models, so every panel labels its own axis:
+            # a panel which showed the ticks of its neighbour would be read
+            # off by a factor of a thousand
+            y=benchmark.log_axis(values, "simulate", benchmark.seconds_tick),
             legend=k == 0,
         )
         for engine in engines:

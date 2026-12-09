@@ -3,10 +3,10 @@
  "version": "bbcbc80c4daec79fea301299f981746408a1742b",
  "engine": "copasi",
  "engine_versions": [
-  "4.49.312"
+  "4.49.313"
  ],
  "n_models": 1789,
- "n_passed": 1352,
+ "n_passed": 1353,
  "outcomes": {
   "00001": "pass",
   "00002": "pass",
@@ -1527,7 +1527,7 @@
   "01528": "pass",
   "01529": "pass",
   "01530": "pass",
-  "01531": "not_read",
+  "01531": "pass",
   "01532": "pass",
   "01533": "pass",
   "01534": "not_read",

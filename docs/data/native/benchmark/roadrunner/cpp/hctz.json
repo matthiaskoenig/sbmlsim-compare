@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-07T16:43:36+00:00",
+ "created": "2026-12-08T23:56:22+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -132,7 +132,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git 4a8b625c)",
+  "version": "2.12.0 (git daa01183)",
   "options": {
    "jit_optimization": "O2"
   }
@@ -145,39 +145,39 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.149220594,
+   "median": 0.149274749,
    "rounds": [
-    0.149220594
+    0.149274749
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.019339428,
+   "median": 0.018409036750000003,
    "rounds": [
-    0.019330173,
-    0.019337372999999998,
-    0.019341483,
-    0.019346547999999998,
-    0.019323233,
-    0.019323458,
-    0.019419058000000003,
-    0.019387697500000002
+    0.018339471,
+    0.018334721999999998,
+    0.0184161555,
+    0.018401918000000003,
+    0.018396203,
+    0.018435662,
+    0.018457874,
+    0.018467491000000003
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0019372665000000002,
+   "median": 0.001800897,
    "rounds": [
-    0.001934086,
-    0.0019328965,
-    0.0019287215000000002,
-    0.0019377915,
-    0.0019367415,
-    0.0019402414999999998,
-    0.001941296,
-    0.0019406064999999998
+    0.0018024075,
+    0.0018024270000000001,
+    0.001794864,
+    0.0017975635,
+    0.0018007595,
+    0.0018012850000000001,
+    0.0018010345000000001,
+    0.0018000825
    ],
    "calls": 20,
    "warmups": 3
@@ -225,14 +225,14 @@
   "python": null,
   "machine": {
    "system": "Linux",
-   "release": "6.8.0-139-generic",
+   "release": "6.12.0-160000.36-default",
    "architecture": "x86_64",
    "processor": "x86_64",
    "cpus": 256,
    "libc": "glibc",
    "cpu": {
     "vendor": "AuthenticAMD",
-    "model": "AMD EPYC 7763 64-Core Processor",
+    "model": "AMD EPYC 7713 64-Core Processor",
     "features": [
      "sse4_2",
      "avx",
@@ -250,14 +250,8 @@
     "kind": "vcs",
     "url": "https://github.com/sys-bio/roadrunner",
     "vcs": "git",
-    "commit": "4a8b625c5f5f71b5635521095b45bd39c7683b17",
-    "requested_revision": "4a8b625c5f5f71b5635521095b45bd39c7683b17"
-   },
-   "sbmlsim-compare-native": {
-    "kind": "directory",
-    "editable": false,
-    "commit": "f823319b7b9eb14f0a8aa85cbcc84d4e9606afcc",
-    "dirty": true
+    "commit": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b",
+    "requested_revision": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b"
    }
   }
  }
