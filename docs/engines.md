@@ -38,6 +38,108 @@ A concentration tolerance is expressed per unit volume. An override by species I
 
 libOpenCOR compiles the code of a model at `-O3` for the CPU it runs on (as `-march=native`), contracting a multiplication and an addition into a fused multiply-add where the CPU has one (`llvm.fmuladd`, as Clang with `-ffp-contract=on`). The package cannot change this, unlike the compilation of AMICI, which it compiles with `-ffp-contract=off`, so the numbers of OpenCOR may differ in their last bits between CPUs with and without fused multiply-adds; every runner and workstation of the baselines has them. The package compiles nothing of OpenCOR itself.
 
+## How each engine is run
+
+Every engine is driven through the calls its own documentation and examples use. The code below is what the executor of each engine does for one timecourse of `n` output times at a relative tolerance `rtol` and an absolute tolerance `atol`, with the loading, the settings and the integration in the order the package calls them; the executors add the plan around it (the pre-initialization, the changes at their times, the events and the steady states, see [What an engine runs](#what-an-engine-runs)), which is the same work for all of them. Read it beside [How fair is this benchmark?](benchmarks.md#how-fair-is-this-benchmark).
+
+**sbmlsim-core** (`sbmlsim`, the reference). The model is compiled to WebAssembly once and every simulation is one request to the engine, which carries the values before the initialization, the changes, the output times and the settings of CVODE; the engine holds no state between requests.
+
+```py
+from sbmlsim.model import AbstractModel
+from sbmlsim.simulation import Simulation
+from sbmlsim.simulator import Simulator
+
+model = AbstractModel(source=sbml)
+simulator = Simulator(relative_tolerance=rtol, absolute_tolerance=atol)
+result = simulator.simulate(model, Simulation(start=0, end=end, steps=n - 1))
+```
+
+**libroadrunner.** The SBML is loaded with the LLJIT backend, which compiles the model, and the integrator is CVODE with the settings named as roadrunner names them.
+
+```py
+import roadrunner
+
+options = roadrunner.LoadSBMLOptions()
+options.setLLVMBackend(roadrunner.LoadSBMLOptions.LLJIT)
+r = roadrunner.RoadRunner(sbml, options)
+r.selections = selections
+r.integrator.setValue("relative_tolerance", rtol)
+r.integrator.setValue("absolute_tolerance", atol)
+r.integrator.setValue("maximum_num_steps", steps)
+rows = r.simulate(
+    times=times
+)  # or r.simulate(start, end) for the steps of the integrator
+```
+
+**COPASI.** The SBML is imported into a data model, which compiles the model, and the time course task runs LSODA over the output times with a data handler for the selections. COPASI has one absolute tolerance for every state where roadrunner has one per state, so it is given the smallest of them times `COPASI_ATOL_FACTOR`: it never integrates more loosely than the others.
+
+```py
+import COPASI
+
+dm = COPASI.CRootContainer.addDatamodel()
+dm.importSBMLFromString(sbml)
+task = dm.getTask("Time-Course")
+task.setMethodType(COPASI.CTaskEnum.Method_deterministic)
+method = task.getMethod()
+method.getParameter("Relative Tolerance").setDblValue(rtol)
+method.getParameter("Absolute Tolerance").setDblValue(atol)
+method.getParameter("Max Internal Steps").setUIntValue(steps)
+problem = task.getProblem()
+problem.setValues(" ".join(repr(t) for t in times))
+problem.setUseValues(True)
+problem.setDuration(end - start)
+handler = COPASI.CDataHandler()
+for name in common_names:
+    handler.addDuringName(COPASI.CRegisteredCommonName(name))
+dm.addInterface(handler)
+task.initializeRawWithOutputHandler(COPASI.CCopasiTask.OUTPUT_DURING, dm)
+task.processRaw(False)  # the rows are handler.getDuringData()
+```
+
+**AMICI.** The SBML is imported and built into a Python extension once, cached and reused, and every simulation is a solver and a model handed to `run_simulation`.
+
+```py
+import amici
+from amici.sim.sundials import run_simulation
+
+amici.SbmlImporter(sbml, from_file=False).sbml2amici(
+    name,
+    directory,
+    observation_model=[],
+    compute_conservation_laws=False,
+    generate_sensitivity_code=False,
+)
+model = amici.import_model_module(name, directory).get_model()
+model.set_timepoints(list(times))
+solver = model.get_solver()
+solver.set_relative_tolerance(rtol)
+solver.set_absolute_tolerance(atol)
+solver.set_max_steps(steps)
+rdata = run_simulation(model, solver)
+```
+
+**OpenCOR.** libOpenCOR reads CellML and not SBML, so the SBML is converted by [sbml2cellml](https://github.com/matthiaskoenig/sbml2cellml) first; the conversion is measured as its own phase (`convert`) and is no part of the integration. libOpenCOR then instantiates the document, which generates and compiles the code of the model with its own LLVM, and runs it.
+
+```py
+import libopencor as oc
+from sbml2cellml import convert_sbml2cellml
+
+cellml = convert_sbml2cellml(sbml)  # measured as `convert`, not as the simulation
+file = oc.File(path)  # the CellML written for libOpenCOR
+document = oc.SedDocument(file)
+simulation = document.simulation
+simulation.initial_time = start
+simulation.output_start_time = start
+simulation.output_end_time = end
+simulation.number_of_steps = n - 1
+simulation.ode_solver.relative_tolerance = rtol
+simulation.ode_solver.absolute_tolerance = atol
+instance = document.instantiate()  # measured as `instantiate`: it compiles the model
+instance.run()
+```
+
+The native paths run the same calls through the C++ API of the engine instead of its Python bindings, see [Native benchmarks](native.md).
+
 ## Simulations and scans
 
 `sbmlsim_compare.runner` has the two entry points:

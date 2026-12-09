@@ -365,11 +365,12 @@ function renderRunMeta() {
     const what = others.map((e) => escape(e.what));
     const named = what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what.at(-1)}` : what[0];
     const links = [...new Map(others.map((e) => [e.run.id, e.run])).values()].map(
-      (r) => `<a href="#" data-run="${escape(r.id)}">${escape(runLabel(r))}</a>`,
+      (r) =>
+        `<a href="#" data-run="${escape(r.id)}" title="${escape(runLabel(r))}">Show that run →</a>`,
     );
-    note.innerHTML = `${named.charAt(0).toUpperCase()}${named.slice(1)} ${
+    note.innerHTML = `<strong>${named.charAt(0).toUpperCase()}${named.slice(1)}</strong> ${
       others.length > 1 ? "are" : "is"
-    } measured on the benchmark machine: ${links.join(" and ")}.`;
+    } measured on the benchmark machine, not in this run: ${links.join(" ")}`;
   } else {
     note.innerHTML = "";
   }
