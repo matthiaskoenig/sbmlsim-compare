@@ -11,7 +11,19 @@ from sbmlsim_compare.benchmark import Engine
 
 def test_the_counts_of_the_sweep_are_powers_of_two_from_eight() -> None:
     """The sweep reports how `simulate` scales with the number of output times."""
-    assert benchmark.SWEEP_POINTS == (8, 16, 32, 64, 128, 256, 512, 1024)
+    assert benchmark.SWEEP_POINTS == (
+        8,
+        16,
+        32,
+        64,
+        128,
+        256,
+        512,
+        1024,
+        2048,
+        4096,
+        8192,
+    )
     assert benchmark.sweep_corpus(8) == "sweep-8"
     assert benchmark.is_sweep("sweep-1024")
     assert not benchmark.is_sweep("benchmark")

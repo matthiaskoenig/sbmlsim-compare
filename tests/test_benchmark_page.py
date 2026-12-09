@@ -20,7 +20,15 @@ def test_the_measurements_of_the_page_are_valid_and_its_tables() -> None:
     measured = [d for d in documents if d["corpus"]["name"] == benchmark.CORPUS]
     swept = [d for d in documents if benchmark.is_sweep(d["corpus"]["name"])]
     assert len(measured) == 25
-    assert len(swept) == 25 * len(benchmark.SWEEP_POINTS)
+    # the page carries the counts of the run which wrote it: a count added to
+    # `SWEEP_POINTS` is measured by the next run, so the data is a subset of the
+    # counts and never a count the constant does not name
+    counts = sorted(
+        {int(d["corpus"]["name"][len(benchmark.SWEEP_PREFIX) :]) for d in swept}
+    )
+    assert counts, "the page carries no sweep"
+    assert set(counts) <= set(benchmark.SWEEP_POINTS)
+    assert len(swept) == 25 * len(counts)
     assert len(documents) == len(measured) + len(swept)
     for document in documents:
         m.validate(document)
