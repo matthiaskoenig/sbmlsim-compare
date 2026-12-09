@@ -4,11 +4,11 @@ Every table of the benchmark measures one output grid, 101 output times,
 which says nothing about how an engine scales with the output. The sweep
 (`benchmark.SWEEP_POINTS`, `python -m sbmlsim_compare.benchmark --sweep`)
 measures the timed simulation of every model of the benchmark at 8, 16, 32,
-64, 128, 256, 512 and 1024 output times and writes every count under a corpus
-of its own, `sweep-8` to `sweep-1024`: the published data keys an entry by its
-dataset, model, engine and path and drops a repeat without a word, so one
-model measured at eight counts under one dataset would be one entry and seven
-silently dropped repeats.
+64, 128, 256, 512, 1024, 2048, 4096 and 8192 output times and writes every
+count under a corpus of its own, `sweep-8` to `sweep-8192`: the published data
+keys an entry by its dataset, model, engine and path and drops a repeat
+without a word, so one model measured at every count under one dataset would
+be one entry and ten silently dropped repeats.
 
 This module reads those measurements back (`points_of`), draws them
 (`figure`, a panel per model, the seconds of the timed simulation over the

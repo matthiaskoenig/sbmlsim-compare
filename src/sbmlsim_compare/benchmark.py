@@ -1946,7 +1946,19 @@ CORPUS_VERSION: Final[str] = "1"
 #: a reader of the dashboard asks of a simulator next. Every count is a
 #: corpus of its own (`sweep_corpus`), since `publish` keys an entry by its
 #: dataset, model, engine and path and drops a repeat without a word
-SWEEP_POINTS: Final[tuple[int, ...]] = (8, 16, 32, 64, 128, 256, 512, 1024)
+SWEEP_POINTS: Final[tuple[int, ...]] = (
+    8,
+    16,
+    32,
+    64,
+    128,
+    256,
+    512,
+    1024,
+    2048,
+    4096,
+    8192,
+)
 
 #: the prefix of the corpus of a count of the sweep
 SWEEP_PREFIX: Final[str] = "sweep-"

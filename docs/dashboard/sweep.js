@@ -1,6 +1,6 @@
 // The sweep over the output times: how the time of a simulation grows with the number of output
 // times its engine is asked for. Every count is a dataset of its own of the benchmark run
-// (`sweep-8` to `sweep-1024`, `sbmlsim_compare.benchmark.SWEEP_POINTS`) and holds the timed
+// (`sweep-8` to `sweep-8192`, `sbmlsim_compare.benchmark.SWEEP_POINTS`) and holds the timed
 // simulation alone, so a line here is one model in one engine over the output alone: no load, no
 // compilation and no scan, which depend on other things.
 //
