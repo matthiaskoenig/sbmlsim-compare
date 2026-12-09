@@ -817,7 +817,11 @@ def test_a_native_path_in_another_column_space_is_not_compared_with_the_core(
         document["engine"] = {"name": "amici", "version": "1.2.0"}
         document["path"] = path
         output = document["outputs"][tasks.AGREEMENT]
-        output["columns"] = [f"x:{name}" for name in output["columns"]]
+        # the time is the one column AMICI shares with the core, which is no
+        # comparison of the engines by itself
+        output["columns"] = [
+            name if name == "time" else f"x:{name}" for name in output["columns"]
+        ]
         documents["amici", path] = document
     result = _check(documents, engines=[*check.DEFAULT_ENGINES, "amici"])
     row = next(

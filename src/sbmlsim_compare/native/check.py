@@ -639,12 +639,14 @@ def _no_common_columns(
     A path whose output is the values of its own engine, e.g. the states and
     the expressions of AMICI of the C++ path of AMICI, has no column of the
     model in common with the core and no agreement with it, which is not a
-    difference of the two engines.
+    difference of the two engines. The time is not such a column: every
+    output has it, and it alone compares nothing.
     """
     names = (core.get("outputs") or {}).get(tasks.AGREEMENT) or {}
     theirs = (document.get("outputs") or {}).get(tasks.AGREEMENT) or {}
-    columns = set(names.get("columns") or ())
-    return bool(columns) and not (columns & set(theirs.get("columns") or ()))
+    columns = set(names.get("columns") or ()) - {"time"}
+    shared = columns & (set(theirs.get("columns") or ()) - {"time"})
+    return bool(columns) and not shared
 
 
 def _core_row(
