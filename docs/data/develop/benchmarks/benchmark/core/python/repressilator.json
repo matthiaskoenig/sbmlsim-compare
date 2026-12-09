@@ -1,0 +1,242 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-12-08T20:56:14+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "repressilator",
+  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/repressilator.xml",
+  "sha256": "958a538646151a91b1105b54418d6c20d1e25590e236ab9f1e45752ef105caa9",
+  "size": {
+   "species": 6,
+   "parameters": 16,
+   "compartments": 1,
+   "reactions": 12,
+   "events": 0
+  }
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 100.0,
+  "steps": 100,
+  "points": 1000,
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": []
+ },
+ "engine": {
+  "name": "core",
+  "version": "0.75.0 (git 024c18da)",
+  "integrator_backend": "native",
+  "model_backend": "native-c"
+ },
+ "path": "python",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "load": {
+   "median": 0.00085912348004058,
+   "rounds": [
+    0.0008817535126581788,
+    0.0008469729218631983,
+    0.0008436565985903144,
+    0.0008508955361321568,
+    0.0008555939421057701,
+    0.00086265301797539,
+    0.0008695304859429598,
+    0.0008627073839306831
+   ],
+   "calls": 20
+  },
+  "compile": {
+   "median": 0.10398330492898822,
+   "rounds": [
+    0.10398330492898822
+   ],
+   "calls": 1
+  },
+  "instantiate": {
+   "median": 9.455252438783646e-06,
+   "rounds": [
+    1.0249554179608822e-05,
+    9.578070603311062e-06,
+    9.707990102469921e-06,
+    9.317533113062382e-06,
+    9.273062460124493e-06,
+    9.187497198581696e-06,
+    9.35746356844902e-06,
+    9.553041309118271e-06
+   ],
+   "calls": 20
+  },
+  "simulate": {
+   "median": 0.0006151397828944027,
+   "rounds": [
+    0.0006133790593594313,
+    0.0006078429287299514,
+    0.0006127924425527453,
+    0.0006157936295494437,
+    0.0006144859362393618,
+    0.0006166845560073853,
+    0.0006163950311020017,
+    0.0006158180767670274
+   ],
+   "calls": 20,
+   "warmups": 3
+  },
+  "scan_serial": {
+   "median": 0.6426985129946843,
+   "rounds": [
+    0.6357647820841521,
+    0.6384326750412583,
+    0.6404358518775553,
+    0.6436234579887241,
+    0.6417735680006444,
+    0.6459792479872704,
+    0.6452861949801445,
+    0.6468995290342718
+   ],
+   "calls": 1
+  },
+  "scan_parallel": {
+   "median": 0.12953689496498555,
+   "rounds": [
+    0.1257179919630289,
+    0.1288287229835987,
+    0.12438646797090769,
+    0.1384256740566343,
+    0.13079380919225514,
+    0.1279061681125313,
+    0.1302450669463724,
+    0.13592231506481767
+   ],
+   "calls": 1
+  },
+  "first_compile": {
+   "median": 0.022143818205222487,
+   "rounds": [
+    0.022143818205222487
+   ],
+   "calls": 1
+  }
+ },
+ "agreement": {
+  "core": null,
+  "reference": null
+ },
+ "environment": {
+  "python": "3.14.10",
+  "machine": {
+   "system": "Linux",
+   "release": "6.12.0-160000.36-default",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7713 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "64-71",
+   "load": 4.58
+  },
+  "packages": {
+   "sbmlsim-compare": "0.1.0.dev0",
+   "sbmlsim": "0.71.1",
+   "sbmlsim-core": "0.75.0",
+   "libroadrunner": "2.12.0",
+   "python-copasi": "4.49.313",
+   "amici": "1.2.0",
+   "libopencor": "2.20261205.0",
+   "sbml2cellml": "0.6.2",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.21.0",
+   "petab": "0.10.0",
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
+  },
+  "sources": {
+   "sbmlsim-compare": {
+    "kind": "directory",
+    "editable": true
+   },
+   "sbmlsim": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0",
+    "requested_revision": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0"
+   },
+   "sbmlsim-core": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim-core",
+    "vcs": "git",
+    "commit": "024c18da8fda9a5016e5611b5bae3f56e174fe98",
+    "requested_revision": "024c18da8fda9a5016e5611b5bae3f56e174fe98"
+   },
+   "libroadrunner": {
+    "kind": "vcs",
+    "url": "https://github.com/sys-bio/roadrunner",
+    "vcs": "git",
+    "commit": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b",
+    "requested_revision": "develop"
+   },
+   "amici": {
+    "kind": "vcs",
+    "url": "https://github.com/AMICI-dev/AMICI",
+    "vcs": "git",
+    "commit": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096",
+    "requested_revision": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096"
+   },
+   "libopencor": {
+    "kind": "vcs",
+    "url": "https://github.com/opencor/libopencor",
+    "vcs": "git",
+    "commit": "6abd51066da91274f0223a7703156d9096a0fbb4",
+    "requested_revision": "6abd51066da91274f0223a7703156d9096a0fbb4"
+   }
+  },
+  "native_model": {
+   "source_sha256": "55fa61f6ae40ad0147090490b14dd1bb6eccc2647894ee40a8753bc8b4fc9782",
+   "library_sha256": "a54e3c1886fe50f153fb334386d5683639f464ee385b67ac0313a3bca6bd858a",
+   "library_path": "/home/biologie/koenigmx/.cache/sbmlsim/c/9375b273a06fbb2b3742229b56dd013d5aab7519ce24c28a837ecfa3f71f25d2.so",
+   "compiler": "cc: cc (SUSE Linux) 15.3.0",
+   "compiler_flags": [
+    "-O3",
+    "-march=native",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-fPIC",
+    "-shared"
+   ]
+  }
+ },
+ "values": {
+  "workers": 8.0,
+  "cold": 0.0,
+  "steps": null,
+  "output_times": 101.0,
+  "points": 1000.0,
+  "repetitions": 20.0,
+  "warmups": 3.0,
+  "rounds": 8.0,
+  "zero_columns": 0.0
+ }
+}

@@ -1,0 +1,215 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-12-08T23:14:24+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "perfusion",
+  "source": "benchmarks/models/machine_perfusion_liver_flat.xml",
+  "sha256": "e5c2df74949f8937f431b13b61d2bc73d535a4d8827dfdd36cef37a4723eb841",
+  "size": {
+   "species": 839,
+   "parameters": 570,
+   "compartments": 43,
+   "reactions": 1007,
+   "events": 0
+  }
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 60.0,
+  "steps": 100,
+  "points": 8,
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": []
+ },
+ "engine": {
+  "name": "copasi",
+  "version": "4.49.313"
+ },
+ "path": "python",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "load": {
+   "median": 7.73280987655744,
+   "rounds": [
+    7.293732844060287,
+    7.267703879158944,
+    7.8135400710161775,
+    7.7198197150137275,
+    7.745800038101152,
+    7.757226907880977,
+    7.700260567944497,
+    7.7622699530329555
+   ],
+   "calls": 3
+  },
+  "simulate": {
+   "median": 60.17491925240029,
+   "rounds": [
+    60.239010508172214,
+    60.2988191479817,
+    60.31022168905474,
+    60.1364761099685,
+    60.15402967482805,
+    60.19580882997252,
+    60.14598193508573,
+    60.124558728188276
+   ],
+   "calls": 3,
+   "warmups": 1
+  },
+  "scan_serial": {
+   "median": 384.39734751090873,
+   "rounds": [
+    384.6153048358392,
+    384.3383182499092,
+    384.35920138284564,
+    384.38508384488523,
+    384.54687015293166,
+    384.5023663030006,
+    383.9614268159494,
+    384.40961117693223
+   ],
+   "calls": 1
+  },
+  "scan_parallel": {
+   "median": 70.60839461500291,
+   "rounds": [
+    71.37304635695182,
+    71.50168914580718,
+    70.61609970382415,
+    70.60068952618167,
+    70.53413347713649,
+    71.3953599431552,
+    70.0502926108893,
+    69.78468442102894
+   ],
+   "calls": 1
+  },
+  "first_compile": {
+   "median": 5.355775463860482,
+   "rounds": [
+    5.355775463860482
+   ],
+   "calls": 1
+  }
+ },
+ "agreement": {
+  "core": {
+   "max_abs": 0.0,
+   "max_rel": 0.007807460894473763,
+   "worst": null,
+   "compared": null,
+   "criterion": {
+    "kind": "scaled",
+    "absolute": 1e-12,
+    "relative": 2.7e-07
+   },
+   "passed": false
+  },
+  "reference": null
+ },
+ "environment": {
+  "python": "3.14.10",
+  "machine": {
+   "system": "Linux",
+   "release": "6.12.0-160000.36-default",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7713 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "64-71",
+   "load": 6.69
+  },
+  "packages": {
+   "sbmlsim-compare": "0.1.0.dev0",
+   "sbmlsim": "0.71.1",
+   "sbmlsim-core": "0.75.0",
+   "libroadrunner": "2.12.0",
+   "python-copasi": "4.49.313",
+   "amici": "1.2.0",
+   "libopencor": "2.20261205.0",
+   "sbml2cellml": "0.6.2",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.21.0",
+   "petab": "0.10.0",
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
+  },
+  "sources": {
+   "sbmlsim-compare": {
+    "kind": "directory",
+    "editable": true
+   },
+   "sbmlsim": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0",
+    "requested_revision": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0"
+   },
+   "sbmlsim-core": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim-core",
+    "vcs": "git",
+    "commit": "024c18da8fda9a5016e5611b5bae3f56e174fe98",
+    "requested_revision": "024c18da8fda9a5016e5611b5bae3f56e174fe98"
+   },
+   "libroadrunner": {
+    "kind": "vcs",
+    "url": "https://github.com/sys-bio/roadrunner",
+    "vcs": "git",
+    "commit": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b",
+    "requested_revision": "develop"
+   },
+   "amici": {
+    "kind": "vcs",
+    "url": "https://github.com/AMICI-dev/AMICI",
+    "vcs": "git",
+    "commit": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096",
+    "requested_revision": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096"
+   },
+   "libopencor": {
+    "kind": "vcs",
+    "url": "https://github.com/opencor/libopencor",
+    "vcs": "git",
+    "commit": "6abd51066da91274f0223a7703156d9096a0fbb4",
+    "requested_revision": "6abd51066da91274f0223a7703156d9096a0fbb4"
+   }
+  }
+ },
+ "values": {
+  "workers": 8.0,
+  "cold": 0.0,
+  "steps": null,
+  "output_times": 101.0,
+  "points": 8.0,
+  "repetitions": 3.0,
+  "warmups": 1.0,
+  "rounds": 8.0
+ }
+}

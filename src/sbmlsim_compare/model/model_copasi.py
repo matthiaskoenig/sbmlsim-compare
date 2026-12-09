@@ -393,7 +393,14 @@ class CopasiSBMLModel(EngineModel):
         self.start_events: tuple[bool, ...]
         started, self.start_events = _with_triggers_true_at_the_start(shifted, self)
         targeted, self._not_a_number = _with_targets_event(started, self)
-        targeted = _importable(targeted, self.label)
+        #: the SBML COPASI imported: the SBML of the model with the
+        #: comparisons of its triggers shifted, the triggers which are true
+        #: at the start and the targets of the events added and the
+        #: annotations and the package distrib removed. The C++ path of the
+        #: native benchmark imports this text, so both paths of COPASI import
+        #: one SBML (`sbmlsim_compare.native.copasi_path`)
+        self.imported_sbml: str = _importable(targeted, self.label)
+        targeted = self.imported_sbml
         try:
             with kept_encoding():
                 imported = dm.importSBMLFromString(targeted)
@@ -434,10 +441,6 @@ class CopasiSBMLModel(EngineModel):
         #: the roots of COPASI of every shifted comparison, see
         #: `_comparison_roots`
         self._roots_of: tuple[tuple[int, ...], ...] | None = None
-        #: the states of the roots in the values of the math container of
-        #: COPASI, `None` without a comparison of a trigger, see
-        #: `_comparison_roots`
-        self._root_states: _RootStates | None = None
         #: the roots of the comparisons of triggers which the last shift found
         #: turned at their threshold with their turned states, see
         #: `reset_events_found`
@@ -1110,11 +1113,7 @@ class CopasiSBMLModel(EngineModel):
         self._set_shifts([(shift, 0.0) for shift in shifts])
         roots = self._roots()
         at_threshold = [any(roots[i] == 0.0 for i in indices) for indices in roots_of]
-        states = (
-            None
-            if written or self._root_states is None
-            else self._root_states.read(self.mc, roots)
-        )
+        states = None if written else _root_states(self.mc)
         turned = [
             shifted.trigger
             and at
@@ -1164,7 +1163,7 @@ class CopasiSBMLModel(EngineModel):
         """
         mc = self.mc
         mc.resetEventsFound()
-        if not self._turned_roots or self._root_states is None:
+        if not self._turned_roots:
             return
         initial, self._at_initial_values = self._at_initial_values, False
         if initial and self.pending_event_time() <= time:
@@ -1173,7 +1172,7 @@ class CopasiSBMLModel(EngineModel):
             # states of their roots itself, and a toggle gives an output row
             # of its own (BIOMD0000000339, `time > 0` at 0)
             return
-        states = self._root_states.read(mc, self._roots())
+        states = _root_states(mc)
         processors = mc.getRootProcessors()
         for i, value in self._turned_roots:
             if states[i] != value:
@@ -1208,10 +1207,10 @@ class CopasiSBMLModel(EngineModel):
             the positions of the events among the events of the model whose
             crossing COPASI missed, in their order.
         """
-        if not self._shifted or self._root_states is None:
+        if not self._shifted:
             return False, []
         roots = self._roots()
-        states = self._root_states.read(self.mc, roots)
+        states = _root_states(self.mc)
         at_threshold = False
         missed: set[int] = set()
         for shifted, indices in zip(
@@ -1253,7 +1252,7 @@ class CopasiSBMLModel(EngineModel):
 
         The roots of the comparison were 0 where they were recorded last
         (`record_roots`), and the states of the roots in COPASI (`states`, see
-        `_RootStates`) are the values after the crossing, true for a strict
+        `_root_states`) are the values after the crossing, true for a strict
         comparison and false for one which is not strict; a root COPASI did
         not find there, or a value set since, has the value as written.
         """
@@ -1283,20 +1282,12 @@ class CopasiSBMLModel(EngineModel):
 
         A root of a comparison is one whose value changes with its shift,
         told once per compilation of the model of COPASI, see
-        `_apply_initial_values`, together with the states of the roots, see
-        `_RootStates.locate`, which moves the shift of a comparison far in
-        both directions and changes the states of its roots after
-        `resetEventsFound` to false and true, so the states COPASI keeps are
-        set again afterwards.
-
-        Raises:
-            RuntimeError: if the states of the roots are not found.
+        `_apply_initial_values`.
         """
         if self._roots_of is None:
             mc = self.mc
             base = self._roots()
             result: list[tuple[int, ...]] = []
-            probes: list[tuple[_Shifted, Any, tuple[int, ...]]] = []
             for shifted in self._shifted:
                 shift = self.entities[shifted.pid]
                 value = float(mc.getMathObject(shift.getValueReference()).getValue())
@@ -1304,11 +1295,7 @@ class CopasiSBMLModel(EngineModel):
                 roots = self._roots()
                 self._set_shifts([(shift, value)])
                 changed = (roots != base) & ~(np.isnan(roots) & np.isnan(base))
-                indices = tuple(int(i) for i in np.flatnonzero(changed))
-                result.append(indices)
-                if indices and shifted.trigger:
-                    probes.append((shifted, shift, indices))
-            self._root_states = _RootStates.locate(self, probes) if probes else None
+                result.append(tuple(int(i) for i in np.flatnonzero(changed)))
             mc.updateRootValues(False)
             self._roots_of = tuple(result)
         return self._roots_of
@@ -1761,116 +1748,27 @@ def _update_current_values(mc: COPASI.CMathContainer) -> None:
     mc.updateTransientDataValues()
 
 
-@dataclass(frozen=True)
-class _RootStates:
-    """The states of the roots of COPASI in the values of its math container.
+def _root_states(mc: COPASI.CMathContainer) -> np.ndarray:
+    """Get the state of every root of the triggers of COPASI, 1 true and 0 false.
 
-    COPASI keeps the state of every root of the triggers (1 true, 0 false),
-    which tells a crossing it found and how it processed a root at its
-    threshold, but no API gives them (copasi/basico#87). They follow right
-    after the values of the roots in the values of the math container
-    (`getValues`), a layout of COPASI which this class alone reads: it is
-    located once per compilation of the model and validated by probes
-    (`locate`), and every read checks that the values of the roots are still
-    right before the states (`read`), so another layout raises rather than
-    gives wrong states.
+    The state of a root tells a crossing COPASI found and how it processed a
+    root at its threshold, which the executor reads to see a comparison of a
+    trigger COPASI found turned at its threshold (`CopasiSBMLModel._turned`)
+    and a crossing it missed (`CopasiSBMLModel.landed`). It is the value of
+    the root processor of COPASI (`CRootProcessor::isTrue`), in the order of
+    the roots of `CopasiSBMLModel._roots`, one per root.
 
-    Attributes:
-        position: the position of the state of the first root in the values.
-        count: the number of roots.
+    Args:
+        mc: the math container.
+
+    Returns:
+        The state of every root, 1 true and 0 false.
     """
-
-    position: int
-    count: int
-
-    @staticmethod
-    def locate(
-        model: CopasiSBMLModel,
-        probes: Sequence[tuple[_Shifted, Any, tuple[int, ...]]],
-    ) -> _RootStates:
-        """Locate the states of the roots in the values of the math container of a model.
-
-        A candidate is a block of the values equal to the roots followed by
-        states. It is the one if, for every probed comparison with its shift
-        moved far to either side, the states which `resetEventsFound` sets
-        at the candidate are the values of the comparison, false then true
-        for a strict one, true then false for one which is not strict.
-
-        Args:
-            model: the model, whose roots are read and whose shifts are set.
-            probes: the comparisons with roots, their parameters of the shift
-                (at 0) and the positions of their roots.
-
-        Returns:
-            The states of the roots.
-
-        Raises:
-            RuntimeError: if no candidate validates.
-        """
-        mc = model.mc
-        roots = model._roots()
-        n = len(roots)
-        values = mc.getValues()
-        count = values.size()
-        candidates = [
-            k + n
-            for k in range(count - 2 * n + 1)
-            if not any(_differs(values.get(k + i), roots[i]) for i in range(n))
-            and all(values.get(k + n + i) in (0.0, 1.0) for i in range(n))
-        ]
-        for at in reversed(candidates):
-            valid = True
-            for shifted, shift, indices in probes:
-                for probe in (_PROBE_SHIFT, -_PROBE_SHIFT):
-                    model._set_shifts([(shift, probe)])
-                    mc.updateRootValues(False)
-                    mc.resetEventsFound()
-                    # a strict comparison shifted forward is false, one which
-                    # is not strict true
-                    expected = 0.0 if (probe > 0) == shifted.strict else 1.0
-                    states = mc.getValues()
-                    valid = valid and all(
-                        states.get(at + i) == expected for i in indices
-                    )
-                model._set_shifts([(shift, 0.0)])
-            mc.updateRootValues(False)
-            mc.resetEventsFound()
-            if valid:
-                return _RootStates(at, n)
-        raise RuntimeError(
-            f"The states of the roots of the model '{model.label}' are not found "
-            f"in the values of COPASI, whose layout sbmlsim reads, since COPASI "
-            f"has no API for them (copasi/basico#87)."
-        )
-
-    def read(self, mc: COPASI.CMathContainer, roots: np.ndarray) -> np.ndarray:
-        """Read the states of the roots.
-
-        Args:
-            mc: the math container.
-            roots: the current values of the roots, see
-                `CopasiSBMLModel._roots`.
-
-        Returns:
-            The state of every root, 1 true and 0 false.
-
-        Raises:
-            RuntimeError: if the values of the roots are not right before the
-                states, the layout of COPASI changed.
-        """
-        values = mc.getValues()
-        at, n = self.position, self.count
-        if (
-            len(roots) != n
-            or values.size() < at + n
-            or any(_differs(values.get(at - n + i), roots[i]) for i in range(n))
-        ):
-            raise RuntimeError(
-                "The states of the roots are not where they were found in the "
-                "values of COPASI, whose layout sbmlsim reads, since COPASI has "
-                "no API for them (copasi/basico#87)."
-            )
-        return np.array([values.get(at + i) for i in range(n)], dtype=float)
+    processors = mc.getRootProcessors()
+    return np.array(
+        [1.0 if processors.get(i).isTrue() else 0.0 for i in range(processors.size())],
+        dtype=float,
+    )
 
 
 def _vector(references: Sequence[Any]) -> COPASI.ObjectStdVector:

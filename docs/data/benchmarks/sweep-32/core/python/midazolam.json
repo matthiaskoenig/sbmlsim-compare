@@ -1,0 +1,128 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-12-09T00:37:09+00:00",
+ "corpus": {
+  "name": "sweep-32",
+  "version": "1"
+ },
+ "model": {
+  "id": "midazolam",
+  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/midazolam_body_flat.xml",
+  "sha256": "0f441a94147c0cb06f8c2819ff25554666ee4dd7419e9e19fc79934773e91531",
+  "size": {
+   "species": 32,
+   "parameters": 132,
+   "compartments": 25,
+   "reactions": 46,
+   "events": 0
+  }
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 1440.0,
+  "steps": 100,
+  "points": 1000,
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": []
+ },
+ "engine": {
+  "name": "core",
+  "version": "0.75.0"
+ },
+ "path": "python",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "simulate": {
+   "median": 0.0006268529687076807,
+   "rounds": [
+    0.0006249588914215565,
+    0.0006296035135164857,
+    0.0006290475139394403,
+    0.0006269129225984216,
+    0.0006262825336307287,
+    0.000630419934168458,
+    0.0006267930148169398,
+    0.0006259714718908072
+   ],
+   "calls": 20,
+   "warmups": 3
+  }
+ },
+ "agreement": {
+  "core": null,
+  "reference": null
+ },
+ "environment": {
+  "python": "3.14.10",
+  "machine": {
+   "system": "Linux",
+   "release": "6.12.0-160000.36-default",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 256,
+   "libc": "glibc",
+   "runner": "local",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7713 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   },
+   "affinity": "0-7",
+   "load": 1.52
+  },
+  "packages": {
+   "sbmlsim-compare": "0.1.0.dev0",
+   "sbmlsim": "0.71.1",
+   "sbmlsim-core": "0.75.0",
+   "libroadrunner": "2.12.0",
+   "python-copasi": "4.49.313",
+   "amici": "1.2.0",
+   "libopencor": "2.20261205.0",
+   "sbml2cellml": "0.6.2",
+   "python-libsbml": "5.22.0",
+   "sbmlutils": "0.21.0",
+   "petab": "0.10.0",
+   "numpy": "2.5.5",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "xarray": "2026.12.0"
+  },
+  "sources": {
+   "sbmlsim-compare": {
+    "kind": "directory",
+    "editable": true
+   },
+   "sbmlsim": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0",
+    "requested_revision": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0"
+   }
+  }
+ },
+ "values": {
+  "workers": 8.0,
+  "cold": 0.0,
+  "steps": 31.0,
+  "output_times": 32.0,
+  "points": 1000.0,
+  "repetitions": 20.0,
+  "warmups": 3.0,
+  "rounds": 8.0,
+  "zero_columns": 1.0
+ }
+}

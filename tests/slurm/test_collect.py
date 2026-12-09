@@ -1,11 +1,13 @@
 """The collection of a run: the coverage, the checks and the publishing."""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+SLURM = ROOT / "scripts" / "slurm"
 COLLECT = ROOT / "scripts/slurm/collect.sh"
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -379,3 +381,21 @@ def test_the_run_and_the_site_are_arguments_of_the_collection(tmp_path: Path) ->
     printed = done.stdout + done.stderr
     assert str(tmp_path) in printed
     assert "RUN is the root" not in printed
+
+
+def test_the_job_passes_only_arguments_the_collection_takes() -> None:
+    """A job which passes an argument `collect.sh` refuses collects nothing.
+
+    The job of a run ran for eight hours and its collection ended in two
+    seconds with `--scope is no argument of it`: the batch script passed the
+    scope of the submission, which `collect.sh` never took, since it checks a
+    run against the `plan.tsv` the array ran and not against a fresh plan of
+    a scope.
+    """
+    sbatch = (SLURM / "collect.sbatch").read_text(encoding="utf-8")
+    script = (SLURM / "collect.sh").read_text(encoding="utf-8")
+    taken = set(re.findall(r"^\s+(--[a-z-]+)\)", script, re.MULTILINE))
+    assert "--allow-partial" in taken, taken
+    exec_line = re.findall(r'exec "\$here/collect\.sh"([^\n]*)', sbatch)[0]
+    passed = {word for word in exec_line.split() if word.startswith("--")}
+    assert passed <= taken, sorted(passed - taken)

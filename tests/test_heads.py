@@ -135,8 +135,10 @@ def test_the_page_names_the_run_it_was_written_from() -> None:
     start = page.index(heads.RUN_START) + len(heads.RUN_START)
     assert page[start : page.index(heads.RUN_END)].strip() == text.strip()
     first, last = release.window() or ("", "")
-    # the times of the first and the last measurement, as `measured` of run.json
-    assert f"{first[:10]} {first[11:16]} to {last[11:16]} UTC" in text
+    # the times of the first and the last measurement, as `measured` of
+    # run.json; a run which crosses midnight names the day of its end as well
+    end = last[11:16] if last[:10] == first[:10] else f"{last[:10]} {last[11:16]}"
+    assert f"{first[:10]} {first[11:16]} to {end} UTC" in text
     assert f"the CPUs {conditions['cpus']}" in text
     assert "after its wait for a quiet machine" in text
     unverified = heads.run_markdown(release, {"cpus": conditions["cpus"]}, engines)

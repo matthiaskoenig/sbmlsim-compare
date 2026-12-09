@@ -2,6 +2,9 @@
  "corpus": "petab-benchmark",
  "version": "c44d5ede9bf979db5aa8ae4e94fc31fba9776675",
  "engine": "copasi",
+ "engine_versions": [
+  "4.49.313"
+ ],
  "n_models": 34,
  "n_passed": 27,
  "outcomes": {

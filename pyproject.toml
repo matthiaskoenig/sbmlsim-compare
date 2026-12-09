@@ -87,7 +87,7 @@ dependencies = [
 # COPASI as an engine of the comparison, see sbmlsim_compare.engine
 copasi = [
 	# the release the baselines of the corpora were written with
-	"python-copasi>=4.49.312",
+	"python-copasi>=4.49.313",
 ]
 # AMICI as an engine of the comparison, built from source on installation (a
 # C++ compiler, a BLAS library and the headers of HDF5 from the system, CMake

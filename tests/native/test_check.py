@@ -228,27 +228,36 @@ def test_a_missing_path_fails_and_a_path_not_asked_for_does_not(
     assert _check(without, paths=["python", "rust"]).passed
 
 
-def test_an_engine_of_the_python_path_alone_is_checked_when_it_is_asked_for(
+def test_copasi_is_checked_as_a_pair_of_paths_when_it_is_asked_for(
     documents: Documents,
 ) -> None:
-    """COPASI has no native path, so the check reads the row of its Python path alone."""
-    copasi = copy.deepcopy(documents["roadrunner", "python"])
-    copasi["engine"] = {"name": "copasi", "version": "4.49.312"}
-    documents["copasi", "python"] = copasi
-    assert check.PYTHON_ENGINES == ("copasi",)
-    # an engine of the Python path alone is read when it is named and not else
+    """COPASI has a C++ path now, which the check compares with its Python path."""
+    for path in ("python", "cpp"):
+        copasi = copy.deepcopy(documents["roadrunner", path])
+        copasi["engine"] = {"name": "copasi", "version": "4.49.313"}
+        copasi["path"] = path
+        documents["copasi", path] = copasi
+    # every engine of the comparison has a native path now
+    assert check.PYTHON_ENGINES == ()
+    assert check.NATIVE_PAIRS["copasi", "cpp"] == ("copasi", "python")
+    # an engine is read when it is named and not else
     assert not [row for row in _check(documents).rows if row.engine == "copasi"]
     engines = [*check.DEFAULT_ENGINES, "copasi"]
     result = _check(documents, engines=engines)
     assert result.passed, check.markdown(result)
-    row = next(row for row in result.rows if row.engine == "copasi")
-    assert (row.path, row.against, row.outcome) == ("python", "-", "pass")
-    # and its measurement must be there when it is named
-    without = {k: d for k, d in documents.items() if k != ("copasi", "python")}
+    row = next(
+        r for r in result.rows if r.engine == "copasi" and r.against == "copasi python"
+    )
+    assert (row.path, row.outcome) == ("cpp", "pass")
+    # and its native measurement must be there when it is named
+    without = {k: d for k, d in documents.items() if k != ("copasi", "cpp")}
     missing = _check(without, engines=engines)
     assert not missing.passed
     assert (
-        next(row for row in missing.rows if row.engine == "copasi").outcome == "missing"
+        next(
+            r for r in missing.rows if r.engine == "copasi" and r.path == "cpp"
+        ).outcome
+        == "missing"
     )
 
 

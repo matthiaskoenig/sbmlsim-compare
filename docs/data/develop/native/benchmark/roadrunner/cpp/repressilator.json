@@ -1,0 +1,252 @@
+{
+ "schema": "measurement/1",
+ "created": "2026-12-09T00:02:57+00:00",
+ "corpus": {
+  "name": "benchmark",
+  "version": "1"
+ },
+ "model": {
+  "id": "repressilator",
+  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/repressilator.xml",
+  "sha256": "958a538646151a91b1105b54418d6c20d1e25590e236ab9f1e45752ef105caa9"
+ },
+ "simulation": {
+  "kind": "timecourse",
+  "start": 0.0,
+  "end": 100.0,
+  "steps": 100,
+  "times": [
+   0.0,
+   1.0,
+   2.0,
+   3.0,
+   4.0,
+   5.0,
+   6.0,
+   7.0,
+   8.0,
+   9.0,
+   10.0,
+   11.0,
+   12.0,
+   13.0,
+   14.0,
+   15.0,
+   16.0,
+   17.0,
+   18.0,
+   19.0,
+   20.0,
+   21.0,
+   22.0,
+   23.0,
+   24.0,
+   25.0,
+   26.0,
+   27.0,
+   28.0,
+   29.0,
+   30.0,
+   31.0,
+   32.0,
+   33.0,
+   34.0,
+   35.0,
+   36.0,
+   37.0,
+   38.0,
+   39.0,
+   40.0,
+   41.0,
+   42.0,
+   43.0,
+   44.0,
+   45.0,
+   46.0,
+   47.0,
+   48.0,
+   49.0,
+   50.0,
+   51.0,
+   52.0,
+   53.0,
+   54.0,
+   55.0,
+   56.0,
+   57.0,
+   58.0,
+   59.0,
+   60.0,
+   61.0,
+   62.0,
+   63.0,
+   64.0,
+   65.0,
+   66.0,
+   67.0,
+   68.0,
+   69.0,
+   70.0,
+   71.0,
+   72.0,
+   73.0,
+   74.0,
+   75.0,
+   76.0,
+   77.0,
+   78.0,
+   79.0,
+   80.0,
+   81.0,
+   82.0,
+   83.0,
+   84.0,
+   85.0,
+   86.0,
+   87.0,
+   88.0,
+   89.0,
+   90.0,
+   91.0,
+   92.0,
+   93.0,
+   94.0,
+   95.0,
+   96.0,
+   97.0,
+   98.0,
+   99.0,
+   100.0
+  ],
+  "tolerances": {
+   "absolute": 1e-12,
+   "relative": 1e-10
+  },
+  "changes": []
+ },
+ "engine": {
+  "name": "roadrunner",
+  "version": "2.12.0 (git daa01183)",
+  "options": {
+   "jit_optimization": "O2"
+  }
+ },
+ "path": "cpp",
+ "status": {
+  "code": "ok",
+  "message": null,
+  "outcome": "ok"
+ },
+ "timings": {
+  "first_compile": {
+   "median": 0.032211676,
+   "rounds": [
+    0.032211676
+   ],
+   "calls": 1,
+   "warmups": 0
+  },
+  "load": {
+   "median": 0.0041104725,
+   "rounds": [
+    0.0040974055,
+    0.004088203,
+    0.004103191,
+    0.00411055,
+    0.0041238655,
+    0.004110395,
+    0.004115179,
+    0.004111061
+   ],
+   "calls": 20,
+   "warmups": 0
+  },
+  "simulate": {
+   "median": 0.00083967825,
+   "rounds": [
+    0.0008413065,
+    0.0008400535000000001,
+    0.0008394069999999999,
+    0.000839518,
+    0.0008394475000000001,
+    0.000839247,
+    0.0008398385,
+    0.0008414715000000001
+   ],
+   "calls": 20,
+   "warmups": 3
+  }
+ },
+ "agreement": {
+  "core": {
+   "max_abs": null,
+   "max_rel": 4.2837803201208525e-12,
+   "worst": "PY",
+   "compared": 4242,
+   "missing": [],
+   "criterion": {
+    "kind": "scaled",
+    "absolute": 1e-12,
+    "relative": 2.7e-07
+   },
+   "passed": true
+  },
+  "reference": null,
+  "python": {
+   "max_abs": 0.0,
+   "max_rel": 0.0,
+   "worst": null,
+   "compared": 4242,
+   "missing": [],
+   "criterion": {
+    "kind": "native",
+    "absolute": 0.0,
+    "relative": 0.0
+   },
+   "passed": true
+  }
+ },
+ "values": {
+  "repetitions": 20,
+  "warmups": 3,
+  "rounds": 8
+ },
+ "task": {
+  "file": "benchmark/repressilator/task.json",
+  "sha256": "6f73a570c27a47c0d8be1b459c41b6e0f4338ac3fc34959eb9e868f3426c5f27"
+ },
+ "environment": {
+  "python": null,
+  "machine": {
+   "system": "Linux",
+   "release": "6.12.0-160000.36-default",
+   "architecture": "x86_64",
+   "processor": "x86_64",
+   "cpus": 256,
+   "libc": "glibc",
+   "cpu": {
+    "vendor": "AuthenticAMD",
+    "model": "AMD EPYC 7713 64-Core Processor",
+    "features": [
+     "sse4_2",
+     "avx",
+     "avx2",
+     "fma"
+    ]
+   }
+  },
+  "packages": {
+   "libroadrunner": "2.12.0",
+   "sbmlsim-compare-native": "0.1.0"
+  },
+  "sources": {
+   "libroadrunner": {
+    "kind": "vcs",
+    "url": "https://github.com/sys-bio/roadrunner",
+    "vcs": "git",
+    "commit": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b",
+    "requested_revision": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b"
+   }
+  }
+ }
+}

@@ -226,11 +226,16 @@ jobs:
         uv run --no-sync python -m sbmlsim_compare native opencor tasks --out results \
           --libraries ~/.cache/libopencor-cpp --build "$RUNNER_TEMP/opencor-build"
     - name: Check that the paths agree
-      # also after a path which failed, whose models the check names
+      # also after a path which failed, whose models the check names.
+      # COPASI is not among the engines here: its C++ path builds COPASI from the source
+      # distribution of the wheel (native/copasi/build_copasi.sh, about nine minutes on a
+      # machine of many cores and far longer on a runner of four), which the benchmark
+      # machine and the cluster cache per version and a pull request does not build; a check
+      # which named COPASI would report its C++ path missing for every model
       if: ${{ !cancelled() }}
       run: |
         uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
-          --paths python rust cpp --engines core copasi opencor --json results/native.json | tee results/native.md
+          --paths python rust cpp --engines core opencor --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
       if: ${{ always() }}

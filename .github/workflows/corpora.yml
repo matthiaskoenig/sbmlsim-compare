@@ -544,9 +544,13 @@ jobs:
         # the directory of the results is missing when every path failed
         mkdir -p results
         # the Rust path is the build of the bindings, compared bit for bit, and
-        # the C++ path of OpenCOR with its Python path
+        # the C++ path of OpenCOR with its Python path. COPASI is not among the engines:
+        # its C++ path builds COPASI from the source distribution of the wheel
+        # (native/copasi/build_copasi.sh), which this workflow does not build and the
+        # benchmark of the machine and of the cluster does; a check which named COPASI
+        # would report its C++ path missing for every model
         uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
-          --engines core roadrunner copasi opencor --json results/native.json | tee results/native.md
+          --engines core roadrunner opencor --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
       if: ${{ always() && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}

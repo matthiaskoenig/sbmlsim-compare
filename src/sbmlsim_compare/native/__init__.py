@@ -25,10 +25,11 @@ an engine is what its Python layer costs:
   C++ API of the same build (`amici_path`);
 - `opencor`, `python` and `opencor`, `cpp`: libOpenCOR likewise, the harness
   of `native/opencor` (`opencor_path`);
-- `copasi`, `python`: COPASI through the simulator of sbmlsim-compare, for
-  the comparison of the engines; the package has no harness of the C++ API of
-  COPASI, so COPASI has no native path and the check reads its Python path
-  alone (`check.PYTHON_ENGINES`).
+- `copasi`, `python` and `copasi`, `cpp`: COPASI through the simulator of
+  sbmlsim-compare, whose timed simulation the harness of `native/copasi`
+  replays on the C++ API of a build of COPASI from the source of the wheel
+  that path runs (`copasi_path`, `copasi_build`,
+  `native/copasi/build_copasi.sh`).
 
 A simulation is a task (`tasks`), written by Python and read by both native
 paths, whose sha256 every measurement records; the equivalence check

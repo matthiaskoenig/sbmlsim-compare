@@ -15,14 +15,19 @@ PAGE = ROOT / "docs" / "benchmarks.md"
 
 def test_the_measurements_of_the_page_are_valid_and_its_tables() -> None:
     documents = list(m.read(ROOT / "docs" / "data" / "benchmarks"))
-    # five models on five engines
-    assert len(documents) == 25
+    # the benchmark, five models on five engines, and the sweep over the
+    # output times beside it, a corpus of the same five models per count
+    measured = [d for d in documents if d["corpus"]["name"] == benchmark.CORPUS]
+    swept = [d for d in documents if benchmark.is_sweep(d["corpus"]["name"])]
+    assert len(measured) == 25
+    assert len(swept) == 25 * len(benchmark.SWEEP_POINTS)
+    assert len(documents) == len(measured) + len(swept)
     for document in documents:
         m.validate(document)
         assert document["environment"]["sources"]["sbmlsim"]["commit"]
         # measured on the benchmark machine, pinned
         assert document["environment"]["machine"]["affinity"]
-    tables = benchmark.markdown(benchmark.result_from_measurements(documents))
+    tables = benchmark.markdown(benchmark.result_from_measurements(measured))
     page = PAGE.read_text(encoding="utf-8")
     start = page.index(benchmark.TABLES_START) + len(benchmark.TABLES_START)
     assert (
@@ -89,12 +94,13 @@ def test_every_engine_of_the_data_is_on_the_page_and_in_its_figures() -> None:
         f.read_text(encoding="utf-8")
         for f in overhead.figure_paths(FIGURES / "native.svg")
     ]
+    measured = {pair.engine for pair in overhead.pairs(native)}
     for name in {d["engine"]["name"] for d in native}:
         label = palette.engine_name(name)
-        if name not in overhead.NATIVE_PATHS:
-            # an engine of the native corpus without a native path, e.g. COPASI,
-            # whose simulations the equivalence check compares through its Python
-            # path alone: it has no overhead of its own to report
+        if name not in measured:
+            # an engine of the native corpus whose two paths this data has no
+            # pair of, e.g. COPASI before the run which measures its C++ path:
+            # it has no overhead of its own to report yet
             assert f"| {label} |" not in paths, label
             assert all(f">{label}" not in figure for figure in drawn), label
             continue

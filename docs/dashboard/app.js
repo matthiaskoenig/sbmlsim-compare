@@ -916,11 +916,19 @@ function describeScatter(found, view, model) {
 /** The labels of the scales of the scatter plots. */
 const SCALE_LABELS = { seconds: "Seconds", relative: "÷ reference", overhead: "Python ÷ native" };
 
+/**
+ * A group of buttons, one of which is pressed. `unavailable` is a Set of the values which
+ * have nothing to show, or a Map of each to the reason, which its button then carries where
+ * it is: a greyed phase says why it is greyed without a reader having to look elsewhere.
+ */
 function segmented(name, label, values, current, labels, unavailable = new Set()) {
   return `<div class="segmented" role="group" aria-label="${escape(label)}">${values
     .map((v) => {
       const na = unavailable.has(v);
-      return `<button type="button" class="segment${na ? " is-na" : ""}" data-${name}="${escape(v)}" aria-pressed="${v === current}"${na ? ` title="${escape(labels[v])}: no engine and path of the choice has a time of its own in this corpus"` : ""}>${escape(labels[v])}</button>`;
+      const why =
+        (typeof unavailable.get === "function" ? unavailable.get(v) : "") ||
+        "no engine and path of the choice has a time of its own in this corpus";
+      return `<button type="button" class="segment${na ? " is-na" : ""}" data-${name}="${escape(v)}" aria-pressed="${v === current}"${na ? ` title="${escape(labels[v])}: ${escape(why)}"` : ""}>${escape(labels[v])}</button>`;
     })
     .join("")}</div>`;
 }
@@ -1192,7 +1200,32 @@ async function renderTimings() {
     })
     .join("");
   const phaseTitle = PHASE_LABELS[phase];
-  const unavailablePhases = new Set(TIMING_PHASE_ORDER.filter((p) => !groups.some((g) => view.definitions[g]?.[p] && !view.definitions[g][p].not)));
+  // the phases no engine and path of the choice has a time of its own of, each with the
+  // reasons of the engines which do not separate or do not measure it, so the greyed button
+  // names them where it is (`segmented`) and not only in the card below
+  const unavailablePhases = new Map();
+  for (const p of TIMING_PHASE_ORDER) {
+    if (groups.some((g) => view.definitions[g]?.[p] && !view.definitions[g][p].not)) continue;
+    const reasons = new Map();
+    for (const g of groups) {
+      const definition = view.definitions[g]?.[p];
+      if (!definition?.not || !definition.why) continue;
+      const key = `${definition.not}\u0000${definition.why}`;
+      if (!reasons.has(key)) reasons.set(key, { ...definition, groups: [] });
+      reasons.get(key).groups.push(g);
+    }
+    unavailablePhases.set(
+      p,
+      [...reasons.values()]
+        .map(
+          (r) =>
+            `${r.not === "separable" ? "not separable" : "not measured"} for ${r.groups
+              .map((g) => seriesLabel(g))
+              .join(", ")}: ${r.why}`,
+        )
+        .join(" · "),
+    );
+  }
   const compareGroups = comparison.series.map((s) => s.group);
   const others = TIMING_PHASE_ORDER.filter((p) => p !== phase).map((p) => ({
     phase: p,

@@ -100,6 +100,7 @@ NATIVE_PAIRS: Final[dict[tuple[str, str], tuple[str, str]]] = {
     ("roadrunner", "cpp"): ("roadrunner", "python"),
     ("amici", "cpp"): ("amici", "python"),
     ("opencor", "cpp"): ("opencor", "python"),
+    ("copasi", "cpp"): ("copasi", "python"),
 }
 
 #: the engines whose native paths a check reads without a choice: AMICI is
@@ -109,11 +110,10 @@ DEFAULT_ENGINES: Final = ("core", "roadrunner")
 #: the engines which have a native path
 NATIVE_ENGINES: Final = tuple(dict.fromkeys(engine for engine, _ in NATIVE_PAIRS))
 
-#: the engines which are measured on the Python path alone: the package has
-#: no harness of the C++ API of COPASI, so a check of COPASI reads the row of
-#: its Python path (`python_path._copasi_document`) and compares no native
-#: path with it
-PYTHON_ENGINES: Final = ("copasi",)
+#: the engines which are measured on the Python path alone: every engine of
+#: the comparison has a native path now, so a check compares a native path
+#: with the Python path of its engine for all of them
+PYTHON_ENGINES: Final[tuple[str, ...]] = ()
 
 #: the engines a check takes, the ones of a native path and the ones of the
 #: Python path alone
@@ -888,8 +888,7 @@ def check(
             than the bindings by the scaled criterion, saying so, instead of
             reporting it as a difference (the run on the head of
             develop of sbmlsim-core).
-        engines: the engines whose native paths of `paths` are checked; an
-            engine of `PYTHON_ENGINES` is checked on its Python path alone.
+        engines: the engines whose native paths of `paths` are checked.
 
     Returns:
         The check.
@@ -984,7 +983,8 @@ def _check_models(
         task_sha = None if task is None else task["sha256"]
         # the Python path of every engine of a native path checked, the one
         # of the core, the reference of every engine, when it is checked, and
-        # the one of every engine which has no native path (`PYTHON_ENGINES`)
+        # the one of every engine without a native path (`PYTHON_ENGINES`,
+        # empty since COPASI has a C++ path)
         for engine in dict.fromkeys(
             [
                 *(["core"] if "core" in engines else []),

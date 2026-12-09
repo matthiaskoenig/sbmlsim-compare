@@ -1,0 +1,63 @@
+{
+ "engines": "develop",
+ "versions": {
+  "sbmlsim": {
+   "version": "0.71.1 (git 7f1a80a5)",
+   "source": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim",
+    "vcs": "git",
+    "commit": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0",
+    "requested_revision": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0"
+   }
+  },
+  "sbmlsim-core": {
+   "version": "0.75.0 (git 024c18da)",
+   "source": {
+    "kind": "vcs",
+    "url": "https://github.com/matthiaskoenig/sbmlsim-core",
+    "vcs": "git",
+    "commit": "024c18da8fda9a5016e5611b5bae3f56e174fe98",
+    "requested_revision": "024c18da8fda9a5016e5611b5bae3f56e174fe98"
+   }
+  },
+  "libroadrunner": {
+   "version": "2.12.0 (git daa01183)",
+   "source": {
+    "kind": "vcs",
+    "url": "https://github.com/sys-bio/roadrunner",
+    "vcs": "git",
+    "commit": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b",
+    "requested_revision": "develop"
+   }
+  },
+  "python-copasi": {
+   "version": "4.49.313",
+   "source": null
+  },
+  "amici": {
+   "version": "1.2.0 (git fb4f5f52)",
+   "source": {
+    "kind": "vcs",
+    "url": "https://github.com/AMICI-dev/AMICI",
+    "vcs": "git",
+    "commit": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096",
+    "requested_revision": "fb4f5f52cee07fb3f6a121e1de64d2a8d301c096"
+   }
+  },
+  "libopencor": {
+   "version": "2.20261205.0 (git 6abd5106)",
+   "source": {
+    "kind": "vcs",
+    "url": "https://github.com/opencor/libopencor",
+    "vcs": "git",
+    "commit": "6abd51066da91274f0223a7703156d9096a0fbb4",
+    "requested_revision": "6abd51066da91274f0223a7703156d9096a0fbb4"
+   }
+  },
+  "sbml2cellml": {
+   "version": "0.6.2",
+   "source": null
+  }
+ }
+}

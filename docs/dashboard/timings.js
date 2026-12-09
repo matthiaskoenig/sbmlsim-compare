@@ -330,9 +330,18 @@ export const PATH_NAMES = { python: "Python", rust: "Rust", cpp: "C++" };
 /** The scales of the scatter plots: the seconds, the times relative to the reference, Python ÷ native. */
 export const SCATTER_SCALES = ["seconds", "relative", "overhead"];
 
-/** The table of a dataset: `warm` for the benchmarks, `cold` for the runs of the corpora. */
+/** Whether a corpus is one of the sweep over the output times (`sweep-128`). */
+export function isSweep(corpus) {
+  return /^sweep-\d+$/.test(corpus);
+}
+
+/**
+ * The table of a dataset: `warm` for the benchmarks and the counts of the sweep over
+ * the output times, whose simulations are measured in rounds after warm ups as the ones
+ * of the benchmark are, `cold` for the runs of the corpora.
+ */
 export function tableOf(corpus, kind) {
-  return kind === "native" || corpus === "benchmark" ? "warm" : "cold";
+  return kind === "native" || corpus === "benchmark" || isSweep(corpus) ? "warm" : "cold";
 }
 
 /** The entry of an engine and path in a table: `engine/path`, else `engine/*`, else `*`. */

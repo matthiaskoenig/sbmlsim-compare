@@ -32,7 +32,6 @@ from sbmlsim_compare.model import RoadrunnerSBMLModel
 from sbmlsim_compare.simulator import Simulator
 from sbmlsim_compare.simulator.worker import ModelSpec
 from tests.engines import (
-    COPASI_449_FIRST_START,
     OTHER_ENGINES,
     model_class,
     require,
@@ -618,7 +617,7 @@ HORIZON_STARTS = {"presimulation": 0.0, "steady state after the end": 1.0 + 1e-9
 @pytest.mark.parametrize("operator", [">", ">="])
 @pytest.mark.parametrize("output", HORIZON_STARTS)
 def test_a_trigger_of_the_time_at_the_horizons_of_a_steady_state_fires_once(
-    other_engine: Engine, output: str, operator: str, request: pytest.FixtureRequest
+    other_engine: Engine, output: str, operator: str
 ) -> None:
     """A trigger of the time at or a little after the end of a horizon fires once in every engine (sbmlsim#444).
 
@@ -626,10 +625,6 @@ def test_a_trigger_of_the_time_at_the_horizons_of_a_steady_state_fires_once(
     its start.
     """
     require_events(other_engine)
-    if other_engine is Engine.COPASI and operator == ">":
-        request.applymarker(
-            pytest.mark.xfail(strict=True, reason=COPASI_449_FIRST_START)
-        )
     model = AbstractModel(
         source=sbml(TIME_TRIGGER.replace("OPERATOR", operator)),
         selections=["time", "n", "X"],

@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-07T16:44:00+00:00",
+ "created": "2026-12-08T23:56:45+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -128,7 +128,7 @@
   "name": "amici",
   "version": "1.2.0",
   "options": {
-   "model_library": "2436e8d34d39deb87a916558206b62ecb26340443bd4fc0ef6dc16172833527e"
+   "model_library": "7e09c79cef6b43df5e7c2407d1dfa2ae550b0b7bf97cb07e036c3dbd04f929b4"
   }
  },
  "path": "cpp",
@@ -139,31 +139,31 @@
  },
  "timings": {
   "load": {
-   "median": 5.8474999999999995e-06,
+   "median": 6.682500000000001e-06,
    "rounds": [
-    6.4900000000000005e-06,
-    6.125e-06,
-    5.9645e-06,
-    5.88e-06,
-    5.75e-06,
-    5.815e-06,
-    5.3255e-06,
-    5.07e-06
+    7.1235000000000005e-06,
+    6.8330000000000005e-06,
+    6.758e-06,
+    6.6970000000000004e-06,
+    6.657e-06,
+    6.668e-06,
+    6.653e-06,
+    6.6575e-06
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0016214645000000001,
+   "median": 0.00153055625,
    "rounds": [
-    0.0016261869999999999,
-    0.0016082515,
-    0.0016089264999999998,
-    0.001611622,
-    0.001621887,
-    0.0016253320000000002,
-    0.001621042,
-    0.001622472
+    0.0017381665,
+    0.0015301205,
+    0.0015321095,
+    0.001523974,
+    0.0015309920000000001,
+    0.0015281869999999999,
+    0.0015289985,
+    0.0015333669999999999
    ],
    "calls": 20,
    "warmups": 3
@@ -190,15 +190,15 @@
   "python": null,
   "machine": {
    "system": "Linux",
-   "release": "6.8.0-139-generic",
+   "release": "6.12.0-160000.36-default",
    "architecture": "x86_64",
    "processor": "x86_64",
    "cpus": 256,
    "libc": "glibc",
-   "runner": "github-self-hosted",
+   "runner": "local",
    "cpu": {
     "vendor": "AuthenticAMD",
-    "model": "AMD EPYC 7763 64-Core Processor",
+    "model": "AMD EPYC 7713 64-Core Processor",
     "features": [
      "sse4_2",
      "avx",
@@ -206,20 +206,20 @@
      "fma"
     ]
    },
-   "affinity": "120-127",
-   "load": 9.85
+   "affinity": "0-7",
+   "load": 1.9
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
    "sbmlsim": "0.71.1",
-   "sbmlsim-core": "0.73.0",
-   "libroadrunner": "2.12.0.dev790",
-   "python-copasi": "4.49.312",
+   "sbmlsim-core": "0.75.0",
+   "libroadrunner": "2.12.0",
+   "python-copasi": "4.49.313",
    "amici": "1.2.0",
    "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
-   "sbmlutils": "0.20.0",
+   "sbmlutils": "0.21.0",
    "petab": "0.10.0",
    "numpy": "2.5.5",
    "scipy": "1.18.1",
@@ -229,16 +229,14 @@
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
-    "editable": true,
-    "commit": "f823319b7b9eb14f0a8aa85cbcc84d4e9606afcc",
-    "dirty": true
+    "editable": true
    },
    "sbmlsim": {
     "kind": "vcs",
     "url": "https://github.com/matthiaskoenig/sbmlsim",
     "vcs": "git",
-    "commit": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc",
-    "requested_revision": "c5e25f5ebfbeb48a96dca4757fa59666bfdabbcc"
+    "commit": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0",
+    "requested_revision": "7f1a80a50820fa8e55f6001c0da79e6419bbb1d0"
    }
   }
  },
