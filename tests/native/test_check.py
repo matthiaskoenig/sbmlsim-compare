@@ -800,3 +800,31 @@ def test_every_native_path_is_compared_with_the_engine_core(
         )
         assert row.core_outcome == "pass", (engine, row.message)
         assert row.agreement is not None
+
+
+def test_a_native_path_in_another_column_space_is_not_compared_with_the_core(
+    documents: Documents,
+) -> None:
+    """AMICI measures the states and expressions of AMICI, not the selections of the model.
+
+    Its columns share none with the core's, so there is nothing to compare:
+    the row says so instead of reporting every column as a difference, which
+    would read as a disagreement of the engines where there is no comparison
+    at all.
+    """
+    for path in ("python", "cpp"):
+        document = copy.deepcopy(documents["roadrunner", path])
+        document["engine"] = {"name": "amici", "version": "1.2.0"}
+        document["path"] = path
+        output = document["outputs"][tasks.AGREEMENT]
+        output["columns"] = [f"x:{name}" for name in output["columns"]]
+        documents["amici", path] = document
+    result = _check(documents, engines=[*check.DEFAULT_ENGINES, "amici"])
+    row = next(
+        r
+        for r in result.rows
+        if r.engine == "amici" and r.path == "cpp" and r.against == "core python"
+    )
+    assert row.core_outcome == "not_compared"
+    assert "column" in (row.message or "")
+    assert row.agreement is None

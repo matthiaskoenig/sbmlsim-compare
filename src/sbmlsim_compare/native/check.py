@@ -631,6 +631,22 @@ def _options_problem(
     return None
 
 
+def _no_common_columns(
+    core: Mapping[str, Any], document: Mapping[str, Any]
+) -> bool:
+    """Whether the agreement of a native path shares no column with the core's.
+
+    A path whose output is the values of its own engine, e.g. the states and
+    the expressions of AMICI of the C++ path of AMICI, has no column of the
+    model in common with the core and no agreement with it, which is not a
+    difference of the two engines.
+    """
+    names = (core.get("outputs") or {}).get(tasks.AGREEMENT) or {}
+    theirs = (document.get("outputs") or {}).get(tasks.AGREEMENT) or {}
+    columns = set(names.get("columns") or ())
+    return bool(columns) and not (columns & set(theirs.get("columns") or ()))
+
+
 def _core_row(
     core: Mapping[str, Any] | None,
     document: Mapping[str, Any] | None,
@@ -658,6 +674,16 @@ def _core_row(
     elif problem := _task_sha(document, core, None):
         row.outcome, row.message = "differs", problem
         return row
+    elif _no_common_columns(core, document):
+        # the native path of AMICI measures the states and the expressions of
+        # AMICI and not the selections of the model, so it shares no column
+        # with the core and there is nothing to compare; reporting every
+        # column as a difference would read as a disagreement of the engines
+        row.core_outcome = "not_compared"
+        row.message = (
+            "no column of the core: the path measures the values of its engine "
+            "and not the selections of the model"
+        )
     else:
         agreement, problem = _compare_outputs(core, document, [tasks.AGREEMENT], False)
         row.agreement = agreement
