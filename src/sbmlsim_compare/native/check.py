@@ -631,9 +631,7 @@ def _options_problem(
     return None
 
 
-def _no_common_columns(
-    core: Mapping[str, Any], document: Mapping[str, Any]
-) -> bool:
+def _no_common_columns(core: Mapping[str, Any], document: Mapping[str, Any]) -> bool:
     """Whether the agreement of a native path shares no column with the core's.
 
     A path whose output is the values of its own engine, e.g. the states and
