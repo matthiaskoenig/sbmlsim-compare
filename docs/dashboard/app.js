@@ -18,6 +18,7 @@ import {
   cpuText,
   datasetLabel,
   defaultRun,
+  elsewhere,
   engineColor,
   engineName,
   modelBackendLabel,
@@ -352,6 +353,26 @@ function renderRunMeta() {
   if (run.trigger) parts.push(escape(run.trigger.replaceAll("_", " ")));
   parts.push(`${escape(formatBytes(run.bytes))} published`);
   $("#run-meta").innerHTML = parts.join('<span class="sep" aria-hidden="true">·</span>');
+
+  // what this run does not measure and another one does, e.g. the native paths and the sweep
+  // over the output times of the benchmark machine beside a run of the corpora: the view
+  // without a choice is a run of the corpora, which has neither, so a reader would never
+  // learn that either is published
+  const others = elsewhere(data.runs, data.indexEntry ?? run);
+  const note = $("#run-elsewhere");
+  note.hidden = others.length === 0;
+  if (others.length) {
+    const what = others.map((e) => escape(e.what));
+    const named = what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what.at(-1)}` : what[0];
+    const links = [...new Map(others.map((e) => [e.run.id, e.run])).values()].map(
+      (r) => `<a href="#" data-run="${escape(r.id)}">${escape(runLabel(r))}</a>`,
+    );
+    note.innerHTML = `${named.charAt(0).toUpperCase()}${named.slice(1)} ${
+      others.length > 1 ? "are" : "is"
+    } measured on the benchmark machine: ${links.join(" and ")}.`;
+  } else {
+    note.innerHTML = "";
+  }
 
   const engines = run.engines
     .map((e) => `<dt>${escape(engineName(e.engine))} (${escape(e.path)})</dt><dd>${escape(e.versions.join(", "))}</dd>`)
@@ -1669,6 +1690,17 @@ function bind() {
   });
   $("#run").addEventListener("change", (event) => {
     selectRun(event.target.value).then((shown) => shown && update({ run: state.run, page: 1, model: null }, true), fail);
+  });
+  // the run which measures what this one does not (`elsewhere`), beside the header and so
+  // outside the panel, whose listener reads every other `data-run` of the page
+  $("#run-elsewhere").addEventListener("click", (event) => {
+    const link = event.target.closest("[data-run]");
+    if (!link || event.metaKey || event.ctrlKey) return;
+    event.preventDefault();
+    selectRun(link.dataset.run).then(
+      (shown) => shown && update({ run: state.run, page: 1, model: null }, true),
+      fail,
+    );
   });
   $("#channels").addEventListener("click", (event) => {
     const button = event.target.closest("[data-channel-run]");
