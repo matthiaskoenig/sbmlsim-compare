@@ -4,6 +4,26 @@ The benchmark measures five engines: [sbmlsim-core](https://github.com/matthiask
 
 Read a cell together with its configuration. Every number belongs to one machine, one model, one number of output times, one number of points and one number of workers, and the engines change places when any of those change: the two sections after the tables measure the same scan again, cold against warm and over the width of the output grid, and the same two engines run between 6.8 times apart and 1.4 times apart across them. The tables answer "what does this cost here", they do not rank the engines.
 
+## How fair is this benchmark?
+
+**It is run as fairly as we can, and it is not neutral.** sbmlsim-core is our own simulator, these measurements are how we find what to improve in it, and we improve it against them: it is the engine this benchmark is optimised for, and the other engines are not. Read every number with that in mind, and treat this page as a measurement of our own work rather than as a ranking of the field.
+
+What we do to keep it honest:
+
+- **One simulation for every engine.** Each engine is given the same plan, compiled once by sbmlsim: the same start and end, the same output times, the same changes at the same times and the same steady states, see [The engines](engines.md). None of them is asked for less work than another.
+- **The same tolerances.** Every engine is set to the same relative and absolute tolerance, and where an engine has one tolerance per state and another has a single one, the single one is the tighter of the two, so it never integrates more loosely than its neighbour (`COPASI_ATOL_FACTOR` of the executor of COPASI).
+- **Each engine as its own documentation drives it.** Every engine is loaded and run through the calls its own documentation and examples use, which [The engines](engines.md) shows in full for each one, and not through a path of our invention.
+- **The numbers are checked before they are compared.** A time only enters a comparison when the result of that engine agrees with sbmlsim-core on the model within the criterion; an engine which computed something else is reported and not ranked.
+- **Everything is published.** The raw [measurement JSON](measurement.md) of every run, the versions of every engine, the machine and its load are on the [dashboard](dashboard/), so any number here can be taken apart.
+
+What we cannot promise:
+
+- **A faster setting may exist for another tool.** Each simulator has settings we do not use - another integrator, another linear solver, another tolerance per state, a compiled model cached differently, a bulk interface we do not call. We measure the straightforward way of running each one, not the fastest way its authors could run it.
+- **We tune ours and not theirs.** When a measurement here shows sbmlsim-core slow on something, we go and fix sbmlsim-core. Nobody does that for the other engines on this page, so the gap between "what the tool does here" and "what the tool could do" is smaller for ours than for theirs.
+- **One machine, one moment.** Every number belongs to one CPU, one build of one version and one load of the machine, which the section on [the run](#the-run) and the cell configurations say in detail.
+
+If an engine is driven in a way its authors would not recommend, or a setting would be a fairer default, please [open an issue](https://github.com/matthiaskoenig/sbmlsim-compare/issues): a correction of this kind is the most useful contribution this project can get.
+
 ## The run
 
 The speed benchmarks run on a fixed machine, never on the shared runners of GitHub Actions, whose CPUs and neighbours change from one job to the next: the workflow `benchmark` (`.github/workflows/benchmark.yml`, started by hand, not on a schedule) runs `scripts/benchmark/run.sh` on the self-hosted runner of the machine `hu-gpu`, and publishes its measurements as a run of the kind `benchmark` of the [published results](published-results.md), which the [dashboard](dashboard/?run=benchmark&tab=timings&timing=overhead) shows. The run, step by step:

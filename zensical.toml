@@ -29,6 +29,7 @@ nav = [
   ] },
   { "Records before the switch" = "records.md" },
   { "The public API of sbmlsim" = "public-api.md" },
+  { "Development" = "development.md" },
   { "API reference" = [
     { "runner" = "api/runner.md" },
     { "engine" = "api/engine.md" },

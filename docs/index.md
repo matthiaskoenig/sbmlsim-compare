@@ -42,3 +42,28 @@ difference = abs(copasi["Cve_hctz"] - roadrunner["Cve_hctz"]).max()
 - [Benchmarks](benchmarks.md): the load, one simulation and the scans of four packaged models and one large model in every engine, measured from time to time on a fixed machine on the newest versions, with the agreement of the engines with the engine core and the native speed of every engine next to its Python bindings.
 - [Native benchmarks](native.md): one simulation through Python and natively, the Rust crates of sbmlsim-core, the C++ API of libroadrunner and the generated C++ of AMICI, with the check that the paths of an engine simulated the same, bit for bit.
 - [The public API of sbmlsim](public-api.md): the rule that this package builds on the stable names of sbmlsim only, and the list of the names it uses.
+- [Development](development.md): the environment, the checks, the commands of a run and what the package holds.
+
+## Disclaimer
+
+This benchmark is run as fairly as we can, and it is not neutral: **sbmlsim-core is our own simulator and we improve it against these measurements**, so it is the engine this benchmark is optimised for. Every engine is given the same simulation and the same tolerances and is driven through the calls its own documentation uses ([How each engine is run](engines.md#how-each-engine-is-run)), but another setting may well be faster for another tool, and nobody tunes the other engines against this page the way we tune ours. [How fair is this benchmark?](benchmarks.md#how-fair-is-this-benchmark) says what we do about it and what we cannot promise; if an engine is driven in a way its authors would not recommend, please [open an issue](https://github.com/matthiaskoenig/sbmlsim-compare/issues).
+
+## License
+
+[MIT](https://github.com/matthiaskoenig/sbmlsim-compare/blob/develop/LICENSE) © 2026 [Matthias König](https://livermetabolism.com). The corpora, the models and the simulators it runs carry their own licenses, see [Corpora](corpora.md) and [The engines](engines.md).
+
+## How to cite
+
+If you use these results, cite the repository and the versions of the engines the run records (`engines.json` of a published run, shown under **Versions, corpora and machine** of the [dashboard](dashboard/)):
+
+> König, M. (2026). *sbmlsim-compare: comparison and benchmarking of SBML simulators* [Computer software]. https://github.com/matthiaskoenig/sbmlsim-compare
+
+and cite the simulators themselves, each as its own authors ask: [sbmlsim](https://github.com/matthiaskoenig/sbmlsim), [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), [libroadrunner](https://libroadrunner.org), [COPASI](https://copasi.org), [AMICI](https://github.com/AMICI-dev/AMICI) and [OpenCOR](https://opencor.ws).
+
+## Funding
+
+Matthias König is supported by the German Research Foundation (DFG) within the Research Unit Programme FOR 5151 "QuaLiPerF (Quantifying Liver Perfusion-Function Relationship in Complex Resection - A Systems Medicine Approach)" by grant number 436883643 and by grant number 465194077 (Priority Programme SPP 2311, Subproject SimLivA).
+
+Matthias König was supported by the Federal Ministry of Education and Research (BMBF, Germany) within the research network Systems Medicine of the Liver (LiSyM, grant number 031L0054). Matthias König has received funding from the EOSCsecretariat.eu which has received funding from the European Union's Horizon Programme call H2020-INFRAEOSC-05-2018-2019, grant Agreement number 831644.
+
+© 2026 Matthias König, [https://livermetabolism.com](https://livermetabolism.com)
