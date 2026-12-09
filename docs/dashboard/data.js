@@ -300,7 +300,7 @@ export const DEFAULT_STATE = Object.freeze({
 });
 
 /** The tabs of the results, the comparison of the run times first. */
-export const TABS = ["timings", "agreement", "history"];
+export const TABS = ["timings", "sweep", "agreement", "history"];
 
 /** The tab of a link which names none: the comparison of the run times. */
 export const DEFAULT_TAB = "timings";
@@ -685,7 +685,7 @@ export const PATH_LINES = { python: "solid", rust: "dashed", cpp: "dotted" };
  * The width of the line of an engine in a figure of time courses: the engine core widest, each
  * later engine narrower, so lines which lie on each other stay visible as stripes.
  */
-export const ENGINE_WIDTHS = { core: 4, roadrunner: 2.75, copasi: 1.75, amici: 1 };
+export const ENGINE_WIDTHS = { core: 4, roadrunner: 2.75, copasi: 1.75, amici: 1, opencor: 1 };
 
 /**
  * The marker of an engine in the history, so engines at the same count are told apart without
@@ -697,6 +697,7 @@ export const ENGINE_MARKERS = {
   roadrunner: { type: "square", size: 10 },
   copasi: { type: "triangle", size: 9 },
   amici: { type: "diamond", size: 6 },
+  opencor: { type: "cross", size: 8 },
 };
 
 /** The colour of an engine in a theme, `light` or `dark`. */

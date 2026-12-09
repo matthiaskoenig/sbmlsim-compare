@@ -316,6 +316,21 @@ TIGHT: Final[IntegratorSettings] = {
 #: is zero in the core must not exceed, see `measurement.scaled_passed`
 TIGHT_ABSOLUTE_TOLERANCE: Final[float] = m.AGREEMENT_ATOL
 
+#: the settings of the integrator the timed simulations run at, the defaults
+#: of every simulator of `simulator`, which `TIMED` records as numbers so a
+#: measurement says what its times were measured at: the absolute tolerance
+#: of each state (sbmlsim's `AbsoluteTolerance()`, one value per kind) and
+#: the relative tolerance. Every engine gets these, so a time is a time of
+#: the same accuracy; COPASI, which has one absolute tolerance for every
+#: state where the others have one per state, gets the smallest of them
+#: times `model_copasi.COPASI_ATOL_FACTOR` and therefore never integrates
+#: more loosely than its neighbour.
+#: `tests/test_benchmark_relative.py` holds them to the defaults.
+TIMED: Final[dict[str, float]] = {
+    "absolute_tolerance": 1e-10,
+    "relative_tolerance": 1e-10,
+}
+
 #: the distribution of an engine, whose version the measurement records
 DISTRIBUTIONS: Final[dict[Engine, str]] = {
     Engine.ROADRUNNER: "libroadrunner",
@@ -2037,6 +2052,10 @@ def measurements(
             "steps": benchmark.simulation.steps,
             "points": configuration.points if configuration else None,
             "tolerances": {
+                "absolute": TIMED["absolute_tolerance"],
+                "relative": TIMED["relative_tolerance"],
+            },
+            "agreement_tolerances": {
                 "absolute": TIGHT["absolute_tolerance"],
                 "relative": TIGHT["relative_tolerance"],
             },

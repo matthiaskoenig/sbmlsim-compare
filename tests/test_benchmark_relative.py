@@ -250,3 +250,14 @@ def test_opencor_needs_equivalent_timed_weights(
         }
     )
     assert (Engine.OPENCOR in relative_means(result, "simulate_s")) is qualified
+
+
+def test_timed_settings_are_the_defaults_of_a_simulator() -> None:
+    """`TIMED` is what a simulator of the benchmark integrates at, not a copy which drifts."""
+    from sbmlsim_compare.benchmark import TIMED, Engine, simulator
+
+    settings = simulator(Engine.CORE).integrator_settings
+    absolute = settings["absolute_tolerance"]
+    kinds = {absolute.amount, absolute.concentration, absolute.other}
+    assert kinds == {TIMED["absolute_tolerance"]}
+    assert settings["relative_tolerance"] == TIMED["relative_tolerance"]

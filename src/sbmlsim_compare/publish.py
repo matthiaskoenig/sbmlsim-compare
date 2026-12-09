@@ -316,6 +316,7 @@ class _Entry:
     sha256: str | None = None
     sbml_sources: tuple[str, ...] = ()
     size: dict[str, int] | None = None
+    measured: dict[str, Any] | None = None
 
 
 @dataclass
@@ -487,6 +488,7 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
             sha256=document["model"].get("sha256"),
             sbml_sources=_sbml_sources(document["model"]),
             size=document["model"].get("size"),
+            measured=_measured_with(document),
         )
         environment = document["environment"]
         if check_versions and document["path"] == "python":
@@ -815,11 +817,80 @@ def _summary(
         ],
         "rows": rows,
     }
+    measured = _measured_block(entries)
+    if measured:
+        content["measured"] = measured
     if dataset in DATASET_NOTES:
         content["note"] = DATASET_NOTES[dataset]
     elif benchmark.is_sweep(dataset):
         content["note"] = SWEEP_NOTE.format(points=dataset[len("sweep-") :])
     return content
+
+
+#: what a measurement records of the run of one model, which `_measured_block`
+#: publishes so a reader of the dashboard sees what a time was measured with:
+#: the output times of its simulation, the points of its scan, the timed
+#: simulations of a round, the untimed ones before them and the rounds the
+#: median is over, see `benchmark.ModelConfiguration`
+MEASURED_VALUES: Final[tuple[str, ...]] = (
+    "output_times",
+    "points",
+    "repetitions",
+    "warmups",
+    "rounds",
+)
+
+
+def _measured_with(document: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Get what one measurement was made with: its tolerances and `MEASURED_VALUES`.
+
+    The two tolerances are read together: a measurement written before
+    `agreement_tolerances` records the agreement run under `tolerances`, and
+    publishing that as the tolerances of the timed run would name the wrong
+    numbers, so such a measurement publishes its rounds and no tolerances.
+    """
+    simulation = document.get("simulation") or {}
+    values = document.get("values") or {}
+    found: dict[str, Any] = {}
+    names = ("tolerances", "agreement_tolerances")
+    if all(isinstance(simulation.get(name), Mapping) for name in names):
+        for name in names:
+            found[name] = dict(simulation[name])
+    model = {
+        name: int(values[name])
+        for name in MEASURED_VALUES
+        if isinstance(values.get(name), (int, float))
+    }
+    if model:
+        found["model"] = model
+    return found or None
+
+
+def _measured_block(entries: Sequence[_Entry]) -> dict[str, Any] | None:
+    """Get what the models of a dataset were measured with, `None` when none records it.
+
+    The tolerances are the ones of the dataset and are left out when its
+    measurements disagree on them, which no run of one benchmark does; the
+    other values belong to the model, since a large model is measured in
+    fewer and shorter rounds than a small one.
+    """
+    tolerances: dict[str, list[Any]] = {}
+    models: dict[str, dict[str, int]] = {}
+    for entry in entries:
+        found = entry.measured
+        if not found:
+            continue
+        for name in ("tolerances", "agreement_tolerances"):
+            if name in found and found[name] not in tolerances.setdefault(name, []):
+                tolerances[name].append(found[name])
+        if "model" in found:
+            models.setdefault(entry.model, found["model"])
+    block: dict[str, Any] = {
+        name: values[0] for name, values in tolerances.items() if len(values) == 1
+    }
+    if models:
+        block["models"] = {model: models[model] for model in sorted(models)}
+    return block or None
 
 
 def timing_phases(
