@@ -24,6 +24,10 @@ def _replay() -> copasi_path.Replay:
             ("Relative Tolerance", "double", 1e-10),
             ("Max Internal Steps", "uint", 100000.0),
         ],
+        agreement_method=[
+            ("Relative Tolerance", "double", 1e-12),
+            ("Max Internal Steps", "uint", 100000.0),
+        ],
         loaded=[1.0, 2.5],
         initial=[
             ("CN=Root,Model=m,Vector=Values[PODOSE],Reference=Value", "value", 25.0)
@@ -49,6 +53,41 @@ def test_the_replay_carries_every_number_as_a_hexadecimal_float() -> None:
     assert text.rstrip().endswith(" ".join(float(t).hex() for t in [0.0, 5.0, 10.0]))
 
 
+def test_the_replay_carries_the_settings_of_both_simulations() -> None:
+    """The timed simulation and the one of the agreement with the engine core.
+
+    The agreement is the tight tolerances of `tasks.SETTINGS`, which the
+    equivalence check compares with the engine core; a path which replays the
+    timed simulation alone has no agreement and the dashboard draws no row
+    for it.
+    """
+    text = copasi_path.replay_text(_replay(), MEASURE)
+    assert f"method {tasks.TIMED} 2" in text
+    assert f"method {tasks.AGREEMENT} 2" in text
+    # the tolerance of the agreement is the tighter one
+    timed = text.split(f"method {tasks.TIMED} 2")[1].split("method")[0]
+    agreement = text.split(f"method {tasks.AGREEMENT} 2")[1]
+    assert float.fromhex(timed.split("parameter double ")[1].split()[0]) == 1e-10
+    assert float.fromhex(agreement.split("parameter double ")[1].split()[0]) == 1e-12
+
+
+def test_the_result_carries_the_rows_of_both_simulations() -> None:
+    """The harness runs both and the measurement keeps both outputs."""
+    rows = {tasks.TIMED: [[0.0, 1.5]], tasks.AGREEMENT: [[0.0, 1.25]]}
+    text = (
+        f"{copasi_path.RESULT_SCHEMA}\nharness 2\nversion 4.49.313\n"
+        f"load {(0.5).hex()}\nsimulate {(0.125).hex()}\n"
+        + "".join(
+            f"rows {phase} {len(values)} 2\n"
+            + "".join(" ".join(float(v).hex() for v in row) + "\n" for row in values)
+            for phase, values in rows.items()
+        )
+    )
+    result = copasi_path.read_result(text)
+    assert sorted(result.phases) == sorted(rows)
+    assert np.array_equal(result.phases[tasks.AGREEMENT], np.array([[0.0, 1.25]]))
+
+
 def test_the_notes_of_a_replay_name_its_task_and_its_columns() -> None:
     notes = copasi_path.read_notes(
         copasi_path.notes_text(Path("x/model.xml"), "abc", ["time", "X"])
@@ -66,21 +105,21 @@ def test_a_replay_without_notes_is_refused() -> None:
 def test_the_result_of_the_harness_is_read_bit_for_bit() -> None:
     rows = [[0.0, 1.5], [1.0, 2.5]]
     text = (
-        f"{copasi_path.RESULT_SCHEMA}\nharness 1\nversion 4.49.313\n"
+        f"{copasi_path.RESULT_SCHEMA}\nharness 2\nversion 4.49.313\n"
         f"load {(0.5).hex()} {(0.25).hex()}\n"
         f"simulate {(0.125).hex()}\n"
-        "rows 2 2\n"
+        f"rows {tasks.TIMED} 2 2\n"
         + "\n".join(" ".join(float(v).hex() for v in row) for row in rows)
         + "\n"
     )
     result = copasi_path.read_result(text)
     assert result.version == "4.49.313"
     assert result.timings == {"load": [0.5, 0.25], "simulate": [0.125]}
-    assert np.array_equal(result.rows, np.array(rows))
+    assert np.array_equal(result.phases[tasks.TIMED], np.array(rows))
 
 
 def test_a_result_of_another_version_is_refused() -> None:
-    with pytest.raises(ValueError, match="not copasireplay-result/1"):
+    with pytest.raises(ValueError, match="not copasireplay-result/2"):
         copasi_path.read_result("copasireplay-result/0\n")
 
 

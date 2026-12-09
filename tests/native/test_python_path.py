@@ -77,14 +77,15 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
         assert (document["status"]["code"] == m.OK) == installed
         assert replay.is_file() == installed
     for document in copasi:
-        # COPASI is an extra and has no native path of its own: its Python
-        # path is measured for the comparison of the engines alone
+        # COPASI is an extra: its Python path is the reference of its C++
+        # path, so it measures the timed simulation and the one of the
+        # agreement with the engine core, which the check compares
         m.validate(document)
         installed = backends.missing("copasi") is None
         assert (document["status"]["code"] == m.OK) == installed
         if installed:
             assert set(document["timings"]) == {"load", "simulate"}
-            assert set(document["outputs"]) == {tasks.TIMED}
+            assert set(document["outputs"]) == {tasks.TIMED, tasks.AGREEMENT}
     for document in documents:
         m.validate(document)
         assert document["status"]["code"] == m.OK

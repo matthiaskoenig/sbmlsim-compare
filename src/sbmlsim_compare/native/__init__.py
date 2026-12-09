@@ -22,14 +22,22 @@ an engine is what its Python layer costs:
 
 - `amici`, `python` and `amici`, `cpp`: AMICI through the simulator of
   sbmlsim-compare, whose calls the harness of `native/amici` replays on the
-  C++ API of the same build (`amici_path`);
+  C++ API of the same build (`amici_path`), of the timed simulation and of
+  the simulation of the agreement with the engine core;
 - `opencor`, `python` and `opencor`, `cpp`: libOpenCOR likewise, the harness
   of `native/opencor` (`opencor_path`);
 - `copasi`, `python` and `copasi`, `cpp`: COPASI through the simulator of
   sbmlsim-compare, whose timed simulation the harness of `native/copasi`
   replays on the C++ API of a build of COPASI from the source of the wheel
   that path runs (`copasi_path`, `copasi_build`,
-  `native/copasi/build_copasi.sh`).
+  `native/copasi/build_copasi.sh`), of the timed simulation and of the
+  simulation of the agreement with the engine core.
+
+Every native path replays or executes two simulations: the timed one, which
+it measures, and the one of the agreement with the engine core at the tight
+tolerances of `tasks.SETTINGS`, which it runs once. A path without the second
+has nothing for the check to compare with the core, and the dashboard draws
+no row for it.
 
 A simulation is a task (`tasks`), written by Python and read by both native
 paths, whose sha256 every measurement records; the equivalence check

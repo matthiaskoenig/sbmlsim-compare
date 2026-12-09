@@ -48,8 +48,8 @@
 namespace {
 
 const char* const USAGE = "usage: sbmlsim-compare-amici REPLAY RESULT";
-const char* const REPLAY_SCHEMA = "amicireplay/1";
-const char* const RESULT_SCHEMA = "amicireplay-result/1";
+const char* const REPLAY_SCHEMA = "amicireplay/2";
+const char* const RESULT_SCHEMA = "amicireplay-result/2";
 
 // A call of the Python path into AMICI.
 struct Call {
@@ -74,11 +74,18 @@ struct Output {
     std::vector<double> values;
 };
 
+// The calls of one simulation of the replay: the timed one, which the harness measures, and
+// the one of the agreement with the engine core, which it replays once.
+struct Phase {
+    std::string name;
+    std::vector<Call> calls;
+};
+
 struct Replay {
     size_t repetitions = 0;
     size_t warmups = 0;
     size_t rounds = 0;
-    std::vector<Call> calls;
+    std::vector<Phase> phases;
 };
 
 double hex(const std::string& text) {
@@ -131,12 +138,16 @@ Replay read_replay(const std::string& path) {
         !(measure >> replay.repetitions >> replay.warmups >> replay.rounds)) {
         throw std::runtime_error("expected 'measure <repetitions> <warmups> <rounds>'");
     }
-    size_t count = 0;
-    auto header = next_line(in);
-    if (!(header >> word) || word != "calls" || !(header >> count)) {
-        throw std::runtime_error("expected 'calls <count>'");
-    }
-    for (size_t k = 0; k < count; ++k) {
+    // a block of calls per simulation, `phase <name> <count>`
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream header(line);
+        size_t count = 0;
+        Phase phase;
+        if (!(header >> word) || word != "phase" || !(header >> phase.name >> count)) {
+            break;  // the notes, which the harness ignores
+        }
+        for (size_t k = 0; k < count; ++k) {
         Call call;
         auto kind = next_line(in);
         kind >> call.kind;
@@ -167,7 +178,12 @@ Replay read_replay(const std::string& path) {
         } else {
             throw std::runtime_error("unknown call '" + call.kind + "'");
         }
-        replay.calls.push_back(std::move(call));
+        phase.calls.push_back(std::move(call));
+        }
+        replay.phases.push_back(std::move(phase));
+    }
+    if (replay.phases.empty()) {
+        throw std::runtime_error("expected 'phase <name> <count>'");
     }
     return replay;
 }
@@ -268,19 +284,25 @@ int main(int argc, char** argv) {
     }
     try {
         const Replay replay = read_replay(argv[1]);
-        // the outputs of one replay, before the timed ones
+        // the outputs of one replay of every simulation, before the timed ones
         auto model = amici::generic_model::get_model();
-        std::vector<Output> outputs(replay.calls.size());
-        for (size_t k = 0; k < replay.calls.size(); ++k) {
-            make(*model, replay.calls[k], &outputs[k]);
+        std::vector<std::vector<Output> > outputs(replay.phases.size());
+        for (size_t p = 0; p < replay.phases.size(); ++p) {
+            const std::vector<Call>& calls = replay.phases[p].calls;
+            outputs[p].resize(calls.size());
+            for (size_t k = 0; k < calls.size(); ++k) {
+                make(*model, calls[k], &outputs[p][k]);
+            }
         }
+        // the first phase is the timed simulation, which the rounds measure
+        const std::vector<Call>& timed = replay.phases.at(0).calls;
         const auto load = rounds(replay.repetitions, 0, replay.rounds, [] {
             auto created = amici::generic_model::get_model();
             (void)created;
         });
         const auto simulate =
-            rounds(replay.repetitions, replay.warmups, replay.rounds, [&model, &replay] {
-                for (const Call& call : replay.calls) {
+            rounds(replay.repetitions, replay.warmups, replay.rounds, [&model, &timed] {
+                for (const Call& call : timed) {
                     make(*model, call, nullptr);
                 }
             });
@@ -288,17 +310,20 @@ int main(int argc, char** argv) {
         out << RESULT_SCHEMA << '\n' << "harness " << HARNESS_VERSION << '\n';
         write_rounds(out, "load", load);
         write_rounds(out, "simulate", simulate);
-        out << "calls " << outputs.size() << '\n';
-        for (size_t k = 0; k < outputs.size(); ++k) {
-            const Output& output = outputs[k];
-            out << "call " << replay.calls[k].kind << ' ' << output.status << ' ' << output.rows
-                << ' ' << output.states << ' ' << output.expressions << '\n';
-            const size_t width = 1 + output.states + output.expressions;
-            for (size_t row = 0; row < output.rows; ++row) {
-                for (size_t k2 = 0; k2 < width; ++k2) {
-                    out << (k2 == 0 ? "" : " ") << hexadecimal(output.values[row * width + k2]);
+        for (size_t p = 0; p < replay.phases.size(); ++p) {
+            out << "phase " << replay.phases[p].name << ' ' << outputs[p].size() << '\n';
+            for (size_t k = 0; k < outputs[p].size(); ++k) {
+                const Output& output = outputs[p][k];
+                out << "call " << replay.phases[p].calls[k].kind << ' ' << output.status << ' '
+                    << output.rows << ' ' << output.states << ' ' << output.expressions << '\n';
+                const size_t width = 1 + output.states + output.expressions;
+                for (size_t row = 0; row < output.rows; ++row) {
+                    for (size_t k2 = 0; k2 < width; ++k2) {
+                        out << (k2 == 0 ? "" : " ")
+                            << hexadecimal(output.values[row * width + k2]);
+                    }
+                    out << '\n';
                 }
-                out << '\n';
             }
         }
         if (!out) {

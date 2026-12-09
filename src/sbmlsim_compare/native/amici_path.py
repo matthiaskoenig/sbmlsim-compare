@@ -46,7 +46,7 @@ import logging
 import os
 import shutil
 import subprocess
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,10 +61,10 @@ from sbmlsim_compare.native import outputs, tasks
 logger = logging.getLogger(__name__)
 
 #: the version of a replay
-REPLAY_SCHEMA: Final = "amicireplay/1"
+REPLAY_SCHEMA: Final = "amicireplay/2"
 
 #: the version of the result of the harness
-RESULT_SCHEMA: Final = "amicireplay-result/1"
+RESULT_SCHEMA: Final = "amicireplay-result/2"
 
 #: the name of the harness
 HARNESS: Final = "sbmlsim-compare-amici"
@@ -202,8 +202,18 @@ def output_values(
     return np.vstack(blocks) if blocks else np.zeros((0, width))
 
 
-def replay_text(calls: Sequence[Call], measure: dict[str, Any]) -> str:
-    """Get the replay of the calls of a simulation, every number as a hexadecimal float."""
+def replay_text(phases: Mapping[str, Sequence[Call]], measure: dict[str, Any]) -> str:
+    """Get the replay of the calls of every simulation, each number a hexadecimal float.
+
+    Args:
+        phases: the calls of every simulation by its name, the timed one
+            first (`tasks.TIMED`) and the one of the agreement with the
+            engine core after it (`tasks.AGREEMENT`).
+        measure: the repetitions, warm ups and rounds of the task.
+
+    Returns:
+        The replay.
+    """
 
     def numbers(name: str, values: Sequence[float]) -> str:
         return " ".join([name, str(len(values)), *(float(v).hex() for v in values)])
@@ -211,8 +221,18 @@ def replay_text(calls: Sequence[Call], measure: dict[str, Any]) -> str:
     lines = [
         REPLAY_SCHEMA,
         f"measure {measure['repetitions']} {measure['warmups']} {measure['rounds']}",
-        f"calls {len(calls)}",
     ]
+    for phase, calls in phases.items():
+        lines.append(f"phase {phase} {len(calls)}")
+        lines += _call_lines(calls, numbers)
+    return "\n".join(lines) + "\n"
+
+
+def _call_lines(
+    calls: Sequence[Call], numbers: Callable[[str, Sequence[float]], str]
+) -> list[str]:
+    """Get the lines of the calls of one simulation."""
+    lines: list[str] = []
     for call in calls:
         lines.append(call.kind)
         if call.kind == "simulate":
@@ -226,7 +246,7 @@ def replay_text(calls: Sequence[Call], measure: dict[str, Any]) -> str:
             ]
         else:
             lines.append(numbers("p", call.parameters))
-    return "\n".join(lines) + "\n"
+    return lines
 
 
 @dataclass(frozen=True)
@@ -235,11 +255,12 @@ class Result:
 
     Attributes:
         timings: the time of every round of `load` and `simulate`.
-        calls: the kind, the status and the rows of every call.
+        phases: the kind, the status and the rows of every call of every
+            simulation, by its name (`timed` and `agreement`).
     """
 
     timings: dict[str, list[float]]
-    calls: list[tuple[str, int, np.ndarray]]
+    phases: dict[str, list[tuple[str, int, np.ndarray]]]
 
 
 def read_result(text: str) -> Result:
@@ -255,11 +276,15 @@ def read_result(text: str) -> Result:
             f"the result of the harness is '{schema}', not {RESULT_SCHEMA}"
         )
     timings: dict[str, list[float]] = {}
+    phases: dict[str, list[tuple[str, int, np.ndarray]]] = {}
     calls: list[tuple[str, int, np.ndarray]] = []
     for line in lines:
         words = line.split()
         if words[0] in ("load", "simulate"):
             timings[words[0]] = [float.fromhex(w) for w in words[1:]]
+        elif words[0] == "phase":
+            calls = []
+            phases[words[1]] = calls
         elif words[0] == "call":
             kind, status, rows, states, expressions = (
                 words[1],
@@ -273,7 +298,7 @@ def read_result(text: str) -> Result:
                 rows, 1 + states + expressions
             )
             calls.append((kind, status, array))
-    return Result(timings=timings, calls=calls)
+    return Result(timings=timings, phases=phases)
 
 
 def _ids(amodel: Any) -> tuple[list[str], list[str]]:
@@ -290,10 +315,10 @@ def _document(
     path: str,
     status: dict[str, Any],
     timings: dict[str, dict[str, Any]],
-    output: dict[str, Any] | None,
+    output: dict[str, dict[str, Any]] | None,
     version: str | None,
 ) -> dict[str, Any]:
-    """Get a measurement of a path of AMICI on a task."""
+    """Get a measurement of a path of AMICI on a task, its outputs by simulation."""
     document = m.measurement(
         corpus=task["corpus"]["name"],
         corpus_version=task["corpus"]["version"],
@@ -312,7 +337,7 @@ def _document(
     )
     document["task"] = {"file": task["file"], "sha256": task["sha256"]}
     if output is not None:
-        document["outputs"] = {tasks.TIMED: output}
+        document["outputs"] = dict(output)
     if path != "python":
         # a native path runs no python
         document["environment"]["python"] = None
@@ -324,7 +349,7 @@ def measure_python(
     model: tasks.NativeModel,
     timed: Callable[..., dict[str, Any]],
 ) -> tuple[dict[str, Any], str | None]:
-    """Measure the Python path of AMICI on a task and record the replay of its timed simulation.
+    """Measure the Python path of AMICI on a task and record the replay of its simulations.
 
     Args:
         task: the task.
@@ -332,10 +357,11 @@ def measure_python(
         timed: the timing of a function, the one of the other Python paths.
 
     Returns:
-        The measurement (`amici`, `python`), whose output `timed` is the
-        output of every call of the timed simulation, and the replay of the
-        calls, `None` for a task the Python path did not simulate; the
-        replay is written beside the measurement (`replay_file`).
+        The measurement (`amici`, `python`), whose outputs are every call of
+        the timed simulation and of the simulation of the agreement with the
+        engine core, and the replay of the calls of both, `None` for a task
+        the Python path did not simulate; the replay is written beside the
+        measurement (`replay_file`).
     """
     replay: str | None = None
     source = Path(model.source)
@@ -359,10 +385,13 @@ def measure_python(
         if failed:
             raise RuntimeError(f"AMICI returned the status {failed[0].status}")
         states, expressions = _ids(loaded.amici_model)
-        output = outputs.encode(
-            output_columns(states, expressions),
-            output_values([c.rows for c in calls], len(states), len(expressions)),
-        )
+        columns = output_columns(states, expressions)
+        output = {
+            tasks.TIMED: outputs.encode(
+                columns,
+                output_values([c.rows for c in calls], len(states), len(expressions)),
+            )
+        }
         timings["load"] = timed(
             lambda: benchmark.load_model(source, benchmark.Engine.AMICI)
         )
@@ -370,9 +399,24 @@ def measure_python(
             lambda: simulator.simulate(loaded, model.simulation),
             task["measure"]["warmups"],
         )
-        replay = replay_text(calls, task["measure"]) + notes_text(
-            loaded.directory, task["sha256"], states, expressions
+        # the simulation of the agreement with the engine core, at the tight
+        # tolerances: the equivalence check compares it with the core and the
+        # dashboard draws no row for a path which has none
+        strict = benchmark.simulator(
+            benchmark.Engine.AMICI, **tasks.SETTINGS[tasks.AGREEMENT]
         )
+        agreement: list[Call] = []
+        with recording(agreement):
+            strict.simulate(loaded, model.simulation)
+        if [c for c in agreement if c.status != 0]:
+            raise RuntimeError("AMICI failed the simulation of the agreement")
+        output[tasks.AGREEMENT] = outputs.encode(
+            columns,
+            output_values([c.rows for c in agreement], len(states), len(expressions)),
+        )
+        replay = replay_text(
+            {tasks.TIMED: calls, tasks.AGREEMENT: agreement}, task["measure"]
+        ) + notes_text(loaded.directory, task["sha256"], states, expressions)
         status = m.status(m.OK, outcome="ok")
         options = library_options(loaded.directory)
     except Exception as err:  # a failure of the model is its measurement
@@ -556,14 +600,28 @@ def measure_cpp(
             warmups=measure["warmups"],
         ),
     }
-    output = outputs.encode(
-        output_columns(noted.states, noted.expressions),
-        output_values(
-            [rows for _, _, rows in result.calls],
-            len(noted.states),
-            len(noted.expressions),
-        ),
-    )
+    columns = output_columns(noted.states, noted.expressions)
+    output = {
+        phase: outputs.encode(
+            columns,
+            output_values(
+                [rows for _, _, rows in calls],
+                len(noted.states),
+                len(noted.expressions),
+            ),
+        )
+        for phase, calls in result.phases.items()
+    }
+    if tasks.TIMED not in output:
+        return _document(
+            task,
+            None,
+            "cpp",
+            m.status(m.FAILED, "the harness wrote no timed simulation", m.FAILED),
+            {},
+            None,
+            version,
+        )
     document = _document(
         task, None, "cpp", m.status(m.OK, outcome="ok"), timings, output, version
     )

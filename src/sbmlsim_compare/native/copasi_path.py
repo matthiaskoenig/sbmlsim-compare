@@ -1,4 +1,4 @@
-"""The C++ path of COPASI: the replay of a timed simulation and its measurement.
+"""The C++ path of COPASI: the replay of its simulations and their measurement.
 
 The Python path of COPASI runs a plan through an executor which walks the
 segments of the simulation, shifts the comparisons of the triggers at their
@@ -19,7 +19,11 @@ the model:
   and the targets of the events added and the annotations and distrib
   removed, so both paths import one text;
 - `method`, the parameters of LSODA the Python path set, by their names in
-  COPASI (`model_copasi.LSODA_PARAMETERS`);
+  COPASI (`model_copasi.LSODA_PARAMETERS`), one block per simulation: the
+  timed one, which the harness measures, and the one of the agreement with
+  the engine core at the tight tolerances of `tasks.SETTINGS`, which it runs
+  once. The two differ in their tolerances and in nothing else, so the plan,
+  the output times, the initial values and the selections are shared;
 - `loaded`, the complete initial state of the math container as the model was
   loaded, which an initialization sets back (`CopasiSBMLModel._restore`);
 - `initial`, the initial values the pre-initialization of the plan sets, by
@@ -32,11 +36,14 @@ the model:
 - `run`, the start, the end and the duration of COPASI
   (`executor_copasi._duration`), and `times`, the output times of the run.
 
-The harness (`native/copasi/src/main.cpp`) imports the text, sets the
-parameters and measures `load` (the import) and `simulate` (the
-initialization and the run) over the rounds of the task, and writes the rows
-of one simulation, which the equivalence check compares with the rows of the
-Python path (`sbmlsim_compare.native.check`).
+The harness (`native/copasi/src/main.cpp`) imports the text, runs every
+simulation once for its rows, and measures `load` (the import) and `simulate`
+(the initialization and the run of the timed simulation) over the rounds of
+the task. The equivalence check compares the rows of the timed simulation
+with the ones of the Python path and the rows of the agreement with the ones
+of the engine core (`sbmlsim_compare.native.check`); a path which replays the
+timed simulation alone has no agreement, and the dashboard draws no row for
+it.
 """
 
 from __future__ import annotations
@@ -59,10 +66,10 @@ from sbmlsim_compare.native.segments import Unsupported
 logger = logging.getLogger(__name__)
 
 #: the version of a replay
-REPLAY_SCHEMA: Final = "copasireplay/1"
+REPLAY_SCHEMA: Final = "copasireplay/2"
 
 #: the version of the result of the harness
-RESULT_SCHEMA: Final = "copasireplay-result/1"
+RESULT_SCHEMA: Final = "copasireplay-result/2"
 
 #: the name of the harness
 HARNESS: Final = "sbmlsim-compare-copasi"
@@ -94,8 +101,10 @@ class Replay:
 
     Attributes:
         sbml: the text COPASI imported.
-        method: the parameters of LSODA, by their name in COPASI, each with
-            its kind (`double` or `uint`) and its value.
+        method: the parameters of LSODA of the timed simulation, by their name
+            in COPASI, each with its kind (`double` or `uint`) and its value.
+        agreement_method: the same of the simulation of the agreement with
+            the engine core, the tight tolerances of `tasks.SETTINGS`.
         loaded: the complete initial state of the math container as loaded.
         initial: the initial values the pre-initialization sets: the common
             name of the entity, the kind (`value` or `concentration`) and the
@@ -111,6 +120,7 @@ class Replay:
 
     sbml: str
     method: list[tuple[str, str, float]]
+    agreement_method: list[tuple[str, str, float]]
     loaded: list[float]
     initial: list[tuple[str, str, float]]
     selections: list[tuple[str, float]]
@@ -121,7 +131,30 @@ class Replay:
     columns: list[str] = field(default_factory=list)
 
 
-def record(model: Any, plan: Any, selections: Sequence[str]) -> Replay:
+def _method(model: Any) -> list[tuple[str, str, float]]:
+    """Get the parameters of LSODA a model of COPASI is set up with."""
+    from sbmlsim_compare.model import model_copasi
+
+    method = model.dm.getTask("Time-Course").getMethod()
+    found: list[tuple[str, str, float]] = []
+    for setting, name in model_copasi.LSODA_PARAMETERS.items():
+        parameter = method.getParameter(name)
+        kind = "uint" if setting == "maximum_num_steps" else "double"
+        value = (
+            float(parameter.getUIntValue())
+            if kind == "uint"
+            else float(parameter.getDblValue())
+        )
+        found.append((name, kind, value))
+    return found
+
+
+def record(
+    model: Any,
+    plan: Any,
+    selections: Sequence[str],
+    agreement_method: list[tuple[str, str, float]] | None = None,
+) -> Replay:
     """Get the replay of a plan on a model of COPASI.
 
     Args:
@@ -129,6 +162,8 @@ def record(model: Any, plan: Any, selections: Sequence[str]) -> Replay:
             against, loaded and initialized.
         plan: the plan of the simulation.
         selections: the columns of the output.
+        agreement_method: the parameters of LSODA of the simulation of the
+            agreement with the engine core, the ones of the model without.
 
     Returns:
         The replay.
@@ -139,7 +174,6 @@ def record(model: Any, plan: Any, selections: Sequence[str]) -> Replay:
     # the engine of the executor is imported only where a model of COPASI is
     from sbmlsim.simulator.plan import OutputMode
 
-    from sbmlsim_compare.model import model_copasi
     from sbmlsim_compare.simulator import executor_copasi
 
     symbols = model.symbols
@@ -166,17 +200,8 @@ def record(model: Any, plan: Any, selections: Sequence[str]) -> Replay:
                 f"the formula '{assignment.formula}', the C++ harness sets numbers"
             )
 
-    method = model.dm.getTask("Time-Course").getMethod()
-    parameters: list[tuple[str, str, float]] = []
-    for setting, name in model_copasi.LSODA_PARAMETERS.items():
-        parameter = method.getParameter(name)
-        kind = "uint" if setting == "maximum_num_steps" else "double"
-        value = (
-            float(parameter.getUIntValue())
-            if kind == "uint"
-            else float(parameter.getDblValue())
-        )
-        parameters.append((name, kind, value))
+    parameters = _method(model)
+    agreement = parameters if agreement_method is None else list(agreement_method)
 
     mc = model.mc
     loaded = model._loaded_state
@@ -200,6 +225,7 @@ def record(model: Any, plan: Any, selections: Sequence[str]) -> Replay:
     return Replay(
         sbml=model.imported_sbml,
         method=parameters,
+        agreement_method=agreement,
         loaded=[float(loaded.get(i)) for i in range(loaded.size())],
         initial=initial,
         selections=list(zip(cns, (float(s) for s in scale), strict=True)),
@@ -230,11 +256,15 @@ def replay_text(replay: Replay, measure: dict[str, Any]) -> str:
     lines = [
         REPLAY_SCHEMA,
         f"measure {measure['repetitions']} {measure['warmups']} {measure['rounds']}",
-        f"method {len(replay.method)}",
     ]
-    for name, kind, value in replay.method:
-        number = str(int(value)) if kind == "uint" else float(value).hex()
-        lines.append(f"parameter {kind} {number} {name}")
+    for phase, parameters in (
+        (tasks.TIMED, replay.method),
+        (tasks.AGREEMENT, replay.agreement_method),
+    ):
+        lines.append(f"method {phase} {len(parameters)}")
+        for name, kind, value in parameters:
+            number = str(int(value)) if kind == "uint" else float(value).hex()
+            lines.append(f"parameter {kind} {number} {name}")
     lines.append(
         " ".join(
             ["loaded", str(len(replay.loaded))]
@@ -297,7 +327,8 @@ class Result:
 
     Attributes:
         timings: the time of every round of `load` and `simulate`.
-        rows: the rows of the simulation, a column per selection.
+        phases: the rows of every simulation by its name (`timed` and
+            `agreement`), a column per selection.
         version: the version COPASI reports of itself, which must be the one
             of the wheel of the Python path: the CMake of COPASI falls back
             to 4.12.65 where its source carries no generated
@@ -306,7 +337,7 @@ class Result:
     """
 
     timings: dict[str, list[float]]
-    rows: np.ndarray
+    phases: dict[str, np.ndarray]
     version: str = ""
 
 
@@ -323,7 +354,7 @@ def read_result(text: str) -> Result:
             f"the result of the harness is '{schema}', not {RESULT_SCHEMA}"
         )
     timings: dict[str, list[float]] = {}
-    rows = np.zeros((0, 0))
+    phases: dict[str, np.ndarray] = {}
     version = ""
     for line in lines:
         words = line.split()
@@ -334,12 +365,12 @@ def read_result(text: str) -> Result:
         elif words[0] in ("load", "simulate"):
             timings[words[0]] = [float.fromhex(w) for w in words[1:]]
         elif words[0] == "rows":
-            count, width = int(words[1]), int(words[2])
+            phase, count, width = words[1], int(words[2]), int(words[3])
             values = [
                 [float.fromhex(w) for w in next(lines).split()] for _ in range(count)
             ]
-            rows = np.array(values, dtype=float).reshape(count, width)
-    return Result(timings=timings, rows=rows, version=version)
+            phases[phase] = np.array(values, dtype=float).reshape(count, width)
+    return Result(timings=timings, phases=phases, version=version)
 
 
 def replay_file(corpus: str, model_id: str, out: Path) -> Path:
@@ -484,9 +515,21 @@ def _document(
     path: str,
     status: dict[str, Any],
     timings: dict[str, Any],
-    output: dict[str, Any] | None,
+    output: dict[str, dict[str, Any]] | None,
 ) -> dict[str, Any]:
-    """Build the measurement of a path of COPASI on a task."""
+    """Build the measurement of a path of COPASI on a task.
+
+    Args:
+        task: the task.
+        path: `python` or `cpp`.
+        status: the status of the measurement.
+        timings: its timings.
+        output: the encoded output of every simulation by its name (`timed`
+            and `agreement`), `None` for a measurement without one.
+
+    Returns:
+        The measurement.
+    """
     config = task["measure"]
     document = m.measurement(
         corpus=task["corpus"]["name"],
@@ -507,7 +550,7 @@ def _document(
     )
     document["task"] = {"file": task["file"], "sha256": task["sha256"]}
     if output is not None:
-        document["outputs"] = {tasks.TIMED: output}
+        document["outputs"] = dict(output)
     if path != "python":
         document["environment"]["python"] = None
     return document
@@ -583,11 +626,19 @@ def measure_cpp(
             warmups=config["warmups"],
         ),
     }
-    output = outputs.encode(
-        notes.columns,
-        result.rows,
-        outputs.units_of(Path(task["model"]["source"]), notes.columns),
-    )
+    units = outputs.units_of(Path(task["model"]["source"]), notes.columns)
+    output = {
+        phase: outputs.encode(notes.columns, rows, units)
+        for phase, rows in result.phases.items()
+    }
+    if tasks.TIMED not in output:
+        return _document(
+            task,
+            "cpp",
+            m.status(m.FAILED, "the harness wrote no timed simulation", m.FAILED),
+            {},
+            None,
+        )
     document = _document(task, "cpp", m.status(m.OK, outcome="ok"), timings, output)
     document["engine"]["version"] = version
     return document
@@ -667,16 +718,30 @@ def measure_python(
             )
             simulated = simulator.simulate(loaded, model.simulation)
             columns = list(simulated.columns)
-            output = outputs.encode(
-                columns, simulated.values, outputs.units_of(source, columns)
-            )
-            replay = _recorded(loaded, model.simulation, columns)
+            units = outputs.units_of(source, columns)
+            output = {tasks.TIMED: outputs.encode(columns, simulated.values, units)}
             timings["load"] = timed(
                 lambda: benchmark.load_model(source, benchmark.Engine.COPASI)
             )
             timings["simulate"] = timed(
                 lambda: simulator.simulate(loaded, model.simulation), config["warmups"]
             )
+            # the simulation of the agreement with the engine core, at the
+            # tight tolerances: the equivalence check compares it with the
+            # core and the dashboard draws no row for a path which has none
+            strict = benchmark.simulator(
+                benchmark.Engine.COPASI, **tasks.SETTINGS[tasks.AGREEMENT]
+            )
+            agreed = strict.simulate(loaded, model.simulation)
+            output[tasks.AGREEMENT] = outputs.encode(
+                list(agreed.columns), agreed.values, units
+            )
+            # the parameters of LSODA the strict simulator set, which the
+            # harness runs its own agreement with; the timed simulation is
+            # run again so the model carries its settings when it is recorded
+            agreement_method = _method(loaded)
+            simulator.simulate(loaded, model.simulation)
+            replay = _recorded(loaded, model.simulation, columns, agreement_method)
         except Exception as err:  # a failure of the model is its measurement
             code = m.UNSUPPORTED if backends.is_unsupported(err) else m.FAILED
             status = m.status(code, f"{type(err).__name__}: {err}", code)
@@ -685,12 +750,19 @@ def measure_python(
     return _document(task, "python", status, timings, output), replay
 
 
-def _recorded(model: Any, simulation: Any, columns: Sequence[str]) -> Replay | None:
+def _recorded(
+    model: Any,
+    simulation: Any,
+    columns: Sequence[str],
+    agreement_method: list[tuple[str, str, float]] | None = None,
+) -> Replay | None:
     """Record the replay of a simulation, `None` for a plan the harness does not execute."""
     from sbmlsim.simulator.plans import simulation_plan
 
     try:
-        return record(model, simulation_plan(model, simulation), columns)
+        return record(
+            model, simulation_plan(model, simulation), columns, agreement_method
+        )
     except Unsupported as reason:
         logger.info("no replay of COPASI for '%s': %s", model.label, reason)
         return None
