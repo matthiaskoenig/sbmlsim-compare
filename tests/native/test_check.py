@@ -773,3 +773,30 @@ def test_a_directory_is_checked_one_model_at_a_time(
     assert streamed.compared == at_once.compared
     assert streamed.versions == at_once.versions
     assert streamed.passed == at_once.passed
+
+
+def test_every_native_path_is_compared_with_the_engine_core(
+    documents: Documents,
+) -> None:
+    """A native path with an agreement output gets its row against the core.
+
+    The comparison with the core was the C++ path of roadrunner and of
+    OpenCOR by name, so COPASI and AMICI had no row however much they
+    measured, and the dashboard drew none for them.
+    """
+    for engine in ("copasi", "amici"):
+        for path in ("python", "cpp"):
+            document = copy.deepcopy(documents["roadrunner", path])
+            document["engine"] = {"name": engine, "version": "1.0"}
+            document["path"] = path
+            documents[engine, path] = document
+    engines = [*check.DEFAULT_ENGINES, "copasi", "amici"]
+    result = _check(documents, engines=engines)
+    for engine in ("copasi", "amici"):
+        row = next(
+            r
+            for r in result.rows
+            if r.engine == engine and r.path == "cpp" and r.against == "core python"
+        )
+        assert row.core_outcome == "pass", (engine, row.message)
+        assert row.agreement is not None

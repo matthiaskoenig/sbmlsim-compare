@@ -39,8 +39,9 @@ its Python path; a task the C++ harness does not execute (the reason is in the
 task, `roadrunner.unsupported`) is `not_compared`, and the table counts them
 per corpus.
 
-The agreement of the C++ path with the engine core is no equivalence of two
-paths but one of two engines: it is the scaled criterion of the Python
+The agreement of a native path with the engine core is no equivalence of two
+paths but one of two engines, and every native path of an engine other than
+the core has one: it is the scaled criterion of the Python
 benchmark (`measurement.scaled_agreement`, 2.7e-7 with the absolute tolerance
 1e-12) on the simulation `agreement`, whose outcome (`pass`, `differs`,
 `not_compared`) is recorded per model with its largest differences in a
@@ -1012,18 +1013,22 @@ def _check_models(
             )
             rows.append(row)
             compared += int(was_compared)
-        for engine_path in (BASELINE_PATH, ("opencor", "cpp")):
-            if engine_path in natives:
-                rows.append(
-                    _core_row(
-                        found.get(("core", "python")),
-                        found.get(engine_path),
-                        corpus,
-                        model,
-                        known,
-                        engine_path,
-                    )
+        # every native path of an engine other than the core is compared with
+        # the core on the simulation of the agreement; the Rust path of the
+        # core is compared with its own Python path and not with itself
+        for engine_path in natives:
+            if engine_path[0] == "core":
+                continue
+            rows.append(
+                _core_row(
+                    found.get(("core", "python")),
+                    found.get(engine_path),
+                    corpus,
+                    model,
+                    known,
+                    engine_path,
                 )
+            )
 
     for documents in models:
         by_key: dict[tuple[str, str], dict[tuple[str, str], Mapping[str, Any]]] = (
