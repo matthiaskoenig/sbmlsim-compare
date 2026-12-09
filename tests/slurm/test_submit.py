@@ -121,6 +121,28 @@ def test_a_site_which_permits_exclusive_asks_for_it(tmp_path: Path) -> None:
     assert "--exclusive" in next(line for line in lines if "benchmark.sbatch" in line)
 
 
+def test_the_benchmark_gets_the_hours_of_the_default_profile(tmp_path: Path) -> None:
+    # a complete benchmark of a node of hu-hpc is about twelve hours, most of
+    # it the sweep over the output times, so the default leaves a margin
+    lines = _submit("--site", "hu-hpc", "--run-root", str(tmp_path))
+    benchmark = next(line for line in lines if "benchmark.sbatch" in line)
+    assert "--time=20:00:00" in benchmark
+
+
+def test_a_site_states_the_hours_of_its_benchmark(tmp_path: Path) -> None:
+    lines = _submit(
+        "--site", "hu-hpc", "--run-root", str(tmp_path), SITE_BENCHMARK_HOURS="30"
+    )
+    benchmark = next(line for line in lines if "benchmark.sbatch" in line)
+    assert "--time=30:00:00" in benchmark
+
+
+def test_benchmark_hours_which_are_no_whole_number_are_refused() -> None:
+    done = _tried("--dry-run", SITE_BENCHMARK_HOURS="12.5")
+    assert done.returncode != 0
+    assert "SITE_BENCHMARK_HOURS" in done.stdout + done.stderr
+
+
 def test_the_partition_and_the_time_come_from_the_site_and_the_plan(
     tmp_path: Path,
 ) -> None:

@@ -121,6 +121,21 @@ esac
     exit 2
 }
 hours=$(( $(of_the_run hours "${shards[@]+${shards[@]}}") * scale ))
+# the hours of the benchmark job, which the site states: a job which runs into
+# its limit loses every measurement it took
+benchmark_hours=${SITE_BENCHMARK_HOURS:-12}
+case $benchmark_hours in
+    *[!0-9]* | "")
+        echo "submit.sh: SITE_BENCHMARK_HOURS is $benchmark_hours, which is no" \
+            "whole number of hours; the benchmark job is given that many." >&2
+        exit 2
+        ;;
+esac
+[ "$benchmark_hours" -gt 0 ] || {
+    echo "submit.sh: SITE_BENCHMARK_HOURS is 0; the benchmark would get no" \
+        "time." >&2
+    exit 2
+}
 # the CPUs and the memory of a unit, which the plan states and a site replaces
 cpus=${SITE_CPUS_PER_UNIT:-$(of_the_run cpus)}
 memory=${SITE_MEMORY_PER_UNIT:-$(of_the_run memory)}
@@ -247,7 +262,7 @@ if [ "${#channels[@]}" -gt 0 ] && [ "$units" -gt 0 ] && wanted benchmark; then
     submit benchmark "$here/benchmark.sbatch" \
         ${SITE_PARTITION_BENCHMARK:+--partition=$SITE_PARTITION_BENCHMARK} \
         "${node[@]}" \
-        --time=12:00:00 \
+        --time="$(printf '%02d:00:00' "$benchmark_hours")" \
         $(after afterok "$bootstrap")
     benchmark=${submitted[-1]}
 fi

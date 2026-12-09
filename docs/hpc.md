@@ -29,6 +29,7 @@ A site is a file of `KEY=value` in `scripts/slurm/sites/`. `sites/default.env` c
 | `SITE_BENCHMARK_WHOLE_NODE` | ask for every CPU and nearly all the memory of one node, which `OverSubscribe=NO` makes de facto exclusive |
 | `SITE_BENCHMARK_NODE_CPUS`, `SITE_BENCHMARK_NODE_MEMORY` | the size of that node |
 | `SITE_BENCHMARK_EXCLUSIVE` | add `--exclusive`, for a site which permits it |
+| `SITE_BENCHMARK_HOURS` | the hours the benchmark job is given, 20 for the roughly twelve a complete benchmark of a node of hu-hpc takes |
 | `SITE_BENCHMARK_SLOTS` | the measurements which run at once on the held node, 2 for the two channels |
 | `SITE_BENCHMARK_CPUS_PER_SLOT` | the CPUs one measurement pins to, 8 as on the benchmark machine |
 | `SITE_BENCHMARK_CPU_SETS` | the CPU sets of the slots by hand, as `0-7;64-71`; derived from the topology of the node without |
