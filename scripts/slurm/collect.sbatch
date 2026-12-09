@@ -5,9 +5,11 @@
 #SBATCH --output=%x-%j.out
 # The collection of a run as a job, so it waits for the jobs it collects.
 #
-# It is `collect.sh` with the arguments of the run: the scope the submission
-# planned, and `--allow-partial` when the submission asked for it. It publishes
-# into the run root and pushes nothing (see `collect.sh`).
+# It is `collect.sh` with the arguments of the run, `--allow-partial` when the
+# submission asked for it. It publishes into the run root and pushes nothing
+# (see `collect.sh`). The scope is no argument of it: a run is checked against
+# the `plan.tsv` its array ran and never against a fresh plan of a scope, so a
+# run measured with other shards is collected as it was measured.
 
 set -euo pipefail
 # Slurm copies a batch script into the spool directory of the job and runs
@@ -21,4 +23,4 @@ if [ ! -r "$here/site.sh" ]; then
         "of scripts/slurm." >&2
     exit 2
 fi
-exec "$here/collect.sh" --scope "${SCOPE:-full}" ${COLLECT_ARGUMENTS:-}
+exec "$here/collect.sh" ${COLLECT_ARGUMENTS:-}
