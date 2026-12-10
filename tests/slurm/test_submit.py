@@ -170,6 +170,15 @@ def test_a_scope_without_units_submits_no_array(tmp_path: Path) -> None:
     assert any("fixtures.sbatch" in line for line in lines)
 
 
+def test_a_scope_without_units_submits_no_collection(tmp_path: Path) -> None:
+    # the collection publishes the corpora and the benchmark from `plan.tsv`,
+    # which a run without units has not; its job failed after the fixtures
+    lines = _submit(
+        "--site", "hu-hpc", "--scope", "native-fixtures", "--run-root", str(tmp_path)
+    )
+    assert not any("collect.sbatch" in line for line in lines)
+
+
 def test_a_scope_with_units_submits_no_fixtures(tmp_path: Path) -> None:
     lines = _submit("--site", "hu-hpc", "--scope", "full", "--run-root", str(tmp_path))
     assert not any("fixtures.sbatch" in line for line in lines)
