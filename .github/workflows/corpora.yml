@@ -407,7 +407,7 @@ jobs:
     - name: Install the matched release environment
       if: ${{ inputs.scope == 'native-profile' || inputs.scope == 'native-fixtures' }}
       env:
-        CORE_VERSION: ${{ inputs.scope == 'native-fixtures' && '0.77.0' || '0.70.1' }}
+        CORE_VERSION: ${{ inputs.scope == 'native-fixtures' && '0.78.0' || '0.70.1' }}
         SBMLSIM_VERSION: ${{ inputs.scope == 'native-fixtures' && '0.73.0' || '0.70.0' }}
         ROADRUNNER_VERSION: ${{ inputs.scope == 'native-fixtures' && '2.12.0' || '2.12.0.dev780' }}
       run: |
@@ -495,7 +495,7 @@ jobs:
     - name: Generate the two release fixtures
       if: ${{ inputs.scope == 'native-fixtures' }}
       run: |
-        uv run --no-sync python -c "from importlib.metadata import version; assert (version('sbmlsim'), version('sbmlsim-core')) == ('0.73.0', '0.77.0')"
+        uv run --no-sync python -c "from importlib.metadata import version; assert (version('sbmlsim'), version('sbmlsim-core')) == ('0.73.0', '0.78.0')"
         uv run --no-sync python -m sbmlsim_compare native tasks benchmark --models repressilator --out fixtures/tasks
         uv run --no-sync python -m sbmlsim_compare native tasks dosing --models midazolam_repeated --out fixtures/tasks
         uv run --no-sync python -m sbmlsim_compare native python fixtures/tasks --out fixtures/measurements

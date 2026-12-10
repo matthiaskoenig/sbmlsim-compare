@@ -749,17 +749,18 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "sbmlsim-abi"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 dependencies = [
+ "sbmlsim-sensitivity",
  "serde",
  "thiserror",
 ]
 
 [[package]]
 name = "sbmlsim-c"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 dependencies = [
  "libloading",
  "num-bigint",
@@ -778,8 +779,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-codegen"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 dependencies = [
  "sbmlsim-abi",
  "sbmlsim-ir",
@@ -804,16 +805,16 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-csolvers"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "sbmlsim-engine"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 dependencies = [
  "rand_pcg",
  "sbmlsim-abi",
@@ -822,8 +823,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-ir"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 dependencies = [
  "libm",
  "sbmlsim-abi",
@@ -838,30 +839,40 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-mathlib"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "sbmlsim-sbml"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 dependencies = [
  "roxmltree",
  "thiserror",
 ]
 
 [[package]]
+name = "sbmlsim-sensitivity"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
+dependencies = [
+ "libm",
+ "sbmlsim-mathlib",
+ "thiserror",
+]
+
+[[package]]
 name = "sbmlsim-structural"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 
 [[package]]
 name = "sbmlsim-units"
-version = "0.77.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.77.0#721a526ddd17d1d3bae76c0478ecaf4d6bbb2021"
+version = "0.78.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.78.0#37a77d85dbf8d2d2fa327ab9ed00b3c01d43524e"
 dependencies = [
  "libm",
  "thiserror",

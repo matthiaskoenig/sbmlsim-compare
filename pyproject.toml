@@ -52,12 +52,13 @@ dependencies = [
 	# the planner and the engine core the other engines are compared with;
 	# 0.71.0 the batch executor a model keeps, which sbmlsim 0.71.0 runs on;
 	# 0.77.0 is the floor of sbmlsim 0.73.0, the forward sensitivities across
-	# events, discontinuities and a steady state
-	"sbmlsim-core>=0.77.0",
+	# events, discontinuities and a steady state, 0.78.0 the roots of the time
+	# alone as stop times of the integrator
+	"sbmlsim-core>=0.78.0",
 	# the SBML of the models, through sbmlsim; a floor of its own, so the lock
 	# takes the latest release of the library (our libraries are always at
 	# their latest release)
-	"sbmlutils>=0.21.0",
+	"sbmlutils>=0.22.0",
 	# the validation of the measurement JSON against its JSON Schema
 	# (`sbmlsim_compare.measurement`)
 	"jsonschema>=4.25.1",
