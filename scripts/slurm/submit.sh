@@ -267,7 +267,10 @@ if [ "${#channels[@]}" -gt 0 ] && [ "$units" -gt 0 ] && wanted benchmark; then
     benchmark=${submitted[-1]}
 fi
 
-if wanted collect; then
+# the collection publishes the corpora and the benchmark of the plan of the
+# run, so a scope without units, whose run records the fixtures alone, has
+# nothing to collect and no `plan.tsv` to collect it from
+if [ "$units" -gt 0 ] && wanted collect; then
     submit collect "$here/collect.sbatch" \
         ${SITE_PARTITION_CORPORA:+--partition=$SITE_PARTITION_CORPORA} \
         --cpus-per-task=4 --mem=16G --time=02:00:00 \
