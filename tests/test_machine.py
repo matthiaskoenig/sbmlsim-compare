@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 #: the releases the fixtures of `tests/data/native` are recorded at: sbmlsim,
 #: sbmlsim-core and libroadrunner, the versions of the lock
 #: (`test_the_fixtures_are_recorded_at_the_releases_of_the_lock`)
-FIXTURE_RELEASES = ("0.71.1", "0.73.0", "2.12.0")
+FIXTURE_RELEASES = ("0.73.0", "0.77.0", "2.12.0")
 
 #: the packages of `FIXTURE_RELEASES` in its order
 FIXTURE_PACKAGES = ("sbmlsim", "sbmlsim-core", "libroadrunner")
