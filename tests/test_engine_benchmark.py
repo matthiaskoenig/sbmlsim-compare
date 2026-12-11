@@ -442,10 +442,10 @@ def test_an_engine_which_fails_to_simulate_is_a_failed_row_and_the_others_are_me
     """
     tight = engine_benchmark._tight
 
-    def fail_in_roadrunner(cell: object) -> object:
-        if cell.engine is Engine.ROADRUNNER:  # type: ignore[attr-defined]
+    def fail_in_roadrunner(cell: engine_benchmark._Cell) -> TimecourseResult:
+        if cell.engine is Engine.ROADRUNNER:
             raise RuntimeError("roadrunner failed to integrate the model 'demo'\nmore")
-        return tight(cell)  # type: ignore[arg-type]
+        return tight(cell)
 
     monkeypatch.setattr(engine_benchmark, "_tight", fail_in_roadrunner)
     result = measure(

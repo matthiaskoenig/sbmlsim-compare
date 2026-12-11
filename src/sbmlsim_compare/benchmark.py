@@ -2087,17 +2087,19 @@ def packaged_source(source: str | Path) -> str | None:
 def _source(benchmark: ModelBenchmark, root: Path | None = None) -> str:
     """Get the file of a model of the benchmark as the measurement names it.
 
-    A packaged model of sbmlsim by its name in the package (`packaged_source`),
-    another model relative to the root of its corpus, of the repository for
-    the models of `benchmarks/models`.
+    Relative to the root of its corpus; a packaged model of sbmlsim by its
+    name in the package (`packaged_source`); else relative to the
+    repository, for the models of `benchmarks/models`.
     """
-    packaged = packaged_source(benchmark.source)
+    path = Path(benchmark.source).resolve()
+    if root is not None and path.is_relative_to(Path(root).resolve()):
+        return str(path.relative_to(Path(root).resolve()))
+    packaged = packaged_source(path)
     if packaged is not None:
         return packaged
-    path = Path(benchmark.source).resolve()
-    for base in (root, BENCHMARK_MODELS.parent.parent):
-        if base is not None and path.is_relative_to(Path(base).resolve()):
-            return str(path.relative_to(Path(base).resolve()))
+    base = BENCHMARK_MODELS.parent.parent
+    if path.is_relative_to(base):
+        return str(path.relative_to(base))
     return f"sbmlsim/resources/models/{path.name}"
 
 
