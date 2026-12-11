@@ -286,6 +286,10 @@ int main(int argc, char** argv) {
         const Replay replay = read_replay(argv[1]);
         // the outputs of one replay of every simulation, before the timed ones
         auto model = amici::generic_model::get_model();
+        // no parameter of a sensitivity, as `AmiciSBMLModel` sets it: AMICI keeps a state of the
+        // sensitivities of every parameter of the list at every output time whether or not it
+        // computes them, the states times the parameters per output time
+        model->set_parameter_list(std::vector<int>{});
         std::vector<std::vector<Output> > outputs(replay.phases.size());
         for (size_t p = 0; p < replay.phases.size(); ++p) {
             const std::vector<Call>& calls = replay.phases[p].calls;
@@ -298,7 +302,7 @@ int main(int argc, char** argv) {
         const std::vector<Call>& timed = replay.phases.at(0).calls;
         const auto load = rounds(replay.repetitions, 0, replay.rounds, [] {
             auto created = amici::generic_model::get_model();
-            (void)created;
+            created->set_parameter_list(std::vector<int>{});
         });
         const auto simulate =
             rounds(replay.repetitions, replay.warmups, replay.rounds, [&model, &timed] {

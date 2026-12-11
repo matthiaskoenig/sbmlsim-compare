@@ -180,8 +180,11 @@ def benchmark_models(ids: Sequence[str] | None = None) -> list[NativeModel]:
         _of_benchmark(
             name,
             benchmark.MODELS[name],
+            # a packaged model of sbmlsim has no root, though a virtual
+            # environment of the repository puts it under the repository
             root
             if Path(benchmark.MODELS[name].source).resolve().is_relative_to(root)
+            and benchmark.packaged_source(benchmark.MODELS[name].source) is None
             else None,
         )
         for name in names
@@ -389,11 +392,15 @@ def task_directory(corpus: str, model_id: str) -> Path:
 
 
 def _source(model: NativeModel) -> str:
-    """Get the file of a model as a measurement names it, relative to its corpus."""
+    """Get the file of a model as a measurement names it, relative to its corpus.
+
+    A packaged model of sbmlsim, which has no root, by its name in the
+    package, wherever it is installed, see `benchmark.packaged_source`.
+    """
     path = Path(model.source).resolve()
     if model.root is not None and path.is_relative_to(Path(model.root).resolve()):
         return str(path.relative_to(Path(model.root).resolve()))
-    return f"sbmlsim/resources/models/{path.name}"
+    return benchmark.packaged_source(path) or f"sbmlsim/resources/models/{path.name}"
 
 
 def _simulation_record(model: NativeModel, times: Sequence[float]) -> dict[str, Any]:

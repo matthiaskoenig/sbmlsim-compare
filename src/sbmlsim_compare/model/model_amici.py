@@ -116,7 +116,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, Final, override
 
 import libsbml
 import numpy as np
@@ -187,6 +187,15 @@ IMPORT_OPTIONS: dict[str, Any] = {
     "compute_conservation_laws": False,
     "generate_sensitivity_code": False,
 }
+
+#: the steps the integrator may take towards one output time unless a
+#: simulator sets it, the default of roadrunner, OpenCOR and the engine core.
+#: AMICI's own limit (`Solver.set_max_steps`, 10000 by default) counts the
+#: steps of the whole integration, which grow with its output times: the
+#: perfusion of the benchmark takes 6334 steps at 4096 output times and 10125
+#: at 8192, where AMICI gave it up and every other engine integrated it.
+#: `prepare` sets it to this many steps per interval between two output times
+MAXIMUM_NUM_STEPS: Final[int] = 20000
 
 #: the id of the event which makes the entities a change sets states of AMICI
 TARGETS_EVENT = "__sbmlsim_targets"
@@ -415,7 +424,18 @@ class AmiciSBMLModel(EngineModel):
         self.directory: Path = directory
         module = load_module(directory)
         self.amici_model: Any = module.get_model()
+        # no parameter is a parameter of a sensitivity: AMICI keeps a state of
+        # the sensitivities of every parameter of the list at every output
+        # time whether or not it computes them, the number of the states times
+        # the number of the parameters, 18 MB per output time of the
+        # perfusion (988 states, 2259 parameters) and 147 GB at 8192 output
+        # times, whose allocation the timed simulation would measure; the
+        # model computes no sensitivity, so the list is empty
+        self.amici_model.set_parameter_list([])
         self.solver: Any = self.amici_model.create_solver()
+        #: the steps towards one output time, see `MAXIMUM_NUM_STEPS`
+        self.maximum_num_steps: int = MAXIMUM_NUM_STEPS
+        self.solver.set_max_steps(self.maximum_num_steps)
 
         amodel = self.amici_model
         self._where: dict[str, tuple[_Store, int]] = {}
@@ -611,7 +631,9 @@ class AmiciSBMLModel(EngineModel):
         solver = amodel.create_solver()
         solver.set_relative_tolerance(before.get_relative_tolerance())
         solver.set_absolute_tolerance(before.get_absolute_tolerance())
-        solver.set_max_steps(before.get_max_steps())
+        # AMICI counts the steps of the whole integration, the limit of the
+        # model is per output time, see `MAXIMUM_NUM_STEPS`
+        solver.set_max_steps(self.maximum_num_steps * max(1, len(timepoints) - 1))
         solver.set_max_step_size(before.get_max_step_size())
         self.solver = solver
         amodel.set_free_parameters(self._p.tolist())
@@ -1218,7 +1240,10 @@ class AmiciSBMLModel(EngineModel):
                 )
                 self.absolute_tolerance = value
             elif key == "maximum_num_steps":
-                solver.set_max_steps(int(value))
+                # the steps towards one output time, which `prepare` turns
+                # into AMICI's steps of the whole integration
+                self.maximum_num_steps = int(value)
+                solver.set_max_steps(self.maximum_num_steps)
             elif key == "relative_tolerance":
                 solver.set_relative_tolerance(float(value))
             else:
@@ -1239,7 +1264,7 @@ class AmiciSBMLModel(EngineModel):
         solver = self.solver
         return INTEGRATOR, (
             ("absolute_tolerance", self.absolute_tolerance),
-            ("maximum_num_steps", int(solver.get_max_steps())),
+            ("maximum_num_steps", self.maximum_num_steps),
             ("maximum_time_step", float(solver.get_max_step_size())),
             ("relative_tolerance", float(solver.get_relative_tolerance())),
         )

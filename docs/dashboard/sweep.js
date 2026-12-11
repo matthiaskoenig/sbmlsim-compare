@@ -127,6 +127,34 @@ export function sweepColumns(width, models) {
   return Math.min(models, fits);
 }
 
+/** The pixels of a plot which are not its axis: the label and the ticks of the y axis, the margins. */
+const PLOT_FRAME_PX = 80;
+
+/** The pixels a character of a tick label takes, and the gap two labels keep at least. */
+const TICK_CHAR_PX = 7;
+const TICK_GAP_PX = 10;
+
+/**
+ * The ticks of the counts on the x axis of a plot of the given width: every count where the
+ * labels fit, else every second or third one, counted back from the last count so the end of the
+ * sweep is always labelled. The counts are evenly spaced on the logarithmic axis, so the room of a
+ * label is the width of the axis over the intervals between the counts.
+ *
+ * @param {number[]} counts the counts of the sweep, ascending
+ * @param {number} plotWidth the width of one plot in pixels
+ * @returns {{ticks: number[], tick_labels: string[]}} the counts which are labelled and their labels
+ */
+export function sweepTicks(counts, plotWidth) {
+  const labels = counts.map(String);
+  const widest = Math.max(0, ...labels.map((label) => label.length));
+  const needed = widest * TICK_CHAR_PX + TICK_GAP_PX;
+  const room = Math.max(1, plotWidth - PLOT_FRAME_PX) / Math.max(1, counts.length - 1);
+  const step = Math.max(1, Math.ceil(needed / room));
+  const last = counts.length - 1;
+  const kept = counts.map((_c, i) => i).filter((i) => (last - i) % step === 0);
+  return { ticks: kept.map((i) => counts[i]), tick_labels: kept.map((i) => labels[i]) };
+}
+
 /**
  * The figure of a sweep: a plot per model, the counts on a logarithmic x axis and a line per
  * engine and path.
@@ -147,6 +175,7 @@ export function sweepSpec(series, options, width, theme = "light") {
   if (!counts.length) return null;
   const columns = sweepColumns(width, models.length);
   const rows = Math.ceil(models.length / columns);
+  const ticks = sweepTicks(counts, width / columns);
   const plots = models.map((model, k) => ({
     id: `sweep-${k}`,
     row: Math.floor(k / columns),
@@ -155,8 +184,7 @@ export function sweepSpec(series, options, width, theme = "light") {
     x: {
       label: "output times",
       scale: "log",
-      ticks: counts,
-      tick_labels: counts.map(String),
+      ...ticks,
     },
     y:
       mode === "relative"

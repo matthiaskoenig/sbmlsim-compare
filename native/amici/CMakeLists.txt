@@ -11,7 +11,7 @@
 # (`<model>/build_model_ext/lib<model>.a`) and the `libamici.a` of the installed package, so both
 # paths run the same object code of the model and of AMICI.
 cmake_minimum_required(VERSION 3.22)
-project(sbmlsim_compare_amici VERSION 0.1.0 LANGUAGES C CXX)
+project(sbmlsim_compare_amici VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
