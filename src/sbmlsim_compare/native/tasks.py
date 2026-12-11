@@ -389,7 +389,14 @@ def task_directory(corpus: str, model_id: str) -> Path:
 
 
 def _source(model: NativeModel) -> str:
-    """Get the file of a model as a measurement names it, relative to its corpus."""
+    """Get the file of a model as a measurement names it, relative to its corpus.
+
+    A packaged model of sbmlsim by its name in the package, wherever it is
+    installed, see `benchmark.packaged_source`.
+    """
+    packaged = benchmark.packaged_source(model.source)
+    if packaged is not None:
+        return packaged
     path = Path(model.source).resolve()
     if model.root is not None and path.is_relative_to(Path(model.root).resolve()):
         return str(path.relative_to(Path(model.root).resolve()))
