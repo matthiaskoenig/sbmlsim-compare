@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from sbmlsim.result import TimecourseResult
 
 from sbmlsim_compare import benchmark, publish, timings
 from sbmlsim_compare import measurement as m
@@ -260,13 +261,13 @@ def test_an_engine_which_fails_at_a_count_does_not_end_the_sweep(
     """
     tight = benchmark._tight
 
-    def fail_at_the_last_count(cell: object) -> object:
-        if cell.engine is Engine.ROADRUNNER and cell.benchmark.output_times == 8192:  # type: ignore[attr-defined]
+    def fail_at_the_last_count(cell: benchmark._Cell) -> TimecourseResult:
+        if cell.engine is Engine.ROADRUNNER and cell.benchmark.output_times == 8192:
             raise RuntimeError(
                 "failed to integrate the model 'repressilator' from the time 0.0 "
                 "to 60.0: TOO_MUCH_WORK"
             )
-        return tight(cell)  # type: ignore[arg-type]
+        return tight(cell)
 
     monkeypatch.setattr(benchmark, "_tight", fail_at_the_last_count)
     out = tmp_path / "measurements"
