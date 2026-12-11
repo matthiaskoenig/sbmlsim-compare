@@ -33,6 +33,7 @@ from sbmlsim_compare.model.model_amici import (
     COMPILE_FLAGS,
     FIRED_PREFIX,
     FIRST_PREFIX,
+    MAXIMUM_NUM_STEPS,
     SWITCH_PREFIX,
     TARGETS_EVENT,
     AmiciSBMLModel,
@@ -724,6 +725,36 @@ def test_unknown_selection_raises() -> None:
         AmiciSBMLModel(source=DEMO_SBML, selections=["time", "c__A'"])
     with pytest.raises(RuntimeError, match="no selection"):
         AmiciSBMLModel(source=DEMO_SBML).value("c__A'")
+
+
+def test_the_steps_of_an_integration_are_the_steps_per_output_time() -> None:
+    """`maximum_num_steps` is per output time, as in roadrunner; AMICI counts the whole integration.
+
+    AMICI's limit of the steps is over the whole integration, which grow with
+    its output times: at its default of 10000 AMICI gave up the perfusion of
+    the benchmark at 8192 output times, which every other engine integrated
+    at 20000 steps towards one output time.
+    """
+    model = AmiciSBMLModel(source=sbml(PROBE))
+    assert model.maximum_num_steps == MAXIMUM_NUM_STEPS == 20000
+    assert dict(model.integrator_state()[1])["maximum_num_steps"] == 20000
+    model.prepare(np.linspace(0.0, 10.0, 9))
+    assert model.solver.get_max_steps() == 8 * 20000
+    model.set_integrator_settings(maximum_num_steps=50)
+    model.prepare([0.0, 1.0])
+    assert model.solver.get_max_steps() == 50
+    assert dict(model.integrator_state()[1])["maximum_num_steps"] == 50
+
+
+def test_no_parameter_is_a_parameter_of_a_sensitivity() -> None:
+    """AMICI keeps the sensitivities of the parameter list at every output time, computed or not.
+
+    An empty list: the perfusion took 18 MB per output time otherwise (its
+    988 states times its 2259 parameters), 20 GB at 1024 output times, which
+    the timed simulation measured.
+    """
+    model = AmiciSBMLModel(source=sbml(PROBE))
+    assert list(model.amici_model.get_parameter_list()) == []
 
 
 def test_the_settings_of_cvodes(caplog: pytest.LogCaptureFixture) -> None:
