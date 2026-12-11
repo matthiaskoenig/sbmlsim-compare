@@ -108,10 +108,12 @@ def test_the_scaled_agreement_is_the_one_of_the_benchmark() -> None:
     assert agreement["compared"] == 4
     assert agreement["missing"] == []
     assert agreement["criterion"] == {
-        "kind": "scaled",
+        "kind": "mixed",
         "absolute": 1e-12,
         "relative": 2.7e-7,
     }
+    # the largest difference of a column over its bound, 2.7e-7 of 2 plus 1e-12
+    assert agreement["ratio"] == pytest.approx(2e-7 / (2.7e-7 * 2.0 + 1e-12), rel=1e-6)
     assert agreement["passed"]
     assert not m.scaled_agreement(
         reference, {**observed, "x": np.array([1.0, 2.1])}, 1e-12
@@ -155,6 +157,66 @@ def test_a_value_not_finite_in_either_result_is_left_out() -> None:
     )
     assert agreement["compared"] == 1 and agreement["max_rel"] == 0.0
     assert agreement["passed"]
+
+
+def test_a_column_at_the_tolerance_of_the_integration_agrees() -> None:
+    """A column whose magnitude is near the absolute tolerance is judged by it.
+
+    The flux of the bicarbonate buffer of the perfusion, a difference of two
+    nearly equal terms, is about 6e-9: roadrunner and sbmlsim-core differ by
+    7e-14 on it, a relative 1e-5 of the column but a fourteenth of the
+    absolute tolerance of the integration, which neither engine integrates
+    more accurately than. The column agrees; a difference of 1e-10, a hundred
+    times the tolerance, does not.
+    """
+    reference = {"BUF_res": np.array([5.91556e-9, 6.169e-9]), "x": np.array([1.0, 2.0])}
+    close = {"BUF_res": np.array([5.91549e-9, 6.169e-9]), "x": np.array([1.0, 2.0])}
+    agreement = m.scaled_agreement(reference, close, 1e-12)
+    assert agreement["max_rel"] == pytest.approx(7e-14 / 6.169e-9, rel=1e-3)
+    assert agreement["max_rel"] > m.AGREEMENT_RTOL
+    assert agreement["ratio"] < 0.1
+    assert agreement["worst"] == "BUF_res"
+    assert agreement["passed"]
+    far = {
+        "BUF_res": np.array([5.91556e-9 + 1e-10, 6.169e-9]),
+        "x": np.array([1.0, 2.0]),
+    }
+    agreement = m.scaled_agreement(reference, far, 1e-12)
+    assert agreement["ratio"] > 1.0
+    assert not agreement["passed"]
+
+
+def test_the_mixed_criterion() -> None:
+    assert m.mixed_passed(1.0)
+    assert m.mixed_passed(0.0)
+    assert not m.mixed_passed(1.0001)
+    assert not m.mixed_passed(float("nan"))
+    assert not m.mixed_passed(None)
+
+
+def test_the_strict_agreement_of_the_benchmark_reads_both_criteria() -> None:
+    """A measurement of the mixed rule is judged by its ratio, an archived one of the scaled rule as it was."""
+    mixed = {
+        "max_rel": 1e-5,
+        "max_abs": None,
+        "ratio": 0.07,
+        "criterion": {"kind": "mixed", "absolute": 1e-12, "relative": 2.7e-7},
+        "passed": True,
+    }
+    assert m.strict_core_passed(mixed)
+    assert not m.strict_core_passed({**mixed, "ratio": 1.5})
+    assert not m.strict_core_passed({**mixed, "ratio": None})
+    assert not m.strict_core_passed(
+        {**mixed, "criterion": {"kind": "mixed", "absolute": 1e-9, "relative": 2.7e-7}}
+    )
+    scaled = {
+        "max_rel": 1e-7,
+        "max_abs": None,
+        "criterion": {"kind": "scaled", "absolute": 1e-12, "relative": 2.7e-7},
+        "passed": True,
+    }
+    assert m.strict_core_passed(scaled)
+    assert not m.strict_core_passed({**scaled, "max_rel": 1e-5})
 
 
 def test_the_scaled_criterion() -> None:

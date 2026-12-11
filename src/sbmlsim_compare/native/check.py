@@ -27,7 +27,7 @@ library). A Rust path of another build of the engine than the bindings of
 the Python path differs: the pin of the crates is the locked release of the
 bindings (`tests/native/test_pin.py`); only `allow_other_build` (a Rust
 path built on another revision by hand, `native/rust/pin.sh develop`)
-compares it by the scaled criterion, and its row says so. A native path must have compiled the model
+compares it by the mixed criterion, and its row says so. A native path must have compiled the model
 with the options of its Python path (`engine.options`, the optimization level
 of the JIT of roadrunner, which is also the level of the task).
 
@@ -41,9 +41,10 @@ per corpus.
 
 The agreement of a native path with the engine core is no equivalence of two
 paths but one of two engines, and every native path of an engine other than
-the core has one: it is the scaled criterion of the Python
-benchmark (`measurement.scaled_agreement`, 2.7e-7 with the absolute tolerance
-1e-12) on the simulation `agreement`, whose outcome (`pass`, `differs`,
+the core has one: it is the mixed criterion of the Python
+benchmark (`measurement.scaled_agreement`, the largest difference of every
+column at most 2.7e-7 of its magnitude plus the absolute tolerance 1e-12) on
+the simulation `agreement`, whose outcome (`pass`, `differs`,
 `not_compared`) is recorded per model with its largest differences in a
 baseline per engine and path (`baselines/native/<corpus>/roadrunner-cpp.json`,
 `write_baselines`), so a known difference, e.g. the large model of the
@@ -398,6 +399,7 @@ def _compare_outputs(
             problems.append(
                 f"the output of '{name}' differs (max rel. "
                 f"{agreement['max_rel']}, max abs. {agreement['max_abs']}, "
+                f"over its bound {agreement.get('ratio')}, "
                 f"column {agreement['worst']})"
             )
         agreements[name] = agreement
@@ -733,26 +735,40 @@ def _growth(
 ) -> str | None:
     """Get how a difference grew beyond `GROWTH` times its recorded size, `None` if not.
 
-    The largest relative and the largest absolute difference are compared one
-    by one with the ones the baseline recorded for the model; a difference
-    which the baseline recorded as 0 or not at all grows from the criterion
-    (2.7e-7 relative, the absolute tolerance 1e-12), so a model which agrees
-    bit for bit is no finding for a difference well inside the criterion.
+    Under the mixed criterion the largest difference of a column over its
+    bound is compared with the one the baseline recorded for the model, and
+    grows from the criterion, 1, when the baseline recorded it as 0: a column
+    at the absolute tolerance moves with the accuracy of the integration and
+    is no finding while it is within its bound. A baseline recorded before
+    the mixed criterion has no ratio, and its largest relative and absolute
+    differences are compared one by one, each growing from the criterion
+    before it (2.7e-7 relative, the absolute tolerance 1e-12), so a model
+    which agrees bit for bit is no finding for a difference well inside the
+    criterion.
     """
     if not agreement or not recorded:
         return None
-    floors = {
-        "max_rel": m.AGREEMENT_RTOL,
-        "max_abs": benchmark.TIGHT_ABSOLUTE_TOLERANCE,
-    }
+    floors = (
+        {"ratio": 1.0}
+        if agreement.get("ratio") is not None and "ratio" in recorded
+        else {
+            "max_rel": m.AGREEMENT_RTOL,
+            "max_abs": benchmark.TIGHT_ABSOLUTE_TOLERANCE,
+        }
+    )
     for key, floor in floors.items():
         now, before = agreement.get(key), recorded.get(key)
         if now is None:
             continue
         limit = GROWTH * max(float(before or 0.0), floor)
         if float(now) > limit:
+            what = (
+                "difference over its bound"
+                if key == "ratio"
+                else f"{key.replace('_', ' ')}. difference"
+            )
             return (
-                f"the {key.replace('_', ' ')}. difference to the core grew to {now:.3g} "
+                f"the {what} to the core grew to {now:.3g} "
                 f"(column {agreement.get('worst')}), beyond {GROWTH:g} times the "
                 f"baseline's {before if before is not None else 0:.3g}"
             )
@@ -859,6 +875,7 @@ def write_baselines(result: CheckResult, directory: Path) -> list[Path]:
             differences[model] = {
                 "max_rel": agreement.get("max_rel"),
                 "max_abs": agreement.get("max_abs"),
+                "ratio": agreement.get("ratio"),
                 "worst": agreement.get("worst"),
             }
         ordered = dict(sorted(outcomes.items()))
@@ -874,7 +891,7 @@ def write_baselines(result: CheckResult, directory: Path) -> list[Path]:
                 "simulation": tasks.AGREEMENT,
             },
             "criterion": {
-                "kind": "scaled",
+                "kind": m.MIXED,
                 "absolute": benchmark.TIGHT_ABSOLUTE_TOLERANCE,
                 "relative": m.AGREEMENT_RTOL,
             },

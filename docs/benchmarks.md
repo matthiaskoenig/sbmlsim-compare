@@ -254,33 +254,33 @@ The liver of a machine perfusion, the large model.
 
 ### The agreement with sbmlsim-core
 
-| model | engine | max rel. diff. | max abs. diff. |
-|---|---|---:|---:|
-| repressilator | sbmlsim-core | 0 |  |
-| repressilator | roadrunner | 4.28e-12 |  |
-| repressilator | COPASI | 4.33e-09 |  |
-| repressilator | AMICI | 3.70e-09 |  |
-| repressilator | OpenCOR | 1.74e-10 |  |
-| demo | sbmlsim-core | 0 | 0 |
-| demo | roadrunner | 0 | 0 |
-| demo | COPASI | 0 | 0 |
-| demo | AMICI | 0 | 0 |
-| demo | OpenCOR | 0 | 0 |
-| midazolam | sbmlsim-core | 0 | 0 |
-| midazolam | roadrunner | 1.70e-08 | 0 |
-| midazolam | COPASI | 2.52e-07 | 1.64e-23 |
-| midazolam | AMICI | 2.56e-07 | 0 |
-| midazolam | OpenCOR | 7.90e-08 | 0 |
-| hctz | sbmlsim-core | 0 | 0 |
-| hctz | roadrunner | 1.20e-11 | 0 |
-| hctz | COPASI | 1.63e-08 | 2.32e-21 |
-| hctz | AMICI | 1.63e-08 | 0 |
-| hctz | OpenCOR | 1.26e-08 | 0 |
-| perfusion | sbmlsim-core | 0 | 0 |
-| perfusion | roadrunner | 1.03e-05 | 0 |
-| perfusion | COPASI | 7.81e-03 | 0 |
-| perfusion | AMICI | 1.13e-05 | 0 |
-| perfusion | OpenCOR | 9.75e-06 | 0 |
+| model | engine | max rel. diff. | max abs. diff. | diff. / bound |
+|---|---|---:|---:|---:|
+| repressilator | sbmlsim-core | 0 |  | 0 |
+| repressilator | roadrunner | 4.28e-12 |  |  |
+| repressilator | COPASI | 4.33e-09 |  |  |
+| repressilator | AMICI | 3.70e-09 |  |  |
+| repressilator | OpenCOR | 1.74e-10 |  |  |
+| demo | sbmlsim-core | 0 | 0 | 0 |
+| demo | roadrunner | 0 | 0 |  |
+| demo | COPASI | 0 | 0 |  |
+| demo | AMICI | 0 | 0 |  |
+| demo | OpenCOR | 0 | 0 |  |
+| midazolam | sbmlsim-core | 0 | 0 | 0 |
+| midazolam | roadrunner | 1.70e-08 | 0 |  |
+| midazolam | COPASI | 2.52e-07 | 1.64e-23 |  |
+| midazolam | AMICI | 2.56e-07 | 0 |  |
+| midazolam | OpenCOR | 7.90e-08 | 0 |  |
+| hctz | sbmlsim-core | 0 | 0 | 0 |
+| hctz | roadrunner | 1.20e-11 | 0 |  |
+| hctz | COPASI | 1.63e-08 | 2.32e-21 |  |
+| hctz | AMICI | 1.63e-08 | 0 |  |
+| hctz | OpenCOR | 1.26e-08 | 0 |  |
+| perfusion | sbmlsim-core | 0 | 0 | 0 |
+| perfusion | roadrunner | 1.03e-05 | 0 |  |
+| perfusion | COPASI | 7.81e-03 | 0 |  |
+| perfusion | AMICI | 1.13e-05 | 0 |  |
+| perfusion | OpenCOR | 9.75e-06 | 0 |  |
 
 Measured with python 3.14.10, sbmlsim-compare 0.1.0.dev0, sbmlsim 0.71.1 (git 7f1a80a5), sbmlsim-core 0.75.0, libroadrunner 2.12.0, python-copasi 4.49.313, amici 1.2.0, libopencor 2.20261205.0: every cell is the median of its rounds, a round the median of its timed calls after its warm ups, and the engines take turns within a model, so a change of the load of the machine which outlasts their turns reaches every engine of a comparison alike, and one which is shorter than a phase of the run can still move a single cell. The run measured 20 simulations after 3 warm ups in 8 rounds and scanned 1000 points unless the model above says otherwise, and the parallel scans ran on 8 workers.
 
@@ -292,7 +292,7 @@ Measured with python 3.14.10, sbmlsim-compare 0.1.0.dev0, sbmlsim 0.71.1 (git 7f
 - The scan times are warm: every scan runs once before it is timed, so they exclude the pool of worker processes, which is kept per process and number of workers, the model every worker loads and compiles and the first batch of the threads of sbmlsim-core. A measurement which includes that first run is not the same measurement: it is several times larger for an engine whose parallel scan runs in worker processes, which carries the pool and one compilation of the model per worker, while sbmlsim-core, which starts no pool, pays only its own compilation there.
 - The simulation of a model is its horizon with an equidistant output, which every engine computes alike (the steps of the integrator are each engine's own), in the time unit of the model: `repressilator` to 100 in 101 output times, its scan over `n` from 1.5 to 4.0; `demo` to 100 in 101 output times, its scan over `Km_A` from 0.5 to 2.0; `midazolam` to 1440 in 101 output times, its scan over `PODOSE_mid` from 5.0 to 100.0; `hctz` to 1440 in 101 output times, its scan over `PODOSE_hctz` from 5.0 to 100.0; `perfusion` to 60 in 101 output times, its scan over `Q_pump` from 0.0015 to 0.006. How much output a point has matters for the parallel scan of sbmlsim-core, see the workers of a parallel scan below.
 - The workers of a parallel scan are 8 python processes for roadrunner, COPASI, AMICI and OpenCOR, which load the model in every worker, and for sbmlsim-core the threads of the engine inside one python process: `Simulator.run` hands the scan to the planner of sbmlsim-core, which integrates its points in batches on 8 threads of the engine (`scan_core.run_core`), so a run of the engine core starts no pool of processes at all and loads the model once. The two do not scale alike: a process runs the whole point, its integration and the python around it, while a thread of the engine integrates only and the one python process of the run assembles the result of every point itself, so the more output a point has, the less the threads gain.
-- `max rel. diff.` and `max abs. diff.` are the agreement with sbmlsim-core at atol 1e-12 and rtol 1e-10: the largest difference of a column divided by the largest magnitude of that column in the core, and, for a column which is identically zero in the core, where a relative difference is undefined, the largest absolute difference. sbmlsim-core is the reference, COPASI is not bitwise reproducible across loads of a model. An empty `max abs. diff.` is a model without a column which is zero in the core.
+- `max rel. diff.` and `max abs. diff.` are the agreement with sbmlsim-core at atol 1e-12 and rtol 1e-10: the largest difference of a column divided by the largest magnitude of that column in the core, and, for a column which is identically zero in the core, where a relative difference is undefined, the largest absolute difference. sbmlsim-core is the reference, COPASI is not bitwise reproducible across loads of a model. An empty `max abs. diff.` is a model without a column which is zero in the core. `diff. / bound` is the largest difference of a column over 2.7e-7 of its largest magnitude plus the absolute tolerance 1e-12, the criterion of the agreement: an engine agrees with the core where it is at most 1.
 - Another empty cell is a measurement which was not made. The dashboard sums these phases into its own, see [What the phases measure](#what-the-phases-measure).
 
 </div>
@@ -608,6 +608,8 @@ The dashboard draws it twice: the seconds, which say what a simulation costs, an
 Every table above measures one output grid, 101 output times, which says nothing about how an engine scales with the output. The sweep measures the timed simulation of every model of the benchmark at **8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096 and 8192 output times** and publishes each count as a dataset of its own (`sweep-8` to `sweep-8192` of the [dashboard](dashboard/?run=benchmark)), so a reader sees a line per engine and path over the output count and reads off where an engine stops being cheap. The counts above 1024 are where the output, and not the integration, is most of the cost: that is where a simulator which does per-row work beyond writing the row shows it.
 
 It measures `simulate` and nothing else. A load and a compilation do not depend on the output at all, and a scan depends on its points as well as on the grid, so neither belongs in a figure of the output times; the [cold and warm scans](#a-cold-scan-and-a-warm-scan-are-different-measurements) and the [scan over the grid](#the-width-of-the-output-grid) below stay what they are. Every count is a dataset of its own because the published data keys an entry by its dataset, model, engine and path: one model measured at eight counts under one dataset would be one entry and seven silently dropped repeats. The counts are warm measurements, in rounds after warm ups as the benchmark is, so they are not pooled with the cold runs of the corpora.
+
+An engine which fails to simulate a model at one count, e.g. AMICI which gives up an integration with `AMICI_TOO_MUCH_WORK`, is a failed measurement of that count and engine (outcome `simulation_error`, as a run of the corpora which fails), a gap in its line: the other engines and counts are measured, and the benchmark ends as it does without it. The same holds for every table above, where a failed cell keeps what was measured before it failed and its note says why.
 
 ```bash
 # the sweep, a corpus per count, next to the benchmark above

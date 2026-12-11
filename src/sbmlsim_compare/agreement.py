@@ -2,9 +2,11 @@
 
 The code verification a release of a model cites: per model, variant,
 simulation and engine the status and the agreement with the engine core (the
-scaled measure of the benchmark, `measurement.scaled_agreement`, its
-criterion max_rel <= 2.7e-7 and max_abs <= the absolute tolerance of the
-run), with the result of the engine core on the SBML Test Suite and the
+scaled measure of the benchmark, `measurement.scaled_agreement`, its mixed
+criterion: the largest difference of every column at most 2.7e-7 of its
+largest magnitude in the core plus the absolute tolerance of the run; the
+measurements of the criterion before it, max_rel <= 2.7e-7 and max_abs <=
+the absolute tolerance, are reported by theirs), with the result of the engine core on the SBML Test Suite and the
 versions of the engines, of sbmlsim and of the corpus.
 
 The measurements of a package are the ones tagged `package:<name>` (the
@@ -16,8 +18,9 @@ models of the benchmark). `python -m sbmlsim_compare agreement
   (`https://matthiaskoenig.github.io/sbmlsim-compare/agreement/<package>/`),
 - `docs/agreement/<package>/agreement.json`, its data (`AGREEMENT_SCHEMA`,
   `.../agreement/<package>/agreement.json`),
-- `docs/agreement/<package>/agreement.svg`, the figure: the largest relative
-  difference to the core of every simulation per engine, drawn by the
+- `docs/agreement/<package>/agreement.svg`, the figure: the largest
+  difference of a column over its bound of every simulation per engine (the
+  largest relative difference under the criterion before it), drawn by the
   renderer of sbmlsim-core.
 
 The engines are grouped by the path they were driven through (`python`, and
@@ -38,7 +41,7 @@ from typing import Any, Final
 
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.baselines import outcome
-from sbmlsim_compare.measurement import AGREEMENT_RTOL, PATHS
+from sbmlsim_compare.measurement import AGREEMENT_RTOL, MIXED, PATHS
 from sbmlsim_compare.palette import engine_colour, engine_name, engine_path_name
 
 #: the version of the format of the data of a report
@@ -123,6 +126,21 @@ def _versions(documents: Iterable[Mapping[str, Any]]) -> dict[str, list[str]]:
     return {name: sorted(values) for name, values in sorted(versions.items())}
 
 
+def criterion_kind(documents: Iterable[Mapping[str, Any]]) -> str:
+    """Get the criterion of the agreements of the measurements with the core.
+
+    The kind of the first agreement with the core which names one, the mixed
+    criterion without any: the measurements of one run share their criterion.
+    """
+    for document in documents:
+        kind = ((document["agreement"].get("core") or {}).get("criterion") or {}).get(
+            "kind"
+        )
+        if kind:
+            return str(kind)
+    return MIXED
+
+
 def report(
     documents: Iterable[Mapping[str, Any]],
     package: str,
@@ -171,6 +189,7 @@ def report(
             "message": document["status"].get("message"),
             "max_rel": against.get("max_rel"),
             "max_abs": against.get("max_abs"),
+            "ratio": against.get("ratio"),
             "passed": against.get("passed"),
         }
         counts[column][outcome(document)] += 1
@@ -191,7 +210,7 @@ def report(
             ),
         },
         "criterion": {
-            "kind": "scaled",
+            "kind": criterion_kind(chosen),
             "relative": AGREEMENT_RTOL,
             "absolute": absolute,
             "tolerances": first["simulation"].get("tolerances"),
@@ -216,13 +235,35 @@ def _number(value: float | None) -> str:
     return "-" if value is None else f"{value:.2g}"
 
 
-def _cell(entry: Mapping[str, Any] | None, column: str) -> str:
+def _measure(entry: Mapping[str, Any], kind: str) -> float | None:
+    """Get the number of the criterion of an agreement: the ratio to the bound, or the relative difference before it."""
+    value = entry.get("ratio") if kind == MIXED else entry.get("max_rel")
+    return None if value is None else float(value)
+
+
+def _cell(entry: Mapping[str, Any] | None, column: str, kind: str) -> str:
     """Get the cell of an engine of a simulation: its outcome and its difference to the core."""
     if entry is None:
         return "-"
-    if column == "core" or entry.get("max_rel") is None:
+    value = _measure(entry, kind)
+    if column == "core" or value is None:
         return str(entry["outcome"])
-    return f"{entry['outcome']} {_number(entry['max_rel'])}"
+    return f"{entry['outcome']} {_number(value)}"
+
+
+#: the words of the number of an agreement: under the mixed criterion, and before it
+_MEASURES: Final = {
+    True: "largest difference of a column over its bound",
+    False: "largest relative difference",
+}
+
+
+def _criterion_sentence(criterion: Mapping[str, Any]) -> str:
+    """Get the sentence of a page which states the criterion of its agreements."""
+    tolerances = criterion["tolerances"]["relative"]
+    if criterion.get("kind") == MIXED:
+        return f"A simulation agrees with the core when the largest difference of every column is at most {criterion['relative']:g} of the largest magnitude of that column in the core plus {criterion['absolute']:g}, the absolute tolerance of the runs (relative tolerance {tolerances:g}): a column whose magnitude is near the absolute tolerance, e.g. the flux of a fast reaction near its equilibrium, is judged by the accuracy the engines integrate it with. The number of a simulation is its largest difference of a column over that bound, at most 1 where it agrees."
+    return f"A simulation agrees with the core when the largest difference of a column relative to the largest magnitude of that column in the core is at most {criterion['relative']:g} and the largest difference of a column which is zero in the core is at most {criterion['absolute']:g}, the absolute tolerance of the runs (relative tolerance {tolerances:g})."
 
 
 def markdown(data: Mapping[str, Any]) -> str:
@@ -230,6 +271,7 @@ def markdown(data: Mapping[str, Any]) -> str:
     package = data["package"]
     engines = list(data["engines"])
     criterion = data["criterion"]
+    measure = _MEASURES[criterion.get("kind") == MIXED]
     corpus = data["corpus"]
     if corpus.get("benchmark"):
         source = f"Corpus `{corpus['name']}`, its models of the benchmark (the packaged models of sbmlsim and the liver of a machine perfusion of this repository, by their SHA-256 in the data), which do not depend on the committed models of pkdb_models the corpus is versioned by"
@@ -240,7 +282,7 @@ def markdown(data: Mapping[str, Any]) -> str:
         "",
         f"The models of the package `{package}` simulated by every engine and compared with the engine core (sbmlsim-core), the code verification a release of a model cites. {source}; the data of this page is [agreement.json](agreement.json), generated by `python -m sbmlsim_compare agreement {package} <measurements>` on {data['created']}.",
         "",
-        f"A simulation agrees with the core when the largest difference of a column relative to the largest magnitude of that column in the core is at most {criterion['relative']:g} and the largest difference of a column which is zero in the core is at most {criterion['absolute']:g}, the absolute tolerance of the runs (relative tolerance {criterion['tolerances']['relative']:g}). The outcome of a simulation: `pass` (the core simulates it, another engine agrees with it), `differs` (another engine simulates it beyond the criterion), `no_reference` (the core does not simulate it), `not_read` and `simulation_error` (the engine does not load the model or does not simulate it), `time_limit` (the run of the model did not end in time). An engine driven through a native path of the native benchmark is a column of its own, e.g. `core (rust)` or `roadrunner (cpp)`.",
+        f"{_criterion_sentence(criterion)} The outcome of a simulation: `pass` (the core simulates it, another engine agrees with it), `differs` (another engine simulates it beyond the criterion), `no_reference` (the core does not simulate it), `not_read` and `simulation_error` (the engine does not load the model or does not simulate it), `time_limit` (the run of the model did not end in time). An engine driven through a native path of the native benchmark is a column of its own, e.g. `core (rust)` or `roadrunner (cpp)`.",
         "",
         "## Summary",
         "",
@@ -284,11 +326,11 @@ def markdown(data: Mapping[str, Any]) -> str:
         "",
         "## Simulations",
         "",
-        "The largest relative difference of every simulation to the engine core, per engine.",
+        f"The {measure} of every simulation to the engine core, per engine.",
         "",
-        "![The largest relative difference to the core of every simulation](agreement.svg)",
+        f"![The {measure} of every simulation](agreement.svg)",
         "",
-        "The outcome of every engine with its largest relative difference to the core.",
+        f"The outcome of every engine with its {measure}.",
         "",
         "| project | variant | simulation | "
         + " | ".join(map(engine_path_name, engines))
@@ -296,7 +338,10 @@ def markdown(data: Mapping[str, Any]) -> str:
         "| --- | --- | --- | " + " | ".join("---" for _ in engines) + " |",
     ]
     for run in data["simulations"]:
-        cells = " | ".join(_cell(run["engines"].get(e), e) for e in engines)
+        cells = " | ".join(
+            _cell(run["engines"].get(e), e, criterion.get("kind", MIXED))
+            for e in engines
+        )
         lines.append(
             f"| {run.get('project') or '-'} | {run.get('variant') or '-'} | {run.get('panel') or run['id']} | {cells} |"
         )
@@ -322,7 +367,11 @@ def markdown(data: Mapping[str, Any]) -> str:
 
 
 def figure(data: Mapping[str, Any]) -> Any:
-    """Draw the largest relative difference to the core of every simulation per engine.
+    """Draw the agreement with the core of every simulation per engine.
+
+    Under the mixed criterion the largest difference of a column over its
+    bound, whose criterion is 1; under the criterion before it the largest
+    relative difference, whose criterion is 2.7e-7.
 
     Returns:
         The chart of sbmlsim-core's renderer, a dot per simulation on a
@@ -337,30 +386,33 @@ def figure(data: Mapping[str, Any]) -> Any:
         column: engine_colour(entry.get("engine", column))
         for column, entry in data["engines"].items()
     }
+    kind = data["criterion"].get("kind", MIXED)
+    threshold = 1.0 if kind == MIXED else AGREEMENT_RTOL
+    measure = _MEASURES[kind == MIXED]
     values = {
         engine: [
-            max(float(entry["max_rel"]), FLOOR)
+            max(value, FLOOR)
             for run in data["simulations"]
             if (entry := run["engines"].get(engine))
-            and entry.get("max_rel") is not None
+            and (value := _measure(entry, kind)) is not None
         ]
         for engine in engines
     }
-    every = [v for found in values.values() for v in found] or [AGREEMENT_RTOL]
+    every = [v for found in values.values() for v in found] or [threshold]
     # the renderer shows a few decades below the largest value by default:
     # every difference and the criterion are on the axis
-    low = min(min(every), AGREEMENT_RTOL) / 3.0
-    high = max(max(every), AGREEMENT_RTOL) * 3.0
+    low = min(min(every), threshold) / 3.0
+    high = max(max(every), threshold) * 3.0
     chart = Chart(
         width=720,
         height=140 + 40 * max(1, len(engines)),
-        title=f"{data['package']}: the largest relative difference to sbmlsim-core",
+        title=f"{data['package']}: the {measure} to sbmlsim-core",
     )
     plot = chart.plot(
         0,
         0,
         x=ChartAxis(
-            label="max. relative difference to sbmlsim-core, logarithmic",
+            label=f"{measure} to sbmlsim-core, logarithmic",
             scale="log",
             grid=True,
             min=low,
@@ -388,7 +440,7 @@ def figure(data: Mapping[str, Any]) -> Any:
             )
     if engines:
         plot.curve(
-            [AGREEMENT_RTOL, AGREEMENT_RTOL],
+            [threshold, threshold],
             [engine_path_name(engines[0]), engine_path_name(engines[-1])],
             line="dashed",
             color="#777777",

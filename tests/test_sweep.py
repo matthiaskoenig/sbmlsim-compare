@@ -245,3 +245,62 @@ def test_the_figure_of_a_sweep_is_drawn(tmp_path: Path) -> None:
     assert [p.name for p in written] == ["sweep.svg", "sweep.png"]
     assert all(p.is_file() and p.stat().st_size > 0 for p in written)
     assert "output times" in (tmp_path / "sweep.svg").read_text(encoding="utf-8")
+
+
+def test_an_engine_which_fails_at_a_count_does_not_end_the_sweep(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An engine which fails at one count is a failed measurement of that count.
+
+    AMICI gave up the agreement simulation of the perfusion at 8192 output
+    times (`AMICI_TOO_MUCH_WORK`) on hu-hpc, which ended the sweep of both
+    channels at its last model and skipped the equivalence check after it.
+    The failure is the measurement of that count and engine: the other
+    engines and counts are measured and the sweep ends as it does without it.
+    """
+    tight = benchmark._tight
+
+    def fail_at_the_last_count(cell: object) -> object:
+        if cell.engine is Engine.ROADRUNNER and cell.benchmark.output_times == 8192:  # type: ignore[attr-defined]
+            raise RuntimeError(
+                "failed to integrate the model 'repressilator' from the time 0.0 "
+                "to 60.0: TOO_MUCH_WORK"
+            )
+        return tight(cell)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(benchmark, "_tight", fail_at_the_last_count)
+    out = tmp_path / "measurements"
+    code = benchmark.main(
+        [
+            "--sweep",
+            "--models",
+            "repressilator",
+            "--engines",
+            "core",
+            "roadrunner",
+            "--repetitions",
+            "1",
+            "--rounds",
+            "1",
+            "--workers",
+            "1",
+            "--measurements",
+            str(out),
+            "--out",
+            str(tmp_path / "sweep.md"),
+        ]
+    )
+    assert code == 0
+    documents = {
+        (str(d["corpus"]["name"]), str(d["engine"]["name"])): d for d in m.read(out)
+    }
+    assert len(documents) == 2 * len(benchmark.SWEEP_POINTS)
+    failed = documents["sweep-8192", "roadrunner"]
+    assert failed["status"]["code"] == m.FAILED
+    assert failed["status"]["outcome"] == "simulation_error"
+    assert "TOO_MUCH_WORK" in failed["status"]["message"]
+    assert "simulate" not in failed.get("timings", {})
+    for (corpus, engine), document in documents.items():
+        if (corpus, engine) != ("sweep-8192", "roadrunner"):
+            assert document["status"]["code"] == m.OK, (corpus, engine)
+            assert "simulate" in document["timings"]

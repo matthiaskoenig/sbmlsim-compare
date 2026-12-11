@@ -264,7 +264,7 @@ def test_a_column_which_is_zero_in_roadrunner_is_compared_absolutely() -> None:
     other = TimecourseResult(
         columns=columns, values=np.array([[0.0, 1.0, 1e-18], [1.0, 2.0000002, 0.0]])
     )
-    relative, absolute = agreement(other, reference)
+    relative, absolute, _ratio = agreement(other, reference)
     assert relative is not None and absolute is not None
     # the largest difference of a column relative to the largest magnitude of
     # that column, i.e. 2e-7 of the 2.0 of the column `x`
@@ -280,12 +280,13 @@ def test_a_column_which_is_zero_in_both_is_no_difference() -> None:
     """A column which is zero in both engines is a zero absolute difference."""
     columns = ("time", "zero")
     values = np.array([[0.0, 0.0], [1.0, 0.0]])
-    relative, absolute = agreement(
+    relative, absolute, ratio = agreement(
         TimecourseResult(columns=columns, values=values.copy()),
         TimecourseResult(columns=columns, values=values),
     )
     assert relative == 0.0
     assert absolute == 0.0
+    assert ratio == 0.0
 
 
 def test_the_agreement_of_a_measured_engine_is_a_number(
@@ -427,6 +428,108 @@ def test_a_comparison_which_fails_keeps_its_row_with_the_problem(
     assert cells["why"] == str(error)
     assert cells["load s"] != ""
     assert cells["simulate ms"] == ""
+
+
+def test_an_engine_which_fails_to_simulate_is_a_failed_row_and_the_others_are_measured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An engine which raises in the agreement simulation fails its cell, not the run.
+
+    AMICI gave up the perfusion (`AMICI_TOO_MUCH_WORK`), a `RuntimeError`
+    and no refusal: the row notes it as a failure, its measurement is
+    `failed` with the outcome of a run of the corpora which fails, and the
+    engines beside it are measured as before.
+    """
+    tight = engine_benchmark._tight
+
+    def fail_in_roadrunner(cell: object) -> object:
+        if cell.engine is Engine.ROADRUNNER:  # type: ignore[attr-defined]
+            raise RuntimeError("roadrunner failed to integrate the model 'demo'\nmore")
+        return tight(cell)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(engine_benchmark, "_tight", fail_in_roadrunner)
+    result = measure(
+        ["demo"],
+        [Engine.CORE, Engine.ROADRUNNER],
+        repetitions=1,
+        rounds=1,
+        warmups=0,
+        points=2,
+        workers=1,
+    )
+    failed = result.rows[("demo", Engine.ROADRUNNER)]
+    assert failed.failed
+    assert failed.note == "roadrunner failed to integrate the model 'demo'"
+    assert failed.load_s is not None
+    assert failed.simulate_s is None
+    core = result.rows[("demo", Engine.CORE)]
+    assert not core.failed and core.note is None
+    assert core.simulate_s is not None and core.scan_serial_s is not None
+    documents = {d["engine"]["name"]: d for d in engine_benchmark.measurements(result)}
+    assert documents["roadrunner"]["status"] == {
+        "code": "failed",
+        "message": "roadrunner failed to integrate the model 'demo'",
+        "outcome": "simulation_error",
+    }
+    assert documents["core"]["status"]["code"] == "ok"
+
+
+def test_a_timed_function_which_raises_is_dropped_and_the_others_keep_their_turns() -> (
+    None
+):
+    """A failure in a timed phase is the failure of its cell and ends no round."""
+    calls = {"fails": 0, "works": 0}
+
+    def fails() -> None:
+        calls["fails"] += 1
+        raise RuntimeError("CVODE gave up")
+
+    def works() -> None:
+        calls["works"] += 1
+
+    failures: dict[str, str] = {}
+    measured = engine_benchmark._rounds(
+        {"fails": fails, "works": works},
+        repetitions=2,
+        warmups=1,
+        rounds=3,
+        failures=failures,
+    )
+    assert failures == {"fails": "CVODE gave up"}
+    assert set(measured) == {"works"}
+    assert measured["works"].rounds == 3
+    # called once, then never again
+    assert calls == {"fails": 1, "works": 9}
+    with pytest.raises(RuntimeError, match="CVODE gave up"):
+        engine_benchmark._rounds({"fails": fails}, repetitions=1, warmups=0, rounds=1)
+
+
+def test_a_failed_measurement_reads_back_as_a_failed_row(tmp_path: Path) -> None:
+    """The table of a run read from its measurements keeps a failure a failure."""
+    result = BenchmarkResult(
+        rows={
+            ("demo", Engine.CORE): BenchmarkRow(),
+            ("demo", Engine.AMICI): BenchmarkRow(
+                note="AMICI_TOO_MUCH_WORK", failed=True
+            ),
+        },
+        repetitions=1,
+        rounds=1,
+        warmups=0,
+        points=2,
+        workers=1,
+        configurations={
+            "demo": ModelConfiguration(
+                output_times=101, points=2, repetitions=1, warmups=0, rounds=1
+            )
+        },
+        versions={},
+    )
+    for document in engine_benchmark.measurements(result):
+        engine_benchmark.m.write(document, tmp_path)
+    again = result_from_measurements(list(engine_benchmark.m.read(tmp_path)))
+    row = again.rows[("demo", Engine.AMICI)]
+    assert row.failed and row.note == "AMICI_TOO_MUCH_WORK"
 
 
 def test_an_engine_which_is_not_installed_is_named_below_the_table() -> None:
@@ -1087,3 +1190,23 @@ def test_the_measurement_records_the_tolerances_of_the_timed_and_the_agreement_r
             "relative": TIGHT["relative_tolerance"],
         }
         engine_benchmark.m.validate(document)
+
+
+def test_a_packaged_model_is_named_by_its_place_in_the_package(tmp_path: Path) -> None:
+    # the measurements of hu-hpc named the models of sbmlsim by the virtual
+    # environment of the repository, '.venv/lib/python3.14/site-packages/...'
+    assert (
+        engine_benchmark.packaged_source(
+            engine_benchmark.MODELS["repressilator"].source
+        )
+        == "sbmlsim/resources/models/repressilator.xml"
+    )
+    assert engine_benchmark._source(engine_benchmark.MODELS["demo"]) == (
+        "sbmlsim/resources/models/Koenig_demo_14.xml"
+    )
+    assert engine_benchmark._source(engine_benchmark.MODELS["perfusion"]) == (
+        "benchmarks/models/machine_perfusion_liver_flat.xml"
+    )
+    other = tmp_path / "repressilator.xml"
+    other.write_text("<sbml/>")
+    assert engine_benchmark.packaged_source(other) is None

@@ -98,8 +98,8 @@ tens of seconds in some engines.
   process: a cold figure of one engine is a run of its own
   (`--engines core --cold`), which is how `docs/benchmarks.md` measures the
   cold and the warm scan side by side on the machine it names.
-- `max rel. diff.` and `max abs. diff.`: the agreement with sbmlsim-core, see
-  `agreement`.
+- `max rel. diff.`, `max abs. diff.` and `diff. / bound`: the agreement with
+  sbmlsim-core, see `agreement`.
 
 The tables are narrow and the rows of every one of them are the same in the
 same order (`markdown`): what every model was measured with, the loads, the
@@ -146,7 +146,14 @@ relative difference - a naive `|c-u|/|c|` is
 infinite or not a number there, and a value which passes through zero makes
 it meaningless - so such a column is compared absolutely and enters
 `max abs. diff.` instead. Both cells are therefore always numbers, and an
-empty one means that the core has no column of that kind. The core is the
+empty one means that the core has no column of that kind. An engine agrees
+with the core when the largest difference of every column is at most 2.7e-7
+of its largest magnitude plus the absolute tolerance 1e-12
+(`measurement.scaled_agreement`, the mixed criterion), `diff. / bound` is the
+largest difference of a column over that bound and at most 1 where the engine
+agrees: a column whose magnitude is near the absolute tolerance, e.g. the flux
+of a fast reaction near its equilibrium, is judged by the accuracy the
+engines integrate it with. The core is the
 reference, its own differences are 0. A result of COPASI is not bitwise
 reproducible across loads of a model, so its cells move a little between
 runs, while roadrunner, AMICI and the core are bitwise.
@@ -312,8 +319,8 @@ TIGHT: Final[IntegratorSettings] = {
     "relative_tolerance": 1e-10,
 }
 
-#: the absolute tolerance of `TIGHT`, which the difference of a column which
-#: is zero in the core must not exceed, see `measurement.scaled_passed`
+#: the absolute tolerance of `TIGHT`, the absolute term of the bound of every
+#: column of the agreement, see `measurement.scaled_agreement`
 TIGHT_ABSOLUTE_TOLERANCE: Final[float] = m.AGREEMENT_ATOL
 
 #: the settings of the integrator the timed simulations run at, the defaults
@@ -399,6 +406,9 @@ MEASURES: Final[tuple[_Measure, ...]] = (
 BENCHMARK_MODELS: Final[Path] = (
     Path(__file__).resolve().parents[2] / "benchmarks" / "models"
 )
+
+#: the directory of the packaged models of sbmlsim, see `packaged_source`
+PACKAGED_MODELS: Final[Path] = Path(REPRESSILATOR_SBML).resolve().parent
 
 #: the liver of a machine perfusion, the large model of the benchmark
 PERFUSION_SBML: Final[Path] = BENCHMARK_MODELS / "machine_perfusion_liver_flat.xml"
@@ -666,9 +676,16 @@ class BenchmarkRow:
         max_relative_difference: the agreement with sbmlsim-core over the
             columns which are not zero in the core, see `agreement`.
         max_absolute_difference: the agreement over the columns which are.
+        agreement_ratio: the largest difference of a column over its bound,
+            at most 1 where the engine agrees with sbmlsim-core, see
+            `agreement`; `None` for a measurement of the criterion before it.
         note: why the cell was not measured, e.g. a model the engine
             refuses; a cell noted after its load keeps its load and has no
             simulation, no scan and no agreement, see the module.
+        failed: whether the note is a failure of the engine, e.g. an
+            integration which did not reach its end, and not a model the
+            engine refuses: the measurement is `failed` with the outcome
+            `simulation_error`, as a run of the corpora which fails is.
     """
 
     load_s: Measurement | None = None
@@ -683,7 +700,9 @@ class BenchmarkRow:
     scan_parallel_cold_s: float | None = None
     max_relative_difference: float | None = None
     max_absolute_difference: float | None = None
+    agreement_ratio: float | None = None
     note: str | None = None
+    failed: bool = False
     absolute_tolerances: dict[str, list[dict[str, Any]]] | None = None
     native_model: dict[str, Any] | None = None
     # An archived comparison can fail even with small errors (e.g. missing outputs).
@@ -759,16 +778,18 @@ class _Cell:
 
 def agreement(
     result: TimecourseResult, reference: TimecourseResult
-) -> tuple[float | None, float | None]:
+) -> tuple[float | None, float | None, float | None]:
     """Compare the output of an engine with the one of sbmlsim-core, see the module.
 
     The columns both results have are compared one by one: a column which is
     not identically zero in the core by its largest difference divided by
     its largest magnitude in the core, and a column which is by its largest
-    absolute difference, since a relative difference of it is undefined. A
-    value which is not finite in either result is left out of its column.
-    The measure is `sbmlsim_compare.measurement.scaled_differences`, which
-    the measurement JSON of every corpus shares.
+    absolute difference, since a relative difference of it is undefined; and
+    every column by its largest difference over its bound, 2.7e-7 of its
+    largest magnitude plus the absolute tolerance of `TIGHT`, the mixed
+    criterion. A value which is not finite in either result is left out of
+    its column. The measure is `sbmlsim_compare.measurement.scaled_differences`,
+    which the measurement JSON of every corpus shares.
 
     Args:
         result: the output of the engine.
@@ -776,7 +797,9 @@ def agreement(
 
     Returns:
         The largest relative difference and the largest absolute difference,
-        each `None` when the reference has no column of that kind.
+        each `None` when the reference has no column of that kind, and the
+        largest ratio of a difference to its bound, at most 1 where the
+        engine agrees.
 
     Raises:
         ValueError: if a common column has a different number of rows, i.e.
@@ -793,8 +816,9 @@ def agreement(
     differences = m.scaled_differences(
         {column: reference[column] for column in common},
         {column: result[column] for column in common},
+        TIGHT_ABSOLUTE_TOLERANCE,
     )
-    return differences.max_rel, differences.max_abs
+    return differences.max_rel, differences.max_abs, differences.ratio
 
 
 def measure(
@@ -891,6 +915,11 @@ def measure(
             except UnsupportedModelError as err:
                 rows[name, engine] = BenchmarkRow(note=str(err))
                 continue
+            except Exception as err:
+                # an engine which fails to load the model is the failure of
+                # this cell and not of the run
+                rows[name, engine] = BenchmarkRow(note=_failure(err), failed=True)
+                continue
             prepared.append(cell)
         if not prepared:
             continue
@@ -903,16 +932,18 @@ def measure(
                 rows.setdefault(cell.key, BenchmarkRow())
         try:
             reference = _reference(benchmark)
-        except UnsupportedModelError:
+        except Exception:
+            # the core which fails to simulate the model leaves every cell
+            # without an agreement; its own cell notes the failure below
             reference = None
         cells: list[_Cell] = []
         for cell in prepared:
             try:
                 observed = _tight(cell)
-                relative, absolute = (
+                relative, absolute, ratio = (
                     agreement(observed, reference)
                     if reference is not None
-                    else (None, None)
+                    else (None, None, None)
                 )
             except ValueError as err:
                 # a plan the engine refuses (`UnsupportedModelError`, which is
@@ -922,10 +953,20 @@ def measure(
                 # its load is, since the measurement would raise again
                 rows[cell.key] = replace(rows[cell.key], note=str(err))
                 continue
+            except Exception as err:
+                # an engine which fails to simulate the model, e.g. AMICI
+                # which gives up an integration (`AMICI_TOO_MUCH_WORK`), is
+                # the failure of this cell: it is noted and not timed, and the
+                # other engines and models of the run are measured
+                rows[cell.key] = replace(
+                    rows[cell.key], note=_failure(err), failed=True
+                )
+                continue
             rows[cell.key] = replace(
                 rows[cell.key],
                 max_relative_difference=relative,
                 max_absolute_difference=absolute,
+                agreement_ratio=ratio,
             )
             if cell.engine == Engine.OPENCOR:
                 weights = backends.applied_tolerances(
@@ -939,15 +980,18 @@ def measure(
             cells.append(cell)
         if not cells:
             continue
+        failures: dict[tuple[str, Engine], str] = {}
         if measured is None or "simulate" in measured:
             simulations = _simulations(
                 cells,
                 configuration.repetitions,
                 configuration.warmups,
                 configuration.rounds,
+                failures,
             )
             for key, measurement in simulations.items():
                 rows[key] = replace(rows[key], simulate_s=measurement)
+            cells = _without_failures(cells, failures, rows)
         for cell in cells:
             if cell.engine == Engine.OPENCOR:
                 weights = backends.applied_tolerances(
@@ -961,7 +1005,7 @@ def measure(
                     },
                 )
         for key, (first, warm) in (
-            _scans(cells, configuration.rounds, parallel=False).items()
+            _scans(cells, configuration.rounds, failures, parallel=False).items()
             if measured is None or "scan_serial" in measured
             else ()
         ):
@@ -970,15 +1014,17 @@ def measure(
                 scan_serial_s=warm,
                 scan_serial_cold_s=first if cold else None,
             )
+        cells = _without_failures(cells, failures, rows)
         if workers > 1 and (measured is None or "scan_parallel" in measured):
             for key, (first, warm) in _scans(
-                cells, configuration.rounds, parallel=True
+                cells, configuration.rounds, failures, parallel=True
             ).items():
                 rows[key] = replace(
                     rows[key],
                     scan_parallel_s=warm,
                     scan_parallel_cold_s=first if cold else None,
                 )
+            _without_failures(cells, failures, rows)
     return BenchmarkResult(
         rows=rows,
         repetitions=repetitions,
@@ -1177,6 +1223,22 @@ def relative(value: Measurement | None, reference: Measurement | None) -> float 
     return value.median / reference.median
 
 
+def _agrees(row: BenchmarkRow) -> bool:
+    """Whether the agreement of a row with sbmlsim-core passes its criterion.
+
+    The mixed criterion where the row has its ratio, the scaled criterion of
+    the measurements recorded before it where it has none, see
+    `measurement.strict_core_passed`.
+    """
+    if row.agreement_ratio is not None:
+        return m.mixed_passed(row.agreement_ratio)
+    return m.scaled_passed(
+        row.max_relative_difference,
+        row.max_absolute_difference,
+        TIGHT_ABSOLUTE_TOLERANCE,
+    )
+
+
 def _row_relative(
     engine: Engine, row: BenchmarkRow, reference: BenchmarkRow, field: str
 ) -> float | None:
@@ -1192,11 +1254,7 @@ def _row_relative(
             row.max_relative_difference is None and row.max_absolute_difference is None
         ):
             return None
-        if not m.scaled_passed(
-            row.max_relative_difference,
-            row.max_absolute_difference,
-            TIGHT_ABSOLUTE_TOLERANCE,
-        ):
+        if not _agrees(row):
             return None
         if (
             engine is Engine.OPENCOR
@@ -1369,6 +1427,7 @@ def _agreement_table(result: BenchmarkResult) -> list[str]:
             engine_label(engine),
             _difference(row.max_relative_difference),
             _difference(row.max_absolute_difference),
+            _difference(row.agreement_ratio),
         ]
         for (name, engine), row in result.rows.items()
     ]
@@ -1376,8 +1435,8 @@ def _agreement_table(result: BenchmarkResult) -> list[str]:
         "### The agreement with sbmlsim-core",
         "",
         *_table(
-            ["model", "engine", "max rel. diff.", "max abs. diff."],
-            ["---", "---", "---:", "---:"],
+            ["model", "engine", "max rel. diff.", "max abs. diff.", "diff. / bound"],
+            ["---", "---", "---:", "---:", "---:"],
             rows,
         ),
     ]
@@ -1940,6 +1999,10 @@ CORPUS: Final[str] = "benchmark"
 #: when one of them changes
 CORPUS_VERSION: Final[str] = "1"
 
+#: the outcome of a cell whose engine failed to simulate its model, the one
+#: of a run of the corpora which fails (`corpora.timecourse.SIMULATION_ERROR`)
+SIMULATION_ERROR: Final[str] = "simulation_error"
+
 #: the counts of the output times the sweep measures `simulate` at, powers
 #: of two: the benchmark measures one grid (`steps=100`, 101 output times)
 #: and says nothing about how an engine scales with the output, which is what
@@ -2006,12 +2069,31 @@ SINGLE_PHASES: Final[dict[str, str]] = {
 NOT_INSTALLED: Final[str] = "not_installed"
 
 
+def packaged_source(source: str | Path) -> str | None:
+    """Get the name of a packaged model of sbmlsim, `sbmlsim/resources/models/<file>`.
+
+    The same wherever the package is installed: a virtual environment in the
+    repository (`.venv`, as on hu-hpc) is not part of the name.
+
+    Returns:
+        The name, or None for a file which is no packaged model of sbmlsim.
+    """
+    path = Path(source).resolve()
+    if not path.is_relative_to(PACKAGED_MODELS):
+        return None
+    return f"sbmlsim/resources/models/{path.relative_to(PACKAGED_MODELS).as_posix()}"
+
+
 def _source(benchmark: ModelBenchmark, root: Path | None = None) -> str:
     """Get the file of a model of the benchmark as the measurement names it.
 
-    Relative to the root of its corpus, of the repository for the models of
-    `benchmarks/models`, else the packaged models of sbmlsim.
+    A packaged model of sbmlsim by its name in the package (`packaged_source`),
+    another model relative to the root of its corpus, of the repository for
+    the models of `benchmarks/models`.
     """
+    packaged = packaged_source(benchmark.source)
+    if packaged is not None:
+        return packaged
     path = Path(benchmark.source).resolve()
     for base in (root, BENCHMARK_MODELS.parent.parent):
         if base is not None and path.is_relative_to(Path(base).resolve()):
@@ -2128,21 +2210,22 @@ def measurements(
                     or row.max_absolute_difference is not None
                 )
             ):
-                relative = row.max_relative_difference
-                absolute = row.max_absolute_difference
-                atol = TIGHT_ABSOLUTE_TOLERANCE
                 against_core = {
-                    "max_abs": absolute,
-                    "max_rel": relative,
+                    "max_abs": row.max_absolute_difference,
+                    "max_rel": row.max_relative_difference,
+                    **(
+                        {"ratio": row.agreement_ratio}
+                        if row.agreement_ratio is not None
+                        else {}
+                    ),
                     "worst": None,
                     "compared": None,
                     "criterion": {
-                        "kind": "scaled",
-                        "absolute": atol,
+                        "kind": m.SCALED if row.agreement_ratio is None else m.MIXED,
+                        "absolute": TIGHT_ABSOLUTE_TOLERANCE,
                         "relative": m.AGREEMENT_RTOL,
                     },
-                    "passed": row.agreement_passed is not False
-                    and m.scaled_passed(relative, absolute, atol),
+                    "passed": row.agreement_passed is not False and _agrees(row),
                 }
             values_of_row = dict(values)
             if engine is REFERENCE:
@@ -2152,11 +2235,12 @@ def measurements(
                 values_of_row["zero_columns"] = float(
                     row.max_absolute_difference is not None
                 )
-            status = (
-                m.status(m.UNSUPPORTED, row.note, "unsupported")
-                if row.note
-                else m.status(m.OK, outcome="ok")
-            )
+            if row.failed:
+                status = m.status(m.FAILED, row.note, SIMULATION_ERROR)
+            elif row.note:
+                status = m.status(m.UNSUPPORTED, row.note, "unsupported")
+            else:
+                status = m.status(m.OK, outcome="ok")
             details = common.copy()
             if row.absolute_tolerances:
                 details["simulation"] = {
@@ -2295,9 +2379,15 @@ def result_from_measurements(
                     if engine is REFERENCE
                     else agreement_core.get("max_abs")
                 ),
+                agreement_ratio=(
+                    (0.0 if status["code"] == m.OK else None)
+                    if engine is REFERENCE
+                    else agreement_core.get("ratio")
+                ),
                 note=(status.get("message") or status["code"])
                 if status["code"] != m.OK
                 else None,
+                failed=status["code"] == m.FAILED,
             )
     run = first.get("values", {})
     configuration = next(iter(configurations.values()), None)
@@ -2568,8 +2658,11 @@ def sweep(args: argparse.Namespace, waits: _Waits) -> int:
     dashboard, since `publish` keys an entry by its dataset, model, engine
     and path and drops a repeat without a word. The model of a count is
     measured with its own configuration (its points, repetitions and rounds),
-    as the benchmark measures it, and a count whose measurement failed is
-    absent from its corpus rather than carried over from another.
+    as the benchmark measures it, and a count whose measurement failed is a
+    failed measurement of its corpus, a gap of the figure, rather than
+    carried over from another. An engine which fails at one count, e.g. AMICI
+    which gives up an integration, fails that cell alone (`measure`): the
+    other engines and counts are measured.
 
     The counts of a model follow one another and the models follow the
     counts, so the engines of a count take turns within it as they do in the
@@ -2937,7 +3030,11 @@ def _tight(cell: _Cell) -> TimecourseResult:
 
 
 def _simulations(
-    cells: Sequence[_Cell], repetitions: int, warmups: int, rounds: int
+    cells: Sequence[_Cell],
+    repetitions: int,
+    warmups: int,
+    rounds: int,
+    failures: dict[tuple[str, Engine], str],
 ) -> dict[tuple[str, Engine], Measurement]:
     """Measure one simulation of every cell, the method of the module.
 
@@ -2946,9 +3043,10 @@ def _simulations(
         repetitions: the timed simulations of a round.
         warmups: the simulations before them.
         rounds: the rounds the median is over.
+        failures: where the failure of a cell is written, see `_rounds`.
 
     Returns:
-        The measurement of one simulation of every cell.
+        The measurement of one simulation of every cell which did not fail.
     """
     functions = {
         cell.key: lambda cell=cell: cell.serial.simulate(
@@ -2956,11 +3054,21 @@ def _simulations(
         )
         for cell in cells
     }
-    return _rounds(functions, repetitions=repetitions, warmups=warmups, rounds=rounds)
+    return _rounds(
+        functions,
+        repetitions=repetitions,
+        warmups=warmups,
+        rounds=rounds,
+        failures=failures,
+    )
 
 
 def _scans(
-    cells: Sequence[_Cell], rounds: int, *, parallel: bool
+    cells: Sequence[_Cell],
+    rounds: int,
+    failures: dict[tuple[str, Engine], str],
+    *,
+    parallel: bool,
 ) -> dict[tuple[str, Engine], tuple[float, Measurement]]:
     """Measure the scan of every cell, serially or on the workers of the run.
 
@@ -2974,12 +3082,13 @@ def _scans(
     Args:
         cells: the cells of one model, which take turns.
         rounds: the timed runs, the sample of the mean and the deviation.
+        failures: where the failure of a cell is written, see `_rounds`.
         parallel: whether the scan runs on the workers of the measurement.
 
     Returns:
         The seconds of the first run and the measurement of the warm scan of
         every cell; a cell without a parallel simulator, i.e. a measurement
-        of one worker, is left out.
+        of one worker, and a cell which failed are left out.
     """
     functions: dict[tuple[str, Engine], Callable[[], object]] = {}
     for cell in cells:
@@ -2991,8 +3100,19 @@ def _scans(
         )
     # one run of every scan before the timed ones, and not one per round: a
     # scan is seconds; it is timed too, which is the cold run of `--cold`
-    cold = {key: _timed(function) for key, function in functions.items()}
-    warm = _rounds(functions, repetitions=1, warmups=0, rounds=rounds)
+    cold: dict[tuple[str, Engine], float] = {}
+    for key, function in functions.items():
+        try:
+            cold[key] = _timed(function)
+        except Exception as err:  # the failure of one cell, see `_rounds`
+            failures[key] = _failure(err)
+    warm = _rounds(
+        {key: functions[key] for key in cold},
+        repetitions=1,
+        warmups=0,
+        rounds=rounds,
+        failures=failures,
+    )
     return {key: (cold[key], measurement) for key, measurement in warm.items()}
 
 
@@ -3002,6 +3122,7 @@ def _rounds[K](
     repetitions: int,
     warmups: int,
     rounds: int,
+    failures: dict[K, str] | None = None,
 ) -> dict[K, Measurement]:
     """Get the median of the rounds of every function.
 
@@ -3013,21 +3134,32 @@ def _rounds[K](
         repetitions: the timed calls of a round.
         warmups: the calls before them, which are not timed.
         rounds: the rounds.
+        failures: where a function which raises is written with its error,
+            after which it is called no more and has no measurement, so the
+            others keep their turns; `None` lets the error propagate.
 
     Returns:
-        The measurement of every function.
+        The measurement of every function which did not fail.
     """
     medians: dict[K, list[float]] = {key: [] for key in functions}
     for _ in range(rounds):
         for key, median in _turns(
-            functions, repetitions=repetitions, warmups=warmups
+            functions, repetitions=repetitions, warmups=warmups, failures=failures
         ).items():
             medians[key].append(median)
-    return {key: Measurement.of(values) for key, values in medians.items()}
+    return {
+        key: Measurement.of(values)
+        for key, values in medians.items()
+        if failures is None or key not in failures
+    }
 
 
 def _turns[K](
-    functions: Mapping[K, Callable[[], object]], *, repetitions: int, warmups: int
+    functions: Mapping[K, Callable[[], object]],
+    *,
+    repetitions: int,
+    warmups: int,
+    failures: dict[K, str] | None = None,
 ) -> dict[K, float]:
     """Get the median time of every function, the functions taking turns.
 
@@ -3039,17 +3171,68 @@ def _turns[K](
         functions: the functions by their keys.
         repetitions: the timed calls of every function.
         warmups: the calls before them, which are not timed.
+        failures: see `_rounds`; a function in it is not called.
 
     Returns:
-        The median of the timed calls of every function.
+        The median of the timed calls of every function which did not fail.
     """
     times: dict[K, list[float]] = {key: [] for key in functions}
     for repetition in range(warmups + repetitions):
         for key, function in functions.items():
-            seconds = _timed(function)
+            if failures is not None and key in failures:
+                continue
+            try:
+                seconds = _timed(function)
+            except Exception as err:
+                if failures is None:
+                    raise
+                failures[key] = _failure(err)
+                continue
             if repetition >= warmups:
                 times[key].append(seconds)
-    return {key: statistics.median(values) for key, values in times.items()}
+    return {
+        key: statistics.median(values)
+        for key, values in times.items()
+        if values and (failures is None or key not in failures)
+    }
+
+
+def _failure(err: BaseException) -> str:
+    """Get the note of a cell whose engine failed, the first line of its error.
+
+    Args:
+        err: the error the engine raised.
+
+    Returns:
+        The note: the error, its type when it has no message.
+    """
+    text = str(err).strip()
+    return text.splitlines()[0] if text else type(err).__name__
+
+
+def _without_failures(
+    cells: Sequence[_Cell],
+    failures: Mapping[tuple[str, Engine], str],
+    rows: dict[tuple[str, Engine], BenchmarkRow],
+) -> list[_Cell]:
+    """Note the cells which failed and get the others, the ones measured on.
+
+    A cell which failed in a phase keeps what the phases before it measured,
+    e.g. its load and its simulation when its scan fails, and is measured no
+    further: the engine raised, and a later phase would raise again.
+
+    Args:
+        cells: the cells of one model.
+        failures: the failures of its phases so far, by the key of a cell.
+        rows: the rows of the measurement, in which a failed cell is noted.
+
+    Returns:
+        The cells which did not fail.
+    """
+    for key, note in failures.items():
+        if key in rows and not rows[key].failed:
+            rows[key] = replace(rows[key], note=note, failed=True)
+    return [cell for cell in cells if cell.key not in failures]
 
 
 def _timed(function: Callable[[], object]) -> float:
@@ -3324,7 +3507,10 @@ def _legend(result: BenchmarkResult) -> list[str]:
         "a relative difference is undefined, the largest absolute difference. "
         "sbmlsim-core is the reference, COPASI is not bitwise reproducible "
         "across loads of a model. An empty `max abs. diff.` is a model without "
-        "a column which is zero in the core.",
+        "a column which is zero in the core. `diff. / bound` is the largest "
+        "difference of a column over 2.7e-7 of its largest magnitude plus the "
+        "absolute tolerance 1e-12, the criterion of the agreement: an engine "
+        "agrees with the core where it is at most 1.",
         "- Another empty cell is a measurement which was not made. The "
         "dashboard sums these phases into its own, see "
         "[What the phases measure](#what-the-phases-measure).",
@@ -3332,7 +3518,7 @@ def _legend(result: BenchmarkResult) -> list[str]:
     if any(row.note for row in result.rows.values()):
         lines.append(
             "- A `note` is why a row is missing measurements, e.g. a model "
-            "the engine refuses."
+            "the engine refuses or a simulation the engine failed."
         )
     for engine, reason in result.skipped.items():
         lines.append(
