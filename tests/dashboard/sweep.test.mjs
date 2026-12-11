@@ -13,6 +13,7 @@ import {
   sweepDatasets,
   sweepSeries,
   sweepSpec,
+  sweepTicks,
 } from "../../docs/dashboard/sweep.js";
 
 const row = (model, engine, path, simulate, extra = {}) => ({
@@ -120,4 +121,36 @@ test("the relative figure draws the line of the baseline and no line below it", 
 
 test("a sweep of no model at all is no figure", () => {
   assert.equal(sweepSpec({}, { mode: "absolute" }, 1200, "light"), null);
+});
+
+const ELEVEN = [8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192];
+
+test("a wide plot labels every count of the sweep", () => {
+  assert.deepEqual(sweepTicks(ELEVEN, 900), { ticks: ELEVEN, tick_labels: ELEVEN.map(String) });
+});
+
+test("a narrow plot labels every other count, so no two labels overlap", () => {
+  // five plots beside each other on a page of 1650 pixels: 25 pixels between two counts, less
+  // than a label of four digits needs
+  const { ticks, tick_labels } = sweepTicks(ELEVEN, 330);
+  assert.deepEqual(ticks, [8, 32, 128, 512, 2048, 8192]);
+  assert.deepEqual(tick_labels, ["8", "32", "128", "512", "2048", "8192"]);
+});
+
+test("the last count is always labelled, the end of the sweep", () => {
+  const counts = ELEVEN.slice(0, 10);
+  const { ticks } = sweepTicks(counts, 300);
+  assert.deepEqual(ticks, [16, 64, 256, 1024, 4096]);
+});
+
+test("the plots of a figure of five models on a wide page label every other count", () => {
+  const byCount = new Map(
+    ELEVEN.map((count) => [
+      count,
+      ["a", "b", "c", "d", "e"].map((model) => row(model, "core", "python", count * 1e-6)),
+    ]),
+  );
+  const spec = sweepSpec(sweepSeries(byCount), { mode: "absolute" }, 1650, "light");
+  assert.equal(spec.grid.columns, 5);
+  for (const plot of spec.plots) assert.deepEqual(plot.x.ticks, [8, 32, 128, 512, 2048, 8192]);
 });
