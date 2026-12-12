@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-10T20:35:41+00:00",
+ "created": "2026-12-12T02:44:00+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
@@ -195,7 +195,7 @@
  },
  "engine": {
   "name": "core",
-  "version": "0.78.0",
+  "version": "0.83.0",
   "integrator_backend": "native",
   "model_backend": "native-c"
  },
@@ -207,45 +207,45 @@
  },
  "timings": {
   "compile": {
-   "median": 0.11899628397077322,
+   "median": 0.11560718575492501,
    "rounds": [
-    0.11899628397077322
+    0.11560718575492501
    ],
    "calls": 1,
    "warmups": 0
   },
   "instantiate": {
-   "median": 1.2222910299897194e-05,
+   "median": 9.798677638173103e-06,
    "rounds": [
-    1.5925033949315548e-05,
-    1.2222910299897194e-05,
-    1.2252945452928543e-05,
-    1.2047472409904003e-05,
-    1.1982978321611881e-05
+    1.3004988431930542e-05,
+    1.2543518096208572e-05,
+    9.798677638173103e-06,
+    9.734183549880981e-06,
+    9.658047929406166e-06
    ],
    "calls": 20,
    "warmups": 0
   },
   "load": {
-   "median": 0.0007712796796113253,
+   "median": 0.0007964684627950191,
    "rounds": [
-    0.0007819794118404388,
-    0.0007721170550212264,
-    0.0007712796796113253,
-    0.0007691005012020469,
-    0.0007686346070840955
+    0.000829997006803751,
+    0.0007964684627950191,
+    0.000810564961284399,
+    0.0006822238210588694,
+    0.0006781055126339197
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0007293859962373972,
+   "median": 0.0006220401264727116,
    "rounds": [
-    0.0007353669498115778,
-    0.0007293859962373972,
-    0.0007300525903701782,
-    0.0007290655048564076,
-    0.0007280830759555101
+    0.00062337308190763,
+    0.0006232524756342173,
+    0.000620788661763072,
+    0.0006209688726812601,
+    0.0006220401264727116
    ],
    "calls": 20,
    "warmups": 3
@@ -275,20 +275,20 @@
      "fma"
     ]
    },
-   "affinity": "0-7,128-135",
-   "load": 1164.03
+   "affinity": "112-119,240-247",
+   "load": 186.83
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.73.0",
-   "sbmlsim-core": "0.78.0",
+   "sbmlsim": "0.74.0",
+   "sbmlsim-core": "0.83.0",
    "libroadrunner": "2.12.0",
    "python-copasi": "4.49.313",
    "amici": "1.2.0",
    "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
-   "sbmlutils": "0.22.0",
+   "sbmlutils": "0.23.0",
    "petab": "0.11.0",
    "numpy": "2.5.5",
    "scipy": "1.18.1",
@@ -302,9 +302,9 @@
    }
   },
   "native_model": {
-   "source_sha256": "42977fcdc50e0346e812894a8df4aed7e6f3e420796220ab1678b148a3942fe7",
-   "library_sha256": "5167d57af519c19dd318dd9f30d867698fc84e89cf11eb2f8555ae407d11e630",
-   "library_path": "/home/biologie/koenigmx/.cache/sbmlsim/c/aac0dd7c8bbb79a667a1a15d631be2cf330aa4fe63171fd1c817a1226d44505b.so",
+   "source_sha256": "6b734eb9d64e7111604b5de393ecd4790478bab8534c5360821ef1c906768569",
+   "library_sha256": "e72cc968e52b6ca2e3d53a12da2da69f4c504ed4de541e4d74113972218ab005",
+   "library_path": "/home/biologie/koenigmx/.cache/sbmlsim/c/1a49bb1d927acb5d002e89c4059adbbf4ff8aaa68429fb3c2d3ab2feaf2c9935.so",
    "compiler": "cc: cc (SUSE Linux) 15.3.0",
    "compiler_flags": [
     "-O3",
