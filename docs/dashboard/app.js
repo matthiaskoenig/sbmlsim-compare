@@ -2010,6 +2010,11 @@ fetch(new URL("./vendor/sbmlsim-core/VERSION.json", import.meta.url))
   .then((r) => r.json())
   .then((v) => {
     $("#renderer-version").textContent = v.version;
+    // the release of the renderer in the line of the lab, linked to its notes
+    const release = $("#core-release a");
+    release.textContent = v.version;
+    release.href = `https://github.com/matthiaskoenig/sbmlsim-core/releases/tag/v${encodeURIComponent(v.version)}`;
+    $("#core-release").hidden = false;
   })
   .catch(() => {});
 
