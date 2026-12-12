@@ -227,3 +227,29 @@ def test_a_compatible_version_of_core_replaces_the_one_of_the_harness() -> None:
         "0.0.3",
         "1",
     ]
+
+
+def test_seed_names_the_version_of_a_package_kept_beside_an_incompatible_one() -> None:
+    # core refers to its one getrandom by the name alone and so does the
+    # harness to its own, an incompatible version: in the merged lock a
+    # reference by the name alone would take either of them
+    seed = runpy.run_path(str(ROOT / "native/rust/pin.py"))["seed"]
+
+    def lock(*items: tuple[str, str, str]) -> str:
+        registry = 'source = "registry+example"\nchecksum = "fixture"'
+        return "\n".join(
+            f'[[package]]\nname = "{name}"\nversion = "{version}"\n{registry}\n'
+            + (f'dependencies = [\n "{dependency}",\n]\n' if dependency else "")
+            for name, version, dependency in items
+        )
+
+    core = lock(("tempfile", "3.27.0", "getrandom"), ("getrandom", "0.4.4", ""))
+    harness = lock(("jsonschema", "0.63.2", "getrandom"), ("getrandom", "0.3.4", ""))
+    merged = tomllib.loads(seed(core, harness))["package"]
+    dependencies = {p["name"]: p.get("dependencies") for p in merged}
+    assert dependencies["tempfile"] == ["getrandom 0.4.4"]
+    assert dependencies["jsonschema"] == ["getrandom 0.3.4"]
+    assert sorted(p["version"] for p in merged if p["name"] == "getrandom") == [
+        "0.3.4",
+        "0.4.4",
+    ]

@@ -65,6 +65,26 @@ def compatible(version: str) -> str:
     return version
 
 
+def qualify(lock: str, names: set[str]) -> str:
+    """Name the version in every reference by the name alone to one of `names`.
+
+    A lock refers to a package it has in one version by its name alone.
+    """
+    versions: dict[str, set[str]] = {}
+    for name, version in packages(lock):
+        versions.setdefault(name, set()).add(version)
+    for name in sorted(names):
+        if len(versions.get(name, ())) == 1:
+            (version,) = versions[name]
+            lock = re.sub(
+                rf'^ "{re.escape(name)}",$',
+                f' "{name} {version}",',
+                lock,
+                flags=re.MULTILINE,
+            )
+    return lock
+
+
 def seed(core: str, current: str) -> str:
     """Take core's lock and the versions of the harness alone.
 
@@ -77,17 +97,26 @@ def seed(core: str, current: str) -> str:
     """
     supplied = set(packages(core))
     ranges = {(name, compatible(version)) for name, version in supplied}
+    kept = {
+        key
+        for key, item in packages(current).items()
+        if key not in supplied
+        and (key[0], compatible(key[1])) not in ranges
+        and item.get("source", "").startswith("registry+")
+    }
+    # A version the harness keeps beside an incompatible one of core's
+    # (getrandom 0.3.4 of jsonschema beside 0.4.4 of core) makes a reference
+    # by the name alone, which each lock writes for its one version, ambiguous:
+    # Cargo resolved core's tempfile to the harness's getrandom. Both locks
+    # name the version of such a package in their references.
+    shared = {name for name, _ in kept} & {name for name, _ in supplied}
+    current = qualify(current, shared)
     extra = []
     for block in current.split("[[package]]")[1:]:
         item = tomllib.loads(block)
-        key = (item["name"], item["version"])
-        if (
-            key not in supplied
-            and (item["name"], compatible(item["version"])) not in ranges
-            and item.get("source", "").startswith("registry+")
-        ):
+        if (item["name"], item["version"]) in kept:
             extra.append("[[package]]\n" + block.strip() + "\n")
-    return "\n".join([core, *extra])
+    return "\n".join([qualify(core, shared), *extra])
 
 
 def verify(
