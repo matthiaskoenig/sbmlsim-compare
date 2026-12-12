@@ -56,36 +56,24 @@ def dependency_tree(directory: Path) -> list[tuple[int, str, str]]:
     return entries
 
 
-def compatible(version: str) -> str:
-    """Get the range of versions Cargo holds compatible with one: one of them per lock."""
-    parts = version.split("+", 1)[0].split("-", 1)[0].split(".")
-    for index, part in enumerate(parts):
-        if part != "0":
-            return ".".join(parts[: index + 1])
-    return version
-
-
 def seed(core: str, current: str) -> str:
-    """Take core's lock and the versions of the harness alone.
+    """Take core's lock and the packages of the harness alone.
 
-    A version of the harness's lock which core's lock has, or a compatible
-    version of which core's lock has, gives way to core's: Cargo locks one
-    version of a compatible range, so a harness-only dependency of core's
-    crate (hashbrown 0.17.1 of jsonschema beside 0.17.2 of core) would make
-    the lock unresolvable. The packages of an earlier graph of the engine
-    which no crate uses any more are pruned by Cargo when it resolves.
+    A package of the harness's lock which core's lock has, in any version,
+    gives way to core's, and Cargo resolves the harness's use of it again:
+    a version of the harness beside core's is one Cargo may prefer for a
+    crate of core whose range takes both (tempfile 3.27 of core takes
+    getrandom 0.3 and 0.4: core locks 0.4.4, the harness locked 0.3.4), or
+    one of the same compatible range, which Cargo cannot lock beside core's
+    (hashbrown 0.17.1 of the harness, 0.17.2 of core). The packages of an
+    earlier graph of the engine which no crate uses any more are pruned by
+    Cargo when it resolves.
     """
-    supplied = set(packages(core))
-    ranges = {(name, compatible(version)) for name, version in supplied}
+    names = {name for name, _ in packages(core)}
     extra = []
     for block in current.split("[[package]]")[1:]:
         item = tomllib.loads(block)
-        key = (item["name"], item["version"])
-        if (
-            key not in supplied
-            and (item["name"], compatible(item["version"])) not in ranges
-            and item.get("source", "").startswith("registry+")
-        ):
+        if item["name"] not in names and item.get("source", "").startswith("registry+"):
             extra.append("[[package]]\n" + block.strip() + "\n")
     return "\n".join([core, *extra])
 

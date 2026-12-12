@@ -190,10 +190,11 @@ def test_graph_check_refuses_an_edge_of_another_version_even_when_both_are_locke
         verify(release, candidate, tree, source)
 
 
-def test_a_compatible_version_of_core_replaces_the_one_of_the_harness() -> None:
+def test_core_s_version_of_a_package_replaces_every_one_of_the_harness() -> None:
     # sbmlsim-core 0.82.0 locks hashbrown 0.17.2, the harness locked 0.17.1
-    # for jsonschema: Cargo locks one version of a compatible range, so the
-    # lock of both failed to resolve and the develop channel of hu-hpc with it
+    # for jsonschema, which Cargo cannot lock beside it; core locks getrandom
+    # 0.4.4, the harness locked 0.3.4, which Cargo preferred for tempfile of
+    # core (getrandom 0.3 or 0.4). Both stopped the develop channel of hu-hpc
     pin = runpy.run_path(str(ROOT / "native/rust/pin.py"))
     registry = 'source = "registry+example"\nchecksum = "fixture"'
 
@@ -203,11 +204,12 @@ def test_a_compatible_version_of_core_replaces_the_one_of_the_harness() -> None:
             for n, v in packages
         )
 
-    core = lock(("hashbrown", "0.17.2"), ("indexmap", "2.14.2"))
+    core = lock(("hashbrown", "0.17.2"), ("getrandom", "0.4.4"), ("tempfile", "3.27.0"))
     harness = lock(
         ("hashbrown", "0.17.1"),
         ("hashbrown", "0.15.5"),
-        ("indexmap", "2.14.0"),
+        ("getrandom", "0.3.4"),
+        ("tempfile", "3.27.0"),
         ("referencing", "0.63.2"),
     )
     kept = {
@@ -216,14 +218,7 @@ def test_a_compatible_version_of_core_replaces_the_one_of_the_harness() -> None:
     }
     assert kept == {
         ("hashbrown", "0.17.2"),
-        ("indexmap", "2.14.2"),
-        ("hashbrown", "0.15.5"),
+        ("getrandom", "0.4.4"),
+        ("tempfile", "3.27.0"),
         ("referencing", "0.63.2"),
     }
-    compatible = pin["compatible"]
-    assert [compatible(v) for v in ("2.14.2", "0.17.1", "0.0.3", "1.0.0-rc.1")] == [
-        "2",
-        "0.17",
-        "0.0.3",
-        "1",
-    ]
