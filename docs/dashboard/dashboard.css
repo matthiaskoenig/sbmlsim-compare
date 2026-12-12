@@ -1512,6 +1512,33 @@ input:disabled,
   margin: 0;
 }
 
+/* the line of the lab, as on every web app of the lab: the libraries the page is built with, its
+   code and the lab which develops it */
+.foot-lab {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.foot-lab a {
+  color: inherit;
+  text-decoration-color: var(--line-strong);
+}
+
+.foot-lab a:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+
+.foot-lab .nowrap {
+  white-space: nowrap;
+}
+
 /* tablets */
 
 @media (max-width: 1080px) {
