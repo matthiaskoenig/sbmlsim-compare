@@ -188,3 +188,68 @@ def test_graph_check_refuses_an_edge_of_another_version_even_when_both_are_locke
     tree = [(0, "sbmlsim-engine", "1.0.0"), (1, "shared", "2.0.0")]
     with pytest.raises(ValueError, match="differs from core's lock"):
         verify(release, candidate, tree, source)
+
+
+def test_a_compatible_version_of_core_replaces_the_one_of_the_harness() -> None:
+    # sbmlsim-core 0.82.0 locks hashbrown 0.17.2, the harness locked 0.17.1
+    # for jsonschema: Cargo locks one version of a compatible range, so the
+    # lock of both failed to resolve and the develop channel of hu-hpc with it
+    pin = runpy.run_path(str(ROOT / "native/rust/pin.py"))
+    registry = 'source = "registry+example"\nchecksum = "fixture"'
+
+    def lock(*packages: tuple[str, str]) -> str:
+        return "\n".join(
+            f'[[package]]\nname = "{n}"\nversion = "{v}"\n{registry}\n'
+            for n, v in packages
+        )
+
+    core = lock(("hashbrown", "0.17.2"), ("indexmap", "2.14.2"))
+    harness = lock(
+        ("hashbrown", "0.17.1"),
+        ("hashbrown", "0.15.5"),
+        ("indexmap", "2.14.0"),
+        ("referencing", "0.63.2"),
+    )
+    kept = {
+        (p["name"], p["version"])
+        for p in tomllib.loads(pin["seed"](core, harness))["package"]
+    }
+    assert kept == {
+        ("hashbrown", "0.17.2"),
+        ("indexmap", "2.14.2"),
+        ("hashbrown", "0.15.5"),
+        ("referencing", "0.63.2"),
+    }
+    compatible = pin["compatible"]
+    assert [compatible(v) for v in ("2.14.2", "0.17.1", "0.0.3", "1.0.0-rc.1")] == [
+        "2",
+        "0.17",
+        "0.0.3",
+        "1",
+    ]
+
+
+def test_seed_names_the_version_of_a_package_kept_beside_an_incompatible_one() -> None:
+    # core refers to its one getrandom by the name alone and so does the
+    # harness to its own, an incompatible version: in the merged lock a
+    # reference by the name alone would take either of them
+    seed = runpy.run_path(str(ROOT / "native/rust/pin.py"))["seed"]
+
+    def lock(*items: tuple[str, str, str]) -> str:
+        registry = 'source = "registry+example"\nchecksum = "fixture"'
+        return "\n".join(
+            f'[[package]]\nname = "{name}"\nversion = "{version}"\n{registry}\n'
+            + (f'dependencies = [\n "{dependency}",\n]\n' if dependency else "")
+            for name, version, dependency in items
+        )
+
+    core = lock(("tempfile", "3.27.0", "getrandom"), ("getrandom", "0.4.4", ""))
+    harness = lock(("jsonschema", "0.63.2", "getrandom"), ("getrandom", "0.3.4", ""))
+    merged = tomllib.loads(seed(core, harness))["package"]
+    dependencies = {p["name"]: p.get("dependencies") for p in merged}
+    assert dependencies["tempfile"] == ["getrandom 0.4.4"]
+    assert dependencies["jsonschema"] == ["getrandom 0.3.4"]
+    assert sorted(p["version"] for p in merged if p["name"] == "getrandom") == [
+        "0.3.4",
+        "0.4.4",
+    ]

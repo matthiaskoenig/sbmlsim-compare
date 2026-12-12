@@ -56,17 +56,67 @@ def dependency_tree(directory: Path) -> list[tuple[int, str, str]]:
     return entries
 
 
-def seed(core: str, current: str, tree: list[tuple[int, str, str]]) -> str:
-    """Replace the engine graph while retaining versions unique to the harness."""
-    supplied = set(packages(core)) | {(name, version) for _, name, version in tree}
+def compatible(version: str) -> str:
+    """Get the range of versions Cargo holds compatible with one: one of them per lock."""
+    parts = version.split("+", 1)[0].split("-", 1)[0].split(".")
+    for index, part in enumerate(parts):
+        if part != "0":
+            return ".".join(parts[: index + 1])
+    return version
+
+
+def qualify(lock: str, names: set[str]) -> str:
+    """Name the version in every reference by the name alone to one of `names`.
+
+    A lock refers to a package it has in one version by its name alone.
+    """
+    versions: dict[str, set[str]] = {}
+    for name, version in packages(lock):
+        versions.setdefault(name, set()).add(version)
+    for name in sorted(names):
+        if len(versions.get(name, ())) == 1:
+            (version,) = versions[name]
+            lock = re.sub(
+                rf'^ "{re.escape(name)}",$',
+                f' "{name} {version}",',
+                lock,
+                flags=re.MULTILINE,
+            )
+    return lock
+
+
+def seed(core: str, current: str) -> str:
+    """Take core's lock and the versions of the harness alone.
+
+    A version of the harness's lock which core's lock has, or a compatible
+    version of which core's lock has, gives way to core's: Cargo locks one
+    version of a compatible range, so a harness-only dependency of core's
+    crate (hashbrown 0.17.1 of jsonschema beside 0.17.2 of core) would make
+    the lock unresolvable. The packages of an earlier graph of the engine
+    which no crate uses any more are pruned by Cargo when it resolves.
+    """
+    supplied = set(packages(core))
+    ranges = {(name, compatible(version)) for name, version in supplied}
+    kept = {
+        key
+        for key, item in packages(current).items()
+        if key not in supplied
+        and (key[0], compatible(key[1])) not in ranges
+        and item.get("source", "").startswith("registry+")
+    }
+    # A version the harness keeps beside an incompatible one of core's
+    # (getrandom 0.3.4 of jsonschema beside 0.4.4 of core) makes a reference
+    # by the name alone, which each lock writes for its one version, ambiguous:
+    # Cargo resolved core's tempfile to the harness's getrandom. Both locks
+    # name the version of such a package in their references.
+    shared = {name for name, _ in kept} & {name for name, _ in supplied}
+    current = qualify(current, shared)
     extra = []
     for block in current.split("[[package]]")[1:]:
         item = tomllib.loads(block)
-        if (item["name"], item["version"]) not in supplied and item.get(
-            "source", ""
-        ).startswith("registry+"):
+        if (item["name"], item["version"]) in kept:
             extra.append("[[package]]\n" + block.strip() + "\n")
-    return "\n".join([core, *extra])
+    return "\n".join([qualify(core, shared), *extra])
 
 
 def verify(
@@ -146,9 +196,10 @@ def pin(directory: Path, revision: str, *, repository: str = CORE) -> Path:
         core = output(
             Path(engine["manifest_path"]).parent, "git", "show", f"{commit}:Cargo.lock"
         )
-        current_tree = dependency_tree(stage)
+        # The lock of the earlier revision is not resolved on its own: a
+        # harness-only version can conflict with the new graph of the engine
         lock_file = stage / "Cargo.lock"
-        lock_file.write_text(seed(core, lock_file.read_text(), current_tree))
+        lock_file.write_text(seed(core, lock_file.read_text()))
         # Cargo adds the harness and prunes the unused workspace packages.
         tree = dependency_tree(stage)
         lock = (stage / "Cargo.lock").read_text()

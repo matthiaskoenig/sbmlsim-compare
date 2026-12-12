@@ -1,12 +1,12 @@
 {
-  "FIXTURE_RUN": "the run 20261210T201829Z-native-fixtures of the site hu-hpc, on the node hpc-cms01-016",
-  "PRODUCER_SHA": "0347e6ccf74fb15f0a43a954c916112ebeb8848a",
+  "FIXTURE_RUN": "the run 20261212T023228Z-native-fixtures of the site hu-hpc, on the node hpc-cms01-016",
+  "PRODUCER_SHA": "5bc80fcf039c619cb54d1a37276e20f9bd869f49",
   "input_locks": {
-    "uv.lock": "4710f05e59037fd488a362e7f930adbc6cde3aaa5c11d187a2b460d588f9180f",
-    "native/rust/Cargo.lock": "9c0ae5a0e758a46c24fe8e4e42a497b05324fb5cb0c6bbb61591b08dd191aca9"
+    "uv.lock": "645fd6367cd9ed30f28debe96e59aa4a88df4d06523c047667d4da50a78dd874",
+    "native/rust/Cargo.lock": "51d743aa93f6ca801181f48624983126125494fbd678079dd4e58c896f756cc8"
   },
   "locks": {
-    "uv.lock": "4710f05e59037fd488a362e7f930adbc6cde3aaa5c11d187a2b460d588f9180f",
-    "native/rust/Cargo.lock": "9c0ae5a0e758a46c24fe8e4e42a497b05324fb5cb0c6bbb61591b08dd191aca9"
+    "uv.lock": "645fd6367cd9ed30f28debe96e59aa4a88df4d06523c047667d4da50a78dd874",
+    "native/rust/Cargo.lock": "51d743aa93f6ca801181f48624983126125494fbd678079dd4e58c896f756cc8"
   }
 }
