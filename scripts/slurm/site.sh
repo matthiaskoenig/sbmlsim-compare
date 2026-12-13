@@ -190,6 +190,13 @@ with_attempts() {
     return "$code"
 }
 
+# The jobs of a site share the cache of uv, and a job waits for the lock of
+# an entry another job builds: the build of sbmlsim-core from git takes longer
+# than the 300 s uv waits by default, so the bootstraps of two runs submitted
+# together failed on it (20261212T094127Z-full). A job waits as long as a
+# build of the cache may take.
+export UV_LOCK_TIMEOUT=${UV_LOCK_TIMEOUT:-7200}
+
 unset _site_directory _site_default _site_name _site_profile
 unset _site_documented _site_keys _site_measurement _site_unknown
 unset _site_given _site_line _site_key
