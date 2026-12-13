@@ -6,14 +6,16 @@
 The dashboard (`docs/dashboard/`) draws every figure with the renderer of the
 figures of sbmlsim-core, the modules `plot.mjs` (the renderer of `figure/1`,
 `plot.wasm`) and `figure.mjs` (the interaction layer: legend toggles, the
-selection of a curve, the read-out) of its package of npm. They are downloaded
+selection of a curve, the read-out) of its package of npm, with the license
+of sbmlsim-core and the notices of the third-party code `plot.wasm` contains
+(`THIRD_PARTY.md`), which a copy of the module carries. They are downloaded
 from the registry of npm at the version of sbmlsim-core in `uv.lock`, the
 version whose chart builds and thins the figures of the published results,
 the tarball checked against the integrity the registry gives it (the sha512
 which npm and the provenance of the release record), and written into
 `docs/dashboard/vendor/sbmlsim-core/` with `VERSION.json`, the version, the
 integrity of the tarball and the sha256 of every vendored file, which the tests
-compare (`tests/test_dashboard.py`). A move of sbmlsim-core in the lock is
+compare (`tests/test_publish.py`). A move of sbmlsim-core in the lock is
 followed by running the script; the files are never edited by hand.
 """
 
@@ -38,6 +40,7 @@ FILES = {
     "package/figure.mjs": "figure.mjs",
     "package/runtime/plot.wasm": "plot.wasm",
     "package/LICENSE": "LICENSE",
+    "package/runtime/THIRD_PARTY.md": "THIRD_PARTY.md",
 }
 REGISTRY = "https://registry.npmjs.org/sbmlsim-core"
 TARGET = ROOT / "docs" / "dashboard" / "vendor" / "sbmlsim-core"
