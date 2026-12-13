@@ -1,11 +1,12 @@
 {
   "package": "sbmlsim-core",
-  "version": "0.86.0",
-  "integrity": "sha512-GFWUfil8mcpmlAsqenDnasQ2DOHgxb3uPmAI5P8UhQ0lbhkf7ZT9iiKWh/r2Lpdg0r/9ev4q3DB/T3/TTCQbHg==",
+  "version": "0.87.0",
+  "integrity": "sha512-47jCxKYshJ30IQwVx6zIeyatXrwlnX6nmCHkNw4btipfP8eFP1Ljun6dcETidkaOS6uaSG3hUl/z8OlHqwpcVA==",
   "files": {
     "plot.mjs": "707b0c1e5a5bc4b4270ca6ddd7eedcc0a8b5d181efd818ab74cf726805ee35b7",
     "figure.mjs": "6fbc1569815205daafabf45b4642b8e444a405851325f19bbb905fdb36790807",
-    "plot.wasm": "8c30b7243d1fe2f90ea0b642b901620fd88f5c09e87b2dba85c508e90e8c90c3",
-    "LICENSE": "9b4452ddb1d6f89f5e50e765e1d5eec8bd845a1333ffc2987e7e296f22ab978b"
+    "plot.wasm": "07113ef0011a8b216fce2ff8641507817cbe38bf638e3a932d944a5e8c03764d",
+    "LICENSE": "9b4452ddb1d6f89f5e50e765e1d5eec8bd845a1333ffc2987e7e296f22ab978b",
+    "THIRD_PARTY.md": "296a14263a34b650db07051c4ee0c2d3a25c3e086671e636521450933b409a4c"
   }
 }
