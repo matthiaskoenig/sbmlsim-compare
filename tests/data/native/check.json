@@ -12,10 +12,10 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "compile": 0.2833740096539259,
-    "instantiate": 1.5408964827656746e-05,
-    "load": 0.0011993774678558111,
-    "simulate": 0.0013245770242065191
+    "compile": 0.15464382898062468,
+    "instantiate": 7.975148037075996e-06,
+    "load": 0.0006627822294831276,
+    "simulate": 0.0005747121758759022
    },
    "core_outcome": null,
    "baseline": null,
@@ -32,8 +32,8 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "load": 0.05697477445937693,
-    "simulate": 0.003400357672944665
+    "load": 0.01974959555082023,
+    "simulate": 0.0012939900625497103
    },
    "core_outcome": null,
    "baseline": null,
@@ -62,9 +62,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 0.337520629,
-    "instantiate": 2.00625e-05,
-    "simulate": 0.0010335815000000002
+    "compile": 0.181754042,
+    "instantiate": 1.6255e-05,
+    "simulate": 0.0004973925000000001
    },
    "core_outcome": null,
    "baseline": null,
@@ -93,8 +93,8 @@
     "passed": true
    },
    "timings": {
-    "load": 0.0090876655,
-    "simulate": 0.0018720535
+    "load": 0.0041084585,
+    "simulate": 0.0008355255
    },
    "core_outcome": null,
    "baseline": null,
@@ -138,10 +138,10 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "compile": 1.5489329528063536,
-    "instantiate": 0.0001505124382674694,
-    "load": 0.004684167914092541,
-    "simulate": 0.002769314916804433
+    "compile": 0.9930045162327588,
+    "instantiate": 9.534414857625961e-05,
+    "load": 0.0015872190706431866,
+    "simulate": 0.0009168980177491903
    },
    "core_outcome": null,
    "baseline": null,
@@ -158,8 +158,8 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "load": 0.04862323449924588,
-    "simulate": 0.006717954529449344
+    "load": 0.017503897193819284,
+    "simulate": 0.0027413121424615383
    },
    "core_outcome": null,
    "baseline": null,
@@ -188,9 +188,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 1.537717655,
-    "instantiate": 0.0001603505,
-    "simulate": 0.002228326
+    "compile": 0.878266399,
+    "instantiate": 0.000107421,
+    "simulate": 0.0009968429999999999
    },
    "core_outcome": null,
    "baseline": null,
@@ -219,8 +219,8 @@
     "passed": true
    },
    "timings": {
-    "load": 0.022893267000000002,
-    "simulate": 0.0034229300000000002
+    "load": 0.010164192499999999,
+    "simulate": 0.001753276
    },
    "core_outcome": null,
    "baseline": null,
