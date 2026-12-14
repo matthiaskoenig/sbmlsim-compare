@@ -60,9 +60,9 @@ dependencies = [
 	# the integrator, 0.87.0 the sparse direct solver of the engine itself in
 	# place of KLU (`linear_solver` "sparse"), above 6 states by default, 0.88.0
 	# mathlib for every non-exact function of the native models, whose results
-	# equal those of engine.wasm bit for bit since, 0.91.0 the latest release
+	# equal those of engine.wasm bit for bit since, 0.91.1 the latest release
 	# (our libraries are always at their latest release)
-	"sbmlsim-core>=0.91.0",
+	"sbmlsim-core>=0.91.1",
 	# the SBML of the models, through sbmlsim; a floor of its own, so the lock
 	# takes the latest release of the library (our libraries are always at
 	# their latest release)
