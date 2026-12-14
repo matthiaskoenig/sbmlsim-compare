@@ -2574,7 +2574,10 @@ def main(argv: list[str] | None = None) -> int:
         "--max-load",
         type=float,
         default=32.0,
-        help="with --quiet, the largest load average of the last minute (default 32)",
+        help=(
+            "with --quiet, the largest load: the CPUs of the machine busy on "
+            "average over the window of a look (default 32)"
+        ),
     )
     parser.add_argument(
         "--quiet-timeout",

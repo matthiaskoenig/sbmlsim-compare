@@ -697,3 +697,32 @@ def test_fixture_provenance_records_a_producer_which_is_no_workflow(
         provenance["locks"]["native/rust/Cargo.lock"]
         == hashlib.sha256(b"resolved Rust").hexdigest()
     )
+
+
+def test_the_load_is_the_cpus_the_machine_keeps_busy() -> None:
+    # hpc-cms01-018 held a load average of 136 for six hours with every CPU
+    # idle (tasks which wait on the file system); the load of the quiet
+    # machine is the CPUs it keeps busy, which those tasks do not
+    before = {0: (0, 0), 1: (0, 0), 2: (0, 0), 3: (0, 0)}
+    after = {0: (100, 100), 1: (50, 100), 2: (0, 100), 3: (0, 100)}
+    assert machine.busy_cpus(before, after) == pytest.approx(1.5)
+    idle = dict.fromkeys(before, (0, 100))
+    assert machine.busy_cpus(before, idle) == 0.0
+    # a CPU which went offline between the readings is not counted
+    assert machine.busy_cpus(before, {0: (100, 100)}) == pytest.approx(1.0)
+
+
+def test_a_look_measures_the_pinned_cpus_and_the_load_over_one_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    readings = iter(
+        [
+            {0: (0, 0), 1: (0, 0), 2: (0, 0)},
+            {0: (2, 100), 1: (100, 100), 2: (100, 100)},
+        ]
+    )
+    monkeypatch.setattr(machine, "_read_stat", lambda: next(readings))
+    monkeypatch.setattr(machine.time, "sleep", lambda seconds: None)
+    look = machine.measure([0], 30.0)
+    assert look.busy == pytest.approx(0.02)
+    assert look.load == pytest.approx(2.02)

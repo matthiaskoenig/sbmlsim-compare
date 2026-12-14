@@ -4,10 +4,16 @@ The benchmarks run on a fixed machine which other work shares (`docs/benchmarks.
 the run is pinned to a set of CPUs (`taskset`), and before it measures it waits until those
 CPUs and their hardware siblings are idle and the load of the machine is low (`wait_quiet`),
 since a sibling which runs other work halves the speed of its core and a busy machine takes
-the bandwidth of the memory and the boost of the clocks. Without root no CPU can be reserved,
-so the wait is the best the run can do; the conditions it measured with (`conditions`) are
-written beside the measurements, and every measurement records the CPUs its process could run
-on and the load when it started (`environment.machine.affinity` and `load`).
+the bandwidth of the memory and the boost of the clocks. The load is the number of CPUs the
+machine keeps busy, on average over the window the busy share is measured in (`busy_cpus`):
+the load average without the tasks which wait uninterruptibly, which take no CPU, no memory
+bandwidth and no clock. The node hpc-cms01-018 of hu-hpc held a load average of 136 for six
+hours with every CPU idle, which kept the run of 2026-12-13 from measuring anything.
+
+Without root no CPU can be reserved, so the wait is the best the run can do; the conditions it
+measured with (`conditions`) are written beside the measurements, and every measurement records
+the CPUs its process could run on and the load average when it started
+(`environment.machine.affinity` and `load`).
 
 ```bash
 # wait at most six hours for CPUs 120 to 127 to be quiet, then write the conditions
@@ -129,15 +135,28 @@ def busy_share(
     return busy / total if total > 0 else 0.0
 
 
+def busy_cpus(
+    before: Mapping[int, tuple[int, int]], after: Mapping[int, tuple[int, int]]
+) -> float:
+    """Get the number of CPUs of the machine busy on average between two readings of `cpu_times`.
+
+    The load of the machine: the load average counts the tasks which wait
+    uninterruptibly as well, e.g. on a file system, which take no CPU.
+    """
+    every = sorted(set(before) & set(after))
+    return busy_share(before, after, every) * len(every)
+
+
 def _read_stat() -> dict[int, tuple[int, int]]:
     return cpu_times(Path("/proc/stat").read_text(encoding="utf-8"))
 
 
-def measure_busy(cpus: Sequence[int], window: float = WINDOW) -> float:
-    """Get the share of the time CPUs are busy over a window of seconds."""
+def measure(cpus: Sequence[int], window: float = WINDOW) -> Look:
+    """Look at the machine over a window of seconds: how busy CPUs are and its load."""
     before = _read_stat()
     time.sleep(window)
-    return busy_share(before, _read_stat(), cpus)
+    after = _read_stat()
+    return Look(busy_share(before, after, cpus), busy_cpus(before, after))
 
 
 @dataclass(frozen=True)
@@ -146,7 +165,8 @@ class Look:
 
     Attributes:
         busy: the share of the time the pinned CPUs and their siblings were busy.
-        load: the load average of the last minute.
+        load: the CPUs of the machine busy on average over the window,
+            see `busy_cpus`.
     """
 
     busy: float
@@ -173,7 +193,7 @@ def wait_quiet(
     Args:
         cpus: the pinned CPUs with their siblings.
         max_busy: the largest busy share of the CPUs.
-        max_load: the largest load average of the last minute.
+        max_load: the largest load, the CPUs of the machine busy on average.
         timeout: the seconds to wait at most.
         look: takes one look at the machine.
         pause: sleeps between two looks.
@@ -237,7 +257,7 @@ def wait(
 
     Args:
         cpus: the pinned CPUs, whose siblings are watched with them.
-        max_load: the largest load average of the last minute.
+        max_load: the largest load, the CPUs of the machine busy on average.
         timeout: the seconds to wait at most.
         max_busy: the largest busy share of the CPUs and their siblings.
         window: the seconds over which a look measures the busy share.
@@ -252,7 +272,7 @@ def wait(
         max_busy=max_busy,
         max_load=max_load,
         timeout=timeout,
-        look=lambda: Look(measure_busy(watched, window), os.getloadavg()[0]),
+        look=lambda: measure(watched, window),
     )
     return {**conditions(cpus, looks), "quiet": quiet}
 
