@@ -12,10 +12,10 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "compile": 0.15464382898062468,
-    "instantiate": 7.975148037075996e-06,
-    "load": 0.0006627822294831276,
-    "simulate": 0.0005747121758759022
+    "compile": 0.20410363795235753,
+    "instantiate": 1.6285572201013565e-05,
+    "load": 0.0008588784839957952,
+    "simulate": 0.0007475791499018669
    },
    "core_outcome": null,
    "baseline": null,
@@ -32,8 +32,8 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "load": 0.01974959555082023,
-    "simulate": 0.0012939900625497103
+    "load": 0.024818507488816977,
+    "simulate": 0.0016259499825537205
    },
    "core_outcome": null,
    "baseline": null,
@@ -62,9 +62,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 0.181754042,
-    "instantiate": 1.6255e-05,
-    "simulate": 0.0004973925000000001
+    "compile": 0.238625485,
+    "instantiate": 2.41505e-05,
+    "simulate": 0.0006460775000000001
    },
    "core_outcome": null,
    "baseline": null,
@@ -93,8 +93,8 @@
     "passed": true
    },
    "timings": {
-    "load": 0.0041084585,
-    "simulate": 0.0008355255
+    "load": 0.005231540999999999,
+    "simulate": 0.001109316
    },
    "core_outcome": null,
    "baseline": null,
@@ -138,10 +138,10 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "compile": 0.9930045162327588,
-    "instantiate": 9.534414857625961e-05,
-    "load": 0.0015872190706431866,
-    "simulate": 0.0009168980177491903
+    "compile": 1.133721909020096,
+    "instantiate": 0.00010532350279390812,
+    "load": 0.002069201087579131,
+    "simulate": 0.001189186004921794
    },
    "core_outcome": null,
    "baseline": null,
@@ -158,8 +158,8 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "load": 0.017503897193819284,
-    "simulate": 0.0027413121424615383
+    "load": 0.022535647498443723,
+    "simulate": 0.0034364869352430105
    },
    "core_outcome": null,
    "baseline": null,
@@ -188,9 +188,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 0.878266399,
-    "instantiate": 0.000107421,
-    "simulate": 0.0009968429999999999
+    "compile": 1.128681242,
+    "instantiate": 0.00011472150000000001,
+    "simulate": 0.0010507255
    },
    "core_outcome": null,
    "baseline": null,
@@ -219,8 +219,8 @@
     "passed": true
    },
    "timings": {
-    "load": 0.010164192499999999,
-    "simulate": 0.001753276
+    "load": 0.013111333999999999,
+    "simulate": 0.002182283
    },
    "core_outcome": null,
    "baseline": null,
