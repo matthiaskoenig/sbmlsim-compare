@@ -391,6 +391,19 @@ def task_directory(corpus: str, model_id: str) -> Path:
     return Path(corpus, *parts)
 
 
+def source_file(source: str) -> Path:
+    """Get the file of the model of a task by the name its measurement gives it.
+
+    A packaged model of sbmlsim, `sbmlsim/resources/models/<file>` (see
+    `benchmark.packaged_source`), is the file of the installed package; any
+    other name is the path as it is, relative to the working directory.
+    """
+    prefix = "sbmlsim/resources/models/"
+    if source.startswith(prefix):
+        return benchmark.PACKAGED_MODELS / source.removeprefix(prefix)
+    return Path(source)
+
+
 def _source(model: NativeModel) -> str:
     """Get the file of a model as a measurement names it, relative to its corpus.
 
