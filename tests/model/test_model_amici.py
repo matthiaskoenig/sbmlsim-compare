@@ -1,16 +1,14 @@
 """The model of an SBML model in AMICI."""
 
-import importlib
 import logging
 import math
 import os
 import platform
 import re
 import shutil
-import struct
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 import libsbml
@@ -42,7 +40,6 @@ from sbmlsim_compare.model.model_amici import (
     compile_flags,
     compiled_dir,
     using_cache,
-    vector_array,
 )
 from tests.simulator.models import (
     PROBE,
@@ -586,11 +583,8 @@ def _initial_conversion_factor(model: libsbml.Model) -> None:
     initial.setMath(libsbml.parseL3Formula("2 * f"))
 
 
-def _rate_of(model: libsbml.Model) -> None:
-    model.getParameter("b0").setConstant(False)
-    rule: libsbml.AssignmentRule = model.createAssignmentRule()
-    rule.setVariable("b0")
-    rule.setMath(libsbml.parseL3Formula("rateOf(A)"))
+def _rate_of(event: libsbml.Event) -> None:
+    event.getListOfEventAssignments()[0].setMath(libsbml.parseL3Formula("rateOf(A)"))
 
 
 @pytest.mark.parametrize(
@@ -598,7 +592,7 @@ def _rate_of(model: libsbml.Model) -> None:
     [
         (_algebraic, "an algebraic rule"),
         (_delay, r"the delay csymbol in the assignment rule of 'b0'"),
-        (_rate_of, r"the csymbol rateOf in the assignment rule of 'b0'"),
+        (_event(_rate_of), r"the csymbol rateOf in the event 'E', whose maths"),
         (_event(_delayed), "the delay of the event 'E'"),
         (
             _event(_equality),
@@ -1131,15 +1125,16 @@ def test_the_comparisons_of_the_maths_are_shifted() -> None:
     assert all(parameters[f"{SWITCH_PREFIX}{j}"] for j in range(4))
 
 
-#: a dose of 0, a strict trigger of a constant at its threshold: its root
-#: function is 0 at the start, which CVODES reports
-NO_DOSE = """
-model no_dose
-  X = 0
-  X' = 1
-  dose = 0
+#: a strict trigger of a state which does not move, at its threshold: its
+#: root function is 0 for the whole integration, which CVODES reports (AMICI
+#: 1.3 evaluates a trigger of a parameter exactly, without a root function)
+IDLE_ROOT = """
+model idle_root
+  X = 2
+  k = 0
+  X' = k
   n = 0
-  E: at (dose > 0), t0=false: n = n + 1
+  E: at (X > 2), t0=false: n = n + 1
 end
 """
 
@@ -1153,7 +1148,7 @@ def test_the_debug_messages_of_amici_are_logged_with_sbmlsim(
     from sbmlsim_compare.simulator import Simulator
 
     simulator = Simulator(n_workers=1, engine="amici")
-    model = simulator.load(AbstractModel(source=sbml(NO_DOSE)))
+    model = simulator.load(AbstractModel(source=sbml(IDLE_ROOT)))
     with caplog.at_level(logging.DEBUG, logger=model_amici.__name__):
         res = simulator.run(model, Simulation(start=0, end=2, times=[0, 1, 2]))
     assert res.ds["n"].values.tolist() == [0, 0, 0]
@@ -1184,93 +1179,22 @@ def test_only_the_debug_messages_of_cvodes_of_an_integration_are_moved() -> None
         model_amici._INTEGRATING.reset(token)
 
 
-def _double_vector(values: list[float]) -> object:
-    """Get a `DoubleVector` of AMICI of values."""
-    DoubleVector = importlib.import_module("amici.sim.sundials").DoubleVector
-
-    return DoubleVector(values)
-
-
 def _bitwise(a: np.ndarray, b: np.ndarray) -> bool:
     """Whether two arrays of doubles are equal bit for bit."""
     return a.shape == b.shape and np.array_equal(a.view(np.int64), b.view(np.int64))
 
 
-#: values whose bits a conversion could change: a NaN with a payload, the
-#: negative zero, the infinities and the smallest subnormal number
-SPECIAL_VALUES = [
-    struct.unpack("<d", struct.pack("<Q", 0x7FF8_0000_0000_1234))[0],
-    -0.0,
-    math.inf,
-    -math.inf,
-    5e-324,
-    1 / 3,
-]
+def test_the_results_of_amici_are_the_values_of_their_data() -> None:
+    """The states, expressions and rates of a `ReturnDataView` are its data bit for bit.
 
-
-@pytest.mark.parametrize("size", [0, 1, 2, 8, 9, 10, 1000])
-def test_a_vector_of_amici_is_copied_from_its_data_bitwise(size: int) -> None:
-    """`vector_array` copies the data of a vector, the values of `np.array` of it bit for bit."""
-    values = (SPECIAL_VALUES * (size // len(SPECIAL_VALUES) + 1))[:size]
-    vector = _double_vector(values)
-    if size:
-        # the copy of the data, not the fallback element by element
-        assert model_amici._vector_data(vector) is not None
-    array = vector_array(vector)
-    assert _bitwise(array, np.array(vector, dtype=float))
-    assert _bitwise(array, np.array(values, dtype=float))
-    assert array.dtype == np.float64
-    assert array.flags.owndata
-    assert array.flags.writeable
-    if size:
-        array[0] = 42.0
-        assert _bitwise(vector_array(vector), np.array(values, dtype=float))
-
-
-def test_a_vector_whose_data_does_not_agree_is_copied_element_by_element(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A vector which fails a check is `np.array` of it, logged once per process."""
-    DoubleVector = importlib.import_module("amici.sim.sundials").DoubleVector
-
-    class Elements(DoubleVector):
-        """Elements other than its data."""
-
-        def __iter__(self) -> Iterator[float]:
-            return (value + 1.0 for value in DoubleVector.__iter__(self))
-
-    class Shorter(DoubleVector):
-        """A length other than the one of its data."""
-
-        def __len__(self) -> int:
-            return DoubleVector.__len__(self) - 1
-
-    monkeypatch.setattr(model_amici, "_VECTOR_FALLBACK", model_amici.threading.Event())
-    values = [float(k) for k in range(20)]
-    with caplog.at_level(logging.DEBUG, logger=model_amici.__name__):
-        for kind in (Elements, Shorter):
-            vector = kind(values)
-            assert model_amici._vector_data(vector) is None
-            assert _bitwise(vector_array(vector), np.array(vector, dtype=float))
-    assert _bitwise(vector_array(Elements(values)), np.array(values) + 1.0)
-    fallbacks = [r for r in caplog.records if "element by element" in r.getMessage()]
-    assert len(fallbacks) == 1
-
-
-def test_a_sequence_which_is_no_vector_of_amici_is_an_array() -> None:
-    """A tuple, which AMICI returns for a vector it returns by value, is `np.array` of it."""
-    values = tuple(SPECIAL_VALUES)
-    assert _bitwise(vector_array(values), np.array(values, dtype=float))
-    assert vector_array(()).shape == (0,)
-
-
-def test_the_results_of_amici_are_copied_from_their_data() -> None:
-    """The states, expressions and rates of a `ReturnData` are copied from their data, as AMICI converts them."""
+    sbmlsim reads them from the view (`rdata.x`), which AMICI 1.3 converts at
+    once; the vectors of the `ReturnData` element by element are the reference.
+    """
     model = AmiciSBMLModel(source=sbml(EVENTS))
     model.prepare([0.0, 0.5, 1.0, 1.5, 2.0])
     rdata = model_amici.run_simulation()(model.amici_model, model.solver)
     assert rdata.status == 0
     for field in ("x", "w", "xdot"):
-        vector = getattr(rdata.ptr, field)
-        assert model_amici._vector_data(vector) is not None
-        assert _bitwise(vector_array(vector), np.asarray(rdata[field]).ravel())
+        elements = np.array(list(getattr(rdata.ptr, field)), dtype=float)
+        assert elements.size
+        assert _bitwise(np.array(rdata[field], dtype=float).ravel(), elements)

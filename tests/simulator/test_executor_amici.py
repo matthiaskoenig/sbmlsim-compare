@@ -101,6 +101,35 @@ model strict_state
 end
 """
 
+#: the rate of a species in a compartment which grows, of a compartment and of
+#: a state in an assignment rule, an initial assignment and a kinetic law,
+#: which AMICI 1.3 compiles (AMICI-dev/AMICI#3504)
+RATE_OF = """
+model rate_of
+  compartment V = 2
+  V' = 0.1
+  species S in V = 3
+  species P in V = 0
+  J: S -> ; 0.4 * S
+  K: -> P; -rateOf(S) / 2
+  r := rateOf(S)
+  rv := rateOf(V)
+  r0 = 0
+end
+"""
+
+#: the negation of a comparison in a trigger, which AMICI 1.3 imports
+#: (AMICI-dev/AMICI#3516)
+NEGATED = """
+model negated
+  X = 0
+  X' = 1
+  n = 0
+  E: at !(X <= 3), t0=true: n = n + 1
+  F: at !(X <= 1 || n > 0), t0=true: n = n + 10
+end
+"""
+
 #: a parameter whose initial assignment reads a parameter an event sets, which
 #: keeps its initial value (AMICI-dev/AMICI#3506)
 INITIAL_OF_AN_EVENT_TARGET = """
@@ -737,14 +766,46 @@ def test_a_simulation_does_not_depend_on_the_one_before() -> None:
     np.testing.assert_array_equal(again.values, fresh.values)
 
 
+@pytest.mark.parametrize("times", [[0, 1, 2, 3, 4, 5], None])
+def test_a_trigger_with_a_negated_comparison_fires_as_in_roadrunner(
+    times: list[float] | None,
+) -> None:
+    """`!(X <= 3)` fires when `X` rises above 3, `!(X <= 1 || n > 0)` above 1."""
+    amici, roadrunner = both(
+        sbml(NEGATED), Simulation(end=5, times=times), ["time", "X", "n"]
+    )
+    assert amici["n"][-1] == roadrunner["n"][-1] == 11.0
+    assert_agree(amici, roadrunner, times, events=[1.0, 3.0])
+
+
+@pytest.mark.parametrize("times", [[0, 0.5, 1, 1.5, 2, 3], None])
+def test_the_rate_of_a_state_is_the_one_of_roadrunner(
+    times: list[float] | None,
+) -> None:
+    """`rateOf` of a species and of a compartment outside the events, as roadrunner has it."""
+    document = libsbml.readSBMLFromString(sbml(RATE_OF))
+    initial = document.getModel().createInitialAssignment()
+    initial.setSymbol("r0")
+    initial.setMath(libsbml.parseL3Formula("rateOf(S)"))
+    amici, roadrunner = both(
+        libsbml.writeSBMLToString(document),
+        Simulation(end=3, times=times, changes=[Change(1.5, {"S": 5.0})]),
+        ["time", "S", "[S]", "P", "r", "rv", "r0"],
+    )
+    # d[S]/dt = -J / V - [S] dV/dt / V at the start
+    assert amici["r0"].tolist() == [-0.75] * amici.time.size
+    assert_agree(amici, roadrunner, times, changes=[1.5])
+
+
 @pytest.mark.parametrize("times", [[0, 1, 3, 4], None])
 def test_an_initial_assignment_of_an_event_target_keeps_its_value(
     times: list[float] | None,
 ) -> None:
     """A parameter whose initial assignment reads a parameter an event sets keeps its value.
 
-    AMICI makes such a parameter follow its initial assignment after the
-    event (AMICI-dev/AMICI#3506); sbmlsim makes it a state of AMICI.
+    AMICI 1.2 made such a parameter follow its initial assignment after the
+    event (AMICI-dev/AMICI#3506); sbmlsim makes it a state of AMICI, as every
+    entity a change sets.
     """
     amici, roadrunner = both(
         sbml(INITIAL_OF_AN_EVENT_TARGET),
@@ -1164,8 +1225,8 @@ def test_two_events_closer_than_the_resolution_fire_one_after_the_other(
 
     Both events assign `n`; fired one after the other `n` is 11, fired as
     simultaneous events with the values at the trigger it would be 10. AMICI
-    1.2 computes the trigger time of `F` as 1, the executor fires it after
-    `E` with the state after it.
+    1.3 computes the trigger time of `F` as 1 (AMICI-dev/AMICI#3514), the
+    executor fires it after `E` with the state after it.
     """
     model = "model close\n  X = 0\n  X' = 1\n  n = 0\n"
     model += "  E: at (time >= 1), t0=true: n = n + 1\n"
@@ -1246,9 +1307,9 @@ def test_many_doses_at_strict_triggers_of_the_time(times: list[float] | None) ->
     """Twenty doses at `time > 1, 3, ..., 39`, every one a root at the end of a chunk.
 
     The grid of the steps has a time within the rounding of a dose (21 at
-    the time 20.999999999999996), for which AMICI gives a row of NaN as the
-    last output time of an integration; the executor integrates the row
-    again, see `_Course._integrate`.
+    the time 20.999999999999996), for which AMICI 1.2 gave a row of NaN as
+    the last output time of an integration; the executor integrates such a
+    row again, see `_Course._integrate`.
     """
     doses = "\n  ".join(
         f"D{k}: at (time > {2 * k + 1}), t0=true: A = A + 10, n = n + 1"

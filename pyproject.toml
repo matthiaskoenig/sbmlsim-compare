@@ -111,7 +111,7 @@ copasi = [
 # C++ compiler, a BLAS library and the headers of HDF5 from the system, CMake
 # and SWIG from PyPI) and not part of `dev`; it needs ninja to compile a model
 amici = [
-	"amici>=1.2.0",
+	"amici>=1.3.0",
 	"ninja",
 ]
 # OpenCOR as an engine of the comparison: libOpenCOR, the simulation library of

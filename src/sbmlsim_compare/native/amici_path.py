@@ -135,11 +135,10 @@ def recording(calls: list[Call]) -> Generator[None]:
                 ),
             )
             rdata = run(amodel, solver)
-            data = rdata.ptr
             nt = len(noted.timepoints)
-            x = model_amici.vector_array(data.x).reshape(nt, amodel.nx_rdata)
-            w = model_amici.vector_array(data.w).reshape(nt, amodel.nw)
-            ts = model_amici.vector_array(data.ts).reshape(nt, 1)
+            x = model_amici.result_field(rdata, "x", (nt, amodel.nx_rdata))
+            w = model_amici.result_field(rdata, "w", (nt, amodel.nw))
+            ts = model_amici.result_field(rdata, "ts", (nt, 1))
             noted.status = int(rdata.status)
             noted.rows = np.hstack([ts, x, w])
             calls.append(noted)
