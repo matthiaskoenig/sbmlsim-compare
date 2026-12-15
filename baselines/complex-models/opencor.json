@@ -3,15 +3,15 @@
  "version": "67d043165c10",
  "engine": "opencor",
  "engine_versions": [
-  "2.20261202.0"
+  "2.20261205.0"
  ],
  "n_models": 14,
- "n_passed": 13,
+ "n_passed": 14,
  "outcomes": {
   "benchmark/demo": "pass",
   "benchmark/hctz": "pass",
   "benchmark/midazolam": "pass",
-  "benchmark/perfusion": "differs",
+  "benchmark/perfusion": "pass",
   "benchmark/repressilator": "pass",
   "pkdb_models/hctz/hctz_body_flat/impairment": "pass",
   "pkdb_models/icg/icg_body/plasma": "pass",

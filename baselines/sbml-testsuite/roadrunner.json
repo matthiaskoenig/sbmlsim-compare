@@ -3,7 +3,7 @@
  "version": "bbcbc80c4daec79fea301299f981746408a1742b",
  "engine": "roadrunner",
  "engine_versions": [
-  "2.12.0.dev757"
+  "2.12.0"
  ],
  "n_models": 1789,
  "n_passed": 1696,

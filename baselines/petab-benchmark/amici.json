@@ -2,8 +2,11 @@
  "corpus": "petab-benchmark",
  "version": "c44d5ede9bf979db5aa8ae4e94fc31fba9776675",
  "engine": "amici",
+ "engine_versions": [
+  "1.3.0"
+ ],
  "n_models": 34,
- "n_passed": 27,
+ "n_passed": 28,
  "outcomes": {
   "Alkan_SciSignal2018": "pass",
   "Armistead_CellDeathDis2024": "pass",
@@ -22,7 +25,7 @@
   "Fujita_SciSignal2010": "tolerance",
   "Giordano_Nature2020": "pass",
   "Isensee_JCB2018": "pass",
-  "Lang_PLOSComputBiol2024": "error",
+  "Lang_PLOSComputBiol2024": "pass",
   "Laske_PLOSComputBiol2019": "pass",
   "Liu_IFACPapersOnLine2025": "pass",
   "Lucarelli_CellSystems2018": "pass",
