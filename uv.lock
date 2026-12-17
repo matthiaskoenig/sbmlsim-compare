@@ -493,18 +493,18 @@ wheels = [
 
 [[package]]
 name = "libopencor"
-version = "2.20261205.0"
+version = "2.20261211.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1c/01/2b49ae86c2f8be927838eae212ef2cb2192311c5aef62973ffedb73555f5/libopencor-2.20261205.0-cp312-abi3-macosx_14_0_arm64.whl", hash = "sha256:81a33f98929b27ebc2ee90a1ccefec288f5c3ec9a1a7c138c704fa580256e7a4", size = 10253163, upload-time = "2026-12-05T06:47:40.327Z" },
-    { url = "https://files.pythonhosted.org/packages/7d/87/2975d39add0d08cc1ecf8864b2d54e2cef9fab4cd1b35a8e92e88f384931/libopencor-2.20261205.0-cp312-abi3-macosx_14_0_x86_64.whl", hash = "sha256:faa668e67ed7eabe5515cbe4c2ec1b9890678638afde7ca9cfbae07ea4ca6129", size = 12629122, upload-time = "2026-12-05T06:47:42.616Z" },
-    { url = "https://files.pythonhosted.org/packages/25/17/8378fc6e8a15fd80e0c600b0ee7f0b6a1986053ecfbc8ef343d43cc255b0/libopencor-2.20261205.0-cp312-abi3-manylinux_2_34_aarch64.whl", hash = "sha256:d2e7c1117bfee28541fbbd82062c50be7da7edb7950354eee6110e64b84d3a13", size = 13662500, upload-time = "2026-12-05T06:47:45.168Z" },
-    { url = "https://files.pythonhosted.org/packages/f7/d0/ffd99aca653f9295d4b31c507cad10355be3f769198efb433fa9bdb93d2c/libopencor-2.20261205.0-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:069744d9c3b8f3dd28a73a86d4bf26191269e9068f42df0f367c2efa47d86547", size = 16659830, upload-time = "2026-12-05T06:47:47.106Z" },
-    { url = "https://files.pythonhosted.org/packages/2d/21/0524108bdf0888670048e42ae4a1cfaceddcf083c0aceaffe68db7744aa6/libopencor-2.20261205.0-cp312-abi3-win_amd64.whl", hash = "sha256:45f69cea628d9e7aa711c0864e54ce6ea17eaf8c3c6770fe283b468e6552d26e", size = 12528814, upload-time = "2026-12-05T06:47:49.513Z" },
-    { url = "https://files.pythonhosted.org/packages/de/b6/89160756b8b09b118fed44659ced183fc9ff486eb52fbe75879cde7fc710/libopencor-2.20261205.0-cp312-abi3-win_arm64.whl", hash = "sha256:caec1a756534b9644ff339de3d6cfa1e4afd085d479a71a67f9805ad85b31222", size = 10511534, upload-time = "2026-12-05T06:47:51.807Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/d9/4763e072ef8e7057324bb57dbaca436a176c0f1a4e1ed1f071c5272b5968/libopencor-2.20261211.0-cp312-abi3-macosx_14_0_arm64.whl", hash = "sha256:9ccc19eb613086f2ceb4fe0e248593ba58921ca45d7a30c67a6253e486f54aaa", size = 10254566, upload-time = "2026-12-10T22:08:24.761Z" },
+    { url = "https://files.pythonhosted.org/packages/83/57/77fd611d0acc5241834d8b828aab588046bc52513af04baf0744b391937e/libopencor-2.20261211.0-cp312-abi3-macosx_14_0_x86_64.whl", hash = "sha256:5390ad54d62f3ae0a95444fb2734e4ec43b47795669bbbda162c4820864760d8", size = 12630856, upload-time = "2026-12-10T22:08:27.293Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/28/6d538939b43e783fd4679dfde5f47dbc49d65a9ae59a642d67ef9acf743e/libopencor-2.20261211.0-cp312-abi3-manylinux_2_34_aarch64.whl", hash = "sha256:4e46d9b0efb5f9fd930bff3f779728c5958ef6a5eb22399f36e6394bd6bc75a1", size = 13664719, upload-time = "2026-12-10T22:08:30.039Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/a5/9b9cbb4ec3835c7deaaf5dc6e2204b55c2d851ff5257bf0d980215f18d06/libopencor-2.20261211.0-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:ba78a87095500f645bd13ea5cf1e32f2f9340efa9e11590325e6665201e3b117", size = 16666373, upload-time = "2026-12-10T22:08:32.738Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/f5/f6b009b3c798736dfd1054313ff2aab1034c5fdf297abcd35261f3874144/libopencor-2.20261211.0-cp312-abi3-win_amd64.whl", hash = "sha256:f78c5f309cfebedea0c975acb95ada5d34f14c16ce3db9b2d0690016e46bf45a", size = 12530776, upload-time = "2026-12-10T22:08:35.374Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/b3/9a871f6da975f2d3c397b3474913cf24af42a1cf3b3b28576d2b443a19ff/libopencor-2.20261211.0-cp312-abi3-win_arm64.whl", hash = "sha256:fcf3148c208e4a6df7d085b3f87e6d54af4f58733dcadbdb13a8d9d85925f7b6", size = 10514389, upload-time = "2026-12-10T22:08:38.088Z" },
 ]
 
 [[package]]
@@ -1562,19 +1562,19 @@ wheels = [
 
 [[package]]
 name = "sbml2cellml"
-version = "0.6.2"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "libcellml" },
     { name = "python-libsbml" },
     { name = "rich" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/43/4f/41799df6f814fbd493c3ac1220e70400e5fd59ab59dc7d4abc93e6bdaf86/sbml2cellml-0.6.2.tar.gz", hash = "sha256:7d17a32bc99f93d7907a9277edcdb92902b4e0fbf4bb017e8996f44eb4a37597", size = 230078, upload-time = "2026-12-04T09:00:02.813Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3b/d6/99a07625426059febad47aa02c6b2f2ae6d8ad44f71971cc340278c14db1/sbml2cellml-0.7.0.tar.gz", hash = "sha256:d52e189d3c97c6f251120003e16736fe2d4c34db8505e1049a3e02145099c968", size = 233956, upload-time = "2026-12-17T08:13:50.167Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f5/c3/a36f239c99a9a05e3d5161b43e9ad4b789ebe0963f0f9d44eb14baf71a33/sbml2cellml-0.6.2-cp314-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:75cc946fc3e9f5841af1bd565dde22c44f9317b43d45f636ba4cce93a6720b29", size = 1417416, upload-time = "2026-12-04T08:59:56.819Z" },
-    { url = "https://files.pythonhosted.org/packages/a7/f8/a13a27bda67c21c63f2e3458b293793059f587b090be5b0e42a10a79d811/sbml2cellml-0.6.2-cp314-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:989dd7554a0364dc3c3a90d7b415ee510ddef7fe01296908b6df4119f3f63050", size = 827789, upload-time = "2026-12-04T08:59:58.576Z" },
-    { url = "https://files.pythonhosted.org/packages/b8/5c/6e7269c83fa7f38b8eea1b0fdf2400c00e6be98b597d605af92a61e47fe7/sbml2cellml-0.6.2-cp314-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:374062f90ba4ac113765a12fa0934249043a945afefe07a9e0085aa8031b11db", size = 852809, upload-time = "2026-12-04T09:00:00.078Z" },
-    { url = "https://files.pythonhosted.org/packages/94/ca/0b2961bffb90726216ee440f7a3315e71941b57c465dadb0a35e64b34c19/sbml2cellml-0.6.2-cp314-abi3-win_amd64.whl", hash = "sha256:20ed42e4eb243a0cf361aa9212359493110e26b5c3c45b04dca6f141f9023550", size = 685437, upload-time = "2026-12-04T09:00:01.466Z" },
+    { url = "https://files.pythonhosted.org/packages/59/ac/265e5e4e3a43fc8fa7dffa38324adb4f71414ef8e0a8d50cafba5406142a/sbml2cellml-0.7.0-cp312-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:743cfddd73c35fd10b7e1eb52b34d68b032c560ff0c49f99ffe730a45d83933b", size = 1636625, upload-time = "2026-12-17T08:13:43.52Z" },
+    { url = "https://files.pythonhosted.org/packages/50/a9/3dedea4ef1d6aad36e5b318a57dd24e8f2c13f21b18044f8f5be27fc7049/sbml2cellml-0.7.0-cp312-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:87bc1a7cf5d431166e9bcba28da5ec4e74f325436b189ff5d32a6e67b98805e9", size = 941279, upload-time = "2026-12-17T08:13:45.267Z" },
+    { url = "https://files.pythonhosted.org/packages/15/f8/8da2ad08196e1624141aed5c56858101dfd412392326ffd4a6e042625a97/sbml2cellml-0.7.0-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:7e7bf5707039214002f5503a3da0ccc7dfd182c90fa35bb2cff0f734251424d3", size = 972998, upload-time = "2026-12-17T08:13:46.957Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/7c/6c86fa8a4fc64ac715e7c3f820aa2bbf144afb51636180aa47f89a13e2dd/sbml2cellml-0.7.0-cp312-abi3-win_amd64.whl", hash = "sha256:0a6979e89906e2b1c7ec18867cc1bf3632f94f88f8c599b1fbe32812e779db9d", size = 795050, upload-time = "2026-12-17T08:13:48.562Z" },
 ]
 
 [[package]]
@@ -1683,8 +1683,8 @@ requires-dist = [
     { name = "amici", marker = "extra == 'amici'", specifier = ">=1.3.0" },
     { name = "antimony", marker = "extra == 'dev'", specifier = ">=3.1.3" },
     { name = "jsonschema", specifier = ">=4.25.1" },
-    { name = "libopencor", marker = "extra == 'dev'", specifier = ">=2.20261205.0" },
-    { name = "libopencor", marker = "extra == 'opencor'", specifier = ">=2.20261205.0" },
+    { name = "libopencor", marker = "extra == 'dev'", specifier = ">=2.20261211.0" },
+    { name = "libopencor", marker = "extra == 'opencor'", specifier = ">=2.20261211.0" },
     { name = "libroadrunner", specifier = ">=2.12.0" },
     { name = "mkdocstrings-python", marker = "extra == 'dev'", specifier = ">=2.0.9" },
     { name = "ninja", marker = "extra == 'amici'" },
@@ -1705,8 +1705,8 @@ requires-dist = [
     { name = "python-libsbml", specifier = ">=5.22.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.4" },
-    { name = "sbml2cellml", marker = "extra == 'dev'", specifier = ">=0.6.2" },
-    { name = "sbml2cellml", marker = "extra == 'opencor'", specifier = ">=0.6.2" },
+    { name = "sbml2cellml", marker = "extra == 'dev'", specifier = ">=0.7.0" },
+    { name = "sbml2cellml", marker = "extra == 'opencor'", specifier = ">=0.7.0" },
     { name = "sbmlsim", specifier = ">=0.81.0" },
     { name = "sbmlsim-core", specifier = ">=0.93.0" },
     { name = "sbmlutils", specifier = ">=0.24.0" },
