@@ -123,9 +123,18 @@ opencor = [
 	"libopencor>=2.20261205.0",
 	"sbml2cellml>=0.6.2",
 ]
+# the WebAssembly paths of the engine core (sbmlsim_compare.native.wasm_path):
+# Playwright, which drives headless Chromium (`playwright install chromium`
+# downloads the browser of its release), and Node, both for the npm package of
+# sbmlsim-core
+wasm = [
+	"playwright>=1.66.0",
+	"nodejs-wheel-binaries>=24.19.0",
+]
 dev = [
 	"sbmlsim-compare[copasi]",
 	"sbmlsim-compare[opencor]",
+	"sbmlsim-compare[wasm]",
 	"ruff>=0.17.4",
 	"pre-commit>=4.6.2",
 	"ty>=0.0.100",

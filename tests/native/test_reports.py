@@ -53,7 +53,8 @@ def test_the_summary_has_a_row_per_engine_and_path(
     documents: list[dict[str, Any]],
 ) -> None:
     text = report.summary(documents)
-    for path, engine in check.PATH_ENGINES.items():
+    for path in check.DEFAULT_PATHS:
+        engine = check.PATH_ENGINES[path]
         label = "sbmlsim-core" if engine == "core" else engine
         assert any(
             line.startswith(f"| {label} | ") and f" | {path} | " in line

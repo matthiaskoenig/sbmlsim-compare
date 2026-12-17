@@ -133,6 +133,60 @@ export const PHASE_TABLE = {
         "what": "the compilation and the instantiation"
       }
     },
+    "core/wasm-chromium": {
+      "compile": {
+        "sum": [
+          "compile"
+        ],
+        "what": "one compilation of the SBML by compiler.wasm of the npm package of sbmlsim-core and of its model.wasm by V8 in headless Chromium"
+      },
+      "load": {
+        "sum": [
+          "instantiate"
+        ],
+        "what": "instantiate the compiled model with its description on the engine of sbmlsim-core in WebAssembly"
+      },
+      "simulate": {
+        "sum": [
+          "simulate"
+        ],
+        "what": "the request of the simulation integrated by the engine of sbmlsim-core in WebAssembly in V8 in headless Chromium"
+      },
+      "compile_load": {
+        "sum": [
+          "compile",
+          "instantiate"
+        ],
+        "what": "the compilation and the instantiation"
+      }
+    },
+    "core/wasm-node": {
+      "compile": {
+        "sum": [
+          "compile"
+        ],
+        "what": "one compilation of the SBML by compiler.wasm of the npm package of sbmlsim-core and of its model.wasm by V8 in Node"
+      },
+      "load": {
+        "sum": [
+          "instantiate"
+        ],
+        "what": "instantiate the compiled model with its description on the engine of sbmlsim-core in WebAssembly"
+      },
+      "simulate": {
+        "sum": [
+          "simulate"
+        ],
+        "what": "the request of the simulation integrated by the engine of sbmlsim-core in WebAssembly in V8 in Node"
+      },
+      "compile_load": {
+        "sum": [
+          "compile",
+          "instantiate"
+        ],
+        "what": "the compilation and the instantiation"
+      }
+    },
     "roadrunner/*": {
       "compile": {
         "not": "separable",
@@ -380,7 +434,15 @@ export const NATIVE_REFERENCE = "core/rust";
 
 /** The execution modes offered for timing comparisons. */
 export const PATH_FILTER_LABELS = { native: "Native", python: "Python" };
-export const PATH_NAMES = { python: "Python", "python-jit": "Python, JIT", rust: "Rust", "rust-jit": "Rust, JIT", cpp: "C++" };
+export const PATH_NAMES = {
+  python: "Python",
+  "python-jit": "Python, JIT",
+  rust: "Rust",
+  "rust-jit": "Rust, JIT",
+  cpp: "C++",
+  "wasm-chromium": "WebAssembly, Chromium",
+  "wasm-node": "WebAssembly, Node",
+};
 
 /** The scales of the scatter plots: the seconds, the times relative to the reference, Python ÷ native. */
 export const SCATTER_SCALES = ["seconds", "relative", "overhead"];
@@ -909,7 +971,15 @@ export function inks(theme) {
 }
 
 /** The line of a path, so the paths of an engine are told apart without colour. */
-const PATH_LINE = { python: "solid", "python-jit": "dashdot", rust: "dashed", "rust-jit": "dashdot", cpp: "dotted" };
+const PATH_LINE = {
+  python: "solid",
+  "python-jit": "dashdot",
+  rust: "dashed",
+  "rust-jit": "dashdot",
+  cpp: "dotted",
+  "wasm-chromium": "longdash",
+  "wasm-node": "longdashdot",
+};
 
 /** The line type of an engine and path. */
 export function pathLine(path) {

@@ -203,6 +203,7 @@ impl Provenance {
         json!({
             "python": null,
             "machine": machine(),
+            "rust": rust(),
             "packages": {
                 "sbmlsim-core": self.core_version,
                 "sbmlsim-compare-native": self.version,
@@ -210,6 +211,42 @@ impl Provenance {
             "sources": sources,
         })
     }
+}
+
+/// The Rust toolchain and the profile the binary was built with (`build.rs`).
+fn rust() -> Value {
+    let or_null = |value: &str| {
+        if value.is_empty() {
+            Value::Null
+        } else {
+            Value::from(value)
+        }
+    };
+    json!({
+        "rustc": env!("SBMLSIM_COMPARE_RUSTC"),
+        "llvm": or_null(env!("SBMLSIM_COMPARE_LLVM")),
+        "host": or_null(env!("SBMLSIM_COMPARE_HOST")),
+        "profile": or_null(env!("SBMLSIM_COMPARE_PROFILE")),
+    })
+}
+
+/// The physical memory of the machine in bytes (`MemTotal` of `/proc/meminfo`), `None` without it.
+fn memory() -> Option<u64> {
+    let text = fs::read_to_string("/proc/meminfo").ok()?;
+    let line = text.lines().find(|line| line.starts_with("MemTotal:"))?;
+    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kib * 1024)
+}
+
+/// The name of the operating system (`PRETTY_NAME` of os-release), `None` without it.
+fn operating_system() -> Option<String> {
+    let text = fs::read_to_string("/etc/os-release")
+        .or_else(|_| fs::read_to_string("/usr/lib/os-release"))
+        .ok()?;
+    let value = text
+        .lines()
+        .find_map(|line| line.strip_prefix("PRETTY_NAME="))?;
+    Some(value.trim().trim_matches('"').to_string())
 }
 
 /// The machine the binary runs on.
@@ -239,6 +276,8 @@ fn machine() -> Value {
         "cpus": cpus,
         "libc": libc,
         "cpu": cpu_of_cpuinfo(&fs::read_to_string("/proc/cpuinfo").unwrap_or_default()),
+        "memory": memory(),
+        "os": operating_system(),
     })
 }
 

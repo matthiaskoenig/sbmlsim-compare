@@ -75,6 +75,7 @@ import numpy as np
 
 from sbmlsim_compare import benchmark
 from sbmlsim_compare import measurement as m
+from sbmlsim_compare import stack as stack_
 from sbmlsim_compare import timings as tp
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.corpora.timecourse import TIMECOURSE_COLUMNS, shown_columns
@@ -330,6 +331,7 @@ class _Found:
     machines: Counter[str] = field(default_factory=Counter)
     pythons: set[str] = field(default_factory=set)
     created: list[str] = field(default_factory=list)
+    stack: stack_.Collector = field(default_factory=stack_.Collector)
 
 
 def _files(inputs: Sequence[Path]) -> Iterable[Path]:
@@ -511,6 +513,7 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
         if environment.get("python"):
             found.pythons.add(str(environment["python"]))
         found.created.append(str(document["created"]))
+        found.stack.add(document)
     return found
 
 
@@ -1287,6 +1290,8 @@ def publish(
         "packages": {name: sorted(v) for name, v in sorted(found.packages.items())},
         "python": sorted(found.pythons),
         "machines": machines,
+        # the stack of the run, the rows of the table of the page of the benchmark
+        "stack": stack_.published(found.stack.stack()),
         "datasets": datasets,
         "duplicates": found.duplicates,
         "unreadable": found.unreadable,

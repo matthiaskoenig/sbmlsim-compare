@@ -9,7 +9,7 @@ export function engineName(id) {
 }
 
 export function modelBackendLabel(backend) {
-  return ({"native-c": "Native compiled model", "native-jit": "JIT-compiled model (Cranelift)", "wasmtime-jit": "Wasmtime-JIT model"})[backend] ?? "Model backend unrecorded";
+  return ({"native-c": "Native compiled model", "native-jit": "JIT-compiled model (Cranelift)", wasm: "WebAssembly model (V8)", "wasmtime-jit": "Wasmtime-JIT model"})[backend] ?? "Model backend unrecorded";
 }
 
 /** Execution backends affect timing interpretation and must stay visible. */
@@ -30,7 +30,7 @@ export const ENGINES = ["core", "roadrunner", "copasi", "amici"];
  * The rows of the paths an engine is driven through (`row_path` of `sbmlsim_compare.measurement`):
  * a path, and the JIT of sbmlsim-core on a path, the path followed by `-jit`.
  */
-export const PATHS = ["python", "python-jit", "rust", "rust-jit", "cpp"];
+export const PATHS = ["python", "python-jit", "rust", "rust-jit", "cpp", "wasm-chromium", "wasm-node"];
 
 /** What follows the path of a row of another model backend of sbmlsim-core than its native C model. */
 export const ROW_SUFFIXES = ["-jit"];
@@ -691,7 +691,15 @@ export const ENGINE_COLORS = {
 };
 
 /** The line of a path, so the paths of an engine are told apart without colour. */
-export const PATH_LINES = { python: "solid", "python-jit": "dashdot", rust: "dashed", "rust-jit": "dashdot", cpp: "dotted" };
+export const PATH_LINES = {
+  python: "solid",
+  "python-jit": "dashdot",
+  rust: "dashed",
+  "rust-jit": "dashdot",
+  cpp: "dotted",
+  "wasm-chromium": "longdash",
+  "wasm-node": "longdashdot",
+};
 
 /**
  * The width of the line of an engine in a figure of time courses: the engine core widest, each

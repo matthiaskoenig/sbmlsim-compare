@@ -3,7 +3,8 @@
 # The run): the engines at their newest releases or at the heads of their development branches,
 # the head of a branch of sbmlsim, the native paths built on the builds the Python paths run, a
 # wait until the pinned CPUs are quiet, then the engine benchmark and the native benchmark of its
-# five models, pinned to those CPUs.
+# five models, pinned to those CPUs, with the WebAssembly paths of the engine core in headless
+# Chromium and in Node on the npm release of sbmlsim-core of the bindings.
 #
 #   scripts/benchmark/run.sh OUT
 #
@@ -24,6 +25,7 @@
 #   OUT/sweep.md                 the table of the sweep over the output times
 #   OUT/conditions-sweep.json    the same before every model of the sweep
 #   OUT/conditions-native-cpp.json   the same before its native paths, after the AMICI harnesses
+#   OUT/conditions-native-wasm.json  the same before its WebAssembly paths
 #   OUT/after.json         the conditions after it
 #   OUT/uv.lock, OUT/Cargo.lock   the exact versions the run measured
 #
@@ -47,7 +49,9 @@
 #   BENCHMARK_CACHE     the builds kept between runs, each keyed by its commit and its flags: the
 #                       targets of cargo per revision of sbmlsim-core, libroadrunner per commit,
 #                       the harnesses of AMICI, the libraries and harnesses of OpenCOR; a build no
-#                       run used for 30 days is removed
+#                       run used for 30 days is removed; and the browsers of Playwright
+#                       (`ms-playwright`) and the releases of the npm package of sbmlsim-core
+#                       (`npm`) of the WebAssembly paths
 #
 # The exit code is 0 when everything was measured and the native paths agree, 75 when the machine
 # did not become quiet, and that of the first step which failed otherwise.
@@ -182,6 +186,17 @@ for kept in "$BENCHMARK_CACHE/cargo-targets" "$BENCHMARK_CACHE/roadrunner" \
     fi
 done
 
+if [ "$BENCHMARK_ENGINES" = release ]; then
+    step "Chromium of Playwright and the npm release of sbmlsim-core of the WebAssembly paths"
+    # the browser of the release of Playwright in the lock, and the package of the release of the
+    # bindings, both into the cache before a wait; a build of a commit of sbmlsim-core
+    # (`develop`) has no release of npm, its run measures no WebAssembly path
+    export PLAYWRIGHT_BROWSERS_PATH="$BENCHMARK_CACHE/ms-playwright"
+    export SBMLSIM_COMPARE_NPM_CACHE="$BENCHMARK_CACHE/npm"
+    uv run --no-sync playwright install chromium
+    uv run --no-sync python -c "from sbmlsim_compare.native import npm, wasm_path; print(npm.package_dir(wasm_path.core_release())[0])"
+fi
+
 step "the engines of the run"
 uv run --no-sync python -m sbmlsim_compare engines "$BENCHMARK_ENGINES" --out "$out/engines.json"
 
@@ -239,6 +254,23 @@ pinned uv run --no-sync python -m sbmlsim_compare native opencor "$out/tasks" --
     "${opencor_option[@]}" --build "$BENCHMARK_CACHE/opencor/build"
 pinned uv run --no-sync python -m sbmlsim_compare native copasi "$out/tasks" --out "$out/native" \
     --workspace "$copasi_workspace" --build "$BENCHMARK_CACHE/copasi/build"
+# the WebAssembly paths: the browser and Node on the pinned CPUs, their own processes and threads
+# with them (the processes of Chromium inherit the affinity of the driver); a runtime which fails
+# costs its own measurements, not the sweep and the check after it, and fails the run at its end
+paths=(python rust cpp)
+wasm_failed=0
+if [ "$BENCHMARK_ENGINES" = release ]; then
+    wait_quiet "$out/conditions-native-wasm.json"
+    for runtime in chromium node; do
+        if pinned uv run --no-sync python -m sbmlsim_compare native wasm "$out/tasks" --out "$out/native" \
+            --runtime "$runtime"; then
+            paths+=("wasm-$runtime")
+        else
+            echo "the WebAssembly path in $runtime failed" >&2
+            wasm_failed=1
+        fi
+    done
+fi
 uv run --no-sync python -m sbmlsim_compare.machine conditions --cpus "$BENCHMARK_CPUS" --out "$out/after.json"
 
 step "the sweep over the output times, the timed simulation of every model at every count"
@@ -253,5 +285,10 @@ step "the equivalence check of the native paths"
 cp uv.lock "$out/uv.lock"
 cp native/rust/Cargo.lock "$out/Cargo.lock"
 uv run --no-sync python -m sbmlsim_compare native check "$out/native" --tasks "$out/tasks" \
-    --engines core roadrunner copasi amici opencor --out "$out/native.md" --json "$out/native.json"
+    --paths "${paths[@]}" --engines core roadrunner copasi amici opencor \
+    --out "$out/native.md" --json "$out/native.json"
+if [ "$wasm_failed" -ne 0 ]; then
+    echo "a WebAssembly path failed, see above" >&2
+    exit 1
+fi
 step "done"

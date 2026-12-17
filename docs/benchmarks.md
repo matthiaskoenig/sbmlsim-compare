@@ -81,9 +81,15 @@ taskset -c 120-127 native/rust/target/release/sbmlsim-compare-native --out resul
 taskset -c 120-127 native/cpp/build/sbmlsim-compare-cpp --out results/native results/tasks
 taskset -c 120-127 uv run --no-sync python -m sbmlsim_compare native amici results/tasks --out results/native
 taskset -c 120-127 uv run --no-sync python -m sbmlsim_compare native opencor results/tasks --out results/native
-uv run --no-sync python -m sbmlsim_compare native check results/native --tasks results/tasks --engines core roadrunner amici opencor
+# the npm release of sbmlsim-core in headless Chromium and in Node, after their own wait
+uv run --no-sync python -m sbmlsim_compare.machine wait --cpus 120-127 --max-load 32 --out results/conditions-native-wasm.json
+taskset -c 120-127 uv run --no-sync python -m sbmlsim_compare native wasm results/tasks --out results/native --runtime chromium
+taskset -c 120-127 uv run --no-sync python -m sbmlsim_compare native wasm results/tasks --out results/native --runtime node
+uv run --no-sync python -m sbmlsim_compare native check results/native --tasks results/tasks --engines core roadrunner amici opencor \
+    --paths python rust cpp wasm-chromium wasm-node
 # 5. the measurements into docs/data, and the tables and figures of this page from them
-#    (`report --benchmark-page --figure` and `report --native-page --native-figure`)
+#    (`report --benchmark-page --figure`, `report --native-page --native-figure`, `report --wasm-page`
+#    and the stack)
 uv run --no-sync python scripts/benchmark/page.py results
 ```
 
@@ -102,6 +108,52 @@ The large model is `benchmarks/models/machine_perfusion_liver_flat.xml`, the liv
 The dedicated five-model runner requests at least eight warm rounds for each Python and native timing, including perfusion. Cold measurements use one call. The other corpus workflows retain their own sampling settings.
 
 What that leaves of a cell: a cell is the median of its rounds, each round the median of its timed calls, and the engines of a model take turns within a round. A median of medians is what makes a measurement on a machine which is not perfectly idle worth reading at all: a round which was slow because something else ran moves a mean and does not move a median, and an earlier version of this page reported means with their deviations, where a disturbed cell announced itself with a deviation of a quarter of its mean and had to be measured again. The ratios against sbmlsim-core are the other half of the same idea. A ratio of two medians measured in the same turns of the same run survives a machine which is uniformly busy, while the seconds do not, so the ratios are the part of this page which carries to another machine. Pinning is what makes either possible: an earlier unpinned measurement had roadrunner ahead of sbmlsim-core on the parallel scan of HCTZ, 0.506 seconds against 0.622, the opposite of every pinned run since.
+
+## The stack
+
+Every row of every table of this page names the libraries and the machine it ran with, read from the measurements of the run and never typed: the CPU with its vector extensions, the CPUs a measurement was pinned to, the memory, the operating system and the kernel, the range of the load average of the last minute over the measurements and before the run (`environment.machine`, `conditions.json`), Python with the packages of the engines, and for every engine and path the build it ran: the version, the model backend, the C compiler and its flags of the native C model of sbmlsim-core, the Rust toolchain of the Rust path (`environment.rust`), and for the WebAssembly paths the npm release of sbmlsim-core, the browser or Node with its version of V8, the features of WebAssembly of the engine and the resolution of the clock (`environment.wasm`), see [WebAssembly benchmarks](webassembly.md). The [dashboard](dashboard/?run=benchmark) shows the same rows under "Stack" of a run.
+
+<!-- the stack of this page, written by `scripts/benchmark/page.py` -->
+
+<div class="benchmark-tables" markdown>
+
+| | |
+|---|---|
+| CPU | AMD EPYC 7713 64-Core Processor |
+| vector extensions | sse4_2 avx avx2 fma |
+| hardware threads | 256 |
+| pinned to the CPUs | 0-7 |
+| idle before the run, with their siblings | 0-7,128-135 |
+| frequency governor | performance |
+| kernel | Linux 6.12.0-160000.36-default |
+| C library | glibc |
+| runner | local |
+| load average of the last minute | 1.43 to 10.1 during the measurements, 5.41 before the run |
+| Python | 3.14.10 |
+| sbmlsim (PyPI) | 0.71.1 |
+| sbmlsim-core (PyPI) | 0.75.0 |
+| libroadrunner (PyPI) | 2.12.0 |
+| python-copasi (PyPI) | 4.49.313 |
+| amici (PyPI) | 1.2.0 |
+| libopencor (PyPI) | 2.20261205.0 |
+| sbml2cellml (PyPI) | 0.6.2 |
+| python-libsbml (PyPI) | 5.22.0 |
+| numpy (PyPI) | 2.5.5 |
+| scipy (PyPI) | 1.18.1 |
+| sbmlsim-core, Python | 0.75.0; model backend native-c; C compiler cc: cc (SUSE Linux) 15.3.0, flags -O3 -march=native -ffp-contract=off -fno-fast-math -fPIC -shared |
+| sbmlsim-core, Rust | 0.75.0 (git 024c18da); model backend native-c; C compiler cc: cc (SUSE Linux) 15.3.0, flags -O3 -march=native -ffp-contract=off -fno-fast-math -fPIC -shared; sbmlsim-core commit 024c18da |
+| roadrunner, Python | 2.12.0; jit_optimization O2 |
+| roadrunner, C++ | 2.12.0 (git daa01183); jit_optimization O2 |
+| COPASI, Python | 4.49.313 |
+| COPASI, C++ | 4.49.313 |
+| AMICI, Python | 1.2.0 |
+| AMICI, C++ | 1.2.0 |
+| OpenCOR, Python | 2.20261205.0 |
+| OpenCOR, C++ | 2.20261205.0 |
+
+</div>
+
+<!-- the end of the stack of this page -->
 
 ## The figures
 
@@ -449,6 +501,20 @@ Cross-engine ratios require a passing native comparison with sbmlsim-core. OpenC
 </div>
 
 <!-- the end of the native paths -->
+
+## sbmlsim-core in the browser
+
+sbmlsim-core is also an npm package: its engine, its math library and its SBML compiler compiled to WebAssembly, the release of the same tag as the Python bindings. The native benchmark measures the same tasks on it, with the same protocol as the Rust path (the same rounds, the median of the medians of the rounds), in headless Chromium (`wasm-chromium`, a dedicated worker of a page isolated from other origins, which gives it a clock of 5 µs) and in Node (`wasm-node`), both on V8. A WebAssembly measurement enters a ratio only when it agreed with the Python path, and Chromium and Node must give the same bits, see [WebAssembly benchmarks](webassembly.md). The tables are written by `python -m sbmlsim_compare report <measurements> --wasm-page docs/benchmarks.md`.
+
+<!-- sbmlsim-core in WebAssembly, written by `report --wasm-page` -->
+
+<div class="benchmark-tables" markdown>
+
+No measurement of a WebAssembly path.
+
+</div>
+
+<!-- the end of sbmlsim-core in WebAssembly -->
 
 ## What the phases measure
 

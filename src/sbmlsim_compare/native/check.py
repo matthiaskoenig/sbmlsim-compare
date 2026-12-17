@@ -101,7 +101,17 @@ PATH_ENGINES: Final[dict[str, str]] = {
     "python": "core",
     "rust": "core",
     "cpp": "roadrunner",
+    "wasm-chromium": "core",
+    "wasm-node": "core",
 }
+
+#: the WebAssembly paths of the engine core (`native.wasm_path`)
+WASM_PATHS: Final = ("wasm-chromium", "wasm-node")
+
+#: the paths a check requires without a choice: the WebAssembly paths need a
+#: browser and an npm release of the bindings, which a run of the head of a
+#: branch of sbmlsim-core has not, so a run names them when it measured them
+DEFAULT_PATHS: Final = ("python", "rust", "cpp")
 
 #: the pairs of a native path of an engine and the Python path of the engine,
 #: by the rows of `measurement.row_path`: the JIT of the core on the Python
@@ -110,6 +120,8 @@ NATIVE_PAIRS: Final[dict[tuple[str, str], tuple[str, str]]] = {
     ("core", "rust"): ("core", "python"),
     ("core", "python-jit"): ("core", "python"),
     ("core", "rust-jit"): ("core", "python-jit"),
+    ("core", "wasm-chromium"): ("core", "python"),
+    ("core", "wasm-node"): ("core", "python"),
     ("roadrunner", "cpp"): ("roadrunner", "python"),
     ("amici", "cpp"): ("amici", "python"),
     ("opencor", "cpp"): ("opencor", "python"),
@@ -312,6 +324,26 @@ def _same_engine(reference: Mapping[str, Any], native: Mapping[str, Any]) -> boo
     if bindings.get("commit"):
         return source.get("commit") == bindings["commit"]
     return source.get("requested_revision") == f"v{version}"
+
+
+def _same_release(reference: Mapping[str, Any], wasm: Mapping[str, Any]) -> bool:
+    """Get whether a WebAssembly path ran the npm release of the Python bindings.
+
+    sbmlsim-core publishes its bindings and its npm package from one tag, so
+    the release is the same one when the version of the package is the one
+    of the bindings, which were installed from a package index and not built
+    from a commit of the repository.
+    """
+    environment = reference["environment"]
+    version = environment["packages"].get("sbmlsim-core")
+    bindings = (environment.get("sources") or {}).get("sbmlsim-core") or {}
+    package = (wasm["environment"].get("wasm") or {}).get("package") or {}
+    return (
+        version is not None
+        and not bindings.get("commit")
+        and package.get("version") == version
+        and str(wasm["engine"].get("version")) == version
+    )
 
 
 def _one_build(reference: Mapping[str, Any], document: Mapping[str, Any]) -> bool:
@@ -553,7 +585,10 @@ def _native_row(
     if options:
         row.outcome, row.message = "differs", options
         return row, False
-    native = m.base_path(path) != "rust" or _same_engine(reference, document)
+    if path in WASM_PATHS:
+        native = _same_release(reference, document)
+    else:
+        native = m.base_path(path) != "rust" or _same_engine(reference, document)
     other_build = (
         "another build of the engine than the Python bindings "
         f"({document['engine']['version']} against {reference['engine']['version']})"
@@ -588,6 +623,73 @@ def _native_row(
         row.message = f"{other_build}, compared as another engine"
     elif row.other_backend:
         row.message = "different model backends, compared by strict numerical agreement"
+    return row, True
+
+
+def _wasm_row(
+    chromium: Mapping[str, Any] | None,
+    node: Mapping[str, Any] | None,
+    corpus: str,
+    model: str,
+) -> tuple[Row | None, bool]:
+    """Check the WebAssembly path in Node against the one in Chromium bit for bit; the row and whether outputs were compared.
+
+    Both run the same `engine.wasm`, `mathlib.wasm` and `model.wasm` of one
+    release on V8, and WebAssembly computes the same bits on every host, so
+    the outputs of every simulation of the task are equal bit for bit, and
+    the modules and the compiled model are the same files. No row without
+    both measurements: a missing one is the row of its own path.
+    """
+    if chromium is None or node is None:
+        return None, False
+    against = f"core {WASM_PATHS[0]}"
+    row = Row(corpus, model, WASM_PATHS[1], "core", against, "pass")
+    if chromium["status"]["code"] != m.OK or node["status"]["code"] != m.OK:
+        row.outcome = (
+            "not_compared"
+            if chromium["status"]["code"] == node["status"]["code"]
+            else "differs"
+        )
+        row.message = node["status"].get("message") or chromium["status"].get("message")
+        return row, False
+    left, right = chromium["environment"]["wasm"], node["environment"]["wasm"]
+    for name, key in (
+        ("modules", "modules"),
+        ("model", "model"),
+        ("package", "package"),
+    ):
+        if left.get(key) != right.get(key):
+            row.outcome = "differs"
+            row.message = f"the {name} of the two WebAssembly paths differ"
+            return row, False
+    agreements: list[dict[str, Any]] = []
+    problems: list[str] = []
+    for name in sorted(chromium.get("outputs", {})):
+        expected, observed = (
+            chromium["outputs"][name],
+            node.get("outputs", {}).get(name),
+        )
+        if observed is None:
+            problems.append(f"no output of the simulation '{name}'")
+            continue
+        if list(observed["columns"]) != list(expected["columns"]):
+            problems.append(f"the selections of '{name}' differ")
+        # WebAssembly is one machine wherever it runs: bit for bit off glibc as well
+        found = native_agreement(_columns(expected), _columns(observed), bitwise=True)
+        if not found["passed"]:
+            problems.append(
+                f"the output of '{name}' differs (max rel. {found['max_rel']}, "
+                f"column {found['worst']})"
+            )
+        agreements.append(found)
+    failing = [a for a in agreements if not a["passed"]]
+    agreement = failing[0] if failing else (agreements[-1] if agreements else None)
+    problem = "; ".join(problems) or None
+    row.agreement = agreement
+    if problem:
+        row.outcome, row.message = "differs", problem
+    else:
+        row.message = "the same modules, bit for bit on every simulation"
     return row, True
 
 
@@ -969,7 +1071,7 @@ def write_baselines(result: CheckResult, directory: Path) -> list[Path]:
 
 def check(
     documents: Iterable[Mapping[str, Any]],
-    paths: Sequence[str] = tuple(PATH_ENGINES),
+    paths: Sequence[str] = DEFAULT_PATHS,
     tasks_directory: Path | None = None,
     baselines: Path = BASELINES,
     allow_other_build: bool = False,
@@ -1011,7 +1113,7 @@ def check(
 
 def check_directory(
     out: Path,
-    paths: Sequence[str] = tuple(PATH_ENGINES),
+    paths: Sequence[str] = DEFAULT_PATHS,
     tasks_directory: Path | None = None,
     baselines: Path = BASELINES,
     allow_other_build: bool = False,
@@ -1113,6 +1215,18 @@ def _check_models(
             )
             rows.append(row)
             compared += int(was_compared)
+        # the two WebAssembly paths run the same modules: bit for bit on every
+        # simulation of the task
+        if all(("core", path) in natives for path in WASM_PATHS):
+            row, was_compared = _wasm_row(
+                found.get(("core", WASM_PATHS[0])),
+                found.get(("core", WASM_PATHS[1])),
+                corpus,
+                model,
+            )
+            if row is not None:
+                rows.append(row)
+                compared += int(was_compared)
         # every native path of an engine other than the core is compared with
         # the core on the simulation of the agreement; the Rust path of the
         # core is compared with its own Python path and not with itself
@@ -1270,10 +1384,43 @@ def markdown(result: CheckResult) -> str:
     for engine, native in NATIVE_PAIRS:
         if m.base_path(native) == "python":
             continue  # the JIT against the native C model: no Python layer
+        if native in WASM_PATHS:
+            lines += ["", _wasm_ratio(result, native)]
+            continue
         overhead = _overhead(result, engine, native)
         if overhead:
             lines += ["", overhead]
     return "\n".join(lines) + "\n"
+
+
+def _wasm_ratio(result: CheckResult, path: str) -> str:
+    """Get the median ratio of the timed simulation of a WebAssembly path over the Python path of the core.
+
+    Only the models whose WebAssembly path agreed with the Python path enter it.
+    """
+    by_model: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
+    passed = set()
+    for row in result.rows:
+        if row.engine != "core" or "simulate" not in row.timings:
+            continue
+        if row.path == "python" and row.against == "-":
+            by_model[row.corpus, row.model]["python"] = row.timings["simulate"]
+        elif row.path == path and row.against == "core python":
+            by_model[row.corpus, row.model][path] = row.timings["simulate"]
+            if row.outcome == "pass":
+                passed.add((row.corpus, row.model))
+    ratios = [
+        paths[path] / paths["python"]
+        for key, paths in by_model.items()
+        if key in passed and paths.get("python") and path in paths
+    ]
+    if not ratios:
+        return ""
+    return (
+        f"The {path} path takes {statistics.median(ratios):.3g} times the time of the Python "
+        f"path of {engine_name('core')} on a timed simulation (the median over "
+        f"{len(ratios)} models which agreed)."
+    )
 
 
 def not_simulated(result: CheckResult) -> list[str]:
@@ -1281,8 +1428,12 @@ def not_simulated(result: CheckResult) -> list[str]:
     counts: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
     totals: Counter[tuple[str, str]] = Counter()
     for row in result.rows:
-        if row.against == "-" or (row.path, row.against) == ("cpp", "core python"):
-            continue
+        if (
+            row.against == "-"
+            or (row.path, row.against) == ("cpp", "core python")
+            or row.against == f"core {WASM_PATHS[0]}"
+        ):
+            continue  # a reference, or a row of a path against another engine or runtime
         totals[row.corpus, f"{row.engine} {row.path}"] += 1
         if row.outcome == "not_compared":
             reason = (row.message or "").split(":")[0]
