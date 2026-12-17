@@ -176,7 +176,7 @@ def _parser() -> argparse.ArgumentParser:
         "--allow-other-build",
         action="store_true",
         help="compare a Rust path of another build of the engine than the bindings "
-        "by the scaled criterion instead of reporting it (a pin to another revision)",
+        "by the mixed criterion instead of reporting it (a pin to another revision)",
     )
     commands.add_parser(
         "roadrunner-commit",

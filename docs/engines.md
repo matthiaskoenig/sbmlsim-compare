@@ -96,7 +96,7 @@ task.initializeRawWithOutputHandler(COPASI.CCopasiTask.OUTPUT_DURING, dm)
 task.processRaw(False)  # the rows are handler.getDuringData()
 ```
 
-**AMICI.** The SBML is imported and built into a Python extension once, cached and reused, and every simulation is a solver and a model handed to `run_simulation`.
+**AMICI.** The SBML is imported and built into a Python extension once, cached and reused, and every simulation is a solver and a model handed to `run_simulation`. The model has no parameter of a sensitivity (an empty parameter list): AMICI keeps the sensitivities of every parameter of the list at every output time whether or not it computes them, the states times the parameters per output time, 18 MB per output time of the perfusion. `maximum_num_steps` is the steps towards one output time (20000 as in the engine core unless set), which the executor turns into AMICI's limit of the steps of the whole integration, that many steps per interval between two output times; AMICI's own default of 10000 steps for the whole integration stopped the perfusion at 8192 output times.
 
 ```py
 import amici
@@ -110,11 +110,12 @@ amici.SbmlImporter(sbml, from_file=False).sbml2amici(
     generate_sensitivity_code=False,
 )
 model = amici.import_model_module(name, directory).get_model()
+model.set_parameter_list([])
 model.set_timepoints(list(times))
 solver = model.get_solver()
 solver.set_relative_tolerance(rtol)
 solver.set_absolute_tolerance(atol)
-solver.set_max_steps(steps)
+solver.set_max_steps(steps * (len(times) - 1))
 rdata = run_simulation(model, solver)
 ```
 

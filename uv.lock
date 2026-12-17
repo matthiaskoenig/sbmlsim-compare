@@ -9,7 +9,7 @@ resolution-markers = [
 
 [[package]]
 name = "amici"
-version = "1.2.0"
+version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cmake-build-extension" },
@@ -24,7 +24,7 @@ dependencies = [
     { name = "toposort" },
     { name = "xarray" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bc/43/2a2c38624c605a067d15aa6116bb9c0b89b4cffae519ea295ed66220635f/amici-1.2.0.tar.gz", hash = "sha256:43058cbfcc48df3d3b7b67b3a689e604ceceed2c1f6e6bc2374ce98b8e9a0910", size = 1407808, upload-time = "2026-10-29T12:46:21.519Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/41/e3/fe98f85f856b278b8bf1e04c14f77cbc4f6efdd86fef9831e3253153dcb3/amici-1.3.0.tar.gz", hash = "sha256:0184794321b15dd49bbbee7dc72485d5276ecc7e5125f195e2fb2ad32494daa1", size = 1485031, upload-time = "2026-12-15T08:33:30.055Z" }
 
 [[package]]
 name = "annotated-types"
@@ -1592,7 +1592,7 @@ opencor = [
 
 [package.metadata]
 requires-dist = [
-    { name = "amici", marker = "extra == 'amici'", specifier = ">=1.2.0" },
+    { name = "amici", marker = "extra == 'amici'", specifier = ">=1.3.0" },
     { name = "antimony", marker = "extra == 'dev'", specifier = ">=3.1.3" },
     { name = "jsonschema", specifier = ">=4.25.1" },
     { name = "libopencor", marker = "extra == 'dev'", specifier = ">=2.20261205.0" },

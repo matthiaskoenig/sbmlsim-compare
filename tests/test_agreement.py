@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from sbmlsim_compare import agreement
@@ -134,3 +135,27 @@ def test_a_directory_of_measurements_named_agreement_is_reported(
     monkeypatch.chdir(tmp_path)
     assert main(["report", "agreement"]) == 0
     assert "| COPASI |" in capsys.readouterr().out
+
+
+def test_a_report_of_the_mixed_criterion_reads_the_ratio_to_the_bound(
+    tmp_path: Path,
+) -> None:
+    """The measurements of the mixed criterion are reported by their ratio to the bound, whose criterion is 1."""
+    columns = {"x": np.array([1.0, 2.0]), "flux": np.array([6.0e-9, 6.2e-9])}
+    observed = {"x": np.array([1.0, 2.0]), "flux": np.array([6.0e-9 + 7e-14, 6.2e-9])}
+    against = m.scaled_agreement(columns, observed, 1e-12)
+    assert against["passed"] and against["max_rel"] > 2.7e-7
+    documents = [_document("dose_0", "core", "pass")]
+    other = _document("dose_0", "roadrunner", "pass")
+    other["agreement"]["core"] = against
+    documents.append(other)
+    data = agreement.report(documents, "pkdb_models", tmp_path / "no-baseline.json")
+    assert data["criterion"]["kind"] == m.MIXED
+    entry = data["simulations"][0]["engines"]["roadrunner"]
+    assert entry["ratio"] == against["ratio"]
+    page = agreement.markdown(data)
+    assert "plus 1e-12, the absolute tolerance of the runs" in page
+    assert f"| pass {against['ratio']:.2g} |" in page
+    assert "largest difference of a column over its bound" in page
+    agreement.figure(data).save(tmp_path / "agreement.svg")
+    assert "over its bound" in (tmp_path / "agreement.svg").read_text(encoding="utf-8")

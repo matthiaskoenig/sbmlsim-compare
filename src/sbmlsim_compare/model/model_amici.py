@@ -57,13 +57,14 @@ of its assignments, sets two states of AMICI, that it fired in the
 integration and the time of its first execution (`FIRED_PREFIX`,
 `FIRST_PREFIX`, `fired`, `first_times`), which the executor sets to 0 before
 every integration (`reset_events`), so the first root of an integration is
-known exactly and the state of the model is the one before it. AMICI
-evaluates a comparison exactly at its threshold at the start of an
-integration as written (`time <= 10` at the time 10 true, `time > 10` false:
-its Heaviside variables are initialized from the sign of the root functions,
-a root of 0 as true) and keeps the value for the whole integration, since
-CVODES does not report a root at the start and the root function does not
-change its sign afterwards. The executor therefore shifts every comparison
+known exactly and the state of the model is the one before it. AMICI 1.3
+takes a comparison exactly at its threshold at the start of an integration
+with its value right after the start where its operands move (`time <= 10`
+at the time 10 false), and with the sign of its root function where they do
+not, e.g. `X > 2` of a state `X = 2` whose rate is 0 true, and keeps that
+value for the whole integration, since CVODES does not report a root at the
+start and the root function does not change its sign afterwards. The
+executor therefore shifts every comparison
 which is exactly at its threshold at the start of an integration by a little,
 so that AMICI finds the crossing when the operands move: every strict
 comparison of a trigger, `a > b` or `a < b`, is compiled shifted by a free
@@ -93,11 +94,9 @@ priority and every trigger persistent, which AMICI imports.
 from __future__ import annotations
 
 import contextlib
-import ctypes
 import hashlib
 import importlib
 import io
-import itertools
 import logging
 import math
 import os
@@ -116,7 +115,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, Final, override
 
 import libsbml
 import numpy as np
@@ -142,7 +141,6 @@ from sbmlsim_compare.model.model_engine import (
     conversion_factors,
     rate_rule_entities,
     reads_rate_of,
-    sbml_maths,
     variable_features,
 )
 
@@ -179,14 +177,23 @@ CACHE_FORMAT = 4
 COMPILE_FLAGS = "-ffp-contract=off"
 
 #: the options of AMICI's compilation of a model: no observables (the values
-#: are the states and the expressions; AMICI 1.2 fails to build an event
-#: observable of a model whose trigger reads an assignment rule), every species
-#: a state (no conservation laws), no sensitivities
+#: are the states and the expressions), every species a state (no conservation
+#: laws, which AMICI 1.3 also applies to the constant species of a model with
+#: events), no sensitivities
 IMPORT_OPTIONS: dict[str, Any] = {
     "observation_model": [],
     "compute_conservation_laws": False,
     "generate_sensitivity_code": False,
 }
+
+#: the steps the integrator may take towards one output time unless a
+#: simulator sets it, the default of roadrunner, OpenCOR and the engine core.
+#: AMICI's own limit (`Solver.set_max_steps`, 10000 by default) counts the
+#: steps of the whole integration, which grow with its output times: the
+#: perfusion of the benchmark takes 6334 steps at 4096 output times and 10125
+#: at 8192, where AMICI gave it up and every other engine integrated it.
+#: `prepare` sets it to this many steps per interval between two output times
+MAXIMUM_NUM_STEPS: Final[int] = 20000
 
 #: the id of the event which makes the entities a change sets states of AMICI
 TARGETS_EVENT = "__sbmlsim_targets"
@@ -240,7 +247,7 @@ INTEGRATOR = "cvodes"
 #: 1.5e-7 with 1e-12 and 1.1e-7 with 1e-13, i.e. the factor 1e-3.
 AMICI_ATOL_FACTOR: float = 1e-3
 
-#: the tool with which AMICI builds a model, see `_build_tools_on_path`
+#: the tool with which AMICI builds a model, see `build_tool`
 BUILD_TOOL = "ninja"
 
 #: the compiled models of the process by the name of their module, a module
@@ -415,7 +422,18 @@ class AmiciSBMLModel(EngineModel):
         self.directory: Path = directory
         module = load_module(directory)
         self.amici_model: Any = module.get_model()
+        # no parameter is a parameter of a sensitivity: AMICI keeps a state of
+        # the sensitivities of every parameter of the list at every output
+        # time whether or not it computes them, the number of the states times
+        # the number of the parameters, 18 MB per output time of the
+        # perfusion (988 states, 2259 parameters) and 147 GB at 8192 output
+        # times, whose allocation the timed simulation would measure; the
+        # model computes no sensitivity, so the list is empty
+        self.amici_model.set_parameter_list([])
         self.solver: Any = self.amici_model.create_solver()
+        #: the steps towards one output time, see `MAXIMUM_NUM_STEPS`
+        self.maximum_num_steps: int = MAXIMUM_NUM_STEPS
+        self.solver.set_max_steps(self.maximum_num_steps)
 
         amodel = self.amici_model
         self._where: dict[str, tuple[_Store, int]] = {}
@@ -435,17 +453,19 @@ class AmiciSBMLModel(EngineModel):
         for sid_ in self._numbers:
             self._where[sid_] = (_Store.NUMBER, -1)
         reactions = [r.getId() for r in sbml_model.getListOfReactions()]
-        #: the index of the expression of the rate of every reaction, the
-        #: rates are the last expressions of AMICI in the order of the SBML
-        self._fluxes: dict[str, int] = {
-            rid: len(expression_ids) - len(reactions) + k
-            for k, rid in enumerate(reactions)
-        }
-        if any(expression_ids[k] != f"flux_{rid}" for rid, k in self._fluxes.items()):
+        #: the index of the expression of the rate of every reaction, `flux_`
+        #: and its id (the rates are not the last expressions of a model
+        #: which reads the rate of a species with `rateOf`)
+        position = {eid: k for k, eid in enumerate(expression_ids)}
+        missing = [rid for rid in reactions if f"flux_{rid}" not in position]
+        if missing:
             raise ValueError(
-                f"AMICI has no rates of the reactions of the model '{self.label}' "
-                f"in its last expressions {expression_ids[-len(reactions) :]}."
+                f"AMICI has no rates of the reactions {missing} of the model "
+                f"'{self.label}' in its expressions."
             )
+        self._fluxes: dict[str, int] = {
+            rid: position[f"flux_{rid}"] for rid in reactions
+        }
         missing = sorted(
             sid_
             for sid_ in (
@@ -471,7 +491,9 @@ class AmiciSBMLModel(EngineModel):
         }
 
         #: the free parameters as loaded, the parameters of sbmlsim 0
-        self._loaded_parameters: np.ndarray = vector_array(amodel.get_free_parameters())
+        self._loaded_parameters: np.ndarray = np.array(
+            amodel.get_free_parameters(), dtype=float
+        )
         self._time: float = 0.0
         self._x: np.ndarray = np.zeros(0)
         self._p: np.ndarray = self._loaded_parameters.copy()
@@ -500,6 +522,10 @@ class AmiciSBMLModel(EngineModel):
             [free_ids.index(pid) for pid in switch_ids(len(self.switches))],
             dtype=int,
         )
+        #: the shifts of the comparisons of the maths at a time with which an
+        #: evaluation of the current state has them as written, set by the
+        #: executor, see `_evaluate`
+        self.written_switch_shifts: Callable[[float], Sequence[float]] | None = None
         self._start(self._loaded_parameters.copy())
 
         #: the values of the model as loaded, see `loaded_value`
@@ -594,26 +620,19 @@ class AmiciSBMLModel(EngineModel):
         The free parameters, the start time (the current time) and the
         initial state (the current states) of the model of AMICI are the
         ones of the model; the integration outputs at the time points. The
-        solver is a new one with the settings of the one before: CVODES keeps
-        a root function which is exactly 0 at the start of an integration
-        and still 0 after its first small step out of the root finding of
-        its memory (`gactive` of `cvRcheck1`), which AMICI reuses for the
-        next integration without setting it back (`CVodeRootInit` with the
-        same function returns at once), so the trigger would not be found
-        again, e.g. after an integration from a change which set a state to
-        the threshold of a trigger.
+        solver is the one of the model for every integration: AMICI 1.3 sets
+        the root finding of CVODES back at the start of one, so a trigger
+        which was exactly 0 for a whole integration is found in the first
+        step of the next (AMICI-dev/AMICI#3512, which needed a new solver per
+        integration before).
 
         Args:
             timepoints: the output times, from the current time on.
         """
         amodel = self.amici_model
-        before = self.solver
-        solver = amodel.create_solver()
-        solver.set_relative_tolerance(before.get_relative_tolerance())
-        solver.set_absolute_tolerance(before.get_absolute_tolerance())
-        solver.set_max_steps(before.get_max_steps())
-        solver.set_max_step_size(before.get_max_step_size())
-        self.solver = solver
+        # AMICI counts the steps of the whole integration, the limit of the
+        # model is per output time, see `MAXIMUM_NUM_STEPS`
+        self.solver.set_max_steps(self.maximum_num_steps * max(1, len(timepoints) - 1))
         amodel.set_free_parameters(self._p.tolist())
         amodel.set_t0(self._time)
         amodel.set_initial_state(self._x.tolist())
@@ -632,7 +651,7 @@ class AmiciSBMLModel(EngineModel):
         # no custom initial state, AMICI evaluates it from the parameters
         amodel.set_initial_state([])
         self._p = parameters
-        self._x = vector_array(amodel.get_initial_state())
+        self._x = np.array(amodel.get_initial_state(), dtype=float)
         self.set_time(0.0)
 
     def _expressions(self) -> np.ndarray:
@@ -656,6 +675,34 @@ class AmiciSBMLModel(EngineModel):
     def _evaluate(self) -> None:
         """Evaluate the expressions and the rates of the states of AMICI of the current state.
 
+        AMICI evaluates them in an integration of no length from the current
+        time, where AMICI 1.3 takes a comparison exactly at its threshold
+        with the value it has right after the start, the direction in which
+        its operands move (`time <= tend` false at `tend`). The value of the
+        SBML is the comparison as written, so they are evaluated again with
+        the comparisons of the maths at their threshold shifted to it, the
+        shifts of `written_switch_shifts` of the values of the first
+        evaluation, when the executor sets them.
+
+        Raises:
+            RuntimeError: if AMICI fails to evaluate them.
+        """
+        self._w, self._xdot = self._run_at_time()
+        if self.written_switch_shifts is None or not self.switches:
+            return
+        armed = self._p[self._switch_shifts].copy()
+        written = np.asarray(self.written_switch_shifts(self._time), dtype=float)
+        if np.array_equal(written, armed):
+            return
+        self._p[self._switch_shifts] = written
+        try:
+            self._w, self._xdot = self._run_at_time()
+        finally:
+            self._p[self._switch_shifts] = armed
+
+    def _run_at_time(self) -> tuple[np.ndarray, np.ndarray]:
+        """Get the expressions and the rates of AMICI of an integration of no length from the current state.
+
         Raises:
             RuntimeError: if AMICI fails to evaluate them.
         """
@@ -667,10 +714,10 @@ class AmiciSBMLModel(EngineModel):
                 f"AMICI cannot evaluate the model '{self.label}' at the "
                 f"time {self._time}, status {rdata.status}."
             )
-        # the SWIG object of the return data, whose vectors `vector_array` copies
-        data = rdata.ptr
-        self._w = vector_array(data.w)
-        self._xdot = vector_array(data.xdot)
+        return (
+            result_field(rdata, "w", (amodel.nw,)),
+            result_field(rdata, "xdot", (amodel.nx_rdata,)),
+        )
 
     def rates(self, states: Sequence[str]) -> np.ndarray:
         """Get the current rates of change of states.
@@ -1218,7 +1265,10 @@ class AmiciSBMLModel(EngineModel):
                 )
                 self.absolute_tolerance = value
             elif key == "maximum_num_steps":
-                solver.set_max_steps(int(value))
+                # the steps towards one output time, which `prepare` turns
+                # into AMICI's steps of the whole integration
+                self.maximum_num_steps = int(value)
+                solver.set_max_steps(self.maximum_num_steps)
             elif key == "relative_tolerance":
                 solver.set_relative_tolerance(float(value))
             else:
@@ -1239,7 +1289,7 @@ class AmiciSBMLModel(EngineModel):
         solver = self.solver
         return INTEGRATOR, (
             ("absolute_tolerance", self.absolute_tolerance),
-            ("maximum_num_steps", int(solver.get_max_steps())),
+            ("maximum_num_steps", self.maximum_num_steps),
             ("maximum_time_step", float(solver.get_max_step_size())),
             ("relative_tolerance", float(solver.get_relative_tolerance())),
         )
@@ -1295,8 +1345,10 @@ def _check_supported(model: libsbml.Model, label: str) -> None:
     """Check that AMICI simulates a model as roadrunner does.
 
     AMICI does not import the delay csymbol, a delay of an event and a fast
-    reaction, and fails to build a model which reads the csymbol rateOf (in an
-    assignment rule, AMICI 1.2); it integrates a model with algebraic rules as
+    reaction. The executor evaluates the maths of the events, which have no
+    value of the csymbol rateOf, see `sbmlsim_compare.simulator.changes`; a
+    rateOf of another math is AMICI's (since AMICI 1.3, AMICI-dev/AMICI#3504,
+    an initial assignment of one failed to compile). AMICI integrates a model with algebraic rules as
     a system of differential algebraic equations, which the executor does not,
     and makes
     the stoichiometry of a species reference which is not constant, which
@@ -1348,6 +1400,11 @@ def _check_supported(model: libsbml.Model, label: str) -> None:
         if event.isSetDelay():
             raise unsupported(f"the delay of the event '{eid}'")
         trigger = event.getTrigger()
+        maths: list[libsbml.ASTNode] = [
+            a.getMath() for a in event.getListOfEventAssignments() if a.isSetMath()
+        ]
+        if event.isSetPriority() and event.getPriority().isSetMath():
+            maths.append(event.getPriority().getMath())
         if trigger is not None and trigger.isSetMath():
             node: libsbml.ASTNode = trigger.getMath().deepCopy()
             if functions.size():
@@ -1357,9 +1414,16 @@ def _check_supported(model: libsbml.Model, label: str) -> None:
                     f"the trigger of the event '{eid}', which compares for "
                     f"equality ('{libsbml.formulaToL3String(comparison)}')"
                 )
-    for where, ast in sbml_maths(model):
-        if reads_rate_of(ast):
-            raise unsupported(f"the csymbol rateOf in the {where}")
+            maths.append(node)
+        for math_ in maths:
+            node = math_.deepCopy()
+            if functions.size():
+                libsbml.SBMLTransforms.replaceFD(node, functions)
+            if reads_rate_of(node):
+                raise unsupported(
+                    f"the csymbol rateOf in the event '{eid}', whose maths the "
+                    f"executor evaluates"
+                )
 
 
 def amici_sbml(sbml: str, symbols: ModelSymbols, label: str) -> AmiciSBML:
@@ -1903,7 +1967,7 @@ def _compile(sbml: str, key: str, target: Path, label: str) -> None:
         RuntimeError: if a tool of the build is missing, or AMICI fails to
             compile the model.
     """
-    amici = import_amici()
+    import_amici()
     sbml_errors = (
         importlib.import_module("amici.importers.utils").SBMLException,
         NotImplementedError,
@@ -1920,19 +1984,20 @@ def _compile(sbml: str, key: str, target: Path, label: str) -> None:
         # are the ones of the process, so two threads compile one at a time
         with (
             _COMPILE_LOCK,
-            _build_tools_on_path(),
             _compiler_flags(),
             _quiet(),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            if shutil.which(BUILD_TOOL) is None:
+            if build_tool() is None:
                 raise RuntimeError(
                     f"AMICI builds a model with '{BUILD_TOOL}', which is not on the "
                     f"path; it is part of the extra amici, `pip install "
                     f"sbmlsim[amici]`."
                 )
             try:
-                importer = amici.SbmlImporter(sbml, from_file=False)
+                importer = importlib.import_module("amici.importers.sbml").SbmlImporter(
+                    sbml, from_file=False
+                )
             except sbml_errors as err:
                 raise ValueError(
                     f"AMICI cannot import the model '{label}': {err}"
@@ -1982,24 +2047,19 @@ def _compile(sbml: str, key: str, target: Path, label: str) -> None:
 _COMPILE_LOCK = threading.Lock()
 
 
-@contextlib.contextmanager
-def _build_tools_on_path() -> Generator[None]:
-    """Put the scripts of the python environment first on the path during a compilation.
+def build_tool() -> str | None:
+    """Get the tool with which AMICI builds a model, `BUILD_TOOL`, as AMICI finds it.
 
-    AMICI builds a model with `ninja`, which the extra `amici` installs into
-    the scripts of the environment, which are not on the path of a python
-    which is not run from an activated environment.
+    AMICI takes it from the path, or from the scripts of the python
+    environment, into which the extra `amici` installs it, also when the
+    environment is not activated.
+
+    Returns:
+        The path of the tool, `None` when AMICI does not find it.
     """
-    before = os.environ.get("PATH")
-    scripts = sysconfig.get_path("scripts")
-    os.environ["PATH"] = os.pathsep.join(p for p in (scripts, before) if p)
-    try:
-        yield
-    finally:
-        if before is None:
-            del os.environ["PATH"]
-        else:
-            os.environ["PATH"] = before
+    return shutil.which(BUILD_TOOL) or shutil.which(
+        BUILD_TOOL, path=sysconfig.get_path("scripts")
+    )
 
 
 def compile_flags() -> dict[str, str]:
@@ -2122,6 +2182,28 @@ class _DebugMessages(logging.Filter):
 _DEBUG_MESSAGES = _DebugMessages()
 
 
+def result_field(rdata: Any, field: str, shape: tuple[int, ...]) -> np.ndarray:
+    """Copy a field of the result of an integration of AMICI into a new array.
+
+    The field of the `ReturnDataView` of `run_simulation`, e.g. `rdata.x`,
+    which AMICI converts at once (since AMICI 1.3, AMICI-dev/AMICI#3510); a
+    field without elements, e.g. `w` of a model without expressions, is
+    `None` there.
+
+    Args:
+        rdata: the result.
+        field: the name of the field, e.g. `x`, `w`, `xdot` or `ts`.
+        shape: the shape of the field, e.g. the times by the states of `x`.
+
+    Returns:
+        The values, a copy which outlives the result.
+    """
+    values = rdata[field]
+    if values is None:
+        return np.zeros(shape)
+    return np.array(values, dtype=float).reshape(shape)
+
+
 def run_simulation() -> Callable[[Any, Any], Any]:
     """Get `run_simulation` of AMICI, which integrates a model with a solver.
 
@@ -2145,99 +2227,3 @@ def run_simulation() -> Callable[[Any, Any], Any]:
             _INTEGRATING.reset(token)
 
     return run
-
-
-#: the number of the first elements of a vector of AMICI which `vector_array`
-#: compares with the elements of the vector, besides the last one
-VECTOR_PROBES = 8
-
-#: whether `vector_array` copied a vector of AMICI element by element, which it
-#: logs once per process
-_VECTOR_FALLBACK = threading.Event()
-
-
-def vector_array(vector: Any) -> np.ndarray:
-    """Copy a vector of doubles of AMICI into a new array, bitwise.
-
-    A field of AMICI's `ReturnData`, e.g. `rdata.ptr.x` (`ptr` is the SWIG
-    object of the `ReturnDataView` of `run_simulation`), is a SWIG proxy of a
-    `std::vector<double>` (`DoubleVector`), which numpy reads element by
-    element through the iterator of the proxy in python, about 0.25 µs per
-    element (30 ms for the expressions of 1500 time points of HCTZ), and so
-    does the `ReturnDataView` (`_field_as_numpy`). AMICI's `stdVec2ndarray`,
-    which wraps the data of a vector, crashes in amici 1.2: its wrapper
-    releases the GIL (SWIG `-threads`) and it creates an array without it.
-
-    The function copies the data of the vector with one `memmove` instead:
-    it reads the pointers to the begin, the end and the end of the storage of
-    the vector from the object of the vector (the layout of libstdc++,
-    libc++ and the STL of MSVC without debug iterators) and uses them only
-    when they are consistent with the length of the vector, and compares the
-    copy bitwise with the first `VECTOR_PROBES` elements and the last one read
-    through the proxy; the elements between are the contiguous storage of the
-    vector from the first to the last. A vector which fails a check is copied
-    element by element, which is logged once per process; the result is
-    never another than that of `np.array(vector, dtype=float)`. Another
-    sequence, e.g. the tuple AMICI returns for a vector it returns by value
-    such as `Model.get_initial_state()`, is converted with `np.array`.
-
-    The vector must be alive and unchanged during the call: the caller keeps
-    the object which owns it, e.g. the `ReturnDataView`.
-
-    Args:
-        vector: a `DoubleVector` of AMICI or a sequence of numbers.
-
-    Returns:
-        A new array of the values, one dimensional.
-    """
-    if not isinstance(vector, _double_vector()):
-        return np.array(vector, dtype=float)
-    values = _vector_data(vector)
-    if values is None:
-        if not _VECTOR_FALLBACK.is_set():
-            _VECTOR_FALLBACK.set()
-            logger.debug(
-                "The data of a vector of AMICI is not where sbmlsim reads it, "
-                "its vectors are copied element by element."
-            )
-        return np.array(vector, dtype=float)
-    return values
-
-
-def _double_vector() -> type:
-    """Get the class `DoubleVector` of AMICI, the proxy of a `std::vector<double>`."""
-    return importlib.import_module("amici.sim.sundials").DoubleVector
-
-
-def _vector_data(vector: Any) -> np.ndarray | None:
-    """Copy the data of a `DoubleVector` of AMICI, see `vector_array`.
-
-    Returns:
-        The copy, or `None` when the pointers of the vector or the copy do not
-        agree with the vector.
-    """
-    size = len(vector)
-    if size == 0:
-        return np.zeros(0)
-    if ctypes.sizeof(ctypes.c_size_t) != ctypes.sizeof(ctypes.c_void_p):
-        return None
-    item = ctypes.sizeof(ctypes.c_double)
-    begin, end, capacity = (ctypes.c_size_t * 3).from_address(int(vector.this))
-    if (
-        begin == 0
-        or begin % ctypes.alignment(ctypes.c_double)
-        or end - begin != size * item
-        or capacity < end
-    ):
-        return None
-    values = np.empty(size)
-    ctypes.memmove(values.ctypes.data, begin, size * item)
-    # the first elements through the iterator of the proxy and the last one;
-    # `__getitem__` of the proxy raises a `TypeError` once libsbml was imported
-    # before the extension of AMICI, which `import amici` does
-    head = min(size, VECTOR_PROBES)
-    expected = np.array([*itertools.islice(vector, head), vector.back()], dtype=float)
-    copied = np.concatenate([values[:head], values[-1:]])
-    if not np.array_equal(copied.view(np.int64), expected.view(np.int64)):
-        return None
-    return values

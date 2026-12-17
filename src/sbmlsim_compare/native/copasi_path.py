@@ -531,6 +531,7 @@ def _document(
         The measurement.
     """
     config = task["measure"]
+    sbml = tasks.source_file(task["model"]["source"])
     document = m.measurement(
         corpus=task["corpus"]["name"],
         corpus_version=task["corpus"]["version"],
@@ -544,9 +545,7 @@ def _document(
         timings=timings,
         values={key: float(value) for key, value in config.items()},
         tags=task["model"]["tags"],
-        size=m.model_size(Path(task["model"]["source"]))
-        if Path(task["model"]["source"]).is_file()
-        else None,
+        size=m.model_size(sbml) if sbml.is_file() else None,
     )
     document["task"] = {"file": task["file"], "sha256": task["sha256"]}
     if output is not None:
@@ -626,7 +625,7 @@ def measure_cpp(
             warmups=config["warmups"],
         ),
     }
-    units = outputs.units_of(Path(task["model"]["source"]), notes.columns)
+    units = outputs.units_of(tasks.source_file(task["model"]["source"]), notes.columns)
     output = {
         phase: outputs.encode(notes.columns, rows, units)
         for phase, rows in result.phases.items()

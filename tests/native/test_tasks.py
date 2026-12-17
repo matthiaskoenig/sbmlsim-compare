@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from sbmlsim_compare import benchmark
 from sbmlsim_compare.cli import main
 from sbmlsim_compare.native import tasks
 
@@ -204,3 +205,14 @@ def test_a_task_of_a_dosed_simulation_has_its_changes_and_steady_state(
         {"time": 0.0, "actions": [{"set": "PODOSE_hctz", "value": 25.0}]}
     ]
     assert steady["simulations"][tasks.TIMED]["request"]["steady_state"] is not None
+
+
+def test_the_source_of_a_task_is_the_file_of_its_model() -> None:
+    # the C++ path of COPASI read the units of a packaged model from its name,
+    # 'sbmlsim/resources/models/repressilator.xml', which is no file
+    packaged = tasks.source_file("sbmlsim/resources/models/repressilator.xml")
+    assert packaged == benchmark.PACKAGED_MODELS / "repressilator.xml"
+    assert packaged.is_file()
+    assert tasks.source_file("benchmarks/models/machine_perfusion_liver_flat.xml") == (
+        Path("benchmarks/models/machine_perfusion_liver_flat.xml")
+    )

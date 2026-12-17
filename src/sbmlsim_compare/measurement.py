@@ -96,8 +96,18 @@ SOURCES_VARIABLE: Final = "SBMLSIM_COMPARE_SOURCES"
 #: at atol 1e-12 and rtol 1e-10: the agreement of the engines on the packaged
 #: models of sbmlsim (docs/benchmarks.md)
 AGREEMENT_RTOL = 2.7e-7
-#: Absolute error limit for columns identically zero at strict benchmark settings.
+#: the absolute tolerance of the integrations of the benchmark, the absolute
+#: term of the bound of every column at its strict settings (`mixed_bound`)
 AGREEMENT_ATOL = 1e-12
+
+#: the criterion of an agreement of two engines: the largest difference of a
+#: column at most `AGREEMENT_RTOL` of its largest magnitude in the reference
+#: plus the absolute tolerance of the integration (`scaled_agreement`)
+MIXED: Final = "mixed"
+#: the criterion of the agreements recorded before it: the relative
+#: difference alone, the absolute tolerance for a column which is zero in the
+#: reference only (`scaled_passed`), which archived measurements carry
+SCALED: Final = "scaled"
 
 
 @functools.cache
@@ -551,6 +561,10 @@ class ScaledDifferences:
         compared: the values compared, finite in both results.
         missing: the columns of the reference the other result lacks, and the
             ones whose number of values differs.
+        ratio: the largest difference of a column over its bound
+            (`mixed_bound`), `None` without a column compared or without the
+            tolerances of the bound.
+        worst_ratio: the column of `ratio`.
     """
 
     max_rel: float | None
@@ -559,24 +573,50 @@ class ScaledDifferences:
     worst_abs: str | None
     compared: int
     missing: tuple[str, ...]
+    ratio: float | None = None
+    worst_ratio: str | None = None
+
+
+def mixed_bound(
+    scale: float, absolute: float, relative: float = AGREEMENT_RTOL
+) -> float:
+    """Get the largest difference at which a column agrees, see `scaled_agreement`.
+
+    Args:
+        scale: the largest magnitude of the column in the reference.
+        absolute: the absolute tolerance the simulations were integrated with.
+        relative: the largest relative difference which agrees.
+
+    Returns:
+        `relative * scale + absolute`.
+    """
+    return relative * scale + absolute
 
 
 def scaled_differences(
-    reference: Mapping[str, np.ndarray], observed: Mapping[str, np.ndarray]
+    reference: Mapping[str, np.ndarray],
+    observed: Mapping[str, np.ndarray],
+    absolute: float | None = None,
+    relative: float = AGREEMENT_RTOL,
 ) -> ScaledDifferences:
     """Get the differences of two results by the measure of sbmlsim's benchmark.
 
-    The rule of `agreement` of sbmlsim's `scripts/engine_benchmark.py`: the
-    columns of the reference are compared one by one with the ones of the
+    The measure of `agreement` of sbmlsim's `scripts/engine_benchmark.py`:
+    the columns of the reference are compared one by one with the ones of the
     other result, the values which are finite in both (a value which is not
     finite in either result is left out of its column); a column which is not
     identically zero in the reference by its largest difference divided by its
     largest magnitude in the reference, a column which is by its largest
-    absolute difference, since a relative difference of it is undefined.
+    absolute difference, since a relative difference of it is undefined. With
+    the absolute tolerance of the integration, every column is also compared
+    with its bound (`mixed_bound`), the measure of the criterion.
 
     Args:
         reference: the columns of the reference, e.g. of the engine core.
         observed: the columns of the other result.
+        absolute: the absolute tolerance the simulations were integrated
+            with, `None` for the differences without the ratio.
+        relative: the relative term of the bound.
 
     Returns:
         The differences.
@@ -585,6 +625,8 @@ def scaled_differences(
     max_abs: float | None = None
     worst_rel: str | None = None
     worst_abs: str | None = None
+    ratio: float | None = None
+    worst_ratio: str | None = None
     compared = 0
     missing: list[str] = []
     for name, ref in reference.items():
@@ -609,9 +651,36 @@ def scaled_differences(
                 max_rel, worst_rel = rel, name
         elif max_abs is None or largest > max_abs:
             max_abs, worst_abs = largest, name
+        if absolute is not None:
+            bound = mixed_bound(scale, absolute, relative)
+            column = (
+                largest / bound
+                if bound > 0.0
+                else (0.0 if largest == 0.0 else math.inf)
+            )
+            if ratio is None or column > ratio:
+                ratio, worst_ratio = column, name
     return ScaledDifferences(
-        max_rel, max_abs, worst_rel, worst_abs, compared, tuple(missing)
+        max_rel,
+        max_abs,
+        worst_rel,
+        worst_abs,
+        compared,
+        tuple(missing),
+        ratio,
+        worst_ratio,
     )
+
+
+def mixed_passed(ratio: float | None) -> bool:
+    """Whether the differences of the mixed criterion agree.
+
+    Every column is within its bound (`mixed_bound`), the ratio of the
+    largest difference of a column to its bound is at most 1. Without a
+    ratio nothing was compared, and a ratio which is not a number agrees with
+    nothing.
+    """
+    return ratio is not None and ratio <= 1.0
 
 
 def scaled_passed(
@@ -620,7 +689,10 @@ def scaled_passed(
     absolute: float,
     relative: float = AGREEMENT_RTOL,
 ) -> bool:
-    """Whether the differences of the scaled measure agree.
+    """Whether the differences of the scaled measure agree, the criterion recorded before the mixed one.
+
+    Archived measurements of the criterion `scaled` are judged by it, see
+    `strict_core_passed`.
 
     The largest relative difference is at most `relative` (2.7e-7, the
     agreement of the engines on the packaged models of sbmlsim at atol 1e-12
@@ -658,14 +730,24 @@ def accompanying_checks_pass(agreement: Mapping[str, Any]) -> bool:
 
 
 def strict_core_passed(agreement: Mapping[str, Any] | None) -> bool:
-    """Check that the recorded comparison passed the benchmark's scaled criterion."""
+    """Check that the recorded comparison passed the benchmark's criterion at its strict settings.
+
+    A comparison of the mixed criterion is judged by its ratio, an archived
+    one of the scaled criterion by its largest differences, the rule it was
+    recorded under; both at the relative and absolute terms of the benchmark.
+    """
     if not agreement or agreement.get("passed") is not True:
         return False
     criterion = agreement.get("criterion") or {}
+    if (
+        criterion.get("relative") != AGREEMENT_RTOL
+        or criterion.get("absolute") != AGREEMENT_ATOL
+    ):
+        return False
+    if criterion.get("kind") == MIXED:
+        return mixed_passed(agreement.get("ratio"))
     return (
-        criterion.get("kind") == "scaled"
-        and criterion.get("relative") == AGREEMENT_RTOL
-        and criterion.get("absolute") == AGREEMENT_ATOL
+        criterion.get("kind") == SCALED
         and (
             agreement.get("max_rel") is not None or agreement.get("max_abs") is not None
         )
@@ -683,35 +765,42 @@ def scaled_agreement(
 ) -> dict[str, Any]:
     """Get the agreement of two results by the measure of sbmlsim's benchmark.
 
-    See `scaled_differences` for the measure and `scaled_passed` for the
-    criterion. A column of the reference the other result lacks (or has
-    another number of values of) and a comparison of no value fail the
-    agreement, which names the columns in `missing`.
+    The criterion is mixed: a column agrees when its largest difference is
+    at most `relative` times its largest magnitude in the reference plus
+    `absolute`, the absolute tolerance the simulations were integrated with
+    (`mixed_bound`), the form of the criterion of the SBML Test Suite with the
+    magnitude of the column in place of the value of a point. A column whose
+    magnitude is near the absolute tolerance, e.g. the flux of a fast
+    reaction near its equilibrium, a difference of two nearly equal terms, is
+    thereby judged by the accuracy the engines integrate it with, and not by a
+    relative difference neither engine can reach; a column which is zero in
+    the reference by the absolute tolerance alone. `ratio` is the largest
+    difference of a column over its bound and the agreement passes when it is
+    at most 1. `max_rel` and `max_abs` are reported as before
+    (`scaled_differences`). A column of the reference the other result lacks
+    (or has another number of values of) and a comparison of no value fail
+    the agreement, which names the columns in `missing`.
 
     Args:
         reference: the columns of the reference, e.g. of the engine core.
         observed: the columns of the other result.
         absolute: the absolute tolerance the simulations were integrated with,
-            which the difference of a column which is zero in the reference
-            must not exceed.
-        relative: the largest relative difference which agrees.
+            the absolute term of the bound of every column.
+        relative: the relative term of the bound.
 
     Returns:
         The agreement.
     """
-    d = scaled_differences(reference, observed)
-    passed = (
-        not d.missing
-        and d.compared > 0
-        and scaled_passed(d.max_rel, d.max_abs, absolute, relative)
-    )
+    d = scaled_differences(reference, observed, absolute, relative)
+    passed = not d.missing and d.compared > 0 and mixed_passed(d.ratio)
     return {
         "max_abs": _number(d.max_abs),
         "max_rel": _number(d.max_rel),
-        "worst": d.worst_rel or d.worst_abs or (d.missing[0] if d.missing else None),
+        "ratio": _number(d.ratio),
+        "worst": d.worst_ratio or (d.missing[0] if d.missing else None),
         "compared": d.compared,
         "missing": list(d.missing),
-        "criterion": {"kind": "scaled", "absolute": absolute, "relative": relative},
+        "criterion": {"kind": MIXED, "absolute": absolute, "relative": relative},
         "passed": bool(passed),
     }
 

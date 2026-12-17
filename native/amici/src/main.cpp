@@ -6,10 +6,11 @@
 // (`amici.replay`, `sbmlsim_compare.native.amici_path`): every call the Python path of AMICI
 // made into AMICI in one timed simulation of the task, in its order, with every number it set:
 //
-// - `simulate`: a new solver of the model with the relative and the absolute tolerance, the
-//   most steps and the largest step of the Python path, the free parameters, the start time,
-//   the initial state and the output times of the model, then `run_simulation`, as
-//   `AmiciSBMLModel.prepare` and the executor of AMICI do;
+// - `simulate`: the relative and the absolute tolerance, the most steps and the largest step of
+//   the Python path on the one solver of the model, the free parameters, the start time, the
+//   initial state and the output times of the model, then `run_simulation`, as
+//   `AmiciSBMLModel.prepare` and the executor of AMICI do (AMICI 1.3 sets the root finding back
+//   at the start of every simulation, so a solver serves them all);
 // - `initial_state`: the free parameters, the start time 0 and no initial state of its own,
 //   then `get_initial_state`, which evaluates the initial assignments, as
 //   `AmiciSBMLModel._start` does.
@@ -188,8 +189,9 @@ Replay read_replay(const std::string& path) {
     return replay;
 }
 
-// Make one call into AMICI as the Python path made it; its output when `output` is given.
-void make(amici::Model& model, const Call& call, Output* output) {
+// Make one call into AMICI as the Python path made it, with the solver of the model; its output
+// when `output` is given.
+void make(amici::Model& model, amici::Solver& solver, const Call& call, Output* output) {
     if (call.kind == "initial_state") {
         model.set_free_parameters(call.parameters);
         model.set_t0(0.0);
@@ -203,16 +205,15 @@ void make(amici::Model& model, const Call& call, Output* output) {
         }
         return;
     }
-    auto solver = model.create_solver();
-    solver->set_relative_tolerance(call.relative_tolerance);
-    solver->set_absolute_tolerance(call.absolute_tolerance);
-    solver->set_max_steps(call.max_steps);
-    solver->set_max_step_size(call.max_step_size);
+    solver.set_relative_tolerance(call.relative_tolerance);
+    solver.set_absolute_tolerance(call.absolute_tolerance);
+    solver.set_max_steps(call.max_steps);
+    solver.set_max_step_size(call.max_step_size);
     model.set_free_parameters(call.parameters);
     model.set_t0(call.t0);
     model.set_initial_state(call.initial_state);
     model.set_timepoints(call.timepoints);
-    const auto rdata = amici::run_simulation(*solver, nullptr, model);
+    const auto rdata = amici::run_simulation(solver, nullptr, model);
     if (output != nullptr) {
         output->status = rdata->status;
         output->rows = static_cast<size_t>(rdata->nt);
@@ -286,24 +287,31 @@ int main(int argc, char** argv) {
         const Replay replay = read_replay(argv[1]);
         // the outputs of one replay of every simulation, before the timed ones
         auto model = amici::generic_model::get_model();
+        // no parameter of a sensitivity, as `AmiciSBMLModel` sets it: AMICI keeps a state of the
+        // sensitivities of every parameter of the list at every output time whether or not it
+        // computes them, the states times the parameters per output time
+        model->set_parameter_list(std::vector<int>{});
+        // the solver of the model, which `AmiciSBMLModel` creates with it
+        auto solver = model->create_solver();
         std::vector<std::vector<Output> > outputs(replay.phases.size());
         for (size_t p = 0; p < replay.phases.size(); ++p) {
             const std::vector<Call>& calls = replay.phases[p].calls;
             outputs[p].resize(calls.size());
             for (size_t k = 0; k < calls.size(); ++k) {
-                make(*model, calls[k], &outputs[p][k]);
+                make(*model, *solver, calls[k], &outputs[p][k]);
             }
         }
         // the first phase is the timed simulation, which the rounds measure
         const std::vector<Call>& timed = replay.phases.at(0).calls;
         const auto load = rounds(replay.repetitions, 0, replay.rounds, [] {
             auto created = amici::generic_model::get_model();
-            (void)created;
+            created->set_parameter_list(std::vector<int>{});
+            auto created_solver = created->create_solver();
         });
         const auto simulate =
-            rounds(replay.repetitions, replay.warmups, replay.rounds, [&model, &timed] {
+            rounds(replay.repetitions, replay.warmups, replay.rounds, [&model, &solver, &timed] {
                 for (const Call& call : timed) {
-                    make(*model, call, nullptr);
+                    make(*model, *solver, call, nullptr);
                 }
             });
         std::ofstream out(argv[2]);

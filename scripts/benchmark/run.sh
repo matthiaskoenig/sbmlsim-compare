@@ -39,7 +39,8 @@
 #   SBMLSIM_BRANCH      the trusted branch or published tag of sbmlsim, develop
 #   BENCHMARK_CPUS      the CPUs the run is pinned to, one hardware thread per physical core
 #   BENCHMARK_WORKERS   the workers of a parallel scan, one per pinned CPU
-#   BENCHMARK_MAX_LOAD  the largest load average of the last minute to start a phase at
+#   BENCHMARK_MAX_LOAD  the largest load to start a phase at: the CPUs of the machine busy on
+#                       average over 30 seconds (`sbmlsim_compare.machine.busy_cpus`)
 #   BENCHMARK_TIMEOUT   the seconds the run waits for a quiet machine at most, all waits together
 #   BENCHMARK_BUILD_ONLY  build the engines and the native paths into the cache and measure
 #                       nothing, for a cluster which compiles in one job and measures in another

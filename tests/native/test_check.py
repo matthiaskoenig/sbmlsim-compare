@@ -119,7 +119,7 @@ def test_the_paths_of_the_committed_measurements_agree() -> None:
         assert _agreement(row)["max_rel"] == 0.0
     core = _row(result, "cpp", "core python")
     assert (core.core_outcome, core.baseline, core.outcome) == ("pass", "pass", "pass")
-    assert _agreement(core)["criterion"]["kind"] == "scaled"
+    assert _agreement(core)["criterion"]["kind"] == "mixed"
     text = check.markdown(result)
     assert "of sbmlsim-core takes" in text
     assert "of roadrunner takes" in text
@@ -344,7 +344,7 @@ def test_another_build_of_the_engine_differs_unless_allowed(
     allowed = _check(documents, allow_other_build=True)
     assert allowed.passed, check.markdown(allowed)
     row = _row(allowed, "rust")
-    assert _agreement(row)["criterion"]["kind"] == "scaled"
+    assert _agreement(row)["criterion"]["kind"] == "mixed"
     assert "another build of the engine" in _message(row)
     # the ratio of the timings is no cost of the Python layer then
     page = check.markdown(allowed)
@@ -394,7 +394,7 @@ def test_native_c_and_jit_require_strict_agreement_without_claiming_python_cost(
     assert result.passed, check.markdown(result)
     row = _row(result, "rust")
     assert row.other_backend and not row.other_build
-    assert _agreement(row)["criterion"]["kind"] == "scaled"
+    assert _agreement(row)["criterion"]["kind"] == "mixed"
     assert "times the one of the rust path" not in check.markdown(result)
     _shift(rust, tasks.AGREEMENT, 1.01)
     assert _row(_check(documents), "rust").outcome == "differs"
@@ -624,7 +624,7 @@ def test_the_command_line_records_the_agreements(
     assert rust["core"]["criterion"]["kind"] == "native"
     cpp = recorded["roadrunner", "cpp"]["agreement"]
     assert cpp["python"]["criterion"]["kind"] == "native"
-    assert cpp["core"]["criterion"]["kind"] == "scaled"
+    assert cpp["core"]["criterion"]["kind"] == "mixed"
     baselines = tmp_path / "baselines"
     assert main([*arguments, "--baselines", str(baselines), "--write-baselines"]) == 0
     assert (baselines / "benchmark" / "roadrunner-cpp.json").is_file()
@@ -832,3 +832,22 @@ def test_a_native_path_in_another_column_space_is_not_compared_with_the_core(
     assert row.core_outcome == "not_compared"
     assert "column" in (row.message or "")
     assert row.agreement is None
+
+
+def test_a_difference_under_the_mixed_criterion_grows_by_its_ratio_to_the_bound() -> (
+    None
+):
+    """A column at the absolute tolerance moves with the integration and is no finding within its bound.
+
+    Its relative difference may grow tenfold between two runs, e.g. the flux
+    of the buffer of the perfusion at 1e-9; its ratio to the bound is what
+    the criterion reads, and it grows from 1 where the baseline recorded 0.
+    """
+    recorded = {"max_rel": 1e-7, "max_abs": None, "ratio": 0.05, "worst": "BUF_res"}
+    noisy = {"max_rel": 1e-5, "max_abs": None, "ratio": 0.4, "worst": "BUF_res"}
+    assert check._growth(noisy, recorded) is None
+    grown = {"max_rel": 1e-3, "max_abs": None, "ratio": 12.0, "worst": "BUF_res"}
+    message = check._growth(grown, recorded)
+    assert message is not None and "over its bound" in message
+    # a baseline of the criterion before it has no ratio and is read as it was
+    assert check._growth(noisy, {"max_rel": 1e-7, "max_abs": None}) is not None

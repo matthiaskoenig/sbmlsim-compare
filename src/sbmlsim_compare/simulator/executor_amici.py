@@ -34,14 +34,15 @@ It has the semantics of the executor of roadrunner, see
    triggers fired by the executor, the stop of a segment just before a
    change and the events at the end. AMICI integrates in absolute time,
    every segment from the state the one before it ended in.
-5. AMICI evaluates a comparison which is exactly at its threshold at the
-   start of an integration as written and keeps the value for the whole
-   integration, since CVODES reports no root at the start and the root
-   function does not change its sign afterwards, see
-   `sbmlsim_compare.model.model_amici`: a comparison of a trigger as true, also a
-   strict one, e.g. `time > 1` from the time 1 after a change there or
-   `X > 2` after a change which sets `X = 2`, and does not find the crossing
-   when the comparison becomes true. Every strict comparison of a trigger is
+5. AMICI 1.3 takes a comparison which is exactly at its threshold at the
+   start of an integration with its value right after the start where its
+   operands move and with the sign of its root function where they do not,
+   and keeps the value for the whole integration, since CVODES reports no
+   root at the start and the root function does not change its sign
+   afterwards, see `sbmlsim_compare.model.model_amici`: a comparison of a
+   trigger as true, also a strict one, e.g. `X > 2` after a change which
+   sets `X = 2` where `X` does not move, and does not find the crossing when
+   the comparison becomes true. Every strict comparison of a trigger is
    compiled shifted by a parameter, `a > b + shift`, which is 0 but at the
    start of an integration at which the comparison is exactly at its
    threshold (`_Course._arm`): there the executor integrates the resolution
@@ -71,6 +72,10 @@ It has the semantics of the executor of roadrunner, see
    assignment rules evaluated with the comparison as written, the value of
    the SBML, as roadrunner and COPASI have it (`Rate = Ri` at `tend`); AMICI
    evaluates the expressions of the row after the root (`_Course._switch_rows`).
+   So does every evaluation of the current state, an integration of no length
+   from it, which AMICI 1.3 takes right after its start: it is evaluated
+   again with the comparisons at their threshold shifted far to their value
+   as written (`_Course._written_switch_shifts`, `AmiciSBMLModel._evaluate`).
 6. AMICI finds the root of a trigger where it crosses its threshold, so the
    event is at its time; a strict trigger of the time is at its time
    exactly. The events of a root within the resolution of the time of a
@@ -135,13 +140,11 @@ Known differences to roadrunner:
   after at `time > 1/3`.
 - A trigger which compares for equality, `a == b` or `a != b`, raises when
   the model is loaded, see `sbmlsim_compare.model.model_amici`.
-- AMICI 1.2 computes the time of a trigger of the time with a precision of
-  about eight digits (`time >= 1 + 1e-8` triggers at 1 in AMICI, with
+- AMICI (1.3, AMICI-dev/AMICI#3514) computes the time of a trigger of the
+  time with a precision of about eight digits (`time >= 1 + 1e-8` triggers at 1 in AMICI, with
   `time >= 1`): the executor fires the event when AMICI finds it, after the
   events of the roots before it, so its assignments see the state after
   them, as in roadrunner, at a time a little before the one of roadrunner.
-- AMICI 1.2 does not import a trigger with a negation of a comparison
-  (`!(X <= 3)`), the model raises when it is loaded.
 
 The absolute tolerance of AMICI is the one of roadrunner times
 `sbmlsim_compare.model.model_amici.AMICI_ATOL_FACTOR`, so AMICI integrates the HCTZ
@@ -180,8 +183,8 @@ from sbmlsim_compare.engine import UnsupportedModelError
 from sbmlsim_compare.model.comparisons import COMPARISONS, trigger_comparisons
 from sbmlsim_compare.model.model_amici import (
     AmiciSBMLModel,
+    result_field,
     run_simulation,
-    vector_array,
 )
 from sbmlsim_compare.simulator.changes import fire_events, fire_start_events, triggers
 from sbmlsim_compare.simulator.executor import output_columns, output_time
@@ -301,6 +304,7 @@ class _Course:
         self._switch_operands: list[_Comparison | None] | None = None
         #: the shifts of the switches as armed last, see `_arm_switches`
         self._armed_switches: list[float] = [0.0] * len(self.switches)
+        model.written_switch_shifts = self._written_switch_shifts
         #: the selections the operands of the switches read, with their
         #: transform, see `_switch_rows`
         self._switch_columns: (
@@ -755,6 +759,27 @@ class _Course:
             shifts[j] = self._shift(self._switch_operands, j, time)
         self._set_switch_shifts(shifts)
 
+    def _written_switch_shifts(self, time: float) -> list[float]:
+        """Get the shifts of the switches with which AMICI evaluates them as written at a time.
+
+        A comparison exactly at its threshold is shifted by at least 1 and
+        the magnitude of its operands, far beyond the uncertainty of its root
+        function in which AMICI 1.3 takes the direction of the operands, so
+        it is as written, see `AmiciSBMLModel._evaluate`; every other one is
+        not shifted.
+
+        Args:
+            time: the time of the current state.
+        """
+        if self._switch_operands is None:
+            self._switch_operands = _compile_operands(
+                (s.left, s.right) for s in self.switches
+            )
+        shifts = [0.0] * len(self.switches)
+        for j, left, right in self._at_threshold(self._switch_operands, time):
+            shifts[j] = max(1.0, abs(left), abs(right))
+        return shifts
+
     def _set_switch_shifts(self, shifts: list[float]) -> None:
         """Set the shifts of the comparisons of the maths of the model and keep them, see `_arm_switches`."""
         self._armed_switches = shifts
@@ -1043,9 +1068,10 @@ class _Course:
         """Integrate from the current state at `start` with output at times with AMICI.
 
         The model is in the state at the last time afterwards. AMICI 1.2
-        gives a row of NaN for a last output time within its rounding of a
+        gave a row of NaN for a last output time within its rounding of a
         trigger of the time it handles there (the row is right when an
-        output time follows): such a row is integrated again from the row
+        output time follows, AMICI-dev/AMICI#3513, which AMICI 1.3 does not
+        show in the tests): such a row is integrated again from the row
         before it with an output time the resolution of the time after it.
 
         Args:
@@ -1155,12 +1181,9 @@ class _Course:
                 f"{grid[0]} to {grid[-1]}: "
                 f"{sundials.simulation_status_to_str(rdata.status)}, {messages}"
             )
-        # the SWIG object of the return data, whose vectors `vector_array`
-        # copies at once; a model without states, e.g. of assignment rules
-        # only, has an empty `x`
-        data = rdata.ptr
-        x = vector_array(data.x).reshape(grid.size, amodel.nx_rdata)
-        w = vector_array(data.w).reshape(grid.size, amodel.nw)
+        # a model without states, e.g. of assignment rules only, has an empty `x`
+        x = result_field(rdata, "x", (grid.size, amodel.nx_rdata))
+        w = result_field(rdata, "w", (grid.size, amodel.nw))
         return x, w
 
 

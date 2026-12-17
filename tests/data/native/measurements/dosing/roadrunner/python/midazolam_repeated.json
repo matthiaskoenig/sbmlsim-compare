@@ -1,13 +1,13 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-16T16:14:47+00:00",
+ "created": "2026-12-16T16:46:34+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
  },
  "model": {
   "id": "midazolam_repeated",
-  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/midazolam_body_flat.xml",
+  "source": "sbmlsim/resources/models/midazolam_body_flat.xml",
   "sha256": "0f441a94147c0cb06f8c2819ff25554666ee4dd7419e9e19fc79934773e91531",
   "tags": [
    "model:midazolam"
@@ -165,25 +165,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.023886774200946093,
+   "median": 0.02079198299907148,
    "rounds": [
-    0.023886774200946093,
-    0.02405485580675304,
-    0.023112217895686626,
-    0.023805114440619946,
-    0.024674674030393362
+    0.02082792716100812,
+    0.020793571835383773,
+    0.02078953944146633,
+    0.02079198299907148,
+    0.02078587212599814
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0033621154725551605,
+   "median": 0.003270976711064577,
    "rounds": [
-    0.003318498143926263,
-    0.0032917477656155825,
-    0.0033621154725551605,
-    0.003420921741053462,
-    0.003433264559134841
+    0.0032791525591164827,
+    0.003270976711064577,
+    0.0032716181594878435,
+    0.0032640888821333647,
+    0.0032696796115487814
    ],
    "calls": 20,
    "warmups": 3
@@ -213,8 +213,8 @@
      "fma"
     ]
    },
-   "affinity": "42-43,108-113,170-171,236-241",
-   "load": 265.41
+   "affinity": "116-123,244-251",
+   "load": 223.0
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
@@ -222,7 +222,7 @@
    "sbmlsim-core": "0.93.0",
    "libroadrunner": "2.12.0",
    "python-copasi": "4.49.313",
-   "amici": "1.2.0",
+   "amici": "1.3.0",
    "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
@@ -247,7 +247,7 @@
  },
  "task": {
   "file": "dosing/midazolam_repeated/task.json",
-  "sha256": "b73d91a4389d3f8c775bbb53a08ae46f38290b73ca7187f98500243683618d85"
+  "sha256": "f62387ff426df033ddd29745c4de345ddbb6881c0261af4cb43e8dfb4716f7c6"
  },
  "outputs": {
   "timed": {
