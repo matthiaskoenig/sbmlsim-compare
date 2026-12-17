@@ -534,3 +534,57 @@ def test_a_measurement_records_the_size_of_its_model(tmp_path: Path) -> None:
         m.validate(
             {**document, "model": {**document["model"], "size": {"species": -1}}}
         )
+
+
+def test_a_measurement_of_the_jit_of_the_core_is_a_row_of_its_own(tmp_path: Path):
+    """The JIT is filed and shown as its path followed by `-jit`, the C model as its path."""
+    jit = _document()
+    jit["engine"].update(integrator_backend="native", model_backend=m.NATIVE_JIT)
+    m.validate(jit)
+    assert m.row_path(jit) == "python-jit"
+    assert m.row_path(_document()) == "python"
+    assert m.base_path("python-jit") == "python"
+    assert m.base_path("rust-jit") == "rust"
+    assert m.base_path("cpp") == "cpp"
+    assert m.file_of(jit, tmp_path) == (
+        tmp_path / "sbml-testsuite" / "core" / "python-jit" / "00001.json"
+    )
+    # the order of every table: by the path, the native C model before its JIT,
+    # a path the package does not know after the known ones
+    rows = ["cpp", "rust-jit", "wasm", "python-jit", "rust", "python"]
+    assert sorted(rows, key=m.path_order) == [
+        "python",
+        "python-jit",
+        "rust",
+        "rust-jit",
+        "cpp",
+        "wasm",
+    ]
+
+
+def test_a_measurement_of_the_jit_records_its_backend_and_no_native_c_build():
+    jit = m.measurement(
+        corpus="benchmark",
+        corpus_version="1",
+        model_id="demo",
+        source="demo.xml",
+        sha256="0" * 64,
+        simulation={"kind": "timecourse", "start": 0.0, "end": 1.0, "steps": 10},
+        engine="core",
+        model_backend=m.NATIVE_JIT,
+        status=m.status(m.OK, outcome="ok"),
+    )
+    assert jit["engine"]["model_backend"] == m.NATIVE_JIT
+    with pytest.raises(ValueError, match="native C build"):
+        m.measurement(
+            corpus="benchmark",
+            corpus_version="1",
+            model_id="demo",
+            source="demo.xml",
+            sha256="0" * 64,
+            simulation={"kind": "timecourse", "start": 0.0, "end": 1.0, "steps": 10},
+            engine="core",
+            model_backend=m.NATIVE_JIT,
+            native_models={"demo": {"library_sha256": "a" * 64}},
+            status=m.status(m.OK, outcome="ok"),
+        )

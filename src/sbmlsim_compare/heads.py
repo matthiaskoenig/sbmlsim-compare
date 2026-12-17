@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from sbmlsim_compare import benchmark, overhead
+from sbmlsim_compare import measurement as m
 from sbmlsim_compare.timings import DEFINITIONS_END, DEFINITIONS_START
 
 #: the marker of the start of the tables in the page of the benchmark
@@ -47,7 +48,9 @@ DASHBOARD: Final = "dashboard/?run=benchmark"
 #: the engines and paths in the order of the tables
 ROWS: Final[tuple[tuple[str, str], ...]] = (
     ("core", "python"),
+    ("core", "python-jit"),
     ("core", "rust"),
+    ("core", "rust-jit"),
     ("roadrunner", "python"),
     ("roadrunner", "cpp"),
     ("copasi", "python"),
@@ -95,7 +98,7 @@ class Run:
         for document in (*self.engine, *self.native):
             version = document["engine"].get("version")
             if version:
-                key = (str(document["engine"]["name"]), str(document["path"]))
+                key = (str(document["engine"]["name"]), m.row_path(document))
                 found.setdefault(key, set()).add(str(version))
         return {key: ", ".join(sorted(v)) for key, v in found.items()}
 

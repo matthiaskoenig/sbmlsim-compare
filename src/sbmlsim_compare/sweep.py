@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from sbmlsim_compare import benchmark
+from sbmlsim_compare import measurement as m
 from sbmlsim_compare.palette import engine_colour, engine_name
 
 #: the marker of the start of the section in the page of the benchmark
@@ -49,7 +50,8 @@ class Point:
     Attributes:
         model: the id of the model.
         engine: the engine.
-        path: the path of the measurement, `python` for the sweep.
+        path: the row of the measurement (`measurement.row_path`), `python`
+            for the sweep, `python-jit` for the JIT of the engine core.
         points: the output times of the simulation.
         seconds: the median of the timed simulation.
     """
@@ -59,6 +61,17 @@ class Point:
     path: str
     points: int
     seconds: float
+
+    @property
+    def series(self) -> str:
+        """Get the line of the point: its engine, followed by its row for another one than `python` (`core/python-jit`)."""
+        return self.engine if self.path == "python" else f"{self.engine}/{self.path}"
+
+
+def series_name(series: str) -> str:
+    """Get the name of a line of the sweep, e.g. `sbmlsim-core (python-jit)`."""
+    engine, _, path = series.partition("/")
+    return f"{engine_name(engine)} ({path})" if path else engine_name(engine)
 
 
 def points_of(documents: Iterable[Mapping[str, Any]]) -> list[Point]:
@@ -88,7 +101,7 @@ def points_of(documents: Iterable[Mapping[str, Any]]) -> list[Point]:
             Point(
                 model=str(document["model"]["id"]),
                 engine=str(document["engine"]["name"]),
-                path=str(document["path"]),
+                path=m.row_path(document),
                 points=int(corpus[len(benchmark.SWEEP_PREFIX) :]),
                 seconds=float(median),
             )
@@ -101,14 +114,14 @@ def points_of(documents: Iterable[Mapping[str, Any]]) -> list[Point]:
             order.index(p.model) if p.model in order else len(order),
             p.model,
             engines.index(p.engine) if p.engine in engines else len(engines),
-            p.path,
+            m.path_order(p.path),
             p.points,
         ),
     )
 
 
 def scaling(found: Sequence[Point]) -> dict[tuple[str, str], float]:
-    """Get the factor the timed simulation grows by over the counts of a model and engine.
+    """Get the factor the timed simulation grows by over the counts of a model and line (`Point.series`).
 
     The largest count of a line divided by its smallest, the plain statement
     of the figure: 1 is an engine whose simulation does not depend on the
@@ -119,11 +132,11 @@ def scaling(found: Sequence[Point]) -> dict[tuple[str, str], float]:
         found: the points.
 
     Returns:
-        The factor by model and engine, for a line of at least two counts.
+        The factor by model and line, for a line of at least two counts.
     """
     lines: dict[tuple[str, str], list[Point]] = {}
     for point in found:
-        lines.setdefault((point.model, point.engine), []).append(point)
+        lines.setdefault((point.model, point.series), []).append(point)
     grown: dict[tuple[str, str], float] = {}
     for key, points in lines.items():
         ordered = sorted(points, key=lambda p: p.points)
@@ -156,7 +169,7 @@ def figure(found: Sequence[Point], path: Path, dpi: float = 200) -> list[Path]:
     if not found:
         raise ValueError("The sweep measured nothing.")
     models = list(dict.fromkeys(p.model for p in found))
-    engines = list(dict.fromkeys(p.engine for p in found))
+    engines = list(dict.fromkeys(p.series for p in found))
     columns = min(len(models), 3)
     rows = -(-len(models) // columns)
     chart = Chart(
@@ -198,9 +211,9 @@ def figure(found: Sequence[Point], path: Path, dpi: float = 200) -> list[Path]:
             y=benchmark.log_axis(values, "simulate", benchmark.seconds_tick),
             legend=k == 0,
         )
-        for engine in engines:
+        for series in engines:
             line = sorted(
-                (p for p in found if p.model == model and p.engine == engine),
+                (p for p in found if p.model == model and p.series == series),
                 key=lambda p: p.points,
             )
             if not line:
@@ -208,12 +221,13 @@ def figure(found: Sequence[Point], path: Path, dpi: float = 200) -> list[Path]:
             plot.curve(
                 [float(p.points) for p in line],
                 [p.seconds for p in line],
-                label=engine_name(engine) if k == 0 else None,
-                legend=engine,
-                line="solid",
+                label=series_name(series) if k == 0 else None,
+                legend=series,
+                # another row of an engine, e.g. its JIT, in its colour, dashed
+                line="dashed" if "/" in series else "solid",
                 width=1.8,
                 marker="circle",
-                color=engine_colour(engine),
+                color=engine_colour(line[0].engine),
             )
     path.parent.mkdir(parents=True, exist_ok=True)
     chart.save(path)
@@ -239,7 +253,7 @@ def markdown(found: Sequence[Point], figure_path: str) -> str:
         )
     counts = sorted({p.points for p in found})
     models = list(dict.fromkeys(p.model for p in found))
-    engines = list(dict.fromkeys(p.engine for p in found))
+    engines = list(dict.fromkeys(p.series for p in found))
     grown = scaling(found)
     lines = [
         f"The timed simulation of every model at {', '.join(str(c) for c in counts[:-1])} "
@@ -253,7 +267,7 @@ def markdown(found: Sequence[Point], figure_path: str) -> str:
         f"The factor from {counts[0]} to {counts[-1]} output times, "
         f"{counts[-1] // counts[0]} times the output:",
         "",
-        "| model | " + " | ".join(engine_name(e) for e in engines) + " |",
+        "| model | " + " | ".join(series_name(e) for e in engines) + " |",
         "| --- | " + " | ".join("---:" for _ in engines) + " |",
     ]
     for model in models:

@@ -420,7 +420,7 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     assert "--models midazolam_repeated" in fixtures["run"]
     assert "--paths python rust cpp --engines core roadrunner" in fixtures["run"]
     # the python path measures every engine of the environment, and the fixture
-    # set is the four official comparisons (`tests/native/test_check.py`), so
+    # set is the official comparisons (`tests/native/test_check.py`), so
     # the step keeps the engines it checked and nothing else
     assert "FIXTURE_ENGINES" in fixtures["run"]
     assert (
@@ -553,7 +553,7 @@ def test_fixture_provenance_checks_complete_pairs_and_records_both_locks(
     check["rows"] = [r for r in check["rows"] if r["path"] != "cpp"]
     (tmp_path / "check.json").write_text(json.dumps(check))
     failed = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True)
-    assert failed.returncode and "four matched" in failed.stderr
+    assert failed.returncode and "matched native fixture" in failed.stderr
 
 
 def test_petab_refresh_refuses_incomplete_or_replaced_base() -> None:

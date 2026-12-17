@@ -1,6 +1,6 @@
 {
-  "FIXTURE_RUN": "the run 20261216T163727Z-native-fixtures of the site hu-hpc, on the node hpc-cms01-006",
-  "PRODUCER_SHA": "671f6dbdb42b5e6b608fae48735a1f0f4e38f732",
+  "FIXTURE_RUN": "the run 20261217T080008Z-native-fixtures of the site hu-hpc, on the node hpc-cms01-008",
+  "PRODUCER_SHA": "d5dee9e97d22e6141ad3a4c2740237b774e5c447",
   "input_locks": {
     "uv.lock": "d984e2a050a89111f8fbdfbfa5efc88f7ca5da8c0c678e50d68a680d23eafd80",
     "native/rust/Cargo.lock": "8a5c0a3f662bc194c5ecde743d7c6fdc8269e21bb521d1c32717c807c1aa812f"

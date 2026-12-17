@@ -9,9 +9,14 @@
 //! resulting shared library and submits each original simulation request.
 //! Unsupported models produce an explicit outcome.
 //!
-//! Every phase is the median of its rounds, each the median of its timed calls, and the
-//! measurement JSON of every task (`path: rust`) is written into
-//! `DIR/<corpus>/core/rust/<model id>.json` with the output of every simulation of the task.
+//! Every task is measured on both model backends of sbmlsim-core: the native C model, compiled
+//! by the C compiler, and the JIT (`native-jit`), which compiles the same functions in the
+//! process with Cranelift. Every phase is the median of its rounds, each the median of its
+//! timed calls, and the measurement JSON of every task (`path: rust`) is written into
+//! `DIR/<corpus>/core/rust/<model id>.json`, the one of the JIT into
+//! `DIR/<corpus>/core/rust-jit/<model id>.json` (`engine.model_backend: native-jit`), each with
+//! the output of every simulation of the task. A replay of an exported native C source
+//! (`--native-source`) measures the native C model alone.
 //!
 //! The exit code is 0 when every task was measured (a model the engine refuses or fails on is
 //! a measurement of its own), 1 for a task which cannot be read and 2 for a bad command line.
@@ -30,11 +35,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use sbmlsim_abi::SimulationResult;
-use sbmlsim_c::{BuildOptions, CModel, CSource, Library};
+use sbmlsim_c::{BuildOptions, CModel, CSource, JitModel, Library};
 use sbmlsim_engine::Engine;
 use sha2::{Digest, Sha256};
 
-use measurement::{Measured, Output, Provenance, Status, Timing};
+use measurement::{Backend, Measured, Output, Provenance, Status, Timing};
 use task::LoadedTask;
 
 /// The usage of the command line.
@@ -144,13 +149,19 @@ fn main() -> ExitCode {
             }
             continue;
         }
-        let measured = measure(&loaded, arguments.native_source.as_deref());
-        let document = measurement::document(&loaded.task, &measured, &provenance);
-        match measurement::write(&document, &loaded.task, &arguments.out) {
-            Ok(path) => println!("{}", path.display()),
-            Err(message) => {
-                eprintln!("error: {message}");
-                code = ExitCode::from(1);
+        let mut measurements = vec![measure(&loaded, arguments.native_source.as_deref())];
+        // a replay of an exported native C source is no measurement of the JIT
+        if arguments.native_source.is_none() {
+            measurements.push(measure_jit_task(&loaded));
+        }
+        for measured in &measurements {
+            let document = measurement::document(&loaded.task, measured, &provenance);
+            match measurement::write(&document, &loaded.task, measured.backend, &arguments.out) {
+                Ok(path) => println!("{}", path.display()),
+                Err(message) => {
+                    eprintln!("error: {message}");
+                    code = ExitCode::from(1);
+                }
             }
         }
     }
@@ -161,14 +172,17 @@ fn main() -> ExitCode {
 /// output of every simulation of the task. A model the compiler refuses is `unsupported`, a
 /// load or a simulation which fails is `failed`, with what was measured before it.
 fn measure(loaded: &LoadedTask, native_source: Option<&Path>) -> Measured {
-    let mut measured = Measured {
-        status: Status::Ok,
-        timings: Vec::new(),
-        outputs: Vec::new(),
-        native_model: None,
-        core_stats: Default::default(),
-    };
+    let mut measured = Measured::new(Backend::NativeC);
     if let Err(status) = measure_native(loaded, &mut measured, native_source) {
+        measured.status = status;
+    }
+    measured
+}
+
+/// Measures a task on the JIT of sbmlsim-core, the row `rust-jit` beside the native C model.
+fn measure_jit_task(loaded: &LoadedTask) -> Measured {
+    let mut measured = Measured::new(Backend::NativeJit);
+    if let Err(status) = measure_jit(loaded, &mut measured) {
         measured.status = status;
     }
     measured
@@ -240,7 +254,6 @@ fn measure_native(
     native_source: Option<&Path>,
 ) -> Result<(), Status> {
     let task = &loaded.task;
-    let config = task.measure;
     let fail = |e: String| Status::Failed(format!("Native C model '{}': {e}", task.model.id));
     let cache = tempfile::tempdir().map_err(|e| fail(e.to_string()))?;
     let mut options = BuildOptions::from_env().map_err(|e| fail(e.to_string()))?;
@@ -290,6 +303,61 @@ fn measure_native(
             CModel::new(library.clone(), &source.description).map_err(|e| fail(e.to_string()))?;
         Engine::new(Box::new(model), source.description.clone()).map_err(|e| fail(e.to_string()))
     };
+    measure_engine(task, measured, instantiate, fail)
+}
+
+/// Measures a task on the JIT of sbmlsim-core (`native-jit`): the compilation of its model in
+/// the process, which the JIT does again in every process and does in milliseconds, so it is
+/// timed in rounds as the other phases are, the instantiation and the timed simulation. A
+/// model the JIT refuses (one which reads its history) is `unsupported`: it is no measurement
+/// of the JIT, and sbmlsim-core runs it on the native C model.
+fn measure_jit(loaded: &LoadedTask, measured: &mut Measured) -> Result<(), Status> {
+    let task = &loaded.task;
+    let config = task.measure;
+    let fail = |e: String| Status::Failed(format!("JIT model '{}': {e}", task.model.id));
+    let compile = || -> Result<JitModel, Status> {
+        let refused = |e: String| {
+            Status::Unsupported(format!(
+                "The JIT of sbmlsim-core cannot compile '{}': {e}",
+                task.model.id
+            ))
+        };
+        let document = sbmlsim_sbml::read(&loaded.sbml).map_err(|e| refused(e.to_string()))?;
+        sbmlsim_c::jit_document_with_options(
+            &document,
+            &[],
+            task.compile.optimize,
+            task.compile.jacobian,
+            task.compile.parameter_jacobian,
+        )
+        .map_err(|e| refused(e.to_string()))
+    };
+    // the compilation of the model which is simulated, untimed, then the timed ones in the
+    // rounds of the other phases, each a model of its own as in a fresh process
+    let compiled = compile()?;
+    let rounds = timing::rounds(config.repetitions, 0, config.rounds, || compile().map(drop))?;
+    measured
+        .timings
+        .push(("compile".into(), timing(rounds, config.repetitions, 0)));
+    let instantiate = || -> Result<Engine, Status> {
+        Engine::new(
+            Box::new(compiled.model.clone()),
+            compiled.description.clone(),
+        )
+        .map_err(|e| fail(e.to_string()))
+    };
+    measure_engine(task, measured, instantiate, fail)
+}
+
+/// Measures the instantiation of a compiled model, the output of every simulation of the task
+/// with its solver counters, and the timed simulation.
+fn measure_engine(
+    task: &task::Task,
+    measured: &mut Measured,
+    instantiate: impl Fn() -> Result<Engine, Status>,
+    fail: impl Fn(String) -> Status,
+) -> Result<(), Status> {
+    let config = task.measure;
     let mut instance = instantiate()?;
     let rounds = timing::rounds(config.repetitions, 0, config.rounds, || {
         instantiate().map(drop)
@@ -485,7 +553,7 @@ mod tests {
         // and the document is written where the package reads it
         let out =
             std::env::temp_dir().join(format!("sbmlsim-compare-native-out-{}", std::process::id()));
-        let path = measurement::write(&document, &loaded.task, &out).unwrap();
+        let path = measurement::write(&document, &loaded.task, Backend::NativeC, &out).unwrap();
         assert!(path.ends_with("benchmark/core/rust/repressilator.json"));
         assert_eq!(json(&path)["model"]["id"], "repressilator");
     }
@@ -503,6 +571,65 @@ mod tests {
         let document = measurement::document(&loaded.task, &measured, &Provenance::of_build());
         let python = json(&data().join("measurements/dosing/core/python/midazolam_repeated.json"));
         check_fixture(&document, &python);
+    }
+
+    /// The JIT of a task against the native C model of the same process: the same phases,
+    /// the same output bits and the same solver counters, written as the row `rust-jit`.
+    fn check_jit(loaded: &LoadedTask) -> Value {
+        let native = measure(loaded, None);
+        let jit = measure_jit_task(loaded);
+        assert_eq!(jit.status, Status::Ok);
+        assert_eq!(jit.backend, Backend::NativeJit);
+        let phases: Vec<&str> = jit.timings.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(phases, ["compile", "instantiate", "simulate"]);
+        let (_, compile) = &jit.timings[0];
+        assert_eq!(compile.rounds.len(), loaded.task.measure.rounds);
+        assert!(jit.native_model.is_none());
+        assert_eq!(jit.core_stats, native.core_stats);
+        assert_eq!(jit.outputs.len(), native.outputs.len());
+        for ((name, a), (other, b)) in jit.outputs.iter().zip(&native.outputs) {
+            assert_eq!(name, other);
+            assert_eq!(a.columns, b.columns);
+            assert_eq!(a.n_rows, b.n_rows);
+            assert!(
+                a.values
+                    .iter()
+                    .zip(&b.values)
+                    .all(|(x, y)| x.to_bits() == y.to_bits()),
+                "{name}"
+            );
+        }
+        measurement::document(&loaded.task, &jit, &Provenance::of_build())
+    }
+
+    #[test]
+    fn the_jit_measures_a_task_to_the_bits_and_counters_of_the_native_c_model() {
+        let loaded = task::read(&data().join("tasks/benchmark/repressilator/task.json")).unwrap();
+        let document = check_jit(&loaded);
+        let schema = json(
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../src/sbmlsim_compare/resources/measurement-1.schema.json"),
+        );
+        let validator = jsonschema::validator_for(&schema).unwrap();
+        let errors: Vec<String> = validator
+            .iter_errors(&document)
+            .map(|e| e.to_string())
+            .collect();
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(document["path"], "rust");
+        assert_eq!(document["engine"]["model_backend"], "native-jit");
+        assert_eq!(document["engine"]["integrator_backend"], "native");
+        assert!(document["environment"].get("native_model").is_none());
+        let out = tempfile::tempdir().unwrap();
+        let path =
+            measurement::write(&document, &loaded.task, Backend::NativeJit, out.path()).unwrap();
+        assert!(path.ends_with("benchmark/core/rust-jit/repressilator.json"));
+    }
+
+    #[test]
+    fn the_jit_measures_a_dosed_task_to_the_bits_of_the_native_c_model() {
+        let loaded = task::read(&data().join("tasks/dosing/midazolam_repeated/task.json")).unwrap();
+        check_jit(&loaded);
     }
 
     #[test]
@@ -532,6 +659,14 @@ mod tests {
             let final_x = output.values.last().unwrap();
             assert!((final_x - 1.5).abs() < 1e-10);
         }
+        // the JIT refuses a model which reads its history, which is no measurement of it
+        let jit = measure_jit_task(&loaded);
+        assert!(
+            matches!(jit.status, Status::Unsupported(ref m) if m.contains("JIT")),
+            "{:?}",
+            jit.status
+        );
+        assert!(jit.outputs.is_empty() && jit.timings.is_empty());
     }
 
     #[test]

@@ -38,6 +38,8 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
+from sbmlsim_compare import measurement as m
+
 #: the phases of the comparison, in the order of the dashboard
 PHASES: Final[tuple[str, ...]] = (
     "simulate",
@@ -102,6 +104,42 @@ PHASE_TABLE: Final[dict[str, dict[str, dict[str, dict[str, Any]]]]] = {
             "load": {
                 "sum": ["instantiate"],
                 "what": "bind the native C library to a new native engine instance; historical Wasmtime runs loaded the compiled module",
+            },
+            "simulate": {
+                "sum": ["simulate"],
+                "what": "the request of the simulation integrated on the native engine",
+            },
+            "compile_load": {
+                "sum": ["compile", "instantiate"],
+                "what": "the compilation and the instantiation",
+            },
+        },
+        "core/python-jit": {
+            "compile": {
+                "sum": ["compile"],
+                "what": "one compilation of the SBML by the JIT of sbmlsim-core (Cranelift) in a fresh runtime, which compiles the model again in every process",
+            },
+            "load": {
+                "sum": ["load"],
+                "what": "load_model of sbmlsim on the JIT with the model compiled in the process: read the SBML and set up the model",
+            },
+            "simulate": {
+                "sum": ["simulate"],
+                "what": "Simulator.simulate of sbmlsim on the JIT: the plan, the request, the integration and the result",
+            },
+            "compile_load": {
+                "sum": ["compile", "instantiate", "load"],
+                "what": "the compilation, the instantiation and the load",
+            },
+        },
+        "core/rust-jit": {
+            "compile": {
+                "sum": ["compile"],
+                "what": "one compilation of the SBML by the JIT of sbmlsim-core (Cranelift) in the process, without a C compiler",
+            },
+            "load": {
+                "sum": ["instantiate"],
+                "what": "bind the functions the JIT compiled to a new native engine instance",
             },
             "simulate": {
                 "sum": ["simulate"],
@@ -410,7 +448,13 @@ def phase_definitions(
 
 #: the names of the paths as the dashboard shows them, `PATH_NAMES` of
 #: `docs/dashboard/timings.js`
-PATH_NAMES: Final[dict[str, str]] = {"python": "Python", "rust": "Rust", "cpp": "C++"}
+PATH_NAMES: Final[dict[str, str]] = {
+    "python": "Python",
+    "python-jit": "Python, JIT",
+    "rust": "Rust",
+    "rust-jit": "Rust, JIT",
+    "cpp": "C++",
+}
 
 #: the marker of the start of the table of the phases in the page of the benchmark
 DEFINITIONS_START: Final = (
@@ -422,7 +466,7 @@ DEFINITIONS_END: Final = "<!-- the end of what the phases measure -->"
 
 #: the engines and their paths in the order of the dashboard
 _ORDER: Final = ("core", "roadrunner", "copasi", "amici", "opencor")
-_PATH_ORDER: Final = ("python", "rust", "cpp")
+_PATH_ORDER: Final = ("python", "python-jit", "rust", "rust-jit", "cpp")
 
 
 def measured_timings(
@@ -443,7 +487,7 @@ def measured_timings(
             phase: timing.get("median")
             for phase, timing in document.get("timings", {}).items()
         }
-        key = (str(document["engine"]["name"]), str(document["path"]))
+        key = (str(document["engine"]["name"]), m.row_path(document))
         measured.setdefault(key, []).append(timings)
     return measured
 

@@ -305,3 +305,33 @@ def test_an_engine_which_fails_at_a_count_does_not_end_the_sweep(
         if (corpus, engine) != ("sweep-8192", "roadrunner"):
             assert document["status"]["code"] == m.OK, (corpus, engine)
             assert "simulate" in document["timings"]
+
+
+def test_the_jit_of_the_core_is_a_line_of_its_own() -> None:
+    """The JIT of the core, the row `python-jit`, is not mixed into the line of its C model."""
+    from sbmlsim_compare import sweep
+
+    def jit(points: int, seconds: float) -> dict:
+        document = _point("demo", "core", points, seconds)
+        document["engine"]["model_backend"] = m.NATIVE_JIT
+        return document
+
+    found = sweep.points_of(
+        [
+            _point("demo", "core", 8, 0.1),
+            _point("demo", "core", 1024, 0.4),
+            jit(8, 0.1),
+            jit(1024, 0.2),
+        ]
+    )
+    assert [p.series for p in found] == [
+        "core",
+        "core",
+        "core/python-jit",
+        "core/python-jit",
+    ]
+    assert sweep.scaling(found) == {
+        ("demo", "core"): pytest.approx(4.0),
+        ("demo", "core/python-jit"): pytest.approx(2.0),
+    }
+    assert sweep.series_name("core/python-jit") == "sbmlsim-core (python-jit)"

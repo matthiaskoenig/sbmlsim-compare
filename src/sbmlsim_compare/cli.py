@@ -390,7 +390,9 @@ def _report(arguments: argparse.Namespace) -> int:
 
         found = overhead.pairs(documents)
         if arguments.native_page:
-            overhead.write_page(found, arguments.native_page)
+            overhead.write_page(
+                found, arguments.native_page, overhead.jit_pairs(documents)
+            )
         if arguments.native_figure:
             overhead.figures(found, arguments.native_figure)
     if arguments.sweep_page or arguments.sweep_figure:

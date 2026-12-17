@@ -51,9 +51,11 @@ def test_the_pages_name_the_engines_as_the_dashboard() -> None:
 
 def test_the_figures_draw_with_the_palette() -> None:
     """The engine benchmark and the agreement report colour an engine by the palette."""
-    assert {e.value: c for e, c in benchmark.ENGINE_COLOURS.items()} == dict(
-        palette.ENGINE_COLOURS
-    )
+    # the JIT of the core is the engine core, in its colour
+    assert {e.value: c for e, c in benchmark.ENGINE_COLOURS.items()} == {
+        **palette.ENGINE_COLOURS,
+        "core-jit": palette.ENGINE_COLOURS["core"],
+    }
     assert palette.engine_colour("core (rust)") == palette.UNKNOWN_COLOUR
     report = (
         Path(__file__).parents[1] / "docs" / "agreement" / "sbmlsim" / "agreement.json"

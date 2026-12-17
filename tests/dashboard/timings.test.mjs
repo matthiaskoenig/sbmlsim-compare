@@ -419,3 +419,21 @@ test("failed references and unverified native comparisons cannot populate relati
   assert.equal(c.series[2].items.length, 0);
   assert.equal(c.series[2].failed["unverified physical tolerances"], 1);
 });
+
+test("the JIT of sbmlsim-core is a row of its path, Python or native", async () => {
+  const { basePath, PATHS } = await import("../../docs/dashboard/data.js");
+  const { isNative, matchesPaths, seriesLabel, compareSeries } = await import("../../docs/dashboard/timings.js");
+  assert.equal(basePath("python-jit"), "python");
+  assert.equal(basePath("rust-jit"), "rust");
+  assert.equal(basePath("cpp"), "cpp");
+  assert.equal(isNative("python-jit"), false);
+  assert.equal(isNative("rust-jit"), true);
+  assert.ok(matchesPaths("core/python-jit", "python"));
+  assert.ok(matchesPaths("core/rust-jit", "native"));
+  assert.equal(seriesLabel("core/python-jit"), "sbmlsim-core (Python, JIT)");
+  assert.deepEqual(
+    ["core/rust-jit", "core/python-jit", "core/rust", "core/python"].sort(compareSeries),
+    ["core/python", "core/python-jit", "core/rust", "core/rust-jit"],
+  );
+  assert.ok(PATHS.includes("python-jit") && PATHS.includes("rust-jit"));
+});

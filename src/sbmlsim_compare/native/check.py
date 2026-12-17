@@ -6,6 +6,13 @@ task, by the native rule:
 
 - the Rust path of the engine core (`core`, `rust`) with the Python path of
   the engine core (`core`, `python`), on every simulation of the task;
+- the JIT of the engine core (`engine.model_backend` `native-jit`, the rows
+  `python-jit` and `rust-jit` of `measurement.row_path`): its Python path
+  with the Python path of the native C model (`core`, `python`) and its Rust
+  path with its Python path, on every simulation of the task. The JIT
+  compiles the functions of the C model in the process and must give its
+  bits and its solver counters; a model the JIT refuses (one which reads its
+  history), which sbmlsim-core runs on the C model, is `not_compared`;
 - the C++ path of libroadrunner (`roadrunner`, `cpp`) with the Python path of
   roadrunner in sbmlsim-compare (`roadrunner`, `python`), on every simulation
   of the task. The harness executes the segment plan of the task as the
@@ -96,9 +103,13 @@ PATH_ENGINES: Final[dict[str, str]] = {
     "cpp": "roadrunner",
 }
 
-#: the pairs of a native path of an engine and the Python path of the engine
+#: the pairs of a native path of an engine and the Python path of the engine,
+#: by the rows of `measurement.row_path`: the JIT of the core on the Python
+#: path against the native C model, and on the Rust path against its Python path
 NATIVE_PAIRS: Final[dict[tuple[str, str], tuple[str, str]]] = {
     ("core", "rust"): ("core", "python"),
+    ("core", "python-jit"): ("core", "python"),
+    ("core", "rust-jit"): ("core", "python-jit"),
     ("roadrunner", "cpp"): ("roadrunner", "python"),
     ("amici", "cpp"): ("amici", "python"),
     ("opencor", "cpp"): ("opencor", "python"),
@@ -303,20 +314,46 @@ def _same_engine(reference: Mapping[str, Any], native: Mapping[str, Any]) -> boo
     return source.get("requested_revision") == f"v{version}"
 
 
+def _one_build(reference: Mapping[str, Any], document: Mapping[str, Any]) -> bool:
+    """Get whether two measurements of the core ran one build of sbmlsim-core.
+
+    Two measurements of the Python path (the native C model and the JIT) ran
+    the bindings of one environment when they record the same version; a
+    native path ran the build of the bindings by `_same_engine`.
+    """
+    if reference["environment"].get("python") and document["environment"].get("python"):
+        version = reference["environment"]["packages"].get("sbmlsim-core")
+        return (
+            version is not None
+            and document["environment"]["packages"].get("sbmlsim-core") == version
+        )
+    return _same_engine(reference, document)
+
+
 def _on_glibc(*documents: Mapping[str, Any]) -> bool:
     """Get whether every measurement ran on glibc."""
     return all(d["environment"]["machine"].get("libc") == "glibc" for d in documents)
 
 
+#: the model backends of the engine core which compute the same bits: the JIT
+#: compiles the functions of the native C model, in the same operations
+NATIVE_BACKENDS: Final = frozenset({m.NATIVE_C, m.NATIVE_JIT})
+
+
 def _other_backend(reference: Mapping[str, Any], document: Mapping[str, Any]) -> bool:
-    """Explicitly different model backends are separate numerical implementations."""
+    """Explicitly different model backends are separate numerical implementations.
+
+    The native C model and the JIT are one implementation: the JIT compiles
+    the functions of the C model, so a measurement of one is held to the bits
+    of the other.
+    """
     if document["engine"]["name"] != "core":
         return False
     # Historical Core measurements used Wasmtime model kernels. Keep their
     # comparison rule, without claiming their metadata verified a backend.
     left = reference["engine"].get("model_backend", "wasmtime-jit")
     right = document["engine"].get("model_backend", "wasmtime-jit")
-    return left != right
+    return left != right and not {left, right} <= NATIVE_BACKENDS
 
 
 def _geometry_problem(
@@ -479,6 +516,14 @@ def _native_row(
     code, ref_code = document["status"]["code"], reference["status"]["code"]
     if (
         engine == "core"
+        and document["engine"].get("model_backend") == m.NATIVE_JIT
+        and code == m.UNSUPPORTED
+    ):
+        # a model the JIT refuses runs on the native C model: no row of the JIT
+        row.outcome, row.message = "not_compared", document["status"].get("message")
+        return row, False
+    if (
+        engine == "core"
         and path == "rust"
         and document["engine"].get("model_backend") == "native-c"
         and reference["engine"].get("model_backend") != "native-c"
@@ -508,7 +553,7 @@ def _native_row(
     if options:
         row.outcome, row.message = "differs", options
         return row, False
-    native = path != "rust" or _same_engine(reference, document)
+    native = m.base_path(path) != "rust" or _same_engine(reference, document)
     other_build = (
         "another build of the engine than the Python bindings "
         f"({document['engine']['version']} against {reference['engine']['version']})"
@@ -591,24 +636,36 @@ def _options_problem(
     engine and, for the C++ path, the level the task names: the outputs of
     two levels can agree bit for bit while the timings measure other code.
     """
+    backends = {
+        document["engine"].get("model_backend"),
+        reference["engine"].get("model_backend"),
+    }
     if (
         document["engine"]["name"] == "core"
-        and _same_engine(reference, document)
-        and document["engine"].get("model_backend") == "native-c"
-        and reference["engine"].get("model_backend") == "native-c"
+        and _one_build(reference, document)
+        and backends <= NATIVE_BACKENDS
     ):
-        build = document["environment"].get("native_model") or {}
-        expected = reference["environment"].get("native_model") or {}
-        for key in ("source_sha256", "library_sha256", "compiler", "compiler_flags"):
-            if not build.get(key) or build[key] != expected.get(key):
-                return f"native C build differs from the Python path in {key}"
+        if backends == {m.NATIVE_C}:
+            build = document["environment"].get("native_model") or {}
+            expected = reference["environment"].get("native_model") or {}
+            for key in (
+                "source_sha256",
+                "library_sha256",
+                "compiler",
+                "compiler_flags",
+            ):
+                if not build.get(key) or build[key] != expected.get(key):
+                    return f"native C build differs from the Python path in {key}"
         counters = document["simulation"].get("core_stats") or {}
         reference_counters = reference["simulation"].get("core_stats") or {}
         if (
             set(counters) != {tasks.TIMED, tasks.AGREEMENT}
             or counters != reference_counters
         ):
-            return "native C solver counters differ from the Python path"
+            return (
+                "the solver counters differ from the reference "
+                f"({' and '.join(sorted(backends))})"
+            )
     if document["engine"]["name"] == "opencor" and document["simulation"].get(
         "absolute_tolerances"
     ) != reference["simulation"].get("absolute_tolerances"):
@@ -1008,7 +1065,7 @@ def _check_models(
     natives = [
         (engine, path)
         for engine, path in NATIVE_PAIRS
-        if path in paths and engine in engines
+        if m.base_path(path) in paths and engine in engines
     ]
     known: dict[str, dict[str, Any]] = {}
     looked: set[str] = set()
@@ -1082,7 +1139,7 @@ def _check_models(
                 continue  # a measurement of the Python benchmark or of a corpus
             m.validate(document)
             key = (document["corpus"]["name"], str(document["model"]["id"]))
-            by_key[key][document["engine"]["name"], document["path"]] = document
+            by_key[key][document["engine"]["name"], m.row_path(document)] = document
             versions[key[0]] = document["corpus"]["version"]
         for (corpus, model), found in by_key.items():
             seen.add((corpus, model))
@@ -1137,9 +1194,11 @@ def record_agreements(result: CheckResult, out: Path) -> list[Path]:
     # written replaces its file
     for file in sorted(Path(out).rglob("*.json")):
         document = m.load_measurement(file)
-        if document is None or "task" not in document or document["path"] == "python":
+        if document is None or "task" not in document:
             continue
-        engine_path = (document["engine"]["name"], document["path"])
+        engine_path = (document["engine"]["name"], m.row_path(document))
+        if engine_path[1] == "python":
+            continue
         key = (document["corpus"]["name"], str(document["model"]["id"]), *engine_path)
         native = by_key.get((*key, " ".join(NATIVE_PAIRS.get(engine_path, ("", "")))))
         core = by_key.get((*key, "core python"))
@@ -1150,7 +1209,8 @@ def record_agreements(result: CheckResult, out: Path) -> list[Path]:
             if native.outcome == "unstable":
                 reason = str(native.message).partition("unstable in the baseline: ")[2]
                 document["agreement"]["python"]["unstable"] = reason
-            if document["path"] == "rust":
+            if engine_path[0] == "core":
+                # a row of the core: its reference is the core itself
                 document["agreement"]["core"] = dict(native.agreement or {})
         if core is not None:
             document["agreement"]["core"] = (
@@ -1208,6 +1268,8 @@ def markdown(result: CheckResult) -> str:
         verdict += " (nothing was compared)"
     lines += [f"{verdict}: {result.compared} comparisons, {summary}."]
     for engine, native in NATIVE_PAIRS:
+        if m.base_path(native) == "python":
+            continue  # the JIT against the native C model: no Python layer
         overhead = _overhead(result, engine, native)
         if overhead:
             lines += ["", overhead]
@@ -1244,13 +1306,20 @@ def _overhead(result: CheckResult, engine: str, native: str) -> str:
     A model whose native path ran another build of the engine is left out:
     the ratio is the cost of the Python layer on one build only.
     """
+    reference = NATIVE_PAIRS[engine, native][1]
     by_model: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
     other = set()
     other_backend = False
     for row in result.rows:
-        if row.engine != engine or row.against not in (
-            "-",
-            " ".join(NATIVE_PAIRS[engine, native]),
+        if (
+            row.engine != engine
+            or row.path not in (reference, native)
+            or row.against
+            not in (
+                "-",
+                " ".join(NATIVE_PAIRS[engine, native]),
+                " ".join(NATIVE_PAIRS.get((engine, reference), ())),
+            )
         ):
             continue
         if row.path == native and (row.other_build or row.other_backend):
@@ -1259,9 +1328,9 @@ def _overhead(result: CheckResult, engine: str, native: str) -> str:
         if "simulate" in row.timings:
             by_model[row.corpus, row.model][row.path] = row.timings["simulate"]
     ratios = [
-        paths["python"] / paths[native]
+        paths[reference] / paths[native]
         for key, paths in by_model.items()
-        if key not in other and "python" in paths and paths.get(native)
+        if key not in other and reference in paths and paths.get(native)
     ]
     difference = "another build or model backend" if other_backend else "another build"
     left_out = (
@@ -1275,7 +1344,8 @@ def _overhead(result: CheckResult, engine: str, native: str) -> str:
             else ""
         )
     return (
-        f"The timed simulation of the Python path of {engine_name(engine)} takes "
+        f"The timed simulation of the {'Python' if reference == 'python' else reference} "
+        f"path of {engine_name(engine)} takes "
         f"{statistics.median(ratios):.3g} times the one of the {native} path "
         f"(median over {len(ratios)} models{left_out})."
     )

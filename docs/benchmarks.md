@@ -51,6 +51,8 @@ The speed is measured at the first row and the agreement at the second: a time i
 
 A large model is measured in fewer and shorter rounds, since one of its simulations is seconds in some engines; the run records the number for every model and the dashboard shows the range. Scans are measured over **1000 points** for a small model and fewer for a large one.
 
+**The two model backends of sbmlsim-core.** sbmlsim-core runs a model on its native C model (`native-c`), the C of the model compiled by the C compiler of the machine into a cached library, or on its JIT (`native-jit`, the default of sbmlsim), which compiles the same functions in the process with Cranelift. Both are measured, as the rows `sbmlsim-core` and `sbmlsim-core (JIT)` of the engine benchmark and the paths `python-jit` and `rust-jit` of the [native benchmark](native.md#the-paths). The JIT gives the bits and the solver counters of the C model, so the two differ only in the time to compile a model and in the speed of the code: `compile` of the JIT is milliseconds where the C compiler takes a tenth of a second to a minute, and a model the JIT does not compile (one with a `delay`) is no measurement of the JIT. The other rows of sbmlsim-core are the native C model.
+
 **What is measured apart.** `load`, `compile` and the scans are phases of their own, so the simulation is the integration and not the compilation of the model, see [What an engine runs](engines.md#what-an-engine-runs). OpenCOR's conversion of the SBML to CellML (`convert`) and the instantiation which compiles the code of its model (`instantiate`) are measured as their own phases for the same reason.
 
 ## The run

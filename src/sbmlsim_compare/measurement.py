@@ -18,6 +18,15 @@ A measurement is a dictionary of JSON types, built with the functions of this
 module (`measurement`, `timing`, `scaled_agreement`, `pointwise_agreement`),
 checked with `validate` and written with `write` into a directory as
 `<corpus>/<engine>/<path>/<model id>.json`.
+
+The engine core runs the code of a model on one of its model backends
+(`engine.model_backend`): the native C model (`native-c`), compiled by the C
+compiler of the machine, or the JIT of sbmlsim-core (`native-jit`), the
+default of sbmlsim, which compiles the same functions in the process. The two
+compute the same bits and solver counters and differ in the time to compile a
+model and the time of a call, so the benchmarks measure both side by side: a
+measurement of the JIT is a row of its own, its path followed by `-jit`
+(`row_path`, e.g. `python-jit` and `rust-jit`), and so is its file.
 """
 
 from __future__ import annotations
@@ -51,6 +60,20 @@ ENGINE_NAMES: tuple[str, ...] = ("core", "roadrunner", "copasi", "amici", "openc
 
 #: the paths an engine is driven through
 PATHS: tuple[str, ...] = ("python", "rust", "cpp")
+
+#: the native C model of the engine core, compiled by the C compiler of the machine
+NATIVE_C: Final = "native-c"
+
+#: the JIT of the engine core, which compiles the functions of the C model in the process
+NATIVE_JIT: Final = "native-jit"
+
+#: the model backends of the engine core a measurement records
+#: (`engine.model_backend`), the historical Wasmtime-JIT model last
+MODEL_BACKENDS: Final[tuple[str, ...]] = (NATIVE_C, NATIVE_JIT, "wasmtime-jit")
+
+#: what follows the path of a measurement of a model backend which is a row of
+#: its own beside the native C model (`row_path`)
+ROW_SUFFIXES: Final[Mapping[str, str]] = {NATIVE_JIT: "-jit"}
 
 #: the codes of the status of a measurement
 OK = "ok"
@@ -923,6 +946,7 @@ def measurement(
     size: Mapping[str, int] | None = None,
     sbml_hashes: Sequence[str] = (),
     native_models: Mapping[str, Mapping[str, Any]] | None = None,
+    model_backend: str | None = None,
 ) -> dict[str, Any]:
     """Build a measurement.
 
@@ -948,7 +972,11 @@ def measurement(
             `columns` and the `values` of `native.outputs.encode`, e.g. the
             time course of a corpus run with `timecourses`.
         size: the size of the SBML model, `model_size` of its file.
-        native_models: verified native C model builds, keyed by model ID.
+        native_models: verified native C model builds, keyed by model ID,
+            of a measurement of the native C model.
+        model_backend: the model backend of the engine core which was
+            verified to run the model (`MODEL_BACKENDS`), `native-c` with
+            `native_models`; `native-jit` for a model the JIT compiled.
         sbml_hashes: hashes of the SBML inputs when the source is a problem file.
 
     Returns:
@@ -984,8 +1012,18 @@ def measurement(
         },
         "environment": environment(),
     }
+    if native_models and model_backend not in (None, NATIVE_C):
+        raise ValueError(
+            f"A native C build is no model of the backend {model_backend}."
+        )
+    if model_backend is not None and model_backend not in MODEL_BACKENDS[:2]:
+        raise ValueError(
+            f"Unknown model backend '{model_backend}', the backends are {MODEL_BACKENDS[:2]}."
+        )
+    if model_backend == NATIVE_JIT:
+        document["engine"].update(integrator_backend="native", model_backend=NATIVE_JIT)
     if native_models:
-        document["engine"].update(integrator_backend="native", model_backend="native-c")
+        document["engine"].update(integrator_backend="native", model_backend=NATIVE_C)
         if len(native_models) == 1:
             document["environment"]["native_model"] = dict(
                 next(iter(native_models.values()))
@@ -1001,11 +1039,45 @@ def measurement(
     return document
 
 
+def row_path(document: Mapping[str, Any]) -> str:
+    """Get the path of a measurement as its row: the path, of the JIT of the core followed by `-jit`.
+
+    The engine core is measured on its native C model and on its JIT on the
+    same path, which are two rows of every table, two lines of every figure
+    and two files: `python` and `python-jit`, `rust` and `rust-jit`. A
+    measurement of another engine, of the native C model or of a historical
+    backend is the row of its path, so the history of a row goes on.
+    """
+    path = str(document["path"])
+    return path + ROW_SUFFIXES.get(str(document["engine"].get("model_backend")), "")
+
+
+def base_path(path: str) -> str:
+    """Get the path a row of `row_path` was driven through, `python` of `python-jit`."""
+    for suffix in ROW_SUFFIXES.values():
+        path = path.removesuffix(suffix)
+    return path
+
+
+def path_order(path: str) -> tuple[int, int]:
+    """Get the order of a row of `row_path` in every table: by its path, the native C model first.
+
+    A path which is not in `PATHS` comes after the known ones.
+    """
+    base = base_path(path)
+    suffix = path[len(base) :]
+    suffixes = ["", *ROW_SUFFIXES.values()]
+    return (
+        PATHS.index(base) if base in PATHS else len(PATHS),
+        suffixes.index(suffix) if suffix in suffixes else len(suffixes),
+    )
+
+
 def file_of(document: Mapping[str, Any], out: Path) -> Path:
     """Get the file of a measurement in a directory.
 
-    It is `<corpus>/<engine>/<path>/<model id>.json`, a `/` of the model id a
-    directory.
+    It is `<corpus>/<engine>/<path>/<model id>.json`, the path of its row
+    (`row_path`), a `/` of the model id a directory.
     """
     model_id = str(document["model"]["id"])
     parts = [part for part in model_id.split("/") if part not in ("", ".", "..")]
@@ -1013,7 +1085,7 @@ def file_of(document: Mapping[str, Any], out: Path) -> Path:
         Path(out)
         / document["corpus"]["name"]
         / document["engine"]["name"]
-        / document["path"]
+        / row_path(document)
         / Path(*parts[:-1], f"{parts[-1]}.json")
     )
 

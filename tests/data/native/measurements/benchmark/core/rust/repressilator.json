@@ -32,7 +32,7 @@
   "name": "benchmark",
   "version": "1"
  },
- "created": "2026-12-16T16:46:35+00:00",
+ "created": "2026-12-17T08:11:34+00:00",
  "engine": {
   "integrator_backend": "native",
   "model_backend": "native-c",
@@ -68,7 +68,7 @@
     "-fPIC",
     "-shared"
    ],
-   "library_path": "/tmp/.tmpUOBXDx/e491e27cb87fc4ee78450a5822a998f7bb3d8f551a623c0f32b64363e72ebfbc.so",
+   "library_path": "/tmp/.tmp0rPc12/e491e27cb87fc4ee78450a5822a998f7bb3d8f551a623c0f32b64363e72ebfbc.so",
    "library_sha256": "4d0efdbe88dcd4287f48f37c0694e560597b0e7b74bac6f102668eb3c2aa8835",
    "source_sha256": "063af6ce611aa65670e205aa35513c4977a466f6859d89217138082aa3120ee9"
   },
@@ -9268,33 +9268,33 @@
  "timings": {
   "compile": {
    "calls": 1,
-   "median": 0.191924961,
+   "median": 0.207314795,
    "rounds": [
-    0.191924961
+    0.207314795
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 1.7603500000000002e-05,
+   "median": 1.6156e-05,
    "rounds": [
-    1.8364999999999998e-05,
-    1.7817999999999998e-05,
-    1.75635e-05,
-    1.7603500000000002e-05,
-    1.7458e-05
+    1.77985e-05,
+    1.6216000000000002e-05,
+    1.6156e-05,
+    1.5294e-05,
+    1.5464e-05
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.0005984499999999999,
+   "median": 0.0006055965000000001,
    "rounds": [
-    0.0005984005,
-    0.000599011,
-    0.000597173,
-    0.0005994215,
-    0.0005984499999999999
+    0.0006058365,
+    0.00060514,
+    0.000605977,
+    0.0006055965000000001,
+    0.000604874
    ],
    "warmups": 3
   }

@@ -26,7 +26,9 @@ def test_the_agreement_report_groups_the_engines_by_path(
     data = agreement.report(documents, "sbmlsim", tmp_path / "no-baseline.json")
     assert list(data["engines"]) == [
         "core",
+        "core (python-jit)",
         "core (rust)",
+        "core (rust-jit)",
         "roadrunner",
         "roadrunner (cpp)",
     ]

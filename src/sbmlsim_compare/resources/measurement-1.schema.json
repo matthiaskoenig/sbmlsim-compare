@@ -102,12 +102,12 @@
       "properties": {
         "name": {"enum": ["core", "roadrunner", "copasi", "amici", "opencor"]},
         "integrator_backend": {"enum": ["native", "wasmtime"], "description": "the implementation actually integrating this measurement; absent in historical measurements"},
-        "model_backend": {"enum": ["native-c", "wasmtime-jit"], "description": "the model callbacks actually evaluated; native-c contains no Wasm execution; absent in historical measurements"},
+        "model_backend": {"enum": ["native-c", "native-jit", "wasmtime-jit"], "description": "the model callbacks actually evaluated: native-c the native C model compiled by the C compiler of the machine, native-jit the same functions compiled in the process by the JIT of sbmlsim-core (a row of its own, its path followed by -jit), neither with Wasm execution; absent in historical measurements"},
         "version": {"type": ["string", "null"], "description": "the version of the engine, its distribution for the Python path (sbmlsim-core, libroadrunner, python-copasi, amici, libopencor)"},
         "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "the options the engine compiled the model with, e.g. the optimization level of the JIT of roadrunner (jit_optimization, O0 to O3), which a native path and the Python path of its engine must share"}
       }
     },
-    "path": {"enum": ["python", "rust", "cpp"], "description": "how the engine was driven: through the Python layer, the Rust crates of sbmlsim-core, the C++ API of libroadrunner or the generated C++ of a model with the C++ runtime of AMICI"},
+    "path": {"enum": ["python", "rust", "cpp"], "description": "how the engine was driven: through the Python layer, the Rust crates of sbmlsim-core, the C++ API of libroadrunner or the generated C++ of a model with the C++ runtime of AMICI; a measurement of the JIT of the engine core is filed and shown as the row of its path followed by -jit (engine.model_backend native-jit)"},
     "status": {
       "type": "object",
       "additionalProperties": false,

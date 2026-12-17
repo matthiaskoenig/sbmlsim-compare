@@ -12,7 +12,7 @@
 // draws a model of several corpora once per corpus and takes its relative time against the
 // reference on the same task (`taskKey`), so a ratio never mixes two corpora.
 
-import { ENGINES, ENGINE_MARKERS, PATHS, engineColor, engineName, formatSeconds, kindOf } from "./data.js";
+import { ENGINES, ENGINE_MARKERS, PATHS, basePath, engineColor, engineName, formatSeconds, kindOf } from "./data.js";
 
 /**
  * The phases of every engine and path by the measured phases: `warm` for the benchmarks, which
@@ -63,6 +63,61 @@ export const PHASE_TABLE = {
           "instantiate"
         ],
         "what": "bind the native C library to a new native engine instance; historical Wasmtime runs loaded the compiled module"
+      },
+      "simulate": {
+        "sum": [
+          "simulate"
+        ],
+        "what": "the request of the simulation integrated on the native engine"
+      },
+      "compile_load": {
+        "sum": [
+          "compile",
+          "instantiate"
+        ],
+        "what": "the compilation and the instantiation"
+      }
+    },
+    "core/python-jit": {
+      "compile": {
+        "sum": [
+          "compile"
+        ],
+        "what": "one compilation of the SBML by the JIT of sbmlsim-core (Cranelift) in a fresh runtime, which compiles the model again in every process"
+      },
+      "load": {
+        "sum": [
+          "load"
+        ],
+        "what": "load_model of sbmlsim on the JIT with the model compiled in the process: read the SBML and set up the model"
+      },
+      "simulate": {
+        "sum": [
+          "simulate"
+        ],
+        "what": "Simulator.simulate of sbmlsim on the JIT: the plan, the request, the integration and the result"
+      },
+      "compile_load": {
+        "sum": [
+          "compile",
+          "instantiate",
+          "load"
+        ],
+        "what": "the compilation, the instantiation and the load"
+      }
+    },
+    "core/rust-jit": {
+      "compile": {
+        "sum": [
+          "compile"
+        ],
+        "what": "one compilation of the SBML by the JIT of sbmlsim-core (Cranelift) in the process, without a C compiler"
+      },
+      "load": {
+        "sum": [
+          "instantiate"
+        ],
+        "what": "bind the functions the JIT compiled to a new native engine instance"
       },
       "simulate": {
         "sum": [
@@ -325,7 +380,7 @@ export const NATIVE_REFERENCE = "core/rust";
 
 /** The execution modes offered for timing comparisons. */
 export const PATH_FILTER_LABELS = { native: "Native", python: "Python" };
-export const PATH_NAMES = { python: "Python", rust: "Rust", cpp: "C++" };
+export const PATH_NAMES = { python: "Python", "python-jit": "Python, JIT", rust: "Rust", "rust-jit": "Rust, JIT", cpp: "C++" };
 
 /** The scales of the scatter plots: the seconds, the times relative to the reference, Python ÷ native. */
 export const SCATTER_SCALES = ["seconds", "relative", "overhead"];
@@ -456,9 +511,9 @@ export function seriesKey(engine, path) {
   return `${engine}/${path}`;
 }
 
-/** Whether a path is native, every path but Python. */
+/** Whether a path is native, every path but Python and its rows of another model backend (`python-jit`). */
 export function isNative(path) {
-  return path !== "python";
+  return basePath(path) !== "python";
 }
 
 /** The name of an engine and path, e.g. `sbmlsim-core (Rust)`. */
@@ -854,7 +909,7 @@ export function inks(theme) {
 }
 
 /** The line of a path, so the paths of an engine are told apart without colour. */
-const PATH_LINE = { python: "solid", rust: "dashed", cpp: "dotted" };
+const PATH_LINE = { python: "solid", "python-jit": "dashdot", rust: "dashed", "rust-jit": "dashdot", cpp: "dotted" };
 
 /** The line type of an engine and path. */
 export function pathLine(path) {

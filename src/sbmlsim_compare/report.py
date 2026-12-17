@@ -13,6 +13,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from sbmlsim_compare import measurement as m
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.baselines import outcome
 from sbmlsim_compare.palette import engine_name
@@ -57,12 +58,13 @@ def summary(documents: Iterable[Mapping[str, Any]]) -> str:
         ]
         for engine in engines:
             for path in sorted(
-                {d["path"] for d in group if d["engine"]["name"] == engine}
+                {m.row_path(d) for d in group if d["engine"]["name"] == engine},
+                key=m.path_order,
             ):
                 rows = [
                     d
                     for d in group
-                    if d["engine"]["name"] == engine and d["path"] == path
+                    if d["engine"]["name"] == engine and m.row_path(d) == path
                 ]
                 outcomes = Counter(outcome(d) for d in rows)
                 reference = [
