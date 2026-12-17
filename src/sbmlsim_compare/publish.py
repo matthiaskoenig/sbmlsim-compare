@@ -292,13 +292,10 @@ def _ordered_phases(phases: Iterable[str]) -> list[str]:
     return [p for p in PHASES if p in found] + sorted(found - set(PHASES))
 
 
-def _sort_key(engine: str, path: str) -> tuple[int, int]:
-    """Get the order of an engine and a path in the tables."""
+def _sort_key(engine: str, path: str) -> tuple[int, int, int]:
+    """Get the order of an engine and the path of a row (`measurement.row_path`) in the tables."""
     order = list(ENGINES)
-    return (
-        order.index(engine) if engine in order else len(order),
-        list(m.PATHS).index(path) if path in m.PATHS else len(m.PATHS),
-    )
+    return (order.index(engine) if engine in order else len(order), *m.path_order(path))
 
 
 @dataclass
@@ -385,7 +382,7 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
     status = document["status"]
     row: dict[str, Any] = {
         "engine": document["engine"]["name"],
-        "path": document["path"],
+        "path": m.row_path(document),
         "code": status["code"],
         "result": result_of(document),
         "message": message_of(document),
@@ -472,7 +469,7 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
             continue
         dataset = dataset_of(document)
         engine = document["engine"]["name"]
-        key = (dataset, str(document["model"]["id"]), engine, document["path"])
+        key = (dataset, str(document["model"]["id"]), engine, m.row_path(document))
         if key in found.entries:
             found.duplicates += 1
             continue
@@ -483,7 +480,7 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
             version=str(document["corpus"]["version"]),
             model=key[1],
             engine=engine,
-            path=document["path"],
+            path=key[3],
             row=_row(document),
             sha256=document["model"].get("sha256"),
             sbml_sources=_sbml_sources(document["model"]),
@@ -507,9 +504,7 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
             version = m.exact_version(name, environment)
             if version is not None:
                 found.packages[name].add(version)
-        found.engines[(engine, document["path"])].add(
-            str(document["engine"]["version"])
-        )
+        found.engines[(engine, key[3])].add(str(document["engine"]["version"]))
         # the load of a measurement is its own, the machine is the same
         machine = {k: v for k, v in environment["machine"].items() if k != "load"}
         found.machines[json.dumps(machine, sort_keys=True)] += 1
@@ -662,7 +657,7 @@ def timecourses_of(documents: Sequence[Mapping[str, Any]]) -> dict[str, Any] | N
     x_low, x_span = _frame(times)
     scales = []
     lines: list[dict[str, Any]] = [
-        {"engine": d["engine"]["name"], "path": d["path"], "points": []}
+        {"engine": d["engine"]["name"], "path": m.row_path(d), "points": []}
         for d, _c in found
     ]
     for column in plotted:
@@ -694,7 +689,7 @@ def _measurement_detail(document: Mapping[str, Any]) -> dict[str, Any]:
     """Get a measurement as the file of its model has it, without its outputs."""
     detail = {
         "engine": document["engine"],
-        "path": document["path"],
+        "path": m.row_path(document),
         "created": document["created"],
         "status": document["status"],
         "result": result_of(document),

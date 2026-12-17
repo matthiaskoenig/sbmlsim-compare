@@ -18,17 +18,24 @@ from pathlib import Path
 
 
 def record(directory: Path) -> None:
-    """Write source and resolved-lock identities after all four path checks pass."""
+    """Write source and resolved-lock identities after every path check passes."""
     check = json.loads((directory / "check.json").read_text())
+    # every native path against its reference: the Rust path of the core and
+    # the C++ path of roadrunner against their Python paths, and the JIT of the
+    # core against the native C model (Python) and against its Python path (Rust)
+    pairs = {
+        ("core", "rust"): "core python",
+        ("roadrunner", "cpp"): "roadrunner python",
+        ("core", "python-jit"): "core python",
+        ("core", "rust-jit"): "core python-jit",
+    }
     rows = [
-        r
-        for r in check["rows"]
-        if r["path"] in ("rust", "cpp") and r["against"] == r["engine"] + " python"
+        r for r in check["rows"] if pairs.get((r["engine"], r["path"])) == r["against"]
     ]
     expected = {
         (model, engine, path)
         for model in ("repressilator", "midazolam_repeated")
-        for engine, path in (("core", "rust"), ("roadrunner", "cpp"))
+        for engine, path in pairs
     }
     if (
         not check["passed"]
@@ -40,7 +47,7 @@ def record(directory: Path) -> None:
             for r in rows
         )
     ):
-        raise ValueError("The four matched native fixture comparisons did not pass")
+        raise ValueError("The matched native fixture comparisons did not pass")
     given = os.environ.get("FIXTURE_PRODUCER_SHA")
     source = ["-C", os.environ.get("FIXTURE_SOURCE", ".")]
     if given:

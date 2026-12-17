@@ -232,3 +232,42 @@ def test_failed_reference_excludes_comparisons_but_keeps_own_proven_overhead(
     assert ("demo", "roadrunner", "python") not in ratios
     assert (("demo", "core", "rust") in ratios) == (engine != "core")
     assert ("hctz", "roadrunner", "cpp") in ratios
+
+
+def test_the_jit_is_compared_with_the_native_c_model_of_its_path() -> None:
+    """A pair of the JIT and the C model of a path; a ratio only where the JIT was proven."""
+
+    def jit_document(path: str, row: str, times: dict[str, float], proven: bool):
+        document = _document("demo", "core", "python" if path == "python" else "rust")
+        document["engine"]["model_backend"] = "native-c"
+        document["timings"] = {k: {"median": v} for k, v in times.items()}
+        if row != path:
+            document["engine"]["model_backend"] = "native-jit"
+            document["agreement"]["python"] = {
+                "passed": proven,
+                "criterion": {"kind": "native"},
+            }
+        return document
+
+    documents = [
+        jit_document("python", "python", {"compile": 0.2, "simulate": 1e-3}, True),
+        jit_document("python", "python-jit", {"compile": 4e-3, "simulate": 1e-3}, True),
+        jit_document("rust", "rust", {"compile": 0.3, "simulate": 8e-4}, True),
+        jit_document("rust", "rust-jit", {"compile": 3e-3, "simulate": 8e-4}, False),
+    ]
+    found = overhead.jit_pairs(documents)
+    assert [(p.model, p.path, p.proven) for p in found] == [
+        ("demo", "python", True),
+        ("demo", "rust", False),
+    ]
+    assert found[0].ratio("compile") == pytest.approx(0.02)
+    assert found[0].ratio("simulate") == pytest.approx(1.0)
+    # the overhead of the bindings stays the one of the native C model
+    assert [(p.engine, p.native_path) for p in overhead.pairs(documents)] == [
+        ("core", "rust")
+    ]
+    table = "\n".join(overhead.jit_markdown(found))
+    assert "### The JIT of sbmlsim-core against its native C model" in table
+    assert "| demo | Python | 200 | 4 | 0.02 |" in table
+    assert "not proven: demo (Rust)" in table
+    assert overhead.jit_markdown([]) == []

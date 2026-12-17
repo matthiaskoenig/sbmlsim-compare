@@ -24,10 +24,12 @@ MEASUREMENTS = DATA / "measurements"
 #: the committed baselines of the agreement of the C++ path with the core
 BASELINES = Path(__file__).resolve().parents[2] / "baselines" / "native"
 
-#: the keys of the measurements of a model: engine and path
+#: the keys of the measurements of a model: engine and row (`measurement.row_path`)
 KEYS = (
     ("core", "python"),
+    ("core", "python-jit"),
     ("core", "rust"),
+    ("core", "rust-jit"),
     ("roadrunner", "python"),
     ("roadrunner", "cpp"),
 )
@@ -37,7 +39,7 @@ Documents = dict[tuple[str, str], dict[str, Any]]
 
 def _documents(corpus: str) -> Documents:
     return {
-        (d["engine"]["name"], d["path"]): d
+        (d["engine"]["name"], m.row_path(d)): d
         for d in m.read(MEASUREMENTS)
         if d["corpus"]["name"] == corpus
     }
@@ -61,7 +63,7 @@ def _check(documents: Documents, **arguments: Any) -> check.CheckResult:
 
 
 def _row(result: check.CheckResult, path: str, against: str | None = None) -> check.Row:
-    engine = check.PATH_ENGINES[path]
+    engine = check.PATH_ENGINES[m.base_path(path)]
     wanted = against or " ".join(check.NATIVE_PAIRS[engine, path])
     return next(
         row
@@ -88,16 +90,16 @@ def _shift(document: dict[str, Any], name: str, factor: float) -> None:
 
 def test_every_native_measurement_validates_against_the_schema() -> None:
     found = list(m.read(MEASUREMENTS))
-    assert {(d["corpus"]["name"], d["engine"]["name"], d["path"]) for d in found} == {
-        (corpus, *key) for corpus in ("benchmark", "dosing") for key in KEYS
-    }
+    assert {
+        (d["corpus"]["name"], d["engine"]["name"], m.row_path(d)) for d in found
+    } == {(corpus, *key) for corpus in ("benchmark", "dosing") for key in KEYS}
     for document in found:
         m.validate(document)
         task = tasks.read_task(TASKS / document["task"]["file"])
         assert document["task"]["sha256"] == task["sha256"]
         if document["path"] != "python":
             assert document["environment"]["python"] is None
-    rust = next(d for d in found if d["path"] == "rust")
+    rust = next(d for d in found if m.row_path(d) == "rust")
     cpp = next(d for d in found if d["path"] == "cpp")
     assert rust["environment"]["sources"]["sbmlsim-core"]["commit"]
     assert cpp["environment"]["sources"]["libroadrunner"]["commit"]
@@ -108,9 +110,13 @@ def test_the_paths_of_the_committed_measurements_agree() -> None:
         list(m.read(MEASUREMENTS)), tasks_directory=TASKS, baselines=BASELINES
     )
     assert result.passed, check.markdown(result)
-    assert result.compared == 4
+    # the Rust and the C++ path of two models, and the JIT of the core on the
+    # Python path (against the native C model) and on the Rust path
+    assert result.compared == 8
     rust, cpp = _row(result, "rust"), _row(result, "cpp")
-    for row in (rust, cpp):
+    jit, rust_jit = _row(result, "python-jit"), _row(result, "rust-jit")
+    assert (jit.against, rust_jit.against) == ("core python", "core python-jit")
+    for row in (rust, cpp, jit, rust_jit):
         assert _agreement(row)["criterion"] == {
             "kind": "native",
             "absolute": 0.0,
@@ -616,9 +622,15 @@ def test_the_command_line_records_the_agreements(
     line = "| benchmark | repressilator | sbmlsim-core | rust | sbmlsim-core python | pass | native |"
     assert line in table.read_text(encoding="utf-8")
     recorded = {
-        (d["engine"]["name"], d["path"]): d for d in m.read(tmp_path / "results")
+        (d["engine"]["name"], m.row_path(d)): d for d in m.read(tmp_path / "results")
     }
     assert recorded["core", "python"]["agreement"]["core"] is None
+    # the JIT agrees with the native C model bit for bit, on both paths
+    for row in ("python-jit", "rust-jit"):
+        jit = recorded["core", row]["agreement"]
+        assert jit["python"]["passed"] is True
+        assert jit["python"]["criterion"]["kind"] == "native"
+        assert jit["core"] == jit["python"]
     rust = recorded["core", "rust"]["agreement"]
     assert rust["python"]["passed"] is True
     assert rust["core"]["criterion"]["kind"] == "native"
@@ -767,7 +779,7 @@ def test_a_directory_is_checked_one_model_at_a_time(
     first = next(groups)
     # the first group is one model, and nothing of another model was read
     assert {d["model"]["id"] for d in first} == {"repressilator"}
-    assert len(loaded) == len(first) == 4
+    assert len(loaded) == len(first) == len(KEYS)
     streamed = check.check_directory(out, tasks_directory=TASKS, baselines=BASELINES)
     assert [asdict(r) for r in streamed.rows] == [asdict(r) for r in at_once.rows]
     assert streamed.compared == at_once.compared
@@ -851,3 +863,34 @@ def test_a_difference_under_the_mixed_criterion_grows_by_its_ratio_to_the_bound(
     assert message is not None and "over its bound" in message
     # a baseline of the criterion before it has no ratio and is read as it was
     assert check._growth(noisy, {"max_rel": 1e-7, "max_abs": None}) is not None
+
+
+def test_the_jit_must_give_the_bits_and_the_counters_of_the_native_c_model(
+    documents: Documents,
+) -> None:
+    """The JIT compiles the functions of the C model: one bit or one counter apart is a finding."""
+    assert _check(documents).passed
+    changed = copy.deepcopy(documents)
+    _shift(changed["core", "python-jit"], tasks.TIMED, 1.0 + 2**-52)
+    row = _row(_check(changed), "python-jit")
+    assert row.outcome == "differs" and "differs" in _message(row)
+    changed = copy.deepcopy(documents)
+    stats = changed["core", "python-jit"]["simulation"]["core_stats"][tasks.TIMED]
+    key = next(iter(stats))
+    stats[key] = stats[key] + 1 if isinstance(stats[key], int) else stats[key]
+    row = _row(_check(changed), "python-jit")
+    assert row.outcome == "differs" and "solver counters" in _message(row)
+
+
+def test_a_model_the_jit_refuses_is_not_compared(documents: Documents) -> None:
+    """A model which reads its history runs on the C model: no row of the JIT, no finding."""
+    refused = copy.deepcopy(documents)
+    for row in ("python-jit", "rust-jit"):
+        refused["core", row]["status"] = m.status(
+            m.UNSUPPORTED,
+            "The JIT of sbmlsim-core does not run the model: a delay",
+            m.UNSUPPORTED,
+        )
+    result = _check(refused)
+    assert result.passed, check.markdown(result)
+    assert _row(result, "python-jit").outcome == "not_compared"

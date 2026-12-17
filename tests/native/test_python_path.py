@@ -27,19 +27,25 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
     assert result.failed == []
     documents = [json.loads(p.read_text(encoding="utf-8")) for p in result.written]
     assert sorted(
-        (d["corpus"]["name"], d["engine"]["name"], d["path"]) for d in documents
+        (d["corpus"]["name"], d["engine"]["name"], m.row_path(d)) for d in documents
     ) == [
         ("benchmark", "amici", "python"),
         ("benchmark", "copasi", "python"),
         ("benchmark", "core", "python"),
+        ("benchmark", "core", "python-jit"),
         ("benchmark", "opencor", "python"),
         ("benchmark", "roadrunner", "python"),
         ("dosing", "amici", "python"),
         ("dosing", "copasi", "python"),
         ("dosing", "core", "python"),
+        ("dosing", "core", "python-jit"),
         ("dosing", "opencor", "python"),
         ("dosing", "roadrunner", "python"),
     ]
+    # the JIT of the core, the row `python-jit`, filed beside the native C model
+    jit = [d for d in documents if m.row_path(d) == "python-jit"]
+    for document in jit:
+        assert result.written[documents.index(document)].parent.name == "python-jit"
     amici = [d for d in documents if d["engine"]["name"] == "amici"]
     opencor = [d for d in documents if d["engine"]["name"] == "opencor"]
     copasi = [d for d in documents if d["engine"]["name"] == "copasi"]
@@ -91,7 +97,7 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
         assert document["status"]["code"] == m.OK
         timing = document["timings"]["simulate"]
         assert (timing["calls"], timing["warmups"], len(timing["rounds"])) == (20, 3, 5)
-    core = [d for d in documents if d["engine"]["name"] == "core"]
+    core = [d for d in documents if d["engine"]["name"] == "core" and d not in jit]
     for doc in core:
         assert doc["engine"]["model_backend"] == "native-c"
         assert doc["timings"]["compile"]["calls"] == 1
@@ -99,19 +105,31 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
         assert len(doc["environment"]["native_model"]["library_sha256"]) == 64
         assert set(doc["simulation"]["core_stats"]) == {"timed", "agreement"}
     assert set(core[0]["timings"]) == {"compile", "instantiate", "load", "simulate"}
+    for doc in jit:
+        # the JIT gives the bits and the solver counters of the native C model;
+        # its compilation is milliseconds, measured in rounds in a fresh runtime
+        native = next(d for d in core if d["model"]["id"] == doc["model"]["id"])
+        assert doc["engine"]["model_backend"] == "native-jit"
+        assert "native_model" not in doc["environment"]
+        assert set(doc["timings"]) == {"compile", "instantiate", "load", "simulate"}
+        assert len(doc["timings"]["compile"]["rounds"]) == 5
+        assert doc["simulation"]["core_stats"] == native["simulation"]["core_stats"]
+        assert doc["outputs"] == native["outputs"]
     roadrunner = [d for d in documents if d["engine"]["name"] == "roadrunner"]
     assert set(roadrunner[0]["timings"]) == {"load", "simulate"}
     archive = list(m.read(DATA / "measurements"))
     result = check.check(archive, tasks_directory=DATA / "tasks", baselines=BASELINES)
     assert result.passed, check.markdown(result)
-    assert result.compared == 4
+    # the Rust path and the C++ path of two tasks, and the JIT of the core on
+    # the Python and the Rust path of both
+    assert result.compared == 8
 
     # Check portability against the same task and engine from the recorded HU run.
     for fresh in documents:
         reference = next(
             d
             for d in archive
-            if d["path"] == "python"
+            if m.row_path(d) == m.row_path(fresh)
             and d["model"]["id"] == fresh["model"]["id"]
             and d["engine"]["name"] == fresh["engine"]["name"]
         )
@@ -120,7 +138,7 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
         phases = [tasks.TIMED, tasks.AGREEMENT]
         _, error = check._compare_outputs(reference, fresh, phases, native=False)
         assert error is None, error
-        if fresh["engine"]["name"] == "core":
+        if fresh["engine"]["name"] == "core" and fresh not in jit:
             local = fresh["environment"]["native_model"]
             archived = reference["environment"]["native_model"]
             assert local["source_sha256"] == archived["source_sha256"]

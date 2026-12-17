@@ -18,6 +18,34 @@ pub const ENGINE: &str = "core";
 /// The path.
 pub const PATH: &str = "rust";
 
+/// The model backend of sbmlsim-core a measurement ran (`engine.model_backend`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backend {
+    /// The native C model, compiled by the C compiler of the machine.
+    NativeC,
+    /// The JIT, which compiles the functions of the C model in the process.
+    NativeJit,
+}
+
+impl Backend {
+    /// The name of the backend in a measurement.
+    pub fn name(self) -> &'static str {
+        match self {
+            Backend::NativeC => "native-c",
+            Backend::NativeJit => "native-jit",
+        }
+    }
+
+    /// The row of a measurement of the backend and the directory of its file, its path
+    /// followed by `-jit` for the JIT, as `sbmlsim_compare.measurement.row_path` names it.
+    pub fn row(self) -> &'static str {
+        match self {
+            Backend::NativeC => PATH,
+            Backend::NativeJit => "rust-jit",
+        }
+    }
+}
+
 /// The status of a measurement: `ok`, `unsupported` or `failed` with its message.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -304,6 +332,7 @@ pub fn iso8601(seconds: u64) -> String {
 /// What was measured of a task.
 #[derive(Debug, Clone)]
 pub struct Measured {
+    pub backend: Backend,
     pub status: Status,
     /// The phases by name, in their order.
     pub timings: Vec<(String, Timing)>,
@@ -311,6 +340,20 @@ pub struct Measured {
     pub outputs: Vec<(String, Output)>,
     pub native_model: Option<Value>,
     pub core_stats: Map<String, Value>,
+}
+
+impl Measured {
+    /// Nothing measured yet of a task on a backend.
+    pub fn new(backend: Backend) -> Measured {
+        Measured {
+            backend,
+            status: Status::Ok,
+            timings: Vec::new(),
+            outputs: Vec::new(),
+            native_model: None,
+            core_stats: Default::default(),
+        }
+    }
 }
 
 /// The measurement of a task.
@@ -352,7 +395,7 @@ pub fn document(task: &Task, measured: &Measured, provenance: &Provenance) -> Va
         "corpus": {"name": task.corpus.name, "version": task.corpus.version},
         "model": model,
         "simulation": simulation,
-        "engine": {"name": ENGINE, "version": provenance.engine_version(), "integrator_backend": "native", "model_backend": "native-c"},
+        "engine": {"name": ENGINE, "version": provenance.engine_version(), "integrator_backend": "native", "model_backend": measured.backend.name()},
         "path": PATH,
         "status": measured.status.to_json(),
         "timings": timings,
@@ -364,16 +407,17 @@ pub fn document(task: &Task, measured: &Measured, provenance: &Provenance) -> Va
     })
 }
 
-/// The file of a measurement in a directory, `<corpus>/<engine>/<path>/<model id>.json`, a `/`
-/// of the model id a directory, as `sbmlsim_compare.measurement.file_of` names it.
-pub fn file_of(task: &Task, out: &Path) -> PathBuf {
+/// The file of a measurement in a directory, `<corpus>/<engine>/<row>/<model id>.json` with
+/// the row of its backend (`rust`, `rust-jit`), a `/` of the model id a directory, as
+/// `sbmlsim_compare.measurement.file_of` names it.
+pub fn file_of(task: &Task, backend: Backend, out: &Path) -> PathBuf {
     let parts: Vec<&str> = task
         .model
         .id
         .split('/')
         .filter(|p| !p.is_empty() && *p != "." && *p != "..")
         .collect();
-    let mut path = out.join(&task.corpus.name).join(ENGINE).join(PATH);
+    let mut path = out.join(&task.corpus.name).join(ENGINE).join(backend.row());
     for part in &parts[..parts.len().saturating_sub(1)] {
         path = path.join(part);
     }
@@ -381,8 +425,13 @@ pub fn file_of(task: &Task, out: &Path) -> PathBuf {
 }
 
 /// Writes a measurement into a directory, through a temporary file which replaces it.
-pub fn write(document: &Value, task: &Task, out: &Path) -> Result<PathBuf, String> {
-    let path = file_of(task, out);
+pub fn write(
+    document: &Value,
+    task: &Task,
+    backend: Backend,
+    out: &Path,
+) -> Result<PathBuf, String> {
+    let path = file_of(task, backend, out);
     let parent = path.parent().expect("a measurement has a directory");
     fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     let name = path.file_name().unwrap().to_string_lossy();

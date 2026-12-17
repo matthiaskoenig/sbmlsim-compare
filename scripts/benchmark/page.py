@@ -87,7 +87,7 @@ def write_page() -> None:
     benchmark.write_page(result, PAGE)
     benchmark.figure(result, FIGURES / "engines.svg")
     found = overhead.pairs(release.native)
-    overhead.write_page(found, PAGE)
+    overhead.write_page(found, PAGE, overhead.jit_pairs(release.native))
     overhead.figures(found, FIGURES / "native.svg")
     # the sweep over the output times, the engine benchmark at every count
     points = sweep.points_of(release.engine)

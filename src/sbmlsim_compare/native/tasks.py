@@ -462,7 +462,11 @@ class RequestMismatch(RuntimeError):
 
 
 def simulate(
-    model: NativeModel, settings: Mapping[str, Any], *, parameter_jacobian: bool = False
+    model: NativeModel,
+    settings: Mapping[str, Any],
+    *,
+    parameter_jacobian: bool = False,
+    engine: benchmark.Engine = benchmark.Engine.CORE,
 ) -> tuple[Any, Simulated]:
     """Simulate a model on the Python path and get the request of the simulation.
 
@@ -477,6 +481,8 @@ def simulate(
         model: the model.
         settings: the settings of the integrator, by the names of sbmlsim.
         parameter_jacobian: generate native parameter derivatives for this task.
+        engine: the engine core on its model backend, the native C model of
+            the task by default, the JIT (`Engine.CORE_JIT`) for its row.
 
     Returns:
         The loaded model and the simulation.
@@ -490,14 +496,12 @@ def simulate(
     from sbmlsim.simulator.plans import simulation_plan
 
     loaded = benchmark.load_model(
-        Path(model.source), benchmark.Engine.CORE, parameter_jacobian=parameter_jacobian
+        Path(model.source), engine, parameter_jacobian=parameter_jacobian
     )
-    backends.native_build(loaded.planning_model())
+    backends.native_build(loaded.planning_model(), benchmark.backend_of(engine))
     if model.selections is not None:
         loaded.set_selections(list(model.selections))
-    result = benchmark.simulator(benchmark.Engine.CORE, **settings).simulate(
-        loaded, model.simulation
-    )
+    result = benchmark.simulator(engine, **settings).simulate(loaded, model.simulation)
     stats = loaded.instance().stats()
     plan = simulation_plan(loaded, model.simulation)
     request = executor_core.request_of(plan, loaded, list(result.columns))

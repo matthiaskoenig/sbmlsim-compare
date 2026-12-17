@@ -9,7 +9,7 @@ export function engineName(id) {
 }
 
 export function modelBackendLabel(backend) {
-  return ({"native-c": "Native compiled model", "wasmtime-jit": "Wasmtime-JIT model"})[backend] ?? "Model backend unrecorded";
+  return ({"native-c": "Native compiled model", "native-jit": "JIT-compiled model (Cranelift)", "wasmtime-jit": "Wasmtime-JIT model"})[backend] ?? "Model backend unrecorded";
 }
 
 /** Execution backends affect timing interpretation and must stay visible. */
@@ -26,8 +26,20 @@ export function coreBackendNote(rows, mode) {
 /** The engines in the order of every table, the engine core first. */
 export const ENGINES = ["core", "roadrunner", "copasi", "amici"];
 
-/** The paths an engine is driven through. */
-export const PATHS = ["python", "rust", "cpp"];
+/**
+ * The rows of the paths an engine is driven through (`row_path` of `sbmlsim_compare.measurement`):
+ * a path, and the JIT of sbmlsim-core on a path, the path followed by `-jit`.
+ */
+export const PATHS = ["python", "python-jit", "rust", "rust-jit", "cpp"];
+
+/** What follows the path of a row of another model backend of sbmlsim-core than its native C model. */
+export const ROW_SUFFIXES = ["-jit"];
+
+/** The path a row was driven through, `python` of `python-jit`. */
+export function basePath(path) {
+  const suffix = ROW_SUFFIXES.find((s) => path.endsWith(s));
+  return suffix ? path.slice(0, -suffix.length) : path;
+}
 
 /** The rows of a table on one page. */
 export const PAGE_SIZE = 100;
@@ -465,7 +477,7 @@ export function parseState(search) {
   if (TIMING_SCALES.includes(timing)) state.timing = timing;
   const paths = params.get("paths");
   if (PATHS_FILTERS.includes(paths)) state.paths = paths;
-  else if (state.tab === "timings" && state.path) state.paths = state.path === "python" ? "python" : "native";
+  else if (state.tab === "timings" && state.path) state.paths = basePath(state.path) === "python" ? "python" : "native";
   else if (state.tab === "timings" && kindOf(state.corpus) === "native") state.paths = "native";
   const phase = params.get("phase");
   if (TIMING_PHASE_ORDER.includes(phase)) state.phase = phase;
@@ -679,7 +691,7 @@ export const ENGINE_COLORS = {
 };
 
 /** The line of a path, so the paths of an engine are told apart without colour. */
-export const PATH_LINES = { python: "solid", rust: "dashed", cpp: "dotted" };
+export const PATH_LINES = { python: "solid", "python-jit": "dashdot", rust: "dashed", "rust-jit": "dashdot", cpp: "dotted" };
 
 /**
  * The width of the line of an engine in a figure of time courses: the engine core widest, each

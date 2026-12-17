@@ -16,7 +16,13 @@ each the median of its timed calls):
   sbmlsim: the plan, the request, the simulation and the result.
 
 The measurement (`path: python`, engine `core`) carries the task and the
-output of every simulation of the task, `Simulator.simulate` of it. The
+output of every simulation of the task, `Simulator.simulate` of it. The JIT of
+the engine core, the default of sbmlsim, is measured beside it on the same
+task with the same phases (`path: python`, `engine.model_backend`
+`native-jit`, the row `python-jit`): its `compile` is the compilation of the
+model by the JIT in a fresh runtime, measured in rounds as it is
+milliseconds, and its outputs are its own simulations of the task, whose
+requests must be the ones of the task. The
 Python path of roadrunner, the reference of the C++ path of libroadrunner,
 of AMICI, the reference of the C++ path of AMICI (`amici_path`), and of
 OpenCOR, the reference of the C++ path of OpenCOR (`opencor_path`), are
@@ -26,6 +32,7 @@ reference of the C++ path of COPASI (`copasi_path`).
 
 from __future__ import annotations
 
+import json
 import logging
 import statistics
 import time
@@ -190,11 +197,13 @@ def measure_task(path: Path) -> tuple[list[dict[str, Any]], Replays]:
         )
         for name, simulated in built.simulated.items()
     }
+    jit = _jit_document(task, model, timed)
     amici, replay = amici_path.measure_python(task, model, timed)
     opencor, opencor_replay = opencor_path.measure_python(task, model, timed)
     copasi, copasi_replay = copasi_path.measure_python(task, model, timed)
     return [
         document,
+        jit,
         _roadrunner_document(task, model, built.roadrunner, timed),
         copasi,
         amici,
@@ -217,6 +226,97 @@ class Replays:
     amici: str | None
     opencor: opencor_path.Replay | None
     copasi: copasi_path.Replay | None = None
+
+
+def _jit_document(
+    task: dict[str, Any],
+    model: tasks.NativeModel,
+    timed: Callable[..., dict[str, Any]],
+) -> dict[str, Any]:
+    """Measure the JIT of the engine core on a task, the row `python-jit`.
+
+    The phases are the ones of the native C model: `compile`, the JIT of the
+    SBML of the task in a fresh runtime, which compiles it again every time
+    (milliseconds, so in rounds), `instantiate`, `load`, `load_model` of
+    sbmlsim, which finds the model compiled in its process, and `simulate`.
+    The outputs and the solver counters are the JIT's own simulations of the
+    task; a request other than the task's is a failure of the measurement.
+    """
+    engine = benchmark.Engine.CORE_JIT
+    config = task["measure"]
+    parameter_jacobian = task["compile"]["parameter_jacobian"]
+    source = Path(model.source)
+    timings: dict[str, dict[str, Any]] = {}
+    status = m.status(m.OK, outcome="ok")
+    simulated: dict[str, tasks.Simulated] = {}
+    try:
+        loaded_models: dict[str, Any] = {}
+        for name, settings in tasks.SETTINGS.items():
+            loaded_models[name], simulated[name] = tasks.simulate(
+                model, settings, parameter_jacobian=parameter_jacobian, engine=engine
+            )
+            if (
+                json.loads(json.dumps(simulated[name].request))
+                != (task["simulations"][name]["request"])
+            ):
+                raise ValueError(
+                    f"The JIT simulates another request of '{name}' than the task."
+                )
+        loaded_model = loaded_models[tasks.TIMED]
+        loaded = loaded_model.planning_model()
+        backends.native_build(loaded, m.NATIVE_JIT)
+        sbml = loaded_model.engine_sbml()
+        timings["compile"] = timed(
+            lambda: backends.cold_native_compile(
+                sbml,
+                None,
+                parameter_jacobian=parameter_jacobian,
+                backend=m.NATIVE_JIT,
+            )
+        )
+        timings["instantiate"] = timed(loaded.instance)
+        timings["load"] = timed(
+            lambda: benchmark.load_model(
+                source, engine, parameter_jacobian=parameter_jacobian
+            )
+        )
+        simulator = benchmark.simulator(engine, **tasks.SETTINGS[tasks.TIMED])
+        timings["simulate"] = timed(
+            lambda: simulator.simulate(loaded_model, model.simulation),
+            config["warmups"],
+        )
+    except Exception as err:  # a failure of the model is its measurement
+        code = m.UNSUPPORTED if backends.is_unsupported(err) else m.FAILED
+        status = m.status(code, f"{type(err).__name__}: {err}", code)
+    document = m.measurement(
+        corpus=task["corpus"]["name"],
+        corpus_version=task["corpus"]["version"],
+        model_id=task["model"]["id"],
+        source=task["model"]["source"],
+        sha256=task["model"]["sha256"],
+        simulation={
+            **task["simulation"],
+            "core_stats": {phase: result.stats for phase, result in simulated.items()},
+        },
+        engine="core",
+        model_backend=m.NATIVE_JIT,
+        path="python",
+        status=status,
+        timings=timings,
+        values={key: float(value) for key, value in config.items()},
+        tags=task["model"]["tags"],
+        size=m.model_size(model.source),
+    )
+    document["task"] = {"file": task["file"], "sha256": task["sha256"]}
+    document["outputs"] = {
+        name: outputs.encode(
+            result.columns,
+            result.values,
+            outputs.units_of(source, result.columns),
+        )
+        for name, result in simulated.items()
+    }
+    return document
 
 
 def _roadrunner_document(

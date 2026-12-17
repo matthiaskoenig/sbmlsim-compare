@@ -869,6 +869,7 @@ def test_the_engines_of_the_table_begin_with_the_engine_core() -> None:
     """The order of the tables and of the figure is the order of the documentation."""
     assert engine_benchmark.ENGINES == (
         Engine.CORE,
+        Engine.CORE_JIT,
         Engine.ROADRUNNER,
         Engine.COPASI,
         Engine.AMICI,

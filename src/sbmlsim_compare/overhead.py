@@ -33,6 +33,16 @@ page of the benchmark, and `figures` draws them with the renderer of
 sbmlsim-core in the palette of the site: the native path of an engine is a
 hollow dot of its colour, its Python path a filled dot of the same colour, so
 an engine is one colour and a path one shape on every figure.
+
+The JIT of sbmlsim-core (`native-jit`) is measured beside its native C model
+on both of its paths, the rows `python-jit` and `rust-jit`
+(`measurement.row_path`). It compiles the same functions in the process, and
+the equivalence check holds it to the bits and the solver counters of the C
+model, so a pair of the two (`JitPair`) is the same work on two compilers of
+the model: `jit_pairs` reads them and `jit_markdown` puts the JIT relative to
+the C model per phase, the compilation (the C compiler against Cranelift),
+the instantiation and the timed simulation. The overhead of the Python
+bindings above is the one of the native C model.
 """
 
 from __future__ import annotations
@@ -68,7 +78,13 @@ NATIVE_PATHS: Final[dict[str, str]] = {
 }
 
 #: the name of a native path in a table and a figure
-PATH_LABELS: Final[dict[str, str]] = {"rust": "Rust", "cpp": "C++", "python": "Python"}
+PATH_LABELS: Final[dict[str, str]] = {
+    "rust": "Rust",
+    "cpp": "C++",
+    "python": "Python",
+    "python-jit": "Python (JIT)",
+    "rust-jit": "Rust (JIT)",
+}
 
 #: the corpus of the native benchmark the page reports, the models of the
 #: engine benchmark
@@ -243,7 +259,7 @@ def pairs(documents: Iterable[Mapping[str, Any]], corpus: str = CORPUS) -> list[
             continue
         model = str(document["model"]["id"])
         models.setdefault(model)
-        found[model, document["engine"]["name"], document["path"]] = document
+        found[model, document["engine"]["name"], m.row_path(document)] = document
     order = list(MODELS)
     result = []
     for model in sorted(
@@ -592,8 +608,8 @@ def _overhead_table(found: Sequence[Pair], phase: str, title: str) -> list[str]:
     return [*lines, ""]
 
 
-def markdown(found: Sequence[Pair]) -> str:
-    """Get the tables of the native paths and the Python bindings, see the module."""
+def markdown(found: Sequence[Pair], jit: Sequence[JitPair] = ()) -> str:
+    """Get the tables of the native paths, the Python bindings and the JIT of sbmlsim-core, see the module."""
     said = summary(found)
     lines = [
         *(
@@ -662,12 +678,148 @@ def markdown(found: Sequence[Pair]) -> str:
             if left_out
             else "."
         ),
+        "",
+        *jit_markdown(jit),
     ]
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def write_page(found: Sequence[Pair], page: Path) -> None:
+#: the row of the JIT of the core beside the row of its native C model, by path
+JIT_ROWS: Final[dict[str, str]] = {"python": "python-jit", "rust": "rust-jit"}
+
+#: the phases the JIT is compared with the native C model on
+JIT_PHASES: Final = ("compile", "instantiate", "simulate")
+
+
+@dataclass(frozen=True)
+class JitPair:
+    """The native C model and the JIT of sbmlsim-core on one model and path.
+
+    Attributes:
+        model: the id of the model.
+        path: the path, `python` or `rust`.
+        native_c: the medians of the phases of the native C model, in seconds.
+        jit: the medians of the phases of the JIT, in seconds.
+        proven: whether the JIT agreed with its reference bit for bit (the
+            native C model on the Python path, the Python path of the JIT on
+            the Rust path), the proof that both ran the same work.
+    """
+
+    model: str
+    path: str
+    native_c: dict[str, float]
+    jit: dict[str, float]
+    proven: bool
+
+    def ratio(self, phase: str) -> float | None:
+        """Get the time of the JIT over the one of the native C model of a phase."""
+        native, jit = self.native_c.get(phase), self.jit.get(phase)
+        if native is None or jit is None or native <= 0:
+            return None
+        return jit / native
+
+
+def jit_pairs(
+    documents: Iterable[Mapping[str, Any]], corpus: str = CORPUS
+) -> list[JitPair]:
+    """Get the native C model and the JIT of sbmlsim-core on every model and path of a corpus.
+
+    Returns:
+        A pair per model and path with both rows, in the order of the models
+        of the engine benchmark and of `JIT_ROWS`.
+    """
+    found: dict[tuple[str, str], Mapping[str, Any]] = {}
+    models: dict[str, None] = {}
+    for document in documents:
+        if (
+            "task" not in document
+            or document["corpus"]["name"] != corpus
+            or document["engine"]["name"] != "core"
+        ):
+            continue
+        model = str(document["model"]["id"])
+        models.setdefault(model)
+        found[model, m.row_path(document)] = document
+    order = list(MODELS)
+    result = []
+    for model in sorted(
+        models, key=lambda m: (order.index(m) if m in order else len(order), m)
+    ):
+        for path, row in JIT_ROWS.items():
+            native, jit = found.get((model, path)), found.get((model, row))
+            if native is None or jit is None:
+                continue
+            result.append(
+                JitPair(
+                    model=model,
+                    path=path,
+                    native_c=_medians(native),
+                    jit=_medians(jit),
+                    proven=_proven(jit),
+                )
+            )
+    return result
+
+
+def jit_markdown(found: Sequence[JitPair]) -> list[str]:
+    """Get the table of the JIT of sbmlsim-core against its native C model, see the module."""
+    if not found:
+        return []
+    lines = [
+        "### The JIT of sbmlsim-core against its native C model",
+        "",
+        "| model | path | "
+        + " | ".join(
+            f"{phase} C ms | {phase} JIT ms | {phase} JIT ÷ C" for phase in JIT_PHASES
+        )
+        + " |",
+        "|---|---|" + "---:|" * (3 * len(JIT_PHASES)),
+    ]
+    for pair in found:
+        cells = [pair.model, PATH_LABELS[pair.path]]
+        for phase in JIT_PHASES:
+            cells += [
+                _ms(pair.native_c.get(phase)),
+                _ms(pair.jit.get(phase)),
+                _ratio(pair.ratio(phase)) if pair.proven else "",
+            ]
+        lines.append(_row(cells))
+    for path in JIT_ROWS:
+        proven = [p for p in found if p.path == path and p.proven]
+        means = []
+        for phase in JIT_PHASES:
+            ratios = [r for p in proven if (r := p.ratio(phase)) is not None]
+            means.append(_ratio(geometric_mean(ratios)) if ratios else "")
+        if any(means):
+            lines.append(
+                _row(
+                    [
+                        f"**geometric mean of {len(proven)}**",
+                        PATH_LABELS[path],
+                        *(cell for mean in means for cell in ("", "", mean)),
+                    ]
+                )
+            )
+    left_out = sorted(
+        {f"{p.model} ({PATH_LABELS[p.path]})" for p in found if not p.proven}
+    )
+    lines += [
+        "",
+        "- `C` is the native C model, generated by sbmlsim-core and compiled by the C compiler of the machine into a library; `JIT` the same functions compiled in the process by the JIT of sbmlsim-core (Cranelift), the default of sbmlsim. `compile` is the compilation of the model from its SBML in an empty cache (C) or a fresh runtime (JIT), `instantiate` the instantiation of the compiled model and `simulate` the timed simulation.",
+        "- A ratio is shown only where the JIT agreed with its reference bit for bit and with the same solver counters (`agreement.python` of its measurement, written by `native check`)"
+        + (f"; not proven: {', '.join(left_out)}." if left_out else "."),
+        "",
+    ]
+    return lines
+
+
+def write_page(found: Sequence[Pair], page: Path, jit: Sequence[JitPair] = ()) -> None:
     """Write the tables of the native paths into the page of the benchmark, between `START` and `END`.
+
+    Args:
+        found: the pairs of the native and the Python path of every engine.
+        page: the page.
+        jit: the pairs of the native C model and the JIT of sbmlsim-core.
 
     Raises:
         ValueError: for a page without the markers.
@@ -680,7 +832,8 @@ def write_page(found: Sequence[Pair], page: Path) -> None:
     head, rest = text.split(START, 1)
     _, tail = rest.split(END, 1)
     page.write_text(
-        f"{head}{START}\n\n{wrapped(markdown(found))}\n{END}{tail}", encoding="utf-8"
+        f"{head}{START}\n\n{wrapped(markdown(found, jit))}\n{END}{tail}",
+        encoding="utf-8",
     )
 
 

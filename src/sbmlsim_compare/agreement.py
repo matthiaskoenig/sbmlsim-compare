@@ -41,7 +41,7 @@ from typing import Any, Final
 
 from sbmlsim_compare.backends import ENGINES
 from sbmlsim_compare.baselines import outcome
-from sbmlsim_compare.measurement import AGREEMENT_RTOL, MIXED, PATHS
+from sbmlsim_compare.measurement import AGREEMENT_RTOL, MIXED, path_order, row_path
 from sbmlsim_compare.palette import engine_colour, engine_name, engine_path_name
 
 #: the version of the format of the data of a report
@@ -66,14 +66,18 @@ def column_of(engine: str, path: str) -> str:
     return engine if path == "python" else f"{engine} ({path})"
 
 
+def _path_of(document: Mapping[str, Any]) -> str:
+    """Get the row of a measurement (`measurement.row_path`), `python` for one without a path."""
+    return row_path(document) if "path" in document else "python"
+
+
 def _columns(documents: Iterable[Mapping[str, Any]]) -> list[tuple[str, str, str]]:
     """Get the columns of measurements as (column, engine, path), engines first, then paths."""
-    present = {(d["engine"]["name"], d.get("path", "python")) for d in documents}
+    present = {(d["engine"]["name"], _path_of(d)) for d in documents}
     return [
         (column_of(engine, path), engine, path)
         for engine in ENGINES
-        for path in PATHS
-        if (engine, path) in present
+        for path in sorted({p for e, p in present if e == engine}, key=path_order)
     ]
 
 
@@ -113,7 +117,7 @@ def _versions(documents: Iterable[Mapping[str, Any]]) -> dict[str, list[str]]:
     """Get the versions of the engines on their paths and of the packages the measurements name."""
     versions: dict[str, set[str]] = defaultdict(set)
     for document in documents:
-        column = column_of(document["engine"]["name"], document.get("path", "python"))
+        column = column_of(document["engine"]["name"], _path_of(document))
         versions[column].add(str(document["engine"]["version"]))
         environment = document.get("environment", {})
         packages = environment.get("packages", {})
@@ -181,7 +185,7 @@ def report(
                 "engines": {},
             },
         )
-        column = column_of(document["engine"]["name"], document.get("path", "python"))
+        column = column_of(document["engine"]["name"], _path_of(document))
         against = document["agreement"].get("core") or {}
         run["engines"][column] = {
             "code": document["status"]["code"],

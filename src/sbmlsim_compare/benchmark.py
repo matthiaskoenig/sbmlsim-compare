@@ -200,13 +200,45 @@ from sbmlsim_compare.simulator import IntegratorSettings
 
 
 class Engine(StrEnum):
-    """An engine of the benchmark: the engine core of sbmlsim and the engines of the package."""
+    """An engine of the benchmark: the engine core of sbmlsim and the engines of the package.
+
+    The engine core is measured on its two model backends, the native C model
+    (`CORE`, `native-c`) and the JIT (`CORE_JIT`, `native-jit`, the default
+    of sbmlsim), which a measurement names as the engine `core` with its
+    `engine.model_backend` (`engine_of`, `backend_of`, `engine_of_document`).
+    """
 
     ROADRUNNER = "roadrunner"
     COPASI = "copasi"
     AMICI = "amici"
     CORE = "core"
     OPENCOR = "opencor"
+    CORE_JIT = "core-jit"
+
+
+#: the model backend of each engine of the benchmark which is the engine core
+CORE_BACKENDS: Final[dict[Engine, str]] = {
+    Engine.CORE: m.NATIVE_C,
+    Engine.CORE_JIT: m.NATIVE_JIT,
+}
+
+
+def engine_of(engine: Engine) -> str:
+    """Get the engine a measurement of an engine of the benchmark names, `core` for both backends of the core."""
+    return "core" if engine in CORE_BACKENDS else engine.value
+
+
+def backend_of(engine: Engine) -> str:
+    """Get the model backend of the engine core an engine of the benchmark runs, `native-c` for another engine."""
+    return CORE_BACKENDS.get(engine, m.NATIVE_C)
+
+
+def engine_of_document(document: Mapping[str, Any]) -> Engine:
+    """Get the engine of the benchmark of a measurement, the JIT of the core by its model backend."""
+    name = document["engine"]["name"]
+    if name == "core" and document["engine"].get("model_backend") == m.NATIVE_JIT:
+        return Engine.CORE_JIT
+    return Engine(name)
 
 
 #: a model of an engine of the benchmark, of sbmlsim (the engine core,
@@ -256,6 +288,8 @@ def simulator(
     Raises:
         ImportError: for an engine whose extra is not installed.
     """
+    if engine in CORE_BACKENDS:
+        return backends.core_simulator(backend_of(engine), n_workers, **settings)
     return backends.simulator(engine.value, n_workers=n_workers, **settings)
 
 
@@ -275,7 +309,12 @@ def load_model(
     Raises:
         UnsupportedModelError: for a model the engine refuses.
     """
-    return backends.load(engine.value, source, parameter_jacobian=parameter_jacobian)
+    return backends.load(
+        engine_of(engine),
+        source,
+        parameter_jacobian=parameter_jacobian,
+        backend=backend_of(engine),
+    )
 
 
 def engine_label(engine: Engine) -> str:
@@ -286,8 +325,10 @@ def engine_label(engine: Engine) -> str:
 
     Returns:
         Its name as the dashboard shows it (`palette.engine_name`), e.g.
-        `sbmlsim-core` and `COPASI`.
+        `sbmlsim-core` and `COPASI`, the JIT of the core `sbmlsim-core (JIT)`.
     """
+    if engine is Engine.CORE_JIT:
+        return f"{engine_name('core')} (JIT)"
     return engine_name(engine.value)
 
 
@@ -296,6 +337,7 @@ def engine_label(engine: Engine) -> str:
 #: in the order they were added, which is the order of `resolve_engine`
 ENGINES: Final[tuple[Engine, ...]] = (
     Engine.CORE,
+    Engine.CORE_JIT,
     Engine.ROADRUNNER,
     Engine.COPASI,
     Engine.AMICI,
@@ -345,6 +387,7 @@ DISTRIBUTIONS: Final[dict[Engine, str]] = {
     Engine.AMICI: "amici",
     Engine.CORE: "sbmlsim-core",
     Engine.OPENCOR: "libopencor",
+    Engine.CORE_JIT: "sbmlsim-core",
 }
 
 #: the timed simulations of a round, the median of this many after `WARMUPS`
@@ -371,7 +414,7 @@ POINTS: Final[int] = 1000
 #: documentation and the dashboard. The engine of every row is named next to
 #: it, so a mark is never told apart by its colour alone
 ENGINE_COLOURS: Final[dict[Engine, str]] = {
-    engine: engine_colour(engine.value) for engine in Engine
+    engine: engine_colour(engine_of(engine)) for engine in Engine
 }
 
 #: the resolution of the PNG of a figure, which `Chart.save` writes for a
@@ -2173,7 +2216,8 @@ def measurements(
                     documents.append(
                         m.measurement(
                             **common,
-                            engine=engine.value,
+                            engine=engine_of(engine),
+                            model_backend=_jit_backend(engine),
                             status=m.status(
                                 m.UNSUPPORTED, result.skipped[engine], NOT_INSTALLED
                             ),
@@ -2252,7 +2296,8 @@ def measurements(
             documents.append(
                 m.measurement(
                     **details,
-                    engine=engine.value,
+                    engine=engine_of(engine),
+                    model_backend=_jit_backend(engine),
                     native_models={name: row.native_model}
                     if row.native_model
                     else None,
@@ -2267,6 +2312,11 @@ def measurements(
             if "python" in row.accompanying_checks:
                 documents[-1]["agreement"]["python"] = row.accompanying_checks["python"]
     return documents
+
+
+def _jit_backend(engine: Engine) -> str | None:
+    """Get the model backend a measurement of an engine names without a native C build, the JIT's."""
+    return m.NATIVE_JIT if engine is Engine.CORE_JIT else None
 
 
 def result_from_measurements(
@@ -2315,6 +2365,8 @@ def result_from_measurements(
         return None if timing is None else float(timing["median"])
 
     order = {engine: k for k, engine in enumerate(ENGINES)}
+    for engine in Engine:  # an engine left out of `ENGINES` after them
+        order.setdefault(engine, len(order))
     known = list(MODELS)
     names = list(dict.fromkeys(d["model"]["id"] for d in documents))
     names.sort(key=lambda name: known.index(name) if name in known else len(known))
@@ -2327,9 +2379,9 @@ def result_from_measurements(
     for name in names:
         for document in sorted(
             (d for d in documents if d["model"]["id"] == name),
-            key=lambda d: order[Engine(d["engine"]["name"])],
+            key=lambda d: order[engine_of_document(d)],
         ):
-            engine = Engine(document["engine"]["name"])
+            engine = engine_of_document(document)
             status = document["status"]
             values = document.get("values", {})
             if name not in configurations and values.get("points") is not None:
@@ -2892,8 +2944,13 @@ def _prepare(
     start = time.perf_counter()
     model = load_model(benchmark.source, engine)
     first = time.perf_counter() - start
-    if engine == Engine.CORE:
-        backends.native_build(model.planning_model())
+    if engine in CORE_BACKENDS:
+        try:
+            backends.native_build(model.planning_model(), backend_of(engine))
+        except ValueError as err:
+            # a model the JIT does not compile runs on the C model, which is
+            # measured as the native C model and not as the JIT
+            raise UnsupportedModelError(str(err)) from err
     return _Cell(
         name=name,
         engine=engine,
@@ -2935,15 +2992,17 @@ def _loads(
     rows: dict[tuple[str, Engine], BenchmarkRow] = {}
     for cell in cells:
         compile_s = convert_s = instantiate_s = None
-        if cell.engine is Engine.CORE:
+        if cell.engine in CORE_BACKENDS:
             compile_s, instantiate_s = _core_compilation(cell, repetitions, rounds)
         elif cell.engine is Engine.OPENCOR:
             convert_s, instantiate_s = _opencor_load_steps(cell, repetitions, rounds)
         rows[cell.key] = BenchmarkRow(
             load_s=warm[cell.key],
             compile_s=compile_s,
-            native_model=backends.native_build(cell.model.planning_model())
-            if cell.engine is Engine.CORE
+            native_model=backends.native_build(
+                cell.model.planning_model(), backend_of(cell.engine)
+            )
+            if cell.engine in CORE_BACKENDS
             else None,
             instantiate_s=instantiate_s,
             convert_s=convert_s,
@@ -2991,19 +3050,39 @@ def _opencor_load_steps(
 def _core_compilation(
     cell: _Cell, repetitions: int, rounds: int
 ) -> tuple[Measurement, Measurement]:
-    """Measure one cold native C build/load and repeated native engine instantiation."""
+    """Measure the cold compilation of the model of the core and repeated native engine instantiation.
+
+    The native C model is built once in an empty cache, a build of the C
+    compiler which is seconds to a minute; the JIT compiles a model in
+    milliseconds and again in every process, so its compilation in a fresh
+    runtime is measured in rounds as the other phases are.
+    """
+    backend = backend_of(cell.engine)
     loaded = cell.model.planning_model()
-    build = backends.native_build(loaded)
-    compile_s = backends.cold_native_compile(
-        cell.model.engine_sbml(), build, parameter_jacobian=False
-    )
+    build = backends.native_build(loaded, backend)
+    sbml = cell.model.engine_sbml()
+
+    def cold() -> float:
+        return backends.cold_native_compile(
+            sbml, build, parameter_jacobian=False, backend=backend
+        )
+
+    if backend == m.NATIVE_JIT:
+        compile_s = Measurement.of(
+            [
+                statistics.median(cold() for _ in range(repetitions))
+                for _ in range(rounds)
+            ]
+        )
+    else:
+        compile_s = Measurement.of([cold()])
     instance = _rounds(
         {"instantiate": loaded.instance},
         repetitions=repetitions,
         warmups=0,
         rounds=rounds,
     )
-    return Measurement.of([compile_s]), instance["instantiate"]
+    return compile_s, instance["instantiate"]
 
 
 def _reference(benchmark: ModelBenchmark) -> TimecourseResult:
