@@ -120,8 +120,8 @@ amici = [
 # imports its rust converter without libcellml, whose wheels link libxml2.so.2,
 # which ubuntu 26.04 does not ship
 opencor = [
-	"libopencor>=2.20261205.0",
-	"sbml2cellml>=0.6.2",
+	"libopencor>=2.20261211.0",
+	"sbml2cellml>=0.7.0",
 ]
 # the WebAssembly paths of the engine core (sbmlsim_compare.native.wasm_path):
 # Playwright, which drives headless Chromium (`playwright install chromium`
