@@ -180,6 +180,16 @@ def _path_entry(documents: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
                 r.get("hardware_concurrency") for r in runtimes
             ),
             "isolated": _one(r.get("isolated") for r in runtimes),
+            "sandbox": _one(r.get("sandbox") for r in runtimes),
+            "libraries": _one(
+                ", ".join(
+                    f"{lib['file']} ({lib['package'] or 'no package recorded'}, "
+                    f"sha256 {lib['sha256'][:12]})"
+                    for lib in r.get("libraries") or []
+                )
+                or None
+                for r in runtimes
+            ),
             "clock_resolution_s": _one(r.get("clock_resolution_s") for r in runtimes),
             "package": f"{package.get('name')} {package.get('version')}",
             "integrity": package.get("integrity"),
@@ -376,6 +386,14 @@ def path_details(entry: Mapping[str, Any]) -> str:
                 ", cross-origin isolated" if wasm.get("isolated") == "True" else ""
             )
             parts.append(f"clock {_seconds(wasm['clock_resolution_s'])}{isolated}")
+        if wasm.get("sandbox") is not None:
+            parts.append(
+                "in the sandbox of Chromium"
+                if wasm["sandbox"] == "True"
+                else "without the sandbox of Chromium"
+            )
+        if wasm.get("libraries"):
+            parts.append(f"libraries from LD_LIBRARY_PATH: {wasm['libraries']}")
     return "; ".join(p for p in parts if p)
 
 

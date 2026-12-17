@@ -39,6 +39,20 @@ def _wasm(runtime: str, load: float) -> dict[str, Any]:
             else "Node.js/24",
             "isolated": runtime == "chromium",
             "clock_resolution_s": 5e-6,
+            **(
+                {
+                    "sandbox": True,
+                    "libraries": [
+                        {
+                            "file": "libatspi.so.0.0.1",
+                            "sha256": "3" * 64,
+                            "package": "libatspi0-2.42.0-150400.2.7.x86_64",
+                        }
+                    ],
+                }
+                if runtime == "chromium"
+                else {}
+            ),
         },
         "supported_features": ["simd128"],
         "package": {
@@ -89,7 +103,11 @@ def test_the_stack_names_the_machine_python_and_the_build_of_every_path() -> Non
     assert published is not None
     assert published["rows"][0] == ["CPU", found["machine"]["cpu"]]
     assert "Chromium 160.0.8195.19 (V8 16.0.141.13)" in table
-    assert "clock 5 µs, cross-origin isolated" in table
+    assert "clock 5 µs, cross-origin isolated; in the sandbox of Chromium" in table
+    assert (
+        "libraries from LD_LIBRARY_PATH: libatspi.so.0.0.1 "
+        "(libatspi0-2.42.0-150400.2.7.x86_64, sha256 333333333333)"
+    ) in table
     assert "| memory | 2048 GiB |" in table
     assert "1.5 to 3 during the measurements, 0.5 before the run" in table
     assert "- user agent: `HeadlessChrome/160`" in table
