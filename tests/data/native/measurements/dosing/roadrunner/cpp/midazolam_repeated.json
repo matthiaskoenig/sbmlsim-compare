@@ -1,13 +1,13 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-16T16:14:53+00:00",
+ "created": "2026-12-16T16:46:39+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
  },
  "model": {
   "id": "midazolam_repeated",
-  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/midazolam_body_flat.xml",
+  "source": "sbmlsim/resources/models/midazolam_body_flat.xml",
   "sha256": "0f441a94147c0cb06f8c2819ff25554666ee4dd7419e9e19fc79934773e91531",
   "tags": [
    "model:midazolam"
@@ -158,33 +158,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.235334834,
+   "median": 0.225377222,
    "rounds": [
-    0.235334834
+    0.225377222
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.012469792,
+   "median": 0.0121236945,
    "rounds": [
-    0.012446548,
-    0.0124804175,
-    0.012478373000000001,
-    0.0123913595,
-    0.012469792
+    0.012082902,
+    0.012133272,
+    0.012144063,
+    0.012113335,
+    0.0121236945
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0019950725,
+   "median": 0.0019622605,
    "rounds": [
-    0.0020256855,
-    0.001999762,
-    0.0019904835,
-    0.0019950725,
-    0.0019937555
+    0.0019594,
+    0.0019591645,
+    0.0019622605,
+    0.001966188,
+    0.0019640035
    ],
    "calls": 20,
    "warmups": 3
@@ -194,11 +194,12 @@
   "core": {
    "max_abs": 0.0,
    "max_rel": 3.991556082675533e-10,
+   "ratio": 0.0014465915301368744,
    "worst": "[Cve_mid]",
    "compared": 832,
    "missing": [],
    "criterion": {
-    "kind": "scaled",
+    "kind": "mixed",
     "absolute": 1e-12,
     "relative": 2.7e-07
    },
@@ -226,7 +227,7 @@
  },
  "task": {
   "file": "dosing/midazolam_repeated/task.json",
-  "sha256": "b73d91a4389d3f8c775bbb53a08ae46f38290b73ca7187f98500243683618d85"
+  "sha256": "f62387ff426df033ddd29745c4de345ddbb6881c0261af4cb43e8dfb4716f7c6"
  },
  "outputs": {
   "timed": {

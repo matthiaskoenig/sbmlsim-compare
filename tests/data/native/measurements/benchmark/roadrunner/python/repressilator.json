@@ -1,13 +1,13 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-16T16:13:51+00:00",
+ "created": "2026-12-16T16:45:44+00:00",
  "corpus": {
   "name": "benchmark",
   "version": "1"
  },
  "model": {
   "id": "repressilator",
-  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/repressilator.xml",
+  "source": "sbmlsim/resources/models/repressilator.xml",
   "sha256": "958a538646151a91b1105b54418d6c20d1e25590e236ab9f1e45752ef105caa9",
   "size": {
    "species": 6,
@@ -146,25 +146,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.024342766031622887,
+   "median": 0.023184652673080564,
    "rounds": [
-    0.024219067534431815,
-    0.024590723682194948,
-    0.024504811502993107,
-    0.024200287414714694,
-    0.024342766031622887
+    0.02320238226093352,
+    0.023184652673080564,
+    0.0231786270160228,
+    0.023185074096545577,
+    0.02312267548404634
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.001550914952531457,
+   "median": 0.0015662123914808035,
    "rounds": [
-    0.001550914952531457,
-    0.0015389176551252604,
-    0.0015507498756051064,
-    0.0015833412762731314,
-    0.0016223250422626734
+    0.0015749384183436632,
+    0.0015689723659306765,
+    0.0015662123914808035,
+    0.0015648750122636557,
+    0.0015608274843543768
    ],
    "calls": 20,
    "warmups": 3
@@ -194,8 +194,8 @@
      "fma"
     ]
    },
-   "affinity": "42-43,108-113,170-171,236-241",
-   "load": 266.63
+   "affinity": "116-123,244-251",
+   "load": 218.89
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
@@ -203,7 +203,7 @@
    "sbmlsim-core": "0.93.0",
    "libroadrunner": "2.12.0",
    "python-copasi": "4.49.313",
-   "amici": "1.2.0",
+   "amici": "1.3.0",
    "libopencor": "2.20261205.0",
    "sbml2cellml": "0.6.2",
    "python-libsbml": "5.22.0",
@@ -228,7 +228,7 @@
  },
  "task": {
   "file": "benchmark/repressilator/task.json",
-  "sha256": "45b340ccdaa9c1795a5aeb24b7f6eeb8102168b7b8ba225daa1afcf8dde15b95"
+  "sha256": "cd645886947c2afa0c424f79a87de94f578f9e724f9d5b62fd472009c869f5cc"
  },
  "outputs": {
   "timed": {

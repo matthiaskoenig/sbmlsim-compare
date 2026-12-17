@@ -7,7 +7,7 @@
  },
  "model": {
   "id": "repressilator",
-  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/repressilator.xml",
+  "source": "sbmlsim/resources/models/repressilator.xml",
   "sha256": "958a538646151a91b1105b54418d6c20d1e25590e236ab9f1e45752ef105caa9",
   "tags": []
  },
@@ -907,5 +907,5 @@
    }
   }
  },
- "sha256": "45b340ccdaa9c1795a5aeb24b7f6eeb8102168b7b8ba225daa1afcf8dde15b95"
+ "sha256": "cd645886947c2afa0c424f79a87de94f578f9e724f9d5b62fd472009c869f5cc"
 }

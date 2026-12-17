@@ -12,10 +12,10 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "compile": 0.1910326723009348,
-    "instantiate": 1.7788028344511986e-05,
-    "load": 0.0008121919818222523,
-    "simulate": 0.0006964232306927443
+    "compile": 0.1796189909800887,
+    "instantiate": 1.2107891961932182e-05,
+    "load": 0.0007980465888977051,
+    "simulate": 0.0006996910087764263
    },
    "core_outcome": null,
    "baseline": null,
@@ -32,8 +32,8 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "load": 0.024342766031622887,
-    "simulate": 0.001550914952531457
+    "load": 0.023184652673080564,
+    "simulate": 0.0015662123914808035
    },
    "core_outcome": null,
    "baseline": null,
@@ -62,9 +62,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 0.222743438,
-    "instantiate": 2.6214e-05,
-    "simulate": 0.000597392
+    "compile": 0.191924961,
+    "instantiate": 1.7603500000000002e-05,
+    "simulate": 0.0005984499999999999
    },
    "core_outcome": null,
    "baseline": null,
@@ -93,8 +93,8 @@
     "passed": true
    },
    "timings": {
-    "load": 0.0050141065,
-    "simulate": 0.0010000655
+    "load": 0.00492218,
+    "simulate": 0.0010058945
    },
    "core_outcome": null,
    "baseline": null,
@@ -112,11 +112,12 @@
    "agreement": {
     "max_abs": null,
     "max_rel": 4.2837803201208525e-12,
+    "ratio": 1.5865852993510235e-05,
     "worst": "PY",
     "compared": 4242,
     "missing": [],
     "criterion": {
-     "kind": "scaled",
+     "kind": "mixed",
      "absolute": 1e-12,
      "relative": 2.7e-07
     },
@@ -138,10 +139,10 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "compile": 1.0994075071066618,
-    "instantiate": 0.00010030902922153473,
-    "load": 0.001903424970805645,
-    "simulate": 0.0010967885609716177
+    "compile": 1.0355699388310313,
+    "instantiate": 9.462889283895493e-05,
+    "load": 0.0018994167912751436,
+    "simulate": 0.0011133374646306038
    },
    "core_outcome": null,
    "baseline": null,
@@ -158,8 +159,8 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "load": 0.023886774200946093,
-    "simulate": 0.0033621154725551605
+    "load": 0.02079198299907148,
+    "simulate": 0.003270976711064577
    },
    "core_outcome": null,
    "baseline": null,
@@ -188,9 +189,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 1.137729484,
-    "instantiate": 0.000114671,
-    "simulate": 0.0010609705
+    "compile": 1.032413147,
+    "instantiate": 0.0001072225,
+    "simulate": 0.0010107240000000002
    },
    "core_outcome": null,
    "baseline": null,
@@ -219,8 +220,8 @@
     "passed": true
    },
    "timings": {
-    "load": 0.012469792,
-    "simulate": 0.0019950725
+    "load": 0.0121236945,
+    "simulate": 0.0019622605
    },
    "core_outcome": null,
    "baseline": null,
@@ -238,11 +239,12 @@
    "agreement": {
     "max_abs": 0.0,
     "max_rel": 3.991556082675533e-10,
+    "ratio": 0.0014465915301368744,
     "worst": "[Cve_mid]",
     "compared": 832,
     "missing": [],
     "criterion": {
-     "kind": "scaled",
+     "kind": "mixed",
      "absolute": 1e-12,
      "relative": 2.7e-07
     },

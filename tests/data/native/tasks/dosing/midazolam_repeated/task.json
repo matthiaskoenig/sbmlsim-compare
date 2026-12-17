@@ -7,7 +7,7 @@
  },
  "model": {
   "id": "midazolam_repeated",
-  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/midazolam_body_flat.xml",
+  "source": "sbmlsim/resources/models/midazolam_body_flat.xml",
   "sha256": "0f441a94147c0cb06f8c2819ff25554666ee4dd7419e9e19fc79934773e91531",
   "tags": [
    "model:midazolam"
@@ -1117,5 +1117,5 @@
    }
   }
  },
- "sha256": "b73d91a4389d3f8c775bbb53a08ae46f38290b73ca7187f98500243683618d85"
+ "sha256": "f62387ff426df033ddd29745c4de345ddbb6881c0261af4cb43e8dfb4716f7c6"
 }

@@ -32,7 +32,7 @@
   "name": "dosing",
   "version": "1"
  },
- "created": "2026-12-16T16:14:49+00:00",
+ "created": "2026-12-16T16:46:36+00:00",
  "engine": {
   "integrator_backend": "native",
   "model_backend": "native-c",
@@ -68,7 +68,7 @@
     "-fPIC",
     "-shared"
    ],
-   "library_path": "/tmp/.tmpbkC1YQ/95d2f82363969b79905c3d74ee95aa6e898b32eb7b06bf680d0fbddc48220a39.so",
+   "library_path": "/tmp/.tmpzrdOAf/95d2f82363969b79905c3d74ee95aa6e898b32eb7b06bf680d0fbddc48220a39.so",
    "library_sha256": "8bea7c66c93485e2bad96ea183c3ea7139cea385aabf28c1071fd331b4f12f05",
    "source_sha256": "36c11e4dd4d09b75472d9ec22ec9f477aff6f521e71250cb5a866fe3a345c519"
   },
@@ -90,7 +90,7 @@
  "model": {
   "id": "midazolam_repeated",
   "sha256": "0f441a94147c0cb06f8c2819ff25554666ee4dd7419e9e19fc79934773e91531",
-  "source": ".venv/lib/python3.14/site-packages/sbmlsim/resources/models/midazolam_body_flat.xml",
+  "source": "sbmlsim/resources/models/midazolam_body_flat.xml",
   "tags": [
    "model:midazolam"
   ]
@@ -2406,38 +2406,38 @@
  },
  "task": {
   "file": "dosing/midazolam_repeated/task.json",
-  "sha256": "b73d91a4389d3f8c775bbb53a08ae46f38290b73ca7187f98500243683618d85"
+  "sha256": "f62387ff426df033ddd29745c4de345ddbb6881c0261af4cb43e8dfb4716f7c6"
  },
  "timings": {
   "compile": {
    "calls": 1,
-   "median": 1.137729484,
+   "median": 1.032413147,
    "rounds": [
-    1.137729484
+    1.032413147
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 0.000114671,
+   "median": 0.0001072225,
    "rounds": [
-    0.000129404,
-    0.0001159035,
-    0.000112913,
-    0.00011142,
-    0.000114671
+    0.0001119665,
+    0.0001087805,
+    0.0001072225,
+    0.0001070825,
+    0.0001071825
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.0010609705,
+   "median": 0.0010107240000000002,
    "rounds": [
-    0.0010776219999999999,
-    0.0010602645000000002,
-    0.001129114,
-    0.0010322165,
-    0.0010609705
+    0.0010107885,
+    0.001011811,
+    0.0010103935,
+    0.0010107240000000002,
+    0.0010090400000000001
    ],
    "warmups": 3
   }
