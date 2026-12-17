@@ -389,7 +389,7 @@ def run_document(
     columns += [task.constant(k) for k in range(task.constant_count)]
     columns += [task.computed_constant(k) for k in range(task.computed_constant_count)]
     rows = 1 if document.steady else run.steps + 1
-    result = np.empty((rows, len(columns)))
+    result = np.empty((rows, len(columns)), order="F")
     for k, column in enumerate(columns):
         array = np.asarray(column, dtype=float)
         # a constant is its value repeated per row, of a steady state once

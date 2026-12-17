@@ -59,6 +59,9 @@ STABLE_FILE = ROOT / "sbmlsim_stable_api.txt"
 #: the paths of sbmlsim outside its stable API which the package uses, with
 #: the reason: a change of them is a change of this package to follow
 UNSTABLE: dict[str, str] = {
+    "sbmlsim.simulator.simulator.plan_key": "the comparison uses the same content "
+    "key as the core for repeated simulation plans",
+    "sbmlsim.simulator.simulator.PLAN_CACHE": "use the same per-model limit for all engines",
     "sbmlsim.fit.petab_v2": "the PEtab corpora are read, converted and evaluated "
     "by the core as sbmlsim's own runners of the PEtab test suite and the "
     "benchmark collection do (`sbmlsim_compare.corpora.petab`)",

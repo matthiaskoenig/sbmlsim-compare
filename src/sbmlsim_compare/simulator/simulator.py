@@ -79,6 +79,7 @@ from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Unpack
+from weakref import WeakKeyDictionary
 
 import numpy as np
 import xarray as xr
@@ -101,6 +102,7 @@ from sbmlsim.simulation import Observable, Scan, Simulation
 from sbmlsim.simulation.scan import RESERVED, DimensionKind
 from sbmlsim.simulator.plan import Plan
 from sbmlsim.simulator.plans import compile_scan, simulation_plan
+from sbmlsim.simulator.simulator import PLAN_CACHE, plan_key
 from sbmlsim.units import Quantity
 
 from sbmlsim_compare.engine import (
@@ -193,6 +195,9 @@ class Simulator:
                 without libOpenCOR and sbml2cellml.
         """
         parallel.check_workers(n_workers)
+        self._plans: WeakKeyDictionary[EngineModel, dict[tuple[Any, ...], Plan]] = (
+            WeakKeyDictionary()
+        )
         self.n_workers = n_workers
         self.engine: Engine = resolve_engine(engine)
         if self.engine is Engine.COPASI:
@@ -290,6 +295,30 @@ class Simulator:
         graph = self._compile(model, Scan.of(scan), time, observables, keep).graph
         return {name: graph.units[name] for name in graph.keep}
 
+    def _plan_of(self, model: EngineModel, simulation: Simulation) -> Plan:
+        """Reuse only an immutable plan for the same loaded model and inputs.
+
+        Like sbmlsim, keep a bounded LRU per model. The simulator still runs
+        every integration. Model defaults are outside the simulation key, so
+        compile afresh when they are present or compilation is customized.
+        """
+        if (
+            model.changes
+            or getattr(self.compile, "__func__", None) is not Simulator.compile
+        ):
+            return self.compile(model, simulation)
+        key = plan_key(simulation)
+        if key is None:
+            return self.compile(model, simulation)
+        plans = self._plans.setdefault(model, {})
+        plan = plans.pop(key, None)
+        if plan is None:
+            plan = self.compile(model, simulation)
+            if len(plans) >= PLAN_CACHE:
+                del plans[next(iter(plans))]
+        plans[key] = plan
+        return plan
+
     def simulate(
         self, model: ModelLike, simulation: Simulation | Plan
     ) -> TimecourseResult:
@@ -310,7 +339,7 @@ class Simulator:
         plan = (
             simulation
             if isinstance(simulation, Plan)
-            else self.compile(loaded, simulation)
+            else self._plan_of(loaded, simulation)
         )
         plan.check_model(loaded.symbols, loaded.uinfo)
         return execute_plan(plan, loaded, loaded.selections or [TIME])

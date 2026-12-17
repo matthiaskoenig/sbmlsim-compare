@@ -1702,3 +1702,22 @@ def test_a_chunk_whose_points_all_failed_writes_the_rows_of_the_run(
     values = res.ds["[S]"].values
     assert values.shape[-1] == 5
     assert np.isnan(values).all()
+
+
+def test_repeated_simulations_reuse_plans_only_for_matching_inputs(
+    simulator: Simulator,
+    model: RoadrunnerSBMLModel,
+) -> None:
+    """Reuse a plan across equivalent calls, never outputs or other models."""
+    first = simulator._plan_of(model, Simulation(end=1, steps=4))
+    assert simulator._plan_of(model, Simulation(end=1, steps=4)) is first
+    assert simulator._plan_of(model, Simulation(end=1, steps=5)) is not first
+    changed = Simulation(end=1, steps=4, preinit_changes={"k1": 0.25})
+    assert simulator._plan_of(model, changed) is not first
+    other = RoadrunnerSBMLModel(source=sbml())
+    assert simulator._plan_of(other, Simulation(end=1, steps=4)) is not first
+    before = simulator.simulate(model, Simulation(end=1, steps=4))
+    model.set_selections(["time", "[A]"])
+    after = simulator.simulate(model, Simulation(end=1, steps=4))
+    assert after.columns == ("time", "[A]")
+    np.testing.assert_array_equal(after.values, before.values[:, :2])
