@@ -51,9 +51,12 @@ Both runtimes compile WebAssembly with V8: lazily, a function at its first call 
 Every measurement of a WebAssembly path records what it ran on (`environment.wasm` of the [measurement](measurement.md)):
 
 - the runtime: its name and version (`chromium` and the version of the browser, `node` and the version of Node), the version of V8, the user agent, the cores the runtime reports (`navigator.hardwareConcurrency`), whether the page was isolated from other origins and the resolution of its clock;
+- for Chromium, that it ran in its sandbox (`sandbox`), and every shared library it loaded from `LD_LIBRARY_PATH` instead of the system (`libraries`: the file, its sha256 and its package, which a `packages.json` of the directory names), for a machine which lacks a library of the browser;
 - the features of WebAssembly the runtime supports (`supported_features`, validated with the smallest module of each feature) and the ones the modules were built with (`modules.<module>.features`, the custom section `target_features` LLVM writes, e.g. `simd128` and `bulk-memory` of `engine.wasm`), with the sha256 of `engine.wasm`, `mathlib.wasm` and `compiler.wasm`;
 - the package: its name, version and the integrity of its tarball;
 - the compiled model: the sha256 and the size of `model.wasm`, the sha256 of its description and its states.
+
+Chromium always runs in its sandbox: its renderer and its worker in namespaces of their own with seccomp-BPF, as a visitor's browser runs a page. A machine whose kernel refuses an unprivileged user the namespaces (Ubuntu 24.04 restricts them by AppArmor, `kernel.apparmor_restrict_unprivileged_userns`) cannot run the path, and the run fails rather than measure a browser without its sandbox.
 
 The machine (the CPU, its cores, the CPUs of the process, its memory, the operating system and the kernel, the load) is recorded as for every path, and the [stack of the page of the benchmark](benchmarks.md#the-stack) and of the dashboard is written from all of it.
 

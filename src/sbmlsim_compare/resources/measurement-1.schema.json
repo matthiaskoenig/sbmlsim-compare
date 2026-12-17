@@ -224,7 +224,18 @@
                 "hardware_concurrency": {"type": "integer", "minimum": 1, "description": "the cores the runtime reports (navigator.hardwareConcurrency, availableParallelism of Node)"},
                 "device_memory_gib": {"type": "number", "description": "the coarse memory of the device a browser reports (navigator.deviceMemory)"},
                 "isolated": {"type": "boolean", "description": "whether the page was isolated from other origins (crossOriginIsolated), which gives it the finer clock of the browser"},
-                "clock_resolution_s": {"type": "number", "minimum": 0, "description": "the smallest step of performance.now() in the runtime, in seconds"}
+                "clock_resolution_s": {"type": "number", "minimum": 0, "description": "the smallest step of performance.now() in the runtime, in seconds"},
+                "sandbox": {"type": "boolean", "description": "whether Chromium ran in its sandbox; absent for Node and for a measurement written before it was recorded"},
+                "libraries": {
+                  "type": "array",
+                  "description": "the shared libraries the browser loaded from LD_LIBRARY_PATH instead of the system, for a machine which lacks them",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["file", "sha256", "package"],
+                    "properties": {"file": {"type": "string"}, "sha256": {"$ref": "#/$defs/sha256"}, "package": {"type": ["string", "null"]}}
+                  }
+                }
               }
             },
             "supported_features": {"type": "array", "items": {"type": "string"}, "description": "the features of WebAssembly the runtime validates"},

@@ -86,6 +86,10 @@ RUN_SCHEMA: Final = "wasmrun/1"
 #: the variable which names the Node of the path `wasm-node`
 NODE_VARIABLE: Final = "SBMLSIM_COMPARE_NODE"
 
+#: the file of a directory of `LD_LIBRARY_PATH` which names the package of each of its
+#: libraries, `{"<file>": "<package>"}`, which the measurement records with them
+PACKAGES_FILE: Final = "packages.json"
+
 #: the headers of every file of the server: a page isolated from other origins
 #: (`crossOriginIsolated`), whose clock is the finer one of the browser, and
 #: no cache
@@ -202,10 +206,57 @@ def serve(roots: dict[str, Path]) -> Generator[str]:
         thread.join()
 
 
+def extra_libraries(executable: Path) -> list[dict[str, Any]]:
+    """Get the shared libraries an executable loads from a directory of `LD_LIBRARY_PATH`.
+
+    A machine which lacks a library of Chromium can be given one in a directory
+    of its own; the stack of a measurement names every such library, its file,
+    its sha256 and its package (`PACKAGES_FILE` of the directory, `None`
+    without it), and not only the system the run reports.
+    """
+    directories = [
+        Path(d).resolve() for d in os.environ.get("LD_LIBRARY_PATH", "").split(":") if d
+    ]
+    if not directories or shutil.which("ldd") is None:
+        return []
+    done = subprocess.run(
+        ["ldd", str(executable)], capture_output=True, text=True, check=False
+    )
+    found: list[dict[str, Any]] = []
+    for line in done.stdout.splitlines():
+        _, arrow, rest = line.partition("=>")
+        target = rest.strip().split(" (")[0].strip() if arrow else ""
+        if not target.startswith("/"):
+            continue
+        directory = Path(target).parent.resolve()
+        if directory not in directories:
+            continue
+        resolved = Path(target).resolve()
+        manifest = directory / PACKAGES_FILE
+        packages = (
+            json.loads(manifest.read_text(encoding="utf-8"))
+            if manifest.is_file()
+            else {}
+        )
+        found.append(
+            {
+                "file": resolved.name,
+                "sha256": m.file_sha256(resolved),
+                "package": packages.get(resolved.name),
+            }
+        )
+    return found
+
+
 def run_chromium(
     package: Path, directory: Path, files: Sequence[Path]
 ) -> dict[str, Any]:
     """Run the harness on tasks in headless Chromium: the run of `worker.mjs` with the version of the browser.
+
+    Chromium runs in its sandbox, always: a machine whose kernel refuses it the
+    namespaces it needs (Ubuntu 24.04 restricts them to an unprivileged user by
+    AppArmor) fails the run. The run records the libraries the browser loaded
+    from `LD_LIBRARY_PATH` (`extra_libraries`).
 
     Raises:
         WasmError: without Playwright or its Chromium, or for a run which failed.
@@ -222,7 +273,10 @@ def run_chromium(
             with sync_playwright() as playwright:
                 # the channel `chromium` is the browser in its new headless mode, the
                 # browser itself, not the separate headless shell
-                browser = playwright.chromium.launch(channel="chromium", headless=True)
+                browser = playwright.chromium.launch(
+                    channel="chromium", headless=True, chromium_sandbox=True
+                )
+                executable = Path(playwright.chromium.executable_path)
                 try:
                     session = browser.new_browser_cdp_session()
                     version = session.send("Browser.getVersion")
@@ -238,12 +292,18 @@ def run_chromium(
                 finally:
                     browser.close()
         except PlaywrightError as err:
-            raise WasmError(f"Chromium: {err}") from err
+            raise WasmError(
+                f"Chromium, which runs in its sandbox only: {str(err)[-3000:]}"
+            ) from err
     runtime = run["runtime"]
     runtime["name"] = "chromium"
     runtime["version"] = browser_version
     runtime["v8"] = version.get("jsVersion")
     runtime["product"] = version.get("product")
+    runtime["sandbox"] = True
+    libraries = extra_libraries(executable)
+    if libraries:
+        runtime["libraries"] = libraries
     return run
 
 
@@ -363,6 +423,8 @@ def document_of(
                 "device_memory_gib",
                 "isolated",
                 "clock_resolution_s",
+                "sandbox",
+                "libraries",
             )
             if runtime.get(key) is not None
         },

@@ -337,3 +337,37 @@ def test_a_wasm_path_of_another_release_than_the_bindings_differs() -> None:
     row = _row(result, "wasm-chromium", "core python")
     assert row.outcome == "differs"
     assert "--allow-other-build" in str(row.message)
+
+
+def test_the_libraries_of_ld_library_path_are_named_with_their_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library = tmp_path / "libextra.so.1.0.0"
+    library.write_bytes(b"not a real library")
+    (tmp_path / "libextra.so.1").symlink_to(library.name)
+    (tmp_path / wasm_path.PACKAGES_FILE).write_text(
+        json.dumps({library.name: "libextra1-1.0-1.x86_64"}), encoding="utf-8"
+    )
+    monkeypatch.setenv("LD_LIBRARY_PATH", str(tmp_path))
+    ldd = (
+        "\tlinux-vdso.so.1 (0x00007ffd)\n"
+        f"\tlibextra.so.1 => {tmp_path / 'libextra.so.1'} (0x00007f00)\n"
+        "\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f01)\n"
+    )
+    monkeypatch.setattr(wasm_path.shutil, "which", lambda name: "/usr/bin/ldd")
+    monkeypatch.setattr(
+        wasm_path.subprocess,
+        "run",
+        lambda *args, **kwargs: wasm_path.subprocess.CompletedProcess(
+            args, 0, stdout=ldd, stderr=""
+        ),
+    )
+    assert wasm_path.extra_libraries(Path("/opt/chrome")) == [
+        {
+            "file": library.name,
+            "sha256": m.file_sha256(library),
+            "package": "libextra1-1.0-1.x86_64",
+        }
+    ]
+    monkeypatch.delenv("LD_LIBRARY_PATH")
+    assert wasm_path.extra_libraries(Path("/opt/chrome")) == []
