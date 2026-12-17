@@ -46,17 +46,6 @@ def test_the_fixtures_are_recorded_at_the_releases_of_the_lock() -> None:
     assert tuple(_locked(p) for p in FIXTURE_PACKAGES) == FIXTURE_RELEASES
 
 
-def _pin(version: str, reviewed: str) -> str:
-    """Get the expression of a version of the native scopes: the fixtures take the release of the lock, the profile its reviewed one."""
-    return (
-        "${{ inputs.scope == 'native-fixtures' && '"
-        + version
-        + "' || '"
-        + reviewed
-        + "' }}"
-    )
-
-
 def test_a_list_of_cpus_is_read_and_written_in_the_format_of_the_kernel() -> None:
     assert machine.parse_cpus("0-3,8,10-11") == [0, 1, 2, 3, 8, 10, 11]
     assert machine.parse_cpus("120-127\n") == list(range(120, 128))
@@ -409,11 +398,20 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     assert fixtures["if"] == "${{ inputs.scope == 'native-fixtures' }}"
     # the fixtures are recorded at `FIXTURE_RELEASES`, the profile at the
     # reviewed revision of its archived tasks
-    pins = steps["Install the matched release environment"]["env"]
-    sbmlsim, core, roadrunner = FIXTURE_RELEASES
-    assert pins["CORE_VERSION"] == _pin(core, "0.70.1")
-    assert pins["SBMLSIM_VERSION"] == _pin(sbmlsim, "0.70.0")
-    assert pins["ROADRUNNER_VERSION"] == _pin(roadrunner, "2.12.0.dev780")
+    checkout = jobs["native"]["steps"][0]
+    assert checkout["with"]["ref"] == (
+        "${{ inputs.scope == 'native-profile' && "
+        "'eb5bb97891ae243839ebfe9a090fa17988f5483e' || github.sha }}"
+    )
+    profile = steps["Install the archived native profile"]
+    assert profile["if"] == "${{ inputs.scope == 'native-profile' }}"
+    assert profile["run"] == "uv sync --frozen --extra dev"
+    install = steps["Install the matched release fixtures"]
+    assert install["if"] == fixtures["if"]
+    for package, version in zip(FIXTURE_PACKAGES, FIXTURE_RELEASES, strict=True):
+        assert f'"{package}=={version}"' in install["run"]
+    assert '"libopencor==2.20261205.0" "sbml2cellml==0.6.2"' in install["run"]
+    sbmlsim, core, _ = FIXTURE_RELEASES
     assert f"('{sbmlsim}', '{core}')" in fixtures["run"]
     assert "fixture_provenance.py fixtures" in fixtures["run"]
     assert "--models repressilator" in fixtures["run"]
