@@ -248,6 +248,17 @@ def extra_libraries(executable: Path) -> list[dict[str, Any]]:
     return found
 
 
+def _cause(err: Exception) -> str:
+    """Get the lines of an error of Playwright which tell why Chromium failed: its own errors, else the tail."""
+    lines = str(err).splitlines()
+    told = [
+        line
+        for line in lines
+        if any(word in line for word in ("FATAL", "sandbox", "Sandbox", "error while"))
+    ]
+    return "\n".join(told[:20]) if told else "\n".join(lines[-20:])
+
+
 def run_chromium(
     package: Path, directory: Path, files: Sequence[Path]
 ) -> dict[str, Any]:
@@ -293,7 +304,7 @@ def run_chromium(
                     browser.close()
         except PlaywrightError as err:
             raise WasmError(
-                f"Chromium, which runs in its sandbox only: {str(err)[-3000:]}"
+                f"Chromium, which runs in its sandbox only: {_cause(err)}"
             ) from err
     runtime = run["runtime"]
     runtime["name"] = "chromium"

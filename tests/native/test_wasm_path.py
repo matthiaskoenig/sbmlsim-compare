@@ -371,3 +371,15 @@ def test_the_libraries_of_ld_library_path_are_named_with_their_package(
     ]
     monkeypatch.delenv("LD_LIBRARY_PATH")
     assert wasm_path.extra_libraries(Path("/opt/chrome")) == []
+
+
+def test_an_error_of_chromium_is_told_by_its_own_lines() -> None:
+    lines = [f"  - [pid=1][err] line {i}" for i in range(100)]
+    lines.insert(
+        40, "  - [pid=1][err] FATAL:zygote_host_impl_linux.cc No usable sandbox!"
+    )
+    cause = wasm_path._cause(Exception("\n".join(lines)))
+    assert (
+        cause == "  - [pid=1][err] FATAL:zygote_host_impl_linux.cc No usable sandbox!"
+    )
+    assert wasm_path._cause(Exception("a\nb")) == "a\nb"

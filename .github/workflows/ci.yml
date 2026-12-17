@@ -224,6 +224,20 @@ jobs:
         key: playwright-chromium-${{ steps.playwright.outputs.version }}
     - name: Install Chromium of Playwright
       run: uv run --no-sync playwright install chromium
+    - name: Let Chromium of Playwright start its sandbox
+      # Ubuntu 24.04 denies unprivileged user namespaces by AppArmor
+      # (kernel.apparmor_restrict_unprivileged_userns) to every program without a
+      # profile which allows them, and ships such a profile for its own browsers; this is
+      # the same profile for the browser of Playwright, so it runs in its sandbox, which
+      # the WebAssembly path requires (`native.wasm_path.run_chromium`)
+      run: |
+        chrome=$(uv run --no-sync python -c "from playwright.sync_api import sync_playwright
+        with sync_playwright() as p: print(p.chromium.executable_path)")
+        printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+          "profile playwright-chromium $chrome flags=(unconfined) {" '  userns,' \
+          '  include if exists <local/playwright-chromium>' '}' |
+          sudo tee /etc/apparmor.d/playwright-chromium
+        sudo apparmor_parser -r /etc/apparmor.d/playwright-chromium
     - name: Run the native benchmark
       env:
         # the request of the release to the API of GitHub, see fetch_libopencor.sh
