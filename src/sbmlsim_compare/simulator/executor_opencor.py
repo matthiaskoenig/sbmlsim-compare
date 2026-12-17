@@ -81,6 +81,18 @@ def uniform_runs(start: float, times: np.ndarray) -> list[tuple[float, int]]:
     runs: list[tuple[float, int]] = []
     point = float(start)
     i, n = 0, int(times.size)
+    # The common case is a single uniform run. Check exactly the same
+    # per-point limits as the scalar splitter, including its initial step.
+    if n >= 32:
+        step = float(times[0]) - point
+        rest = times[1:].astype(float, copy=False)
+        wanted = point + np.arange(2, n + 1, dtype=float) * step
+        tolerance = np.maximum(
+            GRID_RTOL * step,
+            GRID_ULPS * np.spacing(np.maximum(abs(point), np.abs(rest))),
+        )
+        if np.all(np.abs(rest - wanted) <= tolerance):
+            return [(float(times[-1]), n)]
     while i < n:
         step = float(times[i]) - point
         j = i
@@ -130,9 +142,8 @@ class _Course:
             return self._rows(
                 self.model.current()[np.newaxis, :], np.array([float(start)])
             )
-        return self._rows(
-            np.concatenate(blocks, axis=0), np.concatenate([[float(start)], times])
-        )
+        values = blocks[0] if len(blocks) == 1 else np.concatenate(blocks, axis=0)
+        return self._rows(values, np.concatenate([[float(start)], times]))
 
     def steps(self, start: float, end: float) -> np.ndarray:
         """Integrate from `start` to `end` on a grid of `STEPS` intervals for the steps."""

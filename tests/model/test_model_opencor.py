@@ -436,3 +436,17 @@ def test_corpus_records_the_weights_before_and_after_a_compartment_change(
     assert [r["weights"]["equivalent"] for r in reports] == [True, False]
     assert reports[0]["first_call"] == 0 < reports[1]["first_call"]
     assert reports[1]["weights"]["scalar"] == reports[0]["weights"]["scalar"] / 2
+
+
+def test_long_uniform_grid_and_interior_break() -> None:
+    """A single off-grid output must keep the original segment boundaries."""
+    start = -10.0
+    times = np.arange(1, 1001, dtype=float) * 0.125 + start
+    assert uniform_runs(start, times) == [(115.0, 1000)]
+    times[500] += 0.01
+    assert uniform_runs(start, times) == [
+        (times[499], 500),
+        (times[500], 1),
+        (times[501], 1),
+        (times[-1], 498),
+    ]
