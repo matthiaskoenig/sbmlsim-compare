@@ -13,7 +13,8 @@ equivalence check compared them and wrote its agreements into the measurements; 
 the timings and the agreements), and DEVELOP replaces `docs/data/develop/benchmarks` and
 `docs/data/develop/native` alike. The tables and figures of `docs/benchmarks.md`, the paragraph
 which names the run and its versions, what the native tables say and the table of what the phases
-measure are written again from the committed data, so the page is always the one of its data: the releases are its headline,
+measure, the tables of sbmlsim-core in WebAssembly and the stack of the run are written again from
+the committed data, so the page is always the one of its data: the releases are its headline,
 and the development heads are a section of their own beside them (`sbmlsim_compare.heads`) once
 they are committed. The conditions of the machine before the measurement are `conditions.json`
 and the engines of the run `engines.json` of each directory of data.
@@ -26,7 +27,7 @@ import json
 import shutil
 from pathlib import Path
 
-from sbmlsim_compare import benchmark, heads, overhead, sweep
+from sbmlsim_compare import benchmark, heads, overhead, stack, sweep, webassembly
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare import timings as tp
 
@@ -94,10 +95,13 @@ def write_page() -> None:
     if points:
         sweep.figure(points, FIGURES / "sweep.svg")
     sweep.write_page(points, PAGE, "images/benchmarks/sweep.svg")
+    webassembly.write_page(webassembly.models(release.native), PAGE)
+    conditions = _record(ROOT / "docs" / "data", "conditions.json")
+    stack.write_page(stack.stack((*release.engine, *release.native), conditions), PAGE)
     heads.write_run(
         heads.run_markdown(
             release,
-            _record(ROOT / "docs" / "data", "conditions.json"),
+            conditions,
             _record(ROOT / "docs" / "data", "engines.json"),
         ),
         PAGE,

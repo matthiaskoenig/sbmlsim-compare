@@ -58,8 +58,10 @@ SCHEMA_FILE = "measurement-1.schema.json"
 #: the engines a measurement names
 ENGINE_NAMES: tuple[str, ...] = ("core", "roadrunner", "copasi", "amici", "opencor")
 
-#: the paths an engine is driven through
-PATHS: tuple[str, ...] = ("python", "rust", "cpp")
+#: the paths an engine is driven through: Python, the Rust crates of the
+#: engine core, the C++ of an engine, and the npm package of the engine core
+#: in headless Chromium and in Node (`native.wasm_path`)
+PATHS: tuple[str, ...] = ("python", "rust", "cpp", "wasm-chromium", "wasm-node")
 
 #: the native C model of the engine core, compiled by the C compiler of the machine
 NATIVE_C: Final = "native-c"
@@ -67,9 +69,14 @@ NATIVE_C: Final = "native-c"
 #: the JIT of the engine core, which compiles the functions of the C model in the process
 NATIVE_JIT: Final = "native-jit"
 
+#: the engine and the model of the engine core compiled to WebAssembly and run by
+#: the WebAssembly engine of a browser or of Node (`engine.integrator_backend`
+#: and `engine.model_backend` of the WebAssembly paths)
+WASM: Final = "wasm"
+
 #: the model backends of the engine core a measurement records
 #: (`engine.model_backend`), the historical Wasmtime-JIT model last
-MODEL_BACKENDS: Final[tuple[str, ...]] = (NATIVE_C, NATIVE_JIT, "wasmtime-jit")
+MODEL_BACKENDS: Final[tuple[str, ...]] = (NATIVE_C, NATIVE_JIT, WASM, "wasmtime-jit")
 
 #: what follows the path of a measurement of a model backend which is a row of
 #: its own beside the native C model (`row_path`)
@@ -416,6 +423,24 @@ def cpu() -> dict[str, Any]:
         return {"vendor": None, "model": platform.processor() or None, "features": []}
 
 
+def memory() -> int | None:
+    """Get the physical memory of this machine in bytes, `None` where the system does not tell it."""
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+    except AttributeError, ValueError, OSError:
+        return None
+
+
+def operating_system() -> str | None:
+    """Get the name of the operating system, e.g. `Ubuntu 24.04.5 LTS` (`PRETTY_NAME` of os-release), else of python."""
+    try:
+        release = platform.freedesktop_os_release()
+    except OSError:
+        name = f"{platform.system()} {platform.release()}".strip()
+        return name or None
+    return release.get("PRETTY_NAME") or release.get("NAME")
+
+
 @functools.cache
 def _environment() -> str:
     """Get the environment of this process as JSON (cached, it does not change)."""
@@ -431,6 +456,8 @@ def _environment() -> str:
                 "libc": platform.libc_ver()[0] or None,
                 "runner": runner(),
                 "cpu": cpu(),
+                "memory": memory(),
+                "os": operating_system(),
             },
             "packages": {name: version_of(name) for name in PACKAGES},
             "sources": {
@@ -1016,9 +1043,9 @@ def measurement(
         raise ValueError(
             f"A native C build is no model of the backend {model_backend}."
         )
-    if model_backend is not None and model_backend not in MODEL_BACKENDS[:2]:
+    if model_backend is not None and model_backend not in (NATIVE_C, NATIVE_JIT):
         raise ValueError(
-            f"Unknown model backend '{model_backend}', the backends are {MODEL_BACKENDS[:2]}."
+            f"Unknown model backend '{model_backend}', the backends are {(NATIVE_C, NATIVE_JIT)}."
         )
     if model_backend == NATIVE_JIT:
         document["engine"].update(integrator_backend="native", model_backend=NATIVE_JIT)

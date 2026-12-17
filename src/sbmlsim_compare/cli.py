@@ -18,6 +18,7 @@ python -m sbmlsim_compare report results --native-page docs/benchmarks.md \\
     --native-figure docs/images/benchmarks/native.svg
 python -m sbmlsim_compare report results --benchmark-page docs/benchmarks.md \\
     --figure docs/images/benchmarks/engines.svg
+python -m sbmlsim_compare report results --wasm-page docs/benchmarks.md
 
 # compare a run with the committed baselines, or write them from it
 python -m sbmlsim_compare baseline results --check
@@ -154,6 +155,11 @@ def _parser() -> argparse.ArgumentParser:
         "--native-figure",
         type=Path,
         help="the figures of the native paths and the Python bindings, the times and the means",
+    )
+    report.add_argument(
+        "--wasm-page",
+        type=Path,
+        help="regenerate the tables of sbmlsim-core in WebAssembly against its Python path of the page of the benchmark",
     )
     report.add_argument(
         "--sweep-page",
@@ -395,6 +401,10 @@ def _report(arguments: argparse.Namespace) -> int:
             )
         if arguments.native_figure:
             overhead.figures(found, arguments.native_figure)
+    if arguments.wasm_page:
+        from sbmlsim_compare import webassembly
+
+        webassembly.write_page(webassembly.models(documents), arguments.wasm_page)
     if arguments.sweep_page or arguments.sweep_figure:
         from sbmlsim_compare import sweep as sweep_report
 

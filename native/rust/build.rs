@@ -1,6 +1,7 @@
 //! Embeds where the binary was built from, which every measurement records: the version, the
 //! repository, the requested tag or branch and the locked commit of the crates of sbmlsim-core
-//! (from `Cargo.lock`), and the commit of sbmlsim-compare and whether its checkout had changes.
+//! (from `Cargo.lock`), the commit of sbmlsim-compare and whether its checkout had changes, and the
+//! Rust toolchain and the profile of the build.
 
 use std::path::Path;
 use std::process::Command;
@@ -27,6 +28,41 @@ fn main() {
         .is_some_and(|changes| !changes.is_empty());
     println!("cargo:rustc-env=SBMLSIM_COMPARE_COMMIT={commit}");
     println!("cargo:rustc-env=SBMLSIM_COMPARE_DIRTY={dirty}");
+    // the toolchain which builds the binary: `rustc -vV` of the compiler cargo runs, its version
+    // with its commit, its LLVM and its host, and the profile of the build (`release`, `debug`)
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
+    let verbose = Command::new(&rustc)
+        .arg("-vV")
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).to_string())
+        .unwrap_or_default();
+    let field = |name: &str| {
+        verbose
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name}: ")))
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
+    let version = verbose
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    println!("cargo:rustc-env=SBMLSIM_COMPARE_RUSTC={version}");
+    println!(
+        "cargo:rustc-env=SBMLSIM_COMPARE_LLVM={}",
+        field("LLVM version")
+    );
+    println!("cargo:rustc-env=SBMLSIM_COMPARE_HOST={}", field("host"));
+    println!(
+        "cargo:rustc-env=SBMLSIM_COMPARE_PROFILE={}",
+        std::env::var("PROFILE").unwrap_or_default()
+    );
+
     // a new commit or a change of the index builds the provenance again
     for name in ["HEAD", "index"] {
         if let Some(path) = git(manifest, &["rev-parse", "--git-path", name]) {

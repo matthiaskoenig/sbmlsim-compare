@@ -101,13 +101,13 @@
       "required": ["name", "version"],
       "properties": {
         "name": {"enum": ["core", "roadrunner", "copasi", "amici", "opencor"]},
-        "integrator_backend": {"enum": ["native", "wasmtime"], "description": "the implementation actually integrating this measurement; absent in historical measurements"},
-        "model_backend": {"enum": ["native-c", "native-jit", "wasmtime-jit"], "description": "the model callbacks actually evaluated: native-c the native C model compiled by the C compiler of the machine, native-jit the same functions compiled in the process by the JIT of sbmlsim-core (a row of its own, its path followed by -jit), neither with Wasm execution; absent in historical measurements"},
+        "integrator_backend": {"enum": ["native", "wasm", "wasmtime"], "description": "the implementation actually integrating this measurement: the native engine, the engine compiled to WebAssembly in a browser or in Node (the WebAssembly paths), or the historical engine in Wasmtime; absent in historical measurements"},
+        "model_backend": {"enum": ["native-c", "native-jit", "wasm", "wasmtime-jit"], "description": "the model callbacks actually evaluated: native-c the native C model compiled by the C compiler of the machine, native-jit the same functions compiled in the process by the JIT of sbmlsim-core (a row of its own, its path followed by -jit), neither with Wasm execution; wasm the model compiled to WebAssembly by compiler.wasm of the npm package of sbmlsim-core and run by the WebAssembly engine of a browser or of Node (the paths wasm-chromium and wasm-node); absent in historical measurements"},
         "version": {"type": ["string", "null"], "description": "the version of the engine, its distribution for the Python path (sbmlsim-core, libroadrunner, python-copasi, amici, libopencor)"},
         "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "the options the engine compiled the model with, e.g. the optimization level of the JIT of roadrunner (jit_optimization, O0 to O3), which a native path and the Python path of its engine must share"}
       }
     },
-    "path": {"enum": ["python", "rust", "cpp"], "description": "how the engine was driven: through the Python layer, the Rust crates of sbmlsim-core, the C++ API of libroadrunner or the generated C++ of a model with the C++ runtime of AMICI; a measurement of the JIT of the engine core is filed and shown as the row of its path followed by -jit (engine.model_backend native-jit)"},
+    "path": {"enum": ["python", "rust", "cpp", "wasm-chromium", "wasm-node"], "description": "how the engine was driven: through the Python layer, the Rust crates of sbmlsim-core, the C++ API of libroadrunner or the generated C++ of a model with the C++ runtime of AMICI, or the npm package of sbmlsim-core in headless Chromium or in Node (WebAssembly); a measurement of the JIT of the engine core is filed and shown as the row of its path followed by -jit (engine.model_backend native-jit)"},
     "status": {
       "type": "object",
       "additionalProperties": false,
@@ -187,6 +187,74 @@
                 "vendor": {"type": ["string", "null"]},
                 "model": {"type": ["string", "null"]},
                 "features": {"type": "array", "items": {"type": "string"}}
+              }
+            },
+            "memory": {"type": ["integer", "null"], "minimum": 0, "description": "the physical memory of the machine in bytes; absent in a measurement written before it was recorded"},
+            "os": {"type": ["string", "null"], "description": "the operating system, e.g. Ubuntu 24.04.5 LTS (PRETTY_NAME of os-release); absent in a measurement written before it was recorded"}
+          }
+        },
+        "rust": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rustc"],
+          "description": "the Rust toolchain the Rust path was built with: rustc with its version and commit, its LLVM, its host and the profile of the build",
+          "properties": {
+            "rustc": {"type": "string"},
+            "llvm": {"type": ["string", "null"]},
+            "host": {"type": ["string", "null"]},
+            "profile": {"type": ["string", "null"]}
+          }
+        },
+        "wasm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["runtime", "supported_features", "package", "modules"],
+          "description": "the stack of a WebAssembly path: the runtime (a browser or Node with its version of V8), the features of WebAssembly it supports and the ones the modules were built with, the npm release of sbmlsim-core and the compiled model",
+          "properties": {
+            "runtime": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": {"enum": ["chromium", "node"]},
+                "version": {"type": "string"},
+                "v8": {"type": "string"},
+                "product": {"type": "string"},
+                "user_agent": {"type": "string"},
+                "hardware_concurrency": {"type": "integer", "minimum": 1, "description": "the cores the runtime reports (navigator.hardwareConcurrency, availableParallelism of Node)"},
+                "device_memory_gib": {"type": "number", "description": "the coarse memory of the device a browser reports (navigator.deviceMemory)"},
+                "isolated": {"type": "boolean", "description": "whether the page was isolated from other origins (crossOriginIsolated), which gives it the finer clock of the browser"},
+                "clock_resolution_s": {"type": "number", "minimum": 0, "description": "the smallest step of performance.now() in the runtime, in seconds"}
+              }
+            },
+            "supported_features": {"type": "array", "items": {"type": "string"}, "description": "the features of WebAssembly the runtime validates"},
+            "package": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "version", "integrity"],
+              "properties": {"name": {"type": "string"}, "version": {"type": "string"}, "integrity": {"type": "string"}}
+            },
+            "modules": {
+              "type": "object",
+              "description": "engine.wasm, mathlib.wasm and compiler.wasm: their sha256 and the features of WebAssembly they were built with (the custom section target_features, null without it)",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["sha256", "features"],
+                "properties": {"sha256": {"$ref": "#/$defs/sha256"}, "features": {"type": ["array", "null"], "items": {"type": "string"}}}
+              }
+            },
+            "model": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["wasm_sha256", "wasm_bytes", "description_sha256"],
+              "description": "the compiled model: model.wasm and its description",
+              "properties": {
+                "wasm_sha256": {"$ref": "#/$defs/sha256"},
+                "wasm_bytes": {"type": "integer", "minimum": 0},
+                "description_sha256": {"$ref": "#/$defs/sha256"},
+                "states": {"type": ["integer", "null"]},
+                "features": {"type": ["array", "null"], "items": {"type": "string"}}
               }
             }
           }

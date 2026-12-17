@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sbmlsim-compare: the WebAssembly path</title>
+<script type="module">
+  // The page of the WebAssembly path in a browser: `runWasm({ package, tasks })` measures the
+  // tasks in a dedicated worker (`worker.mjs`) and resolves to its result, which the driver of
+  // the browser (`sbmlsim_compare.native.wasm_path`) reads; the lines of progress go to the
+  // console.
+  window.runWasm = (config) =>
+    new Promise((resolve, reject) => {
+      const worker = new Worker(new URL("./worker.mjs", import.meta.url), { type: "module" });
+      worker.onerror = (event) => reject(new Error(event.message || "the worker failed"));
+      worker.onmessage = ({ data }) => {
+        if (data.log !== undefined) {
+          console.log(data.log);
+          return;
+        }
+        worker.terminate();
+        if (data.error !== undefined) reject(new Error(data.error));
+        else resolve(data.result);
+      };
+      worker.postMessage(config);
+    });
+  document.body.dataset.ready = "true";
+</script>
+</head>
+<body>
+</body>
+</html>

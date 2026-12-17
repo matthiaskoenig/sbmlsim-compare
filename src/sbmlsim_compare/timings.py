@@ -150,6 +150,42 @@ PHASE_TABLE: Final[dict[str, dict[str, dict[str, dict[str, Any]]]]] = {
                 "what": "the compilation and the instantiation",
             },
         },
+        "core/wasm-chromium": {
+            "compile": {
+                "sum": ["compile"],
+                "what": "one compilation of the SBML by compiler.wasm of the npm package of sbmlsim-core and of its model.wasm by V8 in headless Chromium",
+            },
+            "load": {
+                "sum": ["instantiate"],
+                "what": "instantiate the compiled model with its description on the engine of sbmlsim-core in WebAssembly",
+            },
+            "simulate": {
+                "sum": ["simulate"],
+                "what": "the request of the simulation integrated by the engine of sbmlsim-core in WebAssembly in V8 in headless Chromium",
+            },
+            "compile_load": {
+                "sum": ["compile", "instantiate"],
+                "what": "the compilation and the instantiation",
+            },
+        },
+        "core/wasm-node": {
+            "compile": {
+                "sum": ["compile"],
+                "what": "one compilation of the SBML by compiler.wasm of the npm package of sbmlsim-core and of its model.wasm by V8 in Node",
+            },
+            "load": {
+                "sum": ["instantiate"],
+                "what": "instantiate the compiled model with its description on the engine of sbmlsim-core in WebAssembly",
+            },
+            "simulate": {
+                "sum": ["simulate"],
+                "what": "the request of the simulation integrated by the engine of sbmlsim-core in WebAssembly in V8 in Node",
+            },
+            "compile_load": {
+                "sum": ["compile", "instantiate"],
+                "what": "the compilation and the instantiation",
+            },
+        },
         "roadrunner/*": {
             "compile": {
                 "not": NOT_SEPARABLE,
@@ -454,6 +490,8 @@ PATH_NAMES: Final[dict[str, str]] = {
     "rust": "Rust",
     "rust-jit": "Rust, JIT",
     "cpp": "C++",
+    "wasm-chromium": "WebAssembly, Chromium",
+    "wasm-node": "WebAssembly, Node",
 }
 
 #: the marker of the start of the table of the phases in the page of the benchmark
@@ -466,7 +504,15 @@ DEFINITIONS_END: Final = "<!-- the end of what the phases measure -->"
 
 #: the engines and their paths in the order of the dashboard
 _ORDER: Final = ("core", "roadrunner", "copasi", "amici", "opencor")
-_PATH_ORDER: Final = ("python", "python-jit", "rust", "rust-jit", "cpp")
+_PATH_ORDER: Final = (
+    "python",
+    "python-jit",
+    "rust",
+    "rust-jit",
+    "cpp",
+    "wasm-chromium",
+    "wasm-node",
+)
 
 
 def measured_timings(

@@ -84,6 +84,7 @@ import {
   timingExclusion,
   withPhases,
 } from "./timings.js";
+import { stackHtml } from "./stack.js";
 import { timingSpread, uncertaintyPanel } from "./uncertainty.js";
 import {
   SWEEP_BASELINE,
@@ -405,7 +406,8 @@ function renderRunMeta() {
     <div><h3>Corpora</h3><dl>${corpora}</dl></div>
     <div><h3>Packages</h3><dl>${packages}<dt>python</dt><dd>${escape(run.python.join(", "))}</dd></dl></div>
     <div><h3>Machines</h3><dl>${machines}</dl>
-      <p class="figure-caption">Time courses thinned at ${run.thinning.tolerance} of the span of the axes of a plot, stored in steps of at most ${run.thinning.resolution} of it.</p></div>`;
+      <p class="figure-caption">Time courses thinned at ${run.thinning.tolerance} of the span of the axes of a plot, stored in steps of at most ${run.thinning.resolution} of it.</p></div>
+    ${stackHtml(run.stack)}`;
 }
 
 function renderNotes() {

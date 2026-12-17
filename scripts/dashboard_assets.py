@@ -12,7 +12,7 @@ of sbmlsim-core and the notices of the third-party code `plot.wasm` contains
 from the registry of npm at the version of sbmlsim-core in `uv.lock`, the
 version whose chart builds and thins the figures of the published results,
 the tarball checked against the integrity the registry gives it (the sha512
-which npm and the provenance of the release record), and written into
+which npm and the provenance of the release record, `sbmlsim_compare.native.npm`), and written into
 `docs/dashboard/vendor/sbmlsim-core/` with `VERSION.json`, the version, the
 integrity of the tarball and the sha256 of every vendored file, which the tests
 compare (`tests/test_publish.py`). A move of sbmlsim-core in the lock is
@@ -22,15 +22,13 @@ followed by running the script; the files are never edited by hand.
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
-import io
 import json
 import sys
-import tarfile
 import tomllib
-import urllib.request
 from pathlib import Path
+
+from sbmlsim_compare.native import npm
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,7 +40,6 @@ FILES = {
     "package/LICENSE": "LICENSE",
     "package/runtime/THIRD_PARTY.md": "THIRD_PARTY.md",
 }
-REGISTRY = "https://registry.npmjs.org/sbmlsim-core"
 TARGET = ROOT / "docs" / "dashboard" / "vendor" / "sbmlsim-core"
 
 
@@ -59,15 +56,6 @@ def locked_version(lock: Path = ROOT / "uv.lock") -> str:
     raise ValueError(f"{lock} has no sbmlsim-core")
 
 
-def _get(url: str) -> bytes:
-    """Get the bytes of a URL of the registry."""
-    request = urllib.request.Request(
-        url, headers={"User-Agent": "sbmlsim-compare-dashboard-assets"}
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read()
-
-
 def vendored(version: str) -> tuple[dict[str, bytes], dict[str, object]]:
     """Get the vendored files of a version and the record of them.
 
@@ -75,25 +63,12 @@ def vendored(version: str) -> tuple[dict[str, bytes], dict[str, object]]:
         ValueError: if the tarball is not the one of the integrity of the
             registry or misses a file.
     """
-    meta = json.loads(_get(f"{REGISTRY}/{version}"))
-    integrity = meta["dist"]["integrity"]
-    algorithm, digest = integrity.split("-", 1)
-    if algorithm != "sha512":
-        raise ValueError(f"the integrity of sbmlsim-core {version} is no sha512")
-    tarball = _get(meta["dist"]["tarball"])
-    if base64.b64encode(hashlib.sha512(tarball).digest()).decode() != digest:
-        raise ValueError(f"the tarball of sbmlsim-core {version} is not the one of npm")
-    files: dict[str, bytes] = {}
-    with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as archive:
-        for member, name in FILES.items():
-            extracted = archive.extractfile(member)
-            if extracted is None:
-                raise ValueError(f"sbmlsim-core {version} has no {member}")
-            files[name] = extracted.read()
+    release, tarball = npm.tarball(version)
+    files = npm.files(tarball, FILES)
     record = {
         "package": "sbmlsim-core",
         "version": version,
-        "integrity": integrity,
+        "integrity": release.integrity,
         "files": {
             name: hashlib.sha256(data).hexdigest() for name, data in files.items()
         },

@@ -385,6 +385,18 @@ h2,
   overflow-wrap: anywhere;
 }
 
+/* the stack has a row per engine and path, wider than a column of the grid */
+.versions-body .stack {
+  grid-column: 1 / -1;
+}
+
+.versions-body .user-agents {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .notes {
   display: flex;
   flex-direction: column;

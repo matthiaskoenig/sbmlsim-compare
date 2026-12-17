@@ -37,10 +37,13 @@ native/cpp/build/sbmlsim-compare-cpp --out results tasks
 uv run --no-sync python -m sbmlsim_compare native amici tasks --out results
 # the C++ path of OpenCOR, on the C++ library of the installed release of libOpenCOR
 uv run --no-sync python -m sbmlsim_compare native opencor tasks --out results
+# the WebAssembly paths: the npm release of sbmlsim-core in headless Chromium and in Node
+uv run --no-sync python -m sbmlsim_compare native wasm tasks --out results --runtime chromium
+uv run --no-sync python -m sbmlsim_compare native wasm tasks --out results --runtime node
 
 # the equivalence check, which writes the agreements into the measurements
 uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks --out results/native.md \
-    --engines core roadrunner amici opencor
+    --engines core roadrunner amici opencor --paths python rust cpp wasm-chromium wasm-node
 ```
 
 The measurements of the native benchmark go into a directory of their own: the Python path writes the files the Python benchmark writes for the same model, and neither the page of the Python benchmark nor the baselines of the corpora read a measurement of the native benchmark. `python -m sbmlsim_compare report results` summarizes them with a row per engine and path, and `python -m sbmlsim_compare agreement <package> results` shows an engine on a native path as a column of its own, e.g. `core (rust)` or `roadrunner (cpp)`.
@@ -84,6 +87,8 @@ A task carries the sha256 of its content, the canonical JSON of every field but 
 
 **C++.** `sbmlsim-compare-cpp` loads `roadrunner.xml` with LLJIT at the optimization level of the task, the level the Python path of roadrunner compiled the model at, which both record as `engine.options.jit_optimization`, the first load of the process (`first_compile`, which compiles the model) and the loads after it (`load`, which find it compiled), gives CVODE every setting of the simulation of the task, and executes the segment plan as the executor of the Python path does: after a simulation the parameters and compartments which differ from the model as loaded are set back, the model is reset without its events and every value which differs from the model as loaded is set back; the actions of `initialize` follow and the events at the time 0 fire (the time of the model before 0, a restart of the integrator at 0); then the steady state, and the segments between the changes, each integrated with exact output at its times (in its local time where `local_time` holds), a change applied at its time and the state before it and after it two rows of the output (`simulate`).
 
+**WebAssembly.** The npm package of sbmlsim-core of the release of the Python bindings, its engine, its math library and its SBML compiler compiled to WebAssembly, in headless Chromium (`wasm-chromium`) and in Node (`wasm-node`), both on V8: `compile` compiles the SBML into `model.wasm` with `compiler.wasm` and the module with V8, `instantiate` instantiates it with its description on the engine, and `simulate` the timed simulation, with the same rounds and calls as the Rust path. The engine is the one of the Rust path compiled to WebAssembly and the model is another model backend (`wasm`), so the check holds it to the Python path by the scaled criterion and Chromium and Node to each other bit for bit, see [WebAssembly benchmarks](webassembly.md).
+
 Every phase of every path is measured the same way, a round being the median of its timed calls and the phase the median of the rounds, the method of the [engine benchmark](benchmarks.md#the-run) (`Measurement(median, rounds)` of `sbmlsim_compare.benchmark`).
 
 ## The equivalence check
@@ -95,6 +100,8 @@ Every phase of every path is measured the same way, a round being the median of 
 - paths using a different Core model backend must agree on the strict trajectory under the mixed criterion. Paths using the same backend agree with the reference by the native rule, on every simulation of the task: every value bit for bit equal where both ran on glibc, and within a relative 1e-7 of the reference elsewhere, the rule of the tests of sbmlsim-core, whose native engine takes `pow` of the C library;
 - it compiled the model with the options of the reference (`engine.options`, the optimization level of the JIT of roadrunner, also the level of the task): two levels can give outputs equal bit for bit while their timings measure other code, so a mismatch `differs`;
 - it has the status of the reference; a task the harness does not execute is `not_compared`, and the check counts these per corpus with their reasons.
+
+The WebAssembly paths are compared with the Python path of the engine core by the criterion of two model backends on the simulation `agreement`, on the npm release of the version of the bindings (another version `differs`, unless `--allow-other-build`), and with each other (`wasm-node` against `wasm-chromium`) bit for bit on every simulation of the task, with the same modules and the same compiled model. They need a browser and an npm release, which a run of the heads of the engines has not, so a check reads them when `--paths` names them.
 
 The JIT of the engine core is compared with the native C model on the Python path (`python-jit` against `python`) and on the Rust path with its own Python path (`rust-jit` against `python-jit`). The JIT compiles the functions of the C model in the same operations, so the two are one numerical implementation and the native rule applies: every output bit for bit, and the solver counters of both simulations equal. A model the JIT refuses is `not_compared`.
 

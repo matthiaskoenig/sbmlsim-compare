@@ -138,11 +138,12 @@ jobs:
   native:
     # the native benchmark on the models of the benchmark but the large one and
     # on their dosed simulations: the tasks, the Python paths, the Rust path
-    # on the crates of sbmlsim-core and the C++ path of OpenCOR on the C++
-    # library of its release, and the equivalence check of both (docs/native.md);
+    # on the crates of sbmlsim-core, the C++ path of OpenCOR on the C++
+    # library of its release and the WebAssembly paths of the engine core in
+    # headless Chromium and in Node, and the equivalence check of them (docs/native.md);
     # the C++ path on libroadrunner is built and run by the run of the
     # corpora
-    name: native (python, rust)
+    name: native (python, rust, wasm)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -212,6 +213,17 @@ jobs:
       with:
         path: ~/.cache/libopencor-cpp
         key: libopencor-cpp-${{ steps.libopencor.outputs.version }}
+    - name: The release of Playwright
+      id: playwright
+      run: echo "version=$(uv run --no-sync python -c "from importlib.metadata import version; print(version('playwright'))")" >> "$GITHUB_OUTPUT"
+    - name: Restore Chromium of Playwright
+      # the browser of the release of Playwright in the lock, downloaded once per release
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-chromium-${{ steps.playwright.outputs.version }}
+    - name: Install Chromium of Playwright
+      run: uv run --no-sync playwright install chromium
     - name: Run the native benchmark
       env:
         # the request of the release to the API of GitHub, see fetch_libopencor.sh
@@ -225,6 +237,9 @@ jobs:
         # the C++ path of OpenCOR on the C++ library of the installed release of libOpenCOR
         uv run --no-sync python -m sbmlsim_compare native opencor tasks --out results \
           --libraries ~/.cache/libopencor-cpp --build "$RUNNER_TEMP/opencor-build"
+        # the WebAssembly paths on the npm release of sbmlsim-core of the bindings
+        uv run --no-sync python -m sbmlsim_compare native wasm tasks --out results --runtime chromium
+        uv run --no-sync python -m sbmlsim_compare native wasm tasks --out results --runtime node
     - name: Check that the paths agree
       # also after a path which failed, whose models the check names.
       # COPASI is not among the engines here: its C++ path builds COPASI from the source
@@ -235,7 +250,8 @@ jobs:
       if: ${{ !cancelled() }}
       run: |
         uv run --no-sync python -m sbmlsim_compare native check results --tasks tasks \
-          --paths python rust cpp --engines core opencor --json results/native.json | tee results/native.md
+          --paths python rust cpp wasm-chromium wasm-node --engines core opencor \
+          --json results/native.json | tee results/native.md
         cat results/native.md >> "$GITHUB_STEP_SUMMARY"
     - name: Upload the measurements
       if: ${{ always() }}

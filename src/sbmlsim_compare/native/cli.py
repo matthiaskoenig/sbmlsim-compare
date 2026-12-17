@@ -19,6 +19,10 @@ python -m sbmlsim_compare native amici tasks --out results [--build DIR]
 # libOpenCOR the Python path runs, on the replays its Python path wrote
 python -m sbmlsim_compare native opencor tasks --out results [--libraries DIR] [--build DIR]
 
+# the WebAssembly paths of the engine core: the npm package of the release of
+# the bindings in headless Chromium (Playwright) and in Node
+python -m sbmlsim_compare native wasm tasks --out results --runtime chromium
+python -m sbmlsim_compare native wasm tasks --out results --runtime node
 # the equivalence check, which records the agreements into the measurements,
 # against the baselines of the agreement of the C++ path with the core
 python -m sbmlsim_compare native check results --tasks tasks [--paths python rust]
@@ -137,6 +141,23 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="build the harness and measure nothing",
     )
+    wasm = commands.add_parser(
+        "wasm", help="measure the tasks on a WebAssembly path of the engine core"
+    )
+    wasm.add_argument("tasks", type=Path)
+    wasm.add_argument("--out", type=Path, required=True)
+    wasm.add_argument(
+        "--runtime",
+        choices=["chromium", "node"],
+        required=True,
+        help="headless Chromium of Playwright (wasm-chromium) or Node (wasm-node)",
+    )
+    wasm.add_argument("--models", nargs="+", help="the ids of the models, all without")
+    wasm.add_argument(
+        "--cache",
+        type=Path,
+        help="the cache of the releases of the npm package of sbmlsim-core",
+    )
     verify = commands.add_parser("check", help="check that the paths agree")
     verify.add_argument("measurements", type=Path)
     verify.add_argument("--tasks", type=Path, help="the directory of the tasks")
@@ -144,8 +165,9 @@ def _parser() -> argparse.ArgumentParser:
         "--paths",
         nargs="+",
         choices=list(native_check.PATH_ENGINES),
-        default=list(native_check.PATH_ENGINES),
-        help="the paths which must have measured every task, all without",
+        default=list(native_check.DEFAULT_PATHS),
+        help="the paths which must have measured every task, python rust cpp without "
+        "(the WebAssembly paths are named when a run measured them)",
     )
     verify.add_argument(
         "--engines",
@@ -262,6 +284,23 @@ def main(argv: list[str]) -> int:
         ):
             print(path)
         return 0
+    if arguments.command == "wasm":
+        from sbmlsim_compare.native import wasm_path
+
+        try:
+            written = wasm_path.run(
+                arguments.tasks,
+                arguments.out,
+                arguments.runtime,
+                arguments.models,
+                cache=arguments.cache,
+            )
+        except wasm_path.WasmError as err:
+            print(f"error: {err}", file=sys.stderr)
+            return 1
+        for path in written:
+            print(path)
+        return 0 if written else 1
     if arguments.command == "roadrunner-commit":
         from sbmlsim_compare.native import roadrunner_build
 
