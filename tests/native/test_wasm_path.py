@@ -252,7 +252,11 @@ def _wasm_of_python(path: str, scale: float = 1.0) -> dict[str, Any]:
             "n_rows": values.shape[0],
             "values": _doubles(values),
         }
-    runtime = {**RUNTIME, "name": path.removeprefix("wasm-")}
+    runtime = {
+        **RUNTIME,
+        "name": path.removeprefix("wasm-"),
+        "package": {**RUNTIME["package"], "version": reference["engine"]["version"]},
+    }
     return wasm_path.document_of(TASK, result, runtime, path, "sha512-x")
 
 

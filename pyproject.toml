@@ -49,29 +49,11 @@ dependencies = [
 	# analyses of its run layer as the task types of simrun, the units of a
 	# request the engine core does not have and an interpolation in blocks,
 	# 0.74.0 the reports of the base64 columns of the figures of sbmlsim-core,
-	# 0.81.0 the latest release, which simulates on the JIT of sbmlsim-core by
-	# default; the core of the benchmark asks for `native-c` by name
-	# (`sbmlsim_compare.backends`) (our libraries are always at their latest
-	# release)
-	"sbmlsim>=0.81.0",
-	# the planner and the engine core the other engines are compared with;
-	# 0.71.0 the batch executor a model keeps, which sbmlsim 0.71.0 runs on;
-	# 0.77.0 is the floor of sbmlsim 0.73.0, the forward sensitivities across
-	# events, discontinuities and a steady state, 0.78.0 the roots of the time
-	# alone as stop times of the integrator, 0.83.0 the optimizers of basin 4.1,
-	# 0.86.0 the steady states of PEtab problems at the relative tolerance of
-	# the integrator, 0.87.0 the sparse direct solver of the engine itself in
-	# place of KLU (`linear_solver` "sparse"), above 6 states by default, 0.88.0
-	# mathlib for every non-exact function of the native models, whose results
-	# equal those of engine.wasm bit for bit since, 0.93.0 the latest release,
-	# whose default native backend is the Cranelift JIT (`native-jit`, since
-	# 0.92.0) with the bits of the C target (our libraries are always at their
-	# latest release)
-	"sbmlsim-core>=0.93.0",
-	# the SBML of the models, through sbmlsim; a floor of its own, so the lock
-	# takes the latest release of the library (our libraries are always at
-	# their latest release)
-	"sbmlutils>=0.24.0",
+	# 0.84.0 runs the JIT by default. The benchmark selects native-c explicitly.
+	"sbmlsim>=0.84.0",
+	# Keep the planner, simulation engine and SBML reader aligned with sbmlsim.
+	"sbmlsim-core>=0.99.0",
+	"sbmlutils>=0.28.0",
 	# the validation of the measurement JSON against its JSON Schema
 	# (`sbmlsim_compare.measurement`)
 	"jsonschema>=4.25.1",
@@ -121,7 +103,7 @@ amici = [
 # which ubuntu 26.04 does not ship
 opencor = [
 	"libopencor>=2.20261211.0",
-	"sbml2cellml>=0.7.0",
+	"sbml2cellml>=0.7.2",
 ]
 # the WebAssembly paths of the engine core (sbmlsim_compare.native.wasm_path):
 # Playwright, which drives headless Chromium (`playwright install chromium`

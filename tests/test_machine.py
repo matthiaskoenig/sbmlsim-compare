@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 #: the releases the fixtures of `tests/data/native` are recorded at: sbmlsim,
 #: sbmlsim-core and libroadrunner, the versions of the lock
 #: (`test_the_fixtures_are_recorded_at_the_releases_of_the_lock`)
-FIXTURE_RELEASES = ("0.81.0", "0.93.0", "2.12.0")
+FIXTURE_RELEASES = ("0.84.0", "0.99.0", "2.12.0")
 
 #: the packages of `FIXTURE_RELEASES` in its order
 FIXTURE_PACKAGES = ("sbmlsim", "sbmlsim-core", "libroadrunner")
@@ -410,7 +410,7 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     assert install["if"] == fixtures["if"]
     for package, version in zip(FIXTURE_PACKAGES, FIXTURE_RELEASES, strict=True):
         assert f'"{package}=={version}"' in install["run"]
-    assert '"libopencor==2.20261205.0" "sbml2cellml==0.6.2"' in install["run"]
+    assert '"libopencor==2.20261211.0" "sbml2cellml==0.7.2"' in install["run"]
     sbmlsim, core, _ = FIXTURE_RELEASES
     assert f"('{sbmlsim}', '{core}')" in fixtures["run"]
     assert "fixture_provenance.py fixtures" in fixtures["run"]

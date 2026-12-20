@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-17T08:11:33+00:00",
+ "created": "2026-12-20T03:22:16+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -165,25 +165,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.02050908049568534,
+   "median": 0.012879391491878778,
    "rounds": [
-    0.02054836880415678,
-    0.02050512796267867,
-    0.02051954483613372,
-    0.02050908049568534,
-    0.02050789282657206
+    0.013116003494360484,
+    0.012879391491878778,
+    0.012657999483053572,
+    0.013097062997985631,
+    0.012710027498542331
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0032312136609107256,
+   "median": 0.0014205284969648346,
    "rounds": [
-    0.0032454405445605516,
-    0.0032318199519068003,
-    0.0032312136609107256,
-    0.003230858128517866,
-    0.00322682480327785
+    0.0013934025046182796,
+    0.001434591002180241,
+    0.001435666490579024,
+    0.0014205284969648346,
+    0.0014111335040070117
    ],
    "calls": 20,
    "warmups": 3
@@ -197,15 +197,15 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "6.12.0-160000.36-default",
+   "release": "7.0.0-44-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 256,
+   "cpus": 20,
    "libc": "glibc",
    "runner": "local",
    "cpu": {
-    "vendor": "AuthenticAMD",
-    "model": "AMD EPYC 7713 64-Core Processor",
+    "vendor": "GenuineIntel",
+    "model": "12th Gen Intel(R) Core(TM) i7-12700",
     "features": [
      "sse4_2",
      "avx",
@@ -213,20 +213,22 @@
      "fma"
     ]
    },
-   "affinity": "117-124,245-252",
-   "load": 443.77
+   "memory": 67093487616,
+   "os": "Ubuntu 24.04.5 LTS",
+   "affinity": "0-19",
+   "load": 4.45
   },
   "packages": {
    "sbmlsim-compare": "0.1.0.dev0",
-   "sbmlsim": "0.81.0",
-   "sbmlsim-core": "0.93.0",
+   "sbmlsim": "0.84.0",
+   "sbmlsim-core": "0.99.0",
    "libroadrunner": "2.12.0",
    "python-copasi": "4.49.313",
-   "amici": "1.3.0",
-   "libopencor": "2.20261205.0",
-   "sbml2cellml": "0.6.2",
+   "amici": null,
+   "libopencor": "2.20261211.0",
+   "sbml2cellml": "0.7.2",
    "python-libsbml": "5.22.0",
-   "sbmlutils": "0.24.0",
+   "sbmlutils": "0.28.0",
    "petab": "0.11.0",
    "numpy": "2.5.5",
    "scipy": "1.18.1",
@@ -236,7 +238,9 @@
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
-    "editable": true
+    "editable": true,
+    "commit": "f531435edd90f4ccd1394256b07885be6bc1d731",
+    "dirty": false
    }
   }
  },

@@ -2,6 +2,7 @@
 
 import copy
 import json
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ def _wasm(runtime: str, load: float) -> dict[str, Any]:
     document["path"] = f"wasm-{runtime}"
     document["engine"] = {
         "name": "core",
-        "version": "0.93.0",
+        "version": version("sbmlsim-core"),
         "integrator_backend": "wasm",
         "model_backend": "wasm",
     }
@@ -57,7 +58,7 @@ def _wasm(runtime: str, load: float) -> dict[str, Any]:
         "supported_features": ["simd128"],
         "package": {
             "name": "sbmlsim-core",
-            "version": "0.93.0",
+            "version": version("sbmlsim-core"),
             "integrity": "sha512-x",
         },
         "modules": {
@@ -71,15 +72,19 @@ def _wasm(runtime: str, load: float) -> dict[str, Any]:
 
 def test_the_stack_names_the_machine_python_and_the_build_of_every_path() -> None:
     python = _measurement("python")
-    python["environment"]["machine"].update(
-        load=1.5, affinity="120-127", memory=2**41, os="Ubuntu 24.04.5 LTS"
-    )
+    python["environment"]["machine"]["load"] = 1.5
+    rust = _measurement("rust")
+    rust["environment"]["machine"]["load"] = 2.5
     documents = [
         python,
-        _measurement("rust"),
+        rust,
         _wasm("chromium", 3.0),
         _wasm("node", 2.0),
     ]
+    for document in documents:
+        document["environment"]["machine"].update(
+            affinity="120-127", memory=2**41, os="Ubuntu 24.04.5 LTS"
+        )
     found = stack.stack(documents, {"governor": "schedutil", "load": [0.5, 1, 1]})
     assert found["schema"] == stack.SCHEMA
     machine = found["machine"]
@@ -89,7 +94,7 @@ def test_the_stack_names_the_machine_python_and_the_build_of_every_path() -> Non
     assert machine["governor"] == "schedutil"
     assert machine["load_start"] == 0.5
     assert found["python"]["version"] == python["environment"]["python"]
-    assert found["python"]["packages"]["sbmlsim-core"] == "0.93.0"
+    assert found["python"]["packages"]["sbmlsim-core"] == version("sbmlsim-core")
     paths = {entry["path"]: entry for entry in found["paths"]}
     assert list(paths) == ["python", "rust", "wasm-chromium", "wasm-node"]
     assert "-ffp-contract=off" in paths["rust"]["compiler_flags"]
