@@ -124,7 +124,7 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
     # the Python and the Rust path of both
     assert result.compared == 8
 
-    # Check portability against the same task and engine from the recorded HU run.
+    # Check portability against the same task and engine from the recorded fixture run.
     for fresh in documents:
         reference = next(
             d

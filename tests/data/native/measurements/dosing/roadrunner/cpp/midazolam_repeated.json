@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-17T08:11:40+00:00",
+ "created": "2026-12-20T03:25:09+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -158,33 +158,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.221732412,
+   "median": 0.125110065,
    "rounds": [
-    0.221732412
+    0.125110065
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.012117142000000001,
+   "median": 0.0072040344999999995,
    "rounds": [
-    0.012117142000000001,
-    0.0121271615,
-    0.012063707,
-    0.012116255499999999,
-    0.012137351000000001
+    0.007269006,
+    0.0071159529999999995,
+    0.0071545425,
+    0.0072040344999999995,
+    0.00725124
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0019642009999999996,
+   "median": 0.0010475015,
    "rounds": [
-    0.0019663955,
-    0.0019637350000000003,
-    0.0019657084999999998,
-    0.0019642009999999996,
-    0.0019638355
+    0.0010687704999999999,
+    0.0010456365000000001,
+    0.001043394,
+    0.0010475015,
+    0.0010686195
    ],
    "calls": 20,
    "warmups": 3
@@ -193,8 +193,8 @@
  "agreement": {
   "core": {
    "max_abs": 0.0,
-   "max_rel": 3.991556082675533e-10,
-   "ratio": 0.0014465915301368744,
+   "max_rel": 9.030891238217579e-10,
+   "ratio": 0.0032729117427396912,
    "worst": "[Cve_mid]",
    "compared": 832,
    "missing": [],
@@ -2343,14 +2343,14 @@
   "python": null,
   "machine": {
    "system": "Linux",
-   "release": "6.12.0-160000.36-default",
+   "release": "7.0.0-44-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
-   "cpus": 256,
+   "cpus": 20,
    "libc": "glibc",
    "cpu": {
-    "vendor": "AuthenticAMD",
-    "model": "AMD EPYC 7713 64-Core Processor",
+    "vendor": "GenuineIntel",
+    "model": "12th Gen Intel(R) Core(TM) i7-12700",
     "features": [
      "sse4_2",
      "avx",
@@ -2370,6 +2370,12 @@
     "vcs": "git",
     "commit": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b",
     "requested_revision": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b"
+   },
+   "sbmlsim-compare-native": {
+    "kind": "directory",
+    "editable": false,
+    "commit": "f531435edd90f4ccd1394256b07885be6bc1d731",
+    "dirty": false
    }
   }
  }
