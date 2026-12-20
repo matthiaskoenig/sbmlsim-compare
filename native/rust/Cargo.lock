@@ -1030,8 +1030,8 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "sbmlsim-abi"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "sbmlsim-sensitivity",
  "serde",
@@ -1040,8 +1040,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-c"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -1067,8 +1067,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-codegen"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "sbmlsim-abi",
  "sbmlsim-ir",
@@ -1094,8 +1094,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-csolvers"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "cc",
  "sbmlsim-mathlib",
@@ -1104,8 +1104,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-engine"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "rand_pcg",
  "sbmlsim-abi",
@@ -1114,8 +1114,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-ir"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "libm",
  "sbmlsim-abi",
@@ -1130,16 +1130,16 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-mathlib"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "sbmlsim-sbml"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "roxmltree",
  "thiserror",
@@ -1147,8 +1147,8 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-sensitivity"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "libm",
  "sbmlsim-mathlib",
@@ -1157,18 +1157,18 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-sparse-lu"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 
 [[package]]
 name = "sbmlsim-structural"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 
 [[package]]
 name = "sbmlsim-units"
-version = "0.93.0"
-source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.93.0#88c1dee95bba361169a7e9fd2b289507d03e941d"
+version = "0.99.0"
+source = "git+https://github.com/matthiaskoenig/sbmlsim-core?tag=v0.99.0#1aeb4d5c11dbb847b5016d09dd06f6f369753a19"
 dependencies = [
  "libm",
  "thiserror",
