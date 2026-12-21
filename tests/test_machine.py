@@ -535,8 +535,16 @@ def test_fixture_provenance_checks_complete_pairs_and_records_both_locks(
         "GITHUB_RUN_ATTEMPT": "2",
         "RUNNER_NAME": "hu-gpu-corpora-3",
     }
+    measurement = tmp_path / "measurements/benchmark/core/rust/model.json"
+    measurement.parent.mkdir(parents=True)
+    measurement.write_text(
+        '{"environment":{"native_model":{"library_path":"/local/build/model.so"}},"value":1e-5}'
+    )
     cmd = [sys.executable, ROOT / "scripts/benchmark/fixture_provenance.py", tmp_path]
     subprocess.run(cmd, check=True, cwd=tmp_path, env=env)
+    assert measurement.read_text() == (
+        '{"environment":{"native_model":{"library_path":"model.so"}},"value":1e-5}'
+    )
     provenance = json.loads((tmp_path / "provenance.json").read_text())
     assert provenance["PRODUCER_SHA"] == sha
     assert (

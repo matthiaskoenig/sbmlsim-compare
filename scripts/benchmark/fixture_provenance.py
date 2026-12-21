@@ -84,6 +84,15 @@ def record(directory: Path) -> None:
             path: hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in locks
         },
     }
+    # Only the library filename is portable. Keep the original numeric
+    # representation of the recorded Rust and Python measurements.
+    for path in (directory / "measurements").glob("*/core/*/*.json"):
+        text = path.read_text(encoding="utf-8")
+        model = json.loads(text)["environment"].get("native_model")
+        if model:
+            library = model["library_path"]
+            portable = text.replace(json.dumps(library), json.dumps(Path(library).name))
+            path.write_text(portable, encoding="utf-8")
     (directory / "provenance.json").write_text(json.dumps(evidence, indent=2) + "\n")
 
 
