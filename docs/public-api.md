@@ -51,7 +51,7 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.model.model_core` | `JACOBIAN`, `OPTIMIZE` |
 | `sbmlsim.model.model_resources` | `Source` |
 | `sbmlsim.model.model_resources.Source` | `from_source` |
-| `sbmlsim.model.symbols` | `EVENT_PREFIX`, `EventSymbols`, `ModelSymbols`, `TargetKind`, `read_document`, `selection_math` |
+| `sbmlsim.model.symbols` | `EVENT_PREFIX`, `EventSymbols`, `ModelSymbols`, `TargetKind`, `selection_math` |
 | `sbmlsim.model.symbols.ModelSymbols` | `from_sbml` |
 | `sbmlsim.model.symbols.TargetKind` | `COMPARTMENT`, `PARAMETER`, `SPECIES_AMOUNT`, `SPECIES_CONCENTRATION` |
 | `sbmlsim.model.tolerances` | `AbsoluteTolerance`, `StateTolerance`, `state_tolerances` |
@@ -92,7 +92,7 @@ What sbmlsim keeps out of its stable API and the engines need is part of this pa
 | `sbmlsim.simulator.simulator` | `PLAN_CACHE`, `plan_key` |
 | `sbmlsim.uncertainty` | `Uncertain` |
 | `sbmlsim.units` | `Quantity`, `UnitRegistry`, `UnitsInformation`, `ureg` |
-| `sbmlsim.units.UnitsInformation` | `from_sbml`, `from_sbml_doc` |
+| `sbmlsim.units.UnitsInformation` | `from_sbml` |
 | `sbmlsim.units.ureg` | `Quantity`, `Unit` |
 | `sbmlsim.verify` | `dump` |
 | `sbmlsim.verify.dump` | `load` |

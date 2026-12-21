@@ -50,10 +50,10 @@ dependencies = [
 	# request the engine core does not have and an interpolation in blocks,
 	# 0.74.0 the reports of the base64 columns of the figures of sbmlsim-core,
 	# 0.84.0 runs the JIT by default. The benchmark selects native-c explicitly.
-	"sbmlsim>=0.84.0",
+	"sbmlsim[io,zstd]>=0.87.0",
 	# Keep the planner, simulation engine and SBML reader aligned with sbmlsim.
-	"sbmlsim-core>=0.99.0",
-	"sbmlutils>=0.28.0",
+	"sbmlsim-core>=0.100.0",
+	"sbmlutils>=0.30.1",
 	# the validation of the measurement JSON against its JSON Schema
 	# (`sbmlsim_compare.measurement`)
 	"jsonschema>=4.25.1",
@@ -80,7 +80,7 @@ dependencies = [
 	"pint>=0.26.1",
 	# the non-compartmental analysis of a PK observable of a scan
 	# (`sbmlsim_compare.simulator.pk`), imported when one is compiled
-	"pkpdutils>=2.0.2",
+	"pkpdutils>=2.1.1",
 ]
 
 [project.optional-dependencies]
@@ -103,7 +103,7 @@ amici = [
 # which ubuntu 26.04 does not ship
 opencor = [
 	"libopencor>=2.20261211.0",
-	"sbml2cellml>=0.7.2",
+	"sbml2cellml>=0.7.3",
 ]
 # the WebAssembly paths of the engine core (sbmlsim_compare.native.wasm_path):
 # Playwright, which drives headless Chromium (`playwright install chromium`

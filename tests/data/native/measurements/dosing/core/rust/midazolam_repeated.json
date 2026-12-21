@@ -32,12 +32,12 @@
   "name": "dosing",
   "version": "1"
  },
- "created": "2026-12-20T03:22:19+00:00",
+ "created": "2026-12-21T08:23:56+00:00",
  "engine": {
   "integrator_backend": "native",
   "model_backend": "native-c",
   "name": "core",
-  "version": "0.99.0 (git 1aeb4d5c)"
+  "version": "0.100.0 (git ca3a8928)"
  },
  "environment": {
   "machine": {
@@ -52,9 +52,9 @@
     "model": "12th Gen Intel(R) Core(TM) i7-12700",
     "vendor": "GenuineIntel"
    },
-   "cpus": 20,
+   "cpus": 3,
    "libc": "glibc",
-   "memory": 67093487616,
+   "memory": 67093471232,
    "os": "Ubuntu 24.04.5 LTS",
    "processor": "x86_64",
    "release": "7.0.0-44-generic",
@@ -70,13 +70,13 @@
     "-fPIC",
     "-shared"
    ],
-   "library_path": "/datam2/builds/sbml-release.Tb1GAymB/native-runtime/.tmprUjEza/00fd3843ed1e1b9cafb142864ec41f2f734e58e54538862da58a40fc89a3c0b0.so",
-   "library_sha256": "14f905f50cd345cb3266dea4d1fe76a514f1569dd0260d7284913296757f0640",
-   "source_sha256": "51d3d414c84b9ce28b9d0394ef99118d6497480c1e578fc9bfe9f255d26df755"
+   "library_path": "eaad8019e11c0ed557b696766bad20b760a05295be54039136b27d00fb21f425.so",
+   "library_sha256": "07911839e7a33071e4d0eee530f90f0dc231b75b843ab6914eb49bdd697d9635",
+   "source_sha256": "097a93ad9cee7e505ae417b044d30e5a99e1bc28fbd71276df67450a23f56d6a"
   },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.99.0"
+   "sbmlsim-core": "0.100.0"
   },
   "python": null,
   "rust": {
@@ -87,15 +87,15 @@
   },
   "sources": {
    "sbmlsim-compare-native": {
-    "commit": "f531435edd90f4ccd1394256b07885be6bc1d731",
+    "commit": "54c034cf4d6161cd265167e7e3b040fbf599c9af",
     "dirty": false,
     "editable": false,
     "kind": "directory"
    },
    "sbmlsim-core": {
-    "commit": "1aeb4d5c11dbb847b5016d09dd06f6f369753a19",
+    "commit": "ca3a8928d49e05ae3aeedf1b0d2d287310533cdc",
     "kind": "vcs",
-    "requested_revision": "v0.99.0",
+    "requested_revision": "v0.100.0",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -2425,33 +2425,33 @@
  "timings": {
   "compile": {
    "calls": 1,
-   "median": 0.510332067,
+   "median": 1.191679028,
    "rounds": [
-    0.510332067
+    1.191679028
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 7.068849999999999e-05,
+   "median": 0.00013445850000000001,
    "rounds": [
-    0.00010976249999999999,
-    7.15995e-05,
-    7.068849999999999e-05,
-    7.0319e-05,
-    7.016450000000001e-05
+    0.000139674,
+    0.00013670799999999998,
+    0.00013445850000000001,
+    0.00012485300000000002,
+    0.000127522
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.0005354105,
+   "median": 0.0012081330000000001,
    "rounds": [
-    0.000544674,
-    0.0005328780000000001,
-    0.0005354105,
-    0.000534688,
-    0.0005424635
+    0.0011866515000000001,
+    0.001188489,
+    0.0012293859999999998,
+    0.0012081330000000001,
+    0.001215959
    ],
    "warmups": 3
   }

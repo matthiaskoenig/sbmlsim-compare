@@ -191,7 +191,7 @@ A pull request builds the Rust path (its target cached per lock, toolchain, buil
 
 The `native-fixtures` scope of the trusted corpora workflow generates the repressilator and repeated midazolam dose tasks on hu-gpu. It records Python, Rust and C++ outputs, the ones of the JIT of the core on its Python and Rust paths among them, and checks each native path against its matching Python engine and the JIT against the native C model for both simulation requests. The committed fixtures include the task inputs, measurements, check report and producer provenance. Cross-host Core replays require the same task and generated C source, the exact output grid and strict numerical agreement. Matching model libraries also require identical output bits and solver counters.
 
-The current fixtures were recorded locally on Linux x86-64 using sbmlsim 0.84.0, sbmlsim-core 0.99.0 and RoadRunner 2.12.0. All eight comparisons passed. The file `tests/data/native/provenance.json` records the producer commit and the hashes of both lockfiles. The earlier [HU run](https://github.com/matthiaskoenig/sbmlsim-compare/actions/runs/47605455986/attempts/1) remains available for comparison.
+The current fixtures were recorded locally on Linux x86-64 using sbmlsim 0.87.0, sbmlsim-core 0.100.0 and RoadRunner 2.12.0. All eight comparisons passed. The file `tests/data/native/provenance.json` records the producer commit and the hashes of both lockfiles. The earlier [HU run](https://github.com/matthiaskoenig/sbmlsim-compare/actions/runs/47605455986/attempts/1) remains available for comparison.
 
 ## The measurement
 

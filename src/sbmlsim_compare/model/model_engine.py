@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import math
+import threading
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -27,7 +28,7 @@ import libsbml
 from pint.facets.plain import PlainUnit
 from sbmlsim.model import AbstractModel
 from sbmlsim.model.model_resources import Source
-from sbmlsim.model.symbols import ModelSymbols, read_document
+from sbmlsim.model.symbols import ModelSymbols
 from sbmlsim.model.tolerances import AbsoluteTolerance
 from sbmlsim.units import Quantity, UnitRegistry, UnitsInformation
 from sbmlsim.units import ureg as package_ureg
@@ -44,6 +45,22 @@ logger = logging.getLogger(__name__)
 
 #: a setting of the integrator, see `EngineModel.set_integrator_settings`
 IntegratorSetting = float | int | bool | AbsoluteTolerance
+
+
+class _AdapterDocuments(threading.local):
+    last: tuple[str, libsbml.SBMLDocument] | None = None
+
+
+_documents = _AdapterDocuments()
+
+
+def read_document(sbml: str) -> libsbml.SBMLDocument:
+    """Share one read-only libSBML document per thread across external engines."""
+    last = _documents.last
+    if last is None or last[0] != sbml:
+        last = (sbml, libsbml.readSBMLFromString(sbml))
+        _documents.last = last
+    return last[1]
 
 
 def real_value(value: float | complex) -> float:
@@ -313,14 +330,8 @@ class EngineModel(AbstractModel, ABC):
         """Parse the units of the model from its SBML, see `sbml`.
 
         A hierarchical model has the units of its flattened SBML, which include
-        the ones of its submodels. The SBML is read once for the reads of the
-        model (`read_document`); a document whose read reported an error or
-        a warning is read again by `UnitsInformation.from_sbml`, which reports
-        them.
+        the ones of its submodels.
         """
-        doc: libsbml.SBMLDocument = read_document(self.sbml)
-        if doc.getNumErrors() == 0:
-            return UnitsInformation.from_sbml_doc(doc, ureg=ureg)
         return UnitsInformation.from_sbml(sbml=self.sbml, ureg=ureg)
 
     def default_selections(self) -> list[str]:

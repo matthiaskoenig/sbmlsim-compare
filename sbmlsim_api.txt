@@ -65,7 +65,6 @@ sbmlsim.model.symbols:EVENT_PREFIX
 sbmlsim.model.symbols:EventSymbols
 sbmlsim.model.symbols:ModelSymbols
 sbmlsim.model.symbols:TargetKind
-sbmlsim.model.symbols:read_document
 sbmlsim.model.symbols:selection_math
 sbmlsim.model.tolerances.AbsoluteTolerance:of
 sbmlsim.model.tolerances:AbsoluteTolerance
@@ -191,7 +190,6 @@ sbmlsim.simulator:scales
 sbmlsim.simulator:simulator
 sbmlsim.uncertainty:Uncertain
 sbmlsim.units.UnitsInformation:from_sbml
-sbmlsim.units.UnitsInformation:from_sbml_doc
 sbmlsim.units.ureg:Quantity
 sbmlsim.units.ureg:Unit
 sbmlsim.units:Quantity

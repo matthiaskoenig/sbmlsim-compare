@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 #: the releases the fixtures of `tests/data/native` are recorded at: sbmlsim,
 #: sbmlsim-core and libroadrunner, the versions of the lock
 #: (`test_the_fixtures_are_recorded_at_the_releases_of_the_lock`)
-FIXTURE_RELEASES = ("0.84.0", "0.99.0", "2.12.0")
+FIXTURE_RELEASES = ("0.87.0", "0.100.0", "2.12.0")
 
 #: the packages of `FIXTURE_RELEASES` in its order
 FIXTURE_PACKAGES = ("sbmlsim", "sbmlsim-core", "libroadrunner")
@@ -410,7 +410,7 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     assert install["if"] == fixtures["if"]
     for package, version in zip(FIXTURE_PACKAGES, FIXTURE_RELEASES, strict=True):
         assert f'"{package}=={version}"' in install["run"]
-    assert '"libopencor==2.20261211.0" "sbml2cellml==0.7.2"' in install["run"]
+    assert '"libopencor==2.20261211.0" "sbml2cellml==0.7.3"' in install["run"]
     sbmlsim, core, _ = FIXTURE_RELEASES
     assert f"('{sbmlsim}', '{core}')" in fixtures["run"]
     assert "fixture_provenance.py fixtures" in fixtures["run"]
@@ -535,8 +535,16 @@ def test_fixture_provenance_checks_complete_pairs_and_records_both_locks(
         "GITHUB_RUN_ATTEMPT": "2",
         "RUNNER_NAME": "hu-gpu-corpora-3",
     }
+    measurement = tmp_path / "measurements/benchmark/core/rust/model.json"
+    measurement.parent.mkdir(parents=True)
+    measurement.write_text(
+        '{"environment":{"native_model":{"library_path":"/local/build/model.so"}},"value":1e-5}'
+    )
     cmd = [sys.executable, ROOT / "scripts/benchmark/fixture_provenance.py", tmp_path]
     subprocess.run(cmd, check=True, cwd=tmp_path, env=env)
+    assert measurement.read_text() == (
+        '{"environment":{"native_model":{"library_path":"model.so"}},"value":1e-5}'
+    )
     provenance = json.loads((tmp_path / "provenance.json").read_text())
     assert provenance["PRODUCER_SHA"] == sha
     assert (
