@@ -14,7 +14,7 @@ from typing import Any
 
 from sbmlsim_compare.engine import check_roadrunner
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0a1"
 
 check_roadrunner()
 

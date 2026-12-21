@@ -125,6 +125,9 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
     assert result.compared == 8
 
     # Check portability against the same task and engine from the recorded fixture run.
+    # Rust and Python share the current C source hashes. The archived results
+    # remain the numerical reference across generator versions.
+    sources = json.loads(Path(__file__).with_name("source_sha256.json").read_text())
     for fresh in documents:
         reference = next(
             d
@@ -133,7 +136,10 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
             and d["model"]["id"] == fresh["model"]["id"]
             and d["engine"]["name"] == fresh["engine"]["name"]
         )
-        assert fresh["engine"] == reference["engine"]
+        engine = reference["engine"].copy()
+        if engine["name"] == "core":
+            engine["version"] = m.version_of("sbmlsim-core")
+        assert fresh["engine"] == engine
         assert fresh["task"]["sha256"] == reference["task"]["sha256"]
         phases = [tasks.TIMED, tasks.AGREEMENT]
         _, error = check._compare_outputs(reference, fresh, phases, native=False)
@@ -141,7 +147,7 @@ def test_the_python_path_measures_the_simulation_of_a_task(tmp_path: Path) -> No
         if fresh["engine"]["name"] == "core" and fresh not in jit:
             local = fresh["environment"]["native_model"]
             archived = reference["environment"]["native_model"]
-            assert local["source_sha256"] == archived["source_sha256"]
+            assert local["source_sha256"] == sources[fresh["model"]["id"]]
             if local["library_sha256"] == archived["library_sha256"]:
                 assert (
                     fresh["simulation"]["core_stats"]

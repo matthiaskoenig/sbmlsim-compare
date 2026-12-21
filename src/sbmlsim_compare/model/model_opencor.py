@@ -66,7 +66,7 @@ import numpy as np
 from sbmlsim.engine import UnsupportedModelError
 from sbmlsim.model import AbstractModel
 from sbmlsim.model.model_resources import Source
-from sbmlsim.model.symbols import TargetKind, read_document
+from sbmlsim.model.symbols import TargetKind
 from sbmlsim.model.tolerances import AbsoluteTolerance, state_tolerances
 from sbmlsim.units import UnitRegistry
 
@@ -76,6 +76,7 @@ from sbmlsim_compare.model.model_engine import (
     EngineSettings,
     EngineValues,
     IntegratorSetting,
+    read_document,
 )
 
 if TYPE_CHECKING:

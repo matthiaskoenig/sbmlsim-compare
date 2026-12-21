@@ -397,9 +397,11 @@ jobs:
     steps:
     - uses: actions/checkout@v7
       with:
-        # The 0.70.1 profile needs its original harness, sbmlutils and
-        # RoadRunner build. Current dependency floors exclude that stack.
-        ref: ${{ inputs.scope == 'native-profile' && 'eb5bb97891ae243839ebfe9a090fa17988f5483e' || github.sha }}
+        # Replay each archive with its original harness and lockfiles.
+        ref: >-
+          ${{ inputs.scope == 'native-profile' && 'eb5bb97891ae243839ebfe9a090fa17988f5483e' ||
+              inputs.scope == 'native-fixtures' && 'f531435edd90f4ccd1394256b07885be6bc1d731' ||
+              github.sha }}
         persist-credentials: false
     - name: Set up uv and python
       uses: ./.github/actions/setup
@@ -407,15 +409,9 @@ jobs:
         python-version: "3.14"
         cache: "false"
         cache-suffix: corpora-base
-    - name: Install the archived native profile
-      if: ${{ inputs.scope == 'native-profile' }}
+    - name: Install the archived native environment
+      if: ${{ inputs.scope == 'native-profile' || inputs.scope == 'native-fixtures' }}
       run: uv sync --frozen --extra dev
-    - name: Install the matched release fixtures
-      if: ${{ inputs.scope == 'native-fixtures' }}
-      run: |
-        uv add --no-sync "sbmlsim==0.84.0" "sbmlsim-core==0.99.0" "libroadrunner==2.12.0"
-        uv add --no-sync --optional opencor "libopencor==2.20261211.0" "sbml2cellml==0.7.2"
-        uv sync --frozen --extra dev
     - name: Resolve the newest versions
       if: ${{ inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       env:

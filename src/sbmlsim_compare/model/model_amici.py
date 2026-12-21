@@ -1539,7 +1539,7 @@ def amici_sbml(sbml: str, symbols: ModelSymbols, label: str) -> AmiciSBML:
             if functions.size():
                 libsbml.SBMLTransforms.replaceFD(node, functions)
             for shifted, (_, _, comparison) in enumerate(trigger_comparisons(node)):
-                left, right = _operands(comparison, concentrations, functions)
+                left, right = _operands(comparison, concentrations)
                 comparisons.append(StrictComparison(event=k, left=left, right=right))
                 pid = f"{SHIFT_PREFIX}{k}_{shifted}"
                 parameter(pid, constant=True)
@@ -1604,7 +1604,7 @@ def amici_sbml(sbml: str, symbols: ModelSymbols, label: str) -> AmiciSBML:
         # replacement of the other one copies them shifted
         for parent, position, comparison in reversed(found):
             pid = f"{SWITCH_PREFIX}{len(switches)}"
-            switches.append(Switch(*_operands(comparison, concentrations, functions)))
+            switches.append(Switch(*_operands(comparison, concentrations)))
             parameter(pid, constant=True)
             if comparison.getType() in COMPARISONS:
                 shift_comparison(comparison, pid)
@@ -1673,13 +1673,14 @@ EQUALITIES = (libsbml.AST_RELATIONAL_EQ, libsbml.AST_RELATIONAL_NEQ)
 def _operands(
     comparison: libsbml.ASTNode,
     concentrations: frozenset[str],
-    functions: libsbml.ListOfFunctionDefinitions,
 ) -> tuple[str, str]:
-    """Get the operands of a comparison as MathML of selections, see `selection_math`."""
-    return (
-        str(selection_math(comparison.getChild(0), concentrations, functions)),
-        str(selection_math(comparison.getChild(1), concentrations, functions)),
-    )
+    """Convert comparison operands after expansion of the model functions."""
+
+    def operand(index: int) -> str:
+        mathml = libsbml.writeMathMLToString(comparison.getChild(index))
+        return str(selection_math(mathml, concentrations, {}))
+
+    return operand(0), operand(1)
 
 
 def _shifted_equality(comparison: libsbml.ASTNode, pid: str) -> libsbml.ASTNode:
