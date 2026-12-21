@@ -450,16 +450,7 @@ mod tests {
         assert_eq!(expected["engine"]["model_backend"], "native-c");
         let build = &actual["environment"]["native_model"];
         let archived = &expected["environment"]["native_model"];
-        // The archived outputs predate the current C generator. Both paths
-        // must still emit identical source for the same task.
-        let sources = json(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/native/source_sha256.json"),
-        );
-        let model = actual["model"]["id"].as_str().unwrap();
-        assert_eq!(
-            build["source_sha256"].as_str().unwrap(),
-            sources[model].as_str().unwrap()
-        );
+        assert_eq!(build["source_sha256"], archived["source_sha256"]);
         let exact = build["library_sha256"].as_str().unwrap()
             == archived["library_sha256"].as_str().unwrap();
         if exact {

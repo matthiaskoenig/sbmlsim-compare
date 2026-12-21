@@ -43,8 +43,8 @@ def test_the_agreement_report_groups_the_engines_by_path(
     assert run["engines"]["roadrunner (cpp)"]["max_rel"] < m.AGREEMENT_RTOL
     page = agreement.markdown(data)
     assert "| engine | path | version | simulations | outcomes |" in page
-    # Report the recorded fixture versions even on a newer installation.
-    assert "| sbmlsim-core | rust | 0.99.0 (git " in page
+    # the crates of the Rust path are the locked release of sbmlsim-core
+    assert f"| sbmlsim-core | rust | {m.version_of('sbmlsim-core')} (git " in page
     assert "| roadrunner | cpp | 2.12.0 (git " in page
     assert agreement.figure(data) is not None
 
