@@ -50,7 +50,7 @@ dependencies = [
 	# request the engine core does not have and an interpolation in blocks,
 	# 0.74.0 the reports of the base64 columns of the figures of sbmlsim-core,
 	# 0.84.0 runs the JIT by default. The benchmark selects native-c explicitly.
-	"sbmlsim[io]>=0.87.0",
+	"sbmlsim[io,zstd]>=0.87.0",
 	# Keep the planner, simulation engine and SBML reader aligned with sbmlsim.
 	"sbmlsim-core>=0.100.0",
 	"sbmlutils>=0.30.1",
