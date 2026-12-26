@@ -102,13 +102,14 @@ const THEME_KEY = "sbmlsim-compare-theme";
 
 const $ = (selector) => document.querySelector(selector);
 
-/** The text of a value for HTML. */
+/** The text of a value for HTML, in an element or in an attribute with either quote. */
 function escape(value) {
   return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 /** The JSON of a URL; `null` for a file which is not there. */
@@ -1468,7 +1469,7 @@ function measuredOf(dataset) {
 
 /** A number as the page writes a tolerance, `1e-10`. */
 function exponential(value) {
-  return Number(value).toExponential().replace("e-", "e-").replace(/e\+?0$/, "");
+  return Number(value).toExponential().replace(/e\+?0$/, "");
 }
 
 /**
