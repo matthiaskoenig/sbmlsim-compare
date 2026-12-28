@@ -3,11 +3,11 @@ r"""The command line of the package: `python -m sbmlsim_compare`.
 ```bash
 # run a corpus on every installed engine into a directory of measurement JSON
 python -m sbmlsim_compare run sbml-testsuite --out results
-python -m sbmlsim_compare run petab-testsuite --engines core roadrunner --models sbml/0001
-python -m sbmlsim_compare run petab-benchmark --smoke --workers 4
+python -m sbmlsim_compare run sbml-testsuite --engines core roadrunner --models 00001
+python -m sbmlsim_compare run biomodels --smoke --workers 4
 
 # the Python benchmark of the engines on its five models
-python -m sbmlsim_compare run benchmark --out results --workers 8
+python -m sbmlsim_compare run benchmark --out results
 
 # download corpora into the cache once, which the jobs of a run share
 python -m sbmlsim_compare fetch sbml-testsuite biomodels
@@ -27,9 +27,6 @@ python -m sbmlsim_compare baseline results --write
 # select the entries of BioModels again (a reviewed diff of the committed list)
 python -m sbmlsim_compare select biomodels
 
-# the agreement report of a model package, into docs/agreement/<package>/
-python -m sbmlsim_compare agreement pkdb_models results
-
 # the native benchmark: the tasks, the Python path and the equivalence check
 # (the Rust and the C++ path are the binaries of native/, see docs/native.md)
 python -m sbmlsim_compare native tasks benchmark --out tasks
@@ -45,16 +42,11 @@ python -m sbmlsim_compare publish artifacts/benchmark artifacts/native --out pub
 
 # the exact versions and sources of the engines of a run of the benchmark
 python -m sbmlsim_compare engines develop --out results/engines.json
-
-# hold the records before the switch to their rules
-python -m sbmlsim_compare records check sbmlsim
-python -m sbmlsim_compare records check pkdb_models --current current/
-python -m sbmlsim_compare records produce sbmlsim --out current/sbmlsim
 ```
 
 The exit code is 0, 1 for a run whose outcomes differ from the baselines
-(`baseline --check`), a record with findings (`records check`) or a native
-check which fails (`native check`) and 2 for a bad command line.
+(`baseline --check`) or a native check which fails (`native check`) and 2
+for a bad command line.
 """
 
 from __future__ import annotations
@@ -118,7 +110,7 @@ def _parser() -> argparse.ArgumentParser:
         "--workers",
         type=int,
         default=1,
-        help="processes of a corpus, workers of the parallel scans of the benchmark",
+        help="the processes the models of a corpus are run in",
     )
     run.add_argument(
         "--timeout",
@@ -170,22 +162,6 @@ def _parser() -> argparse.ArgumentParser:
         "--sweep-figure",
         type=Path,
         help="the figure of the sweep over the output times, one panel per model",
-    )
-
-    agreement = commands.add_parser(
-        "agreement",
-        help="write the agreement report of a model package",
-        description="Write the agreement report of a model package.",
-    )
-    agreement.add_argument("package")
-    agreement.add_argument("measurements", type=Path)
-    agreement.add_argument(
-        "--out", type=Path, help="the directory, docs/agreement/<package> without"
-    )
-    agreement.add_argument(
-        "--testsuite",
-        type=Path,
-        help="the baseline of the core on the SBML Test Suite, the committed one without",
     )
 
     baseline = commands.add_parser("baseline", help="check or write the baselines")
@@ -299,24 +275,6 @@ def _parser() -> argparse.ArgumentParser:
     engines.add_argument("channel", choices=["release", "develop"])
     engines.add_argument("--out", type=Path, help="write them into this JSON file")
 
-    records = commands.add_parser(
-        "records", help="hold the records before the switch to their rules"
-    )
-    records.add_argument("action", choices=["check", "produce"])
-    records.add_argument("package", choices=["sbmlsim", "pkpdsim", "pkdb_models"])
-    records.add_argument(
-        "--current",
-        type=Path,
-        help="the current results: a JSON of the documents by record or a directory; "
-        "the ones this package computes without",
-    )
-    records.add_argument("--records", type=Path, help="the directory of the records")
-    records.add_argument("--names", nargs="+", help="the records, every one without")
-    records.add_argument(
-        "--repository", type=Path, help="a checkout of sbmlsim for its toy packages"
-    )
-    records.add_argument("--out", type=Path, help="the directory of `produce`")
-    records.add_argument("--json", type=Path, help="write the findings as JSON")
     action = baseline.add_mutually_exclusive_group(required=True)
     action.add_argument(
         "--check", action="store_true", help="exit 1 when an outcome differs"
@@ -338,8 +296,6 @@ def _run(arguments: argparse.Namespace) -> int:
             repetitions=benchmark.REPETITIONS,
             rounds=benchmark.ROUNDS,
             warmups=benchmark.WARMUPS,
-            points=benchmark.POINTS,
-            workers=max(1, arguments.workers),
         )
         from sbmlsim_compare import measurement
 
@@ -583,59 +539,6 @@ def _engines(arguments: argparse.Namespace) -> int:
     return 0
 
 
-def _records(arguments: argparse.Namespace) -> int:
-    """Hold the records of a package to their rules, or compute their current results."""
-    import json
-
-    from sbmlsim_compare import records
-    from sbmlsim_compare.records import produce
-
-    manifest = records.Manifest.read(
-        arguments.package, arguments.records or records.RECORDS
-    )
-    if arguments.action == "produce" or arguments.current is None:
-        current = produce.produce(manifest, arguments.names, arguments.repository)
-        if arguments.out:
-            for name, document in current.items():
-                path = arguments.out / name.removesuffix(".gz")
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps(document) + "\n", encoding="utf-8")
-                print(path)
-        if arguments.action == "produce":
-            return 0
-    else:
-        current = records.read_current(arguments.current, manifest)
-        if arguments.names:
-            current = {k: v for k, v in current.items() if k in arguments.names}
-    findings = records.evaluate(manifest, current)
-    for name in current:
-        count = sum(1 for f in findings if f.record == name)
-        print(f"{manifest.package} {name}: {count} findings")
-    for finding in findings:
-        print(finding)
-    if arguments.json:
-        arguments.json.write_text(
-            json.dumps([f.to_dict() for f in findings], indent=1) + "\n",
-            encoding="utf-8",
-        )
-    return 1 if findings else 0
-
-
-def _agreement(arguments: argparse.Namespace) -> int:
-    """Write the agreement report of a package."""
-    from sbmlsim_compare import agreement, measurement
-
-    data = agreement.report(
-        measurement.read(arguments.measurements),
-        arguments.package,
-        arguments.testsuite or agreement.TESTSUITE_BASELINE,
-    )
-    out = arguments.out or agreement.DOCS_DIRECTORY / arguments.package
-    for path in agreement.write(data, out):
-        print(path)
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     """Run the command line.
 
@@ -658,14 +561,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run(arguments)
     if arguments.command == "report":
         return _report(arguments)
-    if arguments.command == "agreement":
-        return _agreement(arguments)
     if arguments.command == "select":
         return _select(arguments)
     if arguments.command == "fetch":
         return _fetch(arguments)
-    if arguments.command == "records":
-        return _records(arguments)
     if arguments.command == "publish":
         return _publish(arguments)
     if arguments.command == "engines":

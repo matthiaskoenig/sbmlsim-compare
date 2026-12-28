@@ -386,7 +386,7 @@ def test_an_event_task_is_skipped_even_with_a_matching_replay(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from sbmlsim.simulation import Simulation
+    from sbmlsim_compare.simulation import Simulation
 
     source = DATA.parent / "copasi_landing" / "reset.xml"
     model = tasks.NativeModel(
@@ -434,7 +434,7 @@ def test_an_event_task_is_skipped_even_with_a_matching_replay(
 def test_native_selections_across_a_change_on_an_irregular_grid(tmp_path: Path) -> None:
     from dataclasses import replace
 
-    from sbmlsim.simulation import Change, Simulation
+    from sbmlsim_compare.simulation import Change, Simulation
 
     model = replace(
         tasks.benchmark_models(["demo"])[0],

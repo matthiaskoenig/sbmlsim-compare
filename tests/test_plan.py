@@ -30,7 +30,7 @@ def _matrix_of_the_script(scope: str) -> list[dict[str, object]]:
 # `plan.github_matrix`, so comparing the two with each other proves nothing: a
 # change of the plan would move both. These files are the independent record.
 RECORDED = ROOT / "tests/data/matrix"
-SCOPES = ["full", "biomodels-python", "petab-python", "runner-smoke", "native-fixtures"]
+SCOPES = ["full", "biomodels-python", "runner-smoke", "native-fixtures"]
 
 
 @pytest.mark.parametrize("scope", SCOPES)
@@ -45,8 +45,8 @@ def test_the_script_of_the_workflow_prints_that_matrix(scope: str) -> None:
     assert _matrix_of_the_script(scope) == recorded
 
 
-def test_the_scope_full_is_the_twentytwo_rows_of_the_workflow() -> None:
-    assert len(plan.plan("full")) == 22
+def test_the_scope_full_is_the_sixteen_rows_of_the_workflow() -> None:
+    assert len(plan.plan("full")) == 16
 
 
 def test_every_unit_measures_with_the_workers_and_timeout_of_the_workflow() -> None:
@@ -78,10 +78,10 @@ def test_the_shards_of_a_group_can_be_given() -> None:
 
 
 def test_a_shard_of_a_group_which_is_not_in_the_scope_is_refused() -> None:
-    with pytest.raises(ValueError, match="petab-testsuite:nosuch"):
-        plan.plan("full", shards={("petab-testsuite", "nosuch"): 2})
+    with pytest.raises(ValueError, match="sbml-testsuite:nosuch"):
+        plan.plan("full", shards={("sbml-testsuite", "nosuch"): 2})
     with pytest.raises(ValueError, match="biomodels:amici"):
-        plan.plan("petab-python", shards={("biomodels", "amici"): 2})
+        plan.plan("runner-smoke", shards={("biomodels", "amici"): 2})
 
 
 def test_the_keys_of_the_units_are_distinct_and_name_the_part() -> None:
@@ -115,7 +115,7 @@ def test_the_hours_of_a_unit_of_amici_are_the_ones_of_the_workflow() -> None:
 def test_a_slurm_line_is_the_key_and_the_arguments_of_a_unit() -> None:
     units = plan.plan("full")
     lines = plan.slurm_lines(units)
-    assert len(lines) == 22
+    assert len(lines) == 16
     assert lines[0].split("\t")[0] == "sbml-testsuite-core-roadrunner-copasi"
     split = next(line for line in lines if line.startswith("biomodels-amici-1\t"))
     unit = next(unit for unit in units if unit.key == "biomodels-amici-1")

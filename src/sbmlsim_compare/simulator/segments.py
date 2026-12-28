@@ -15,7 +15,6 @@ from collections.abc import Sequence
 from typing import Protocol
 
 import numpy as np
-from sbmlsim.simulator.plan import OutputMode, Plan, SteadyStatePlan, time_tolerance
 
 from sbmlsim_compare.model.model_engine import EngineModel
 from sbmlsim_compare.simulator.changes import (
@@ -28,6 +27,12 @@ from sbmlsim_compare.simulator.executor import (
     SteadyStateError,
     integrable,
     segment_stop,
+)
+from sbmlsim_compare.simulator.plan import (
+    OutputMode,
+    Plan,
+    SteadyStatePlan,
+    time_tolerance,
 )
 
 
@@ -66,8 +71,7 @@ class Course(Protocol):
         """Get the state after the events of the model at the end of a simulation.
 
         An event within the resolution of the time after the end is at the
-        end, as a time of a grid sees it, see
-        `sbmlsim.result.timecourse.grid_weights`.
+        end, as a time of a grid sees it.
 
         Args:
             start: the start of the integration, just before the end, where

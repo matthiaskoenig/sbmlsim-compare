@@ -1,4 +1,4 @@
-"""`Simulator(engine=...)` runs simulations and scans with COPASI, AMICI and core.
+"""`Simulator(engine=...)` runs simulations with COPASI, AMICI and OpenCOR.
 
 Every test runs with every engine besides roadrunner, see `tests.engines`,
 and compares it with roadrunner; the tests of one engine are in
@@ -6,87 +6,45 @@ and compares it with roadrunner; the tests of one engine are in
 `test_simulator_core.py`.
 """
 
-from pathlib import Path
-
 import numpy as np
 import pytest
-from sbmlsim import Q
-from sbmlsim.model import AbstractModel
-from sbmlsim.resources import HCTZ_SBML
-from sbmlsim.result import ScanResult
-from sbmlsim.simulation import (
-    PK,
-    Change,
-    Custom,
-    Dimension,
-    Formula,
-    ObservableKind,
-    Scan,
-    Simulation,
-    SteadyState,
-)
 
-from sbmlsim_compare.comparison.diff import DataSetsComparison
 from sbmlsim_compare.engine import DEFAULT_ENGINE, Engine
-from sbmlsim_compare.model import RoadrunnerSBMLModel
+from sbmlsim_compare.model import AbstractModel
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+from sbmlsim_compare.resources import HCTZ_SBML
+from sbmlsim_compare.result import TimecourseResult
+from sbmlsim_compare.simulation import Change, Simulation, SteadyState
 from sbmlsim_compare.simulator import Simulator
-from sbmlsim_compare.simulator.worker import ModelSpec
 from tests.engines import (
     OTHER_ENGINES,
     model_class,
     require,
     require_events,
 )
-from tests.simulator.models import (
-    PREINIT_FORMULAS,
-    auc_of_c,
-    doubled,
-    roadrunner_simulator,
-    sbml,
-    sbml_pk,
-)
+from tests.simulator.models import roadrunner_simulator, sbml
+
+#: the oral doses of HCTZ the engines are compared on, in mg
+DOSES = (10.0, 25.0, 50.0)
 
 
-class _Comparison(DataSetsComparison):
-    """The comparison of the engines, within the agreement of their integrators.
-
-    Measured on `_dose_scan` at the defaults of `Simulator`, the largest
-    relative difference beyond an absolute 1e-10 of AMICI is 7.9e-8, a factor
-    12 below `tol_rel`, and the one of sbmlsim-core 8.8e-9.
-    """
-
-    tol_abs = 1e-10
-    tol_rel = 1e-6
-
-
-def _dose_scan() -> Scan:
-    """Three oral doses of HCTZ at the times of a grid."""
-    return Scan(
-        Simulation(start=0, end=100, times=np.linspace(0, 100, 51).tolist()),
-        dimensions=[Dimension("dose", values={"PODOSE_hctz": [10, 25, 50]})],
+def _dose(dose: float, end: float, points: int) -> Simulation:
+    """An oral dose of HCTZ at the times of a grid, the model in minutes."""
+    return Simulation(
+        end=end,
+        times=np.linspace(0, end, points).tolist(),
+        preinit_changes={"PODOSE_hctz": dose},
     )
 
 
-@pytest.fixture(scope="module")
-def roadrunner_doses() -> ScanResult:
-    """Get the scan of the doses with roadrunner."""
-    return roadrunner_simulator().run(HCTZ_SBML, _dose_scan())
-
-
-@pytest.fixture(scope="module")
-def engine_doses(other_engine: Engine) -> ScanResult:
-    """Get the scan of the doses with the engine, serially."""
-    return Simulator(n_workers=1, engine=other_engine).run(HCTZ_SBML, _dose_scan())
-
-
-def _scaled_error(result: ScanResult, reference: ScanResult) -> float:
-    """Get the largest error of a variable relative to its largest value."""
+def _scaled_error(result: TimecourseResult, reference: TimecourseResult) -> float:
+    """Get the largest error of a column relative to its largest value."""
     errors = [0.0]
-    for name in reference.ds.data_vars:
-        expected = reference.ds[name].values
+    for name in reference.columns:
+        expected = reference[name]
         scale = np.nanmax(np.abs(expected))
         if scale > 1e-12:
-            difference = np.abs(result.ds[name].values - expected)
+            difference = np.abs(result[name] - expected)
             errors.append(float(np.nanmax(difference) / scale))
     return max(errors)
 
@@ -111,38 +69,44 @@ def test_the_engine_at_the_defaults_is_as_accurate_as_roadrunner(
 
     See `COPASI_ATOL_FACTOR`, `AMICI_ATOL_FACTOR` and `ACCURACY_MARGIN`: the
     reference is roadrunner at tight tolerances, the error of a variable is
-    relative to its largest value.
+    relative to its largest value over the doses.
     """
-    scan = Scan(
-        Simulation(end=24 * 60, times=np.linspace(0, 24 * 60, 241).tolist()),
-        dimensions=[Dimension("dose", values={"PODOSE_hctz": [10, 25, 50]})],
-    )
-    reference = roadrunner_simulator(
-        absolute_tolerance=1e-16, relative_tolerance=1e-12
-    ).run(HCTZ_SBML, scan)
-    r = roadrunner_simulator().run(HCTZ_SBML, scan)
-    e = Simulator(engine=other_engine).run(HCTZ_SBML, scan)
+    tight = roadrunner_simulator(absolute_tolerance=1e-16, relative_tolerance=1e-12)
+    simulations = [_dose(dose, 24 * 60, 241) for dose in DOSES]
+
+    def doses(simulator: Simulator) -> TimecourseResult:
+        """Get the results of the doses, one after another."""
+        return TimecourseResult.concatenate(
+            [simulator.simulate(HCTZ_SBML, simulation) for simulation in simulations]
+        )
+
+    reference = doses(tight)
+    r = doses(roadrunner_simulator())
+    e = doses(Simulator(engine=other_engine))
     margin = ACCURACY_MARGIN[other_engine]
     assert _scaled_error(e, reference) <= margin * _scaled_error(r, reference)
 
 
+@pytest.mark.parametrize("dose", DOSES)
 def test_simulator_engine_switch_gives_the_same_result(
-    other_engine: Engine, roadrunner_doses: ScanResult, engine_doses: ScanResult
+    other_engine: Engine, dose: float
 ) -> None:
-    r, e = roadrunner_doses, engine_doses
-    assert r.ds.attrs["engine"] == "roadrunner"
-    assert e.ds.attrs["engine"] == other_engine.value
-    assert set(e.ds.data_vars) == set(r.ds.data_vars)
-    assert e.ds.sizes == r.ds.sizes
-    np.testing.assert_array_equal(e.ds["time"].values, r.ds["time"].values)
-    for k in range(r.ds.sizes["dose"]):
-        comparison = _Comparison(
-            {
-                "roadrunner": r.ds.isel(dose=k).drop_vars("PODOSE_hctz"),
-                other_engine.value: e.ds.isel(dose=k).drop_vars("PODOSE_hctz"),
-            }
+    """The engine agrees with roadrunner within the agreement of their integrators.
+
+    Measured on the doses at the defaults of `Simulator`, the largest
+    relative difference beyond an absolute 1e-10 of AMICI is 7.9e-8, a
+    factor 12 below the relative tolerance.
+    """
+    simulation = _dose(dose, 100, 51)
+    r = roadrunner_simulator().simulate(HCTZ_SBML, simulation)
+    e = Simulator(engine=other_engine).simulate(HCTZ_SBML, simulation)
+    # the default selections of the engines may be in another order
+    assert sorted(e.columns) == sorted(r.columns)
+    np.testing.assert_array_equal(e.time, r.time)
+    for name in r.columns:
+        np.testing.assert_allclose(
+            e[name], r[name], rtol=1e-6, atol=1e-10, err_msg=name
         )
-        assert comparison.is_equal(), comparison.report_str()
 
 
 def test_simulator_engine(other_engine: Engine) -> None:
@@ -152,6 +116,8 @@ def test_simulator_engine(other_engine: Engine) -> None:
     assert f"engine={other_engine.value}" in repr(simulator)
     with pytest.raises(ValueError, match="Unknown engine 'nope'"):
         Simulator(engine="nope")
+    with pytest.raises(ValueError, match="only the engine core has model backends"):
+        Simulator(engine=other_engine, backend="native-c")
 
 
 def test_simulate_with_the_engine(other_engine: Engine) -> None:
@@ -170,57 +136,6 @@ def test_simulate_with_the_engine(other_engine: Engine) -> None:
         np.testing.assert_allclose(e[name], r[name], rtol=1e-6, atol=1e-10)
 
 
-def test_observables_formula_and_pk(other_engine: Engine) -> None:
-    observables = [
-        Formula("cp", "[Cve_hctz] * Mr_hctz", unit="ng/ml"),
-        Formula("cpmax", "max(cp)"),
-        PK("pk", "cp", dose="PODOSE_hctz", route="oral"),
-    ]
-    # the output times of both engines, the steps of the integrators differ
-    scan = Scan(
-        Simulation(end=24 * 60, times=np.linspace(0, 24 * 60, 24 * 60 + 1).tolist()),
-        dimensions=[Dimension("dose", values={"PODOSE_hctz": [10, 25, 50]})],
-    )
-    r = roadrunner_simulator().run(HCTZ_SBML, scan, observables)
-    e = Simulator(engine=other_engine).run(HCTZ_SBML, scan, observables)
-    for name in ("cpmax", "pk.cmax", "pk.auc_inf_obs"):
-        assert r.ds.attrs["units"][name] == e.ds.attrs["units"][name]
-        np.testing.assert_allclose(e.ds[name].values, r.ds[name].values, rtol=1e-6)
-
-
-@pytest.mark.parametrize("n_workers", [1, 2])
-def test_custom_observables(other_engine: Engine, n_workers: int) -> None:
-    """A `Custom` observable, a value and a timecourse, serially and in a pool.
-
-    The workers of a pool import the function of a `Custom` by its module.
-    """
-    observables = [
-        Formula("c", "[C]"),
-        Custom("auc", auc_of_c, "mg*hr/l", symbols=["[C]"]),
-        Custom(
-            "twice", doubled, "mg/l", symbols=["[C]"], kind=ObservableKind.TIMECOURSE
-        ),
-    ]
-    scan = Scan(
-        Simulation(end=48, times=np.linspace(0, 48, 97).tolist()),
-        [Dimension("dose", values={"PODOSE": Q([50.0, 100.0], "mg")})],
-    )
-    r = roadrunner_simulator(n_workers=1).run(sbml_pk(), scan, observables)
-    e = Simulator(n_workers=n_workers, engine=other_engine).run(
-        sbml_pk(), scan, observables
-    )
-    assert e.ds.attrs["engine"] == other_engine.value
-    np.testing.assert_allclose(
-        e["auc"].values, np.trapezoid(e["c"].values, e["time"].values, axis=1)
-    )
-    np.testing.assert_allclose(e["twice"].values, 2.0 * e["c"].values)
-    for name in ("auc", "twice"):
-        assert e.ds.attrs["units"][name] == r.ds.attrs["units"][name]
-        np.testing.assert_allclose(
-            e[name].values, r[name].values, rtol=1e-6, atol=1e-10
-        )
-
-
 def test_a_roadrunner_model_given_to_the_simulator_is_reloaded(
     other_engine: Engine,
 ) -> None:
@@ -233,70 +148,15 @@ def test_a_roadrunner_model_given_to_the_simulator_is_reloaded(
     assert roadrunner_simulator().load(model) is model
 
 
-def test_engine_attribute_survives_netcdf(
-    other_engine: Engine, engine_doses: ScanResult, tmp_path: Path
+def test_the_state_of_the_integrator_of_a_model_is_set_on_another(
+    other_engine: Engine,
 ) -> None:
-    path = tmp_path / "engine.nc"
-    engine_doses.to_netcdf(path)
-    assert ScanResult.from_netcdf(path).ds.attrs["engine"] == other_engine.value
-    assert engine_doses.to({"time": "hr"}).ds.attrs["engine"] == other_engine.value
-
-
-def test_the_spec_of_a_model_loads_it_with_the_settings(other_engine: Engine) -> None:
     model = model_class(other_engine)(source=sbml())
     model.set_integrator_settings(relative_tolerance=1e-8, maximum_num_steps=50)
-    spec = ModelSpec.of(model)
-    assert spec.engine is other_engine
-    assert spec.jit_optimization is None
-    loaded = spec.load()
-    assert isinstance(loaded, model_class(other_engine))
-    assert loaded.integrator_state() == model.integrator_state()
-    assert ModelSpec.of(loaded) == spec
-    # the engine is part of the key
-    other = ModelSpec.of(RoadrunnerSBMLModel(source=sbml()))
-    assert other.engine is Engine.ROADRUNNER
-    assert other.key != spec.key
-
-
-@pytest.mark.parametrize(
-    "formula",
-    [
-        pytest.param("q", id="a target"),
-        pytest.param("p", id="a dependent of a target"),
-        pytest.param("u", id="an unrelated parameter"),
-        pytest.param("q + u", id="a target and an unrelated parameter"),
-        pytest.param("rq", id="a rule of a target"),
-        pytest.param("rp", id="a rule of a dependent of a target"),
-        pytest.param("rc + ra", id="rules of a species in a set compartment"),
-        pytest.param("2 * q + p - u", id="several parameters"),
-    ],
-)
-def test_preinit_formulas_read_what_they_read_in_roadrunner(
-    other_engine: Engine, formula: str
-) -> None:
-    """A formula reads the values set and as loaded, as in roadrunner (PEtab v2)."""
-    simulation = Simulation(
-        end=10,
-        times=[0, 5, 10],
-        preinit_changes={"q": 5, "c": 2, "y": formula},
-    )
-    source = sbml(PREINIT_FORMULAS)
-    r = roadrunner_simulator().simulate(source, simulation)
-    e = Simulator(engine=other_engine).simulate(source, simulation)
-    assert sorted(e.columns) == sorted(r.columns)
-    for name in r.columns:
-        np.testing.assert_allclose(e[name], r[name], rtol=1e-6, atol=1e-10)
-
-
-@pytest.mark.parametrize("formula", ["S", "[S]"], ids=["an amount", "a concentration"])
-def test_a_preinit_formula_reading_a_species_raises(
-    other_engine: Engine, formula: str
-) -> None:
-    """Nothing but a parameter has a value before the initialization."""
-    simulation = Simulation(end=10, preinit_changes={"q": 5, "y": formula})
-    for engine in (Engine.ROADRUNNER, other_engine):
-        with pytest.raises(ValueError, match="which is not a parameter"):
-            Simulator(engine=engine).simulate(sbml(PREINIT_FORMULAS), simulation)
+    other = model_class(other_engine)(source=sbml())
+    assert other.integrator_state() != model.integrator_state()
+    other.set_integrator_state(model.integrator_state())
+    assert other.integrator_state() == model.integrator_state()
 
 
 #: a dose by an event whose trigger is false before the time 0, which a
@@ -362,17 +222,19 @@ def _start_simulation(
     return Simulation(preinit_changes=preinit_changes or {}, **kwargs)
 
 
-def _engine_run(engine: Engine, model: str, simulation: Simulation) -> ScanResult:
-    """Run a simulation of an antimony model with an engine, serially."""
-    simulator = Simulator(n_workers=1, engine=engine)
-    return simulator.run(simulator.load(AbstractModel(source=sbml(model))), simulation)
+def _engine_run(engine: Engine, model: str, simulation: Simulation) -> TimecourseResult:
+    """Run a simulation of an antimony model with an engine."""
+    simulator = Simulator(engine=engine)
+    return simulator.simulate(
+        simulator.load(AbstractModel(source=sbml(model))), simulation
+    )
 
 
-def _first_row(result: ScanResult) -> dict[str, float]:
+def _first_row(result: TimecourseResult) -> dict[str, float]:
     """Get the state at the start, which must be one row."""
-    time = result.ds["time"].values
+    time = result.time
     assert np.count_nonzero(time == time[0]) == 1
-    return {name: float(result.ds[name].values[0]) for name in ("total", "n")}
+    return {name: float(result[name][0]) for name in ("total", "n")}
 
 
 #: every engine, roadrunner first
@@ -404,9 +266,9 @@ def test_an_event_a_pre_initialization_makes_true_fires_at_the_start(
     res = _engine_run(engine, model, simulation)
     first = _first_row(res)
     assert first["n"] == 1.0
-    assert res.ds["n"].values[-1] == 1.0
-    time = res.ds["time"].values
-    total = res.ds["total"].values
+    assert res["n"][-1] == 1.0
+    time = res["time"]
+    total = res["total"]
     if case == "presimulation":
         # the dose decays to the steady state before the start
         np.testing.assert_allclose(total, 0.0, atol=1e-6)
@@ -449,14 +311,14 @@ def test_a_pre_initialization_moves_an_event_of_the_start(
         _engine(engine), PERIODIC_DOSE, _start_simulation("start", times, {"tn": 1})
     )
     assert _first_row(res) == {"total": 0.0, "n": 0.0}
-    time = res.ds["time"].values
-    n = res.ds["n"].values
+    time = res["time"]
+    n = res["n"]
     assert n[-1] == 1.0
     # the rows of the event at 1 aside, which the engines place differently
     np.testing.assert_array_equal(n[time < 1 - 1e-6], 0.0)
     after = time > 1 + 1e-6
     np.testing.assert_allclose(
-        res.ds["total"].values[after],
+        res["total"][after],
         100.0 * np.exp(-0.1 * (time[after] - 1)),
         rtol=1e-5,
     )
@@ -473,8 +335,8 @@ def test_an_event_of_the_start_assigns_the_values_of_the_pre_initialization(
         PERIODIC_DOSE,
         _start_simulation("presimulation", True, {"dose": 0}),
     )
-    np.testing.assert_array_equal(res.ds["n"].values, 1.0)
-    np.testing.assert_allclose(res.ds["total"].values, 0.0, atol=1e-12)
+    np.testing.assert_array_equal(res["n"], 1.0)
+    np.testing.assert_allclose(res["total"], 0.0, atol=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -501,32 +363,28 @@ def test_an_event_at_the_start_agrees_with_roadrunner(
     simulation = _start_simulation(case, times)
     res = _engine_run(other_engine, model, simulation)
     first = _first_row(res)
-    time = res.ds["time"].values
+    time = res["time"]
     if case == "negative start":
         assert first == {"total": 0.0, "n": 0.0}
-        assert res.ds["n"].values[-1] == 1.0
+        assert res["n"][-1] == 1.0
         # after the event at 0, whose state before it the steps have at 0 too
         finite = time > 0
         np.testing.assert_allclose(
-            res.ds["total"].values[finite],
+            res["total"][finite],
             10.0 * np.exp(-0.1 * time[finite]),
             rtol=1e-5,
         )
         return
-    reference = roadrunner_simulator().run(
+    reference = roadrunner_simulator().simulate(
         RoadrunnerSBMLModel(source=sbml(model)), simulation
     )
     expected = _first_row(reference)
     assert first["n"] == expected["n"] == 1.0
     assert first["total"] == pytest.approx(expected["total"], rel=1e-6, abs=1e-9)
     for name in ("total", "n"):
-        assert res.ds[name].values[-1] == pytest.approx(
-            reference.ds[name].values[-1], rel=1e-6, abs=1e-9
-        )
+        assert res[name][-1] == pytest.approx(reference[name][-1], rel=1e-6, abs=1e-9)
         if times:
-            np.testing.assert_allclose(
-                res.ds[name].values, reference.ds[name].values, rtol=1e-6, atol=1e-9
-            )
+            np.testing.assert_allclose(res[name], reference[name], rtol=1e-6, atol=1e-9)
 
 
 @pytest.mark.parametrize(("case", "times"), START_CASES, ids=START_IDS)
@@ -550,7 +408,7 @@ def test_copasi_and_amici_agree_on_a_dose_of_the_pre_initialization(
     assert first[0]["n"] == first[1]["n"] == 1.0
     assert first[0]["total"] == pytest.approx(first[1]["total"], rel=1e-6, abs=1e-9)
     for name in ("total", "n", "dose"):
-        values = copasi.ds[name].values, amici.ds[name].values
+        values = copasi[name], amici[name]
         assert values[0][-1] == pytest.approx(values[1][-1], rel=1e-6, abs=1e-9)
         if times:
             np.testing.assert_allclose(*values, rtol=1e-6, atol=1e-9)

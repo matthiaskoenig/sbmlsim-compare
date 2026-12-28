@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import json
 import os
 import re
 import urllib.request
@@ -11,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from sbmlsim_compare import agreement, benchmark, palette
+from sbmlsim_compare import benchmark, palette
 
 DATA_JS = Path(__file__).parents[1] / "docs" / "dashboard" / "data.js"
 
@@ -50,21 +49,13 @@ def test_the_pages_name_the_engines_as_the_dashboard() -> None:
 
 
 def test_the_figures_draw_with_the_palette() -> None:
-    """The engine benchmark and the agreement report colour an engine by the palette."""
+    """The engine benchmark colours an engine by the palette."""
     # the JIT of the core is the engine core, in its colour
     assert {e.value: c for e, c in benchmark.ENGINE_COLOURS.items()} == {
         **palette.ENGINE_COLOURS,
         "core-jit": palette.ENGINE_COLOURS["core"],
     }
     assert palette.engine_colour("core (rust)") == palette.UNKNOWN_COLOUR
-    report = (
-        Path(__file__).parents[1] / "docs" / "agreement" / "sbmlsim" / "agreement.json"
-    )
-    data = json.loads(report.read_text(encoding="utf-8"))
-    spec = agreement.figure(data).to_json()
-    for column, entry in data["engines"].items():
-        if column != "core":
-            assert palette.engine_colour(entry.get("engine", column)) in spec
 
 
 #: the script of sbmlsim-core which draws its own benchmark of the hosts

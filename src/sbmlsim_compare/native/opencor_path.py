@@ -515,7 +515,11 @@ def measure_python(
     output = None
     replay = None
     try:
+        from sbmlsim_compare.model.model_opencor import OpencorSBMLModel
+
         loaded = benchmark.load_model(source, benchmark.Engine.OPENCOR)
+        if not isinstance(loaded, OpencorSBMLModel):
+            raise TypeError(f"The model '{source}' is no model of OpenCOR.")
         loaded.set_selections(list(task["selections"]))
         simulator = benchmark.simulator(
             benchmark.Engine.OPENCOR, **tasks.SETTINGS[tasks.TIMED]

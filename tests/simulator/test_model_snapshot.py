@@ -1,14 +1,11 @@
-"""Worker models are snapshots of the model loaded in the parent."""
+"""A loaded model is a snapshot of its SBML: its file is not read again."""
 
-import multiprocessing
 from pathlib import Path
 
-import numpy as np
 import pytest
-import xarray as xr
-from sbmlsim.simulation import Dimension, Scan, Simulation
 
-from sbmlsim_compare.model import RoadrunnerSBMLModel
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+from sbmlsim_compare.simulation import Simulation
 from sbmlsim_compare.simulator import Simulator
 from tests.model.test_model_roadrunner_init import EXTERNAL_SBML, HIERARCHICAL_SBML
 from tests.simulator.models import PROBE, sbml
@@ -29,14 +26,8 @@ NO_MATH_SBML = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
-@pytest.fixture(autouse=True)
-def _spawn_workers(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Spawn also works in sandboxes that disallow the forkserver's Unix socket.
-    monkeypatch.setattr(multiprocessing, "get_start_method", lambda **kwargs: "spawn")
-
-
 @pytest.mark.parametrize("action", ["rewrite", "delete"])
-def test_a_loaded_file_is_unchanged_in_workers(action: str, tmp_path: Path) -> None:
+def test_a_loaded_file_is_not_read_again(action: str, tmp_path: Path) -> None:
     path = tmp_path / "model.xml"
     path.write_text(sbml(), encoding="utf-8")
     model = RoadrunnerSBMLModel(
@@ -46,15 +37,17 @@ def test_a_loaded_file_is_unchanged_in_workers(action: str, tmp_path: Path) -> N
         path.write_text(sbml(PROBE.replace("k1 = 0.8", "k1 = 0.1")), encoding="utf-8")
     else:
         path.unlink()
-    for preinit in ({"f": 4}, {}):
-        simulation = Simulation(end=1, steps=2, preinit_changes=preinit)
-        serial = Simulator(n_workers=1).run(model, simulation)
-        pooled = Simulator(n_workers=2).run(model, simulation, progress=False)
-        xr.testing.assert_identical(pooled.ds, serial.ds)
-        assert pooled["extra"].values.tolist() == [3, 3, 3]
+    simulator = Simulator("roadrunner")
+    for preinit, pinit in (({"f": 4}, 8.0), ({}, 4.0)):
+        result = simulator.simulate(
+            model, Simulation(end=1, steps=2, preinit_changes=preinit)
+        )
+        assert result["k1"].tolist() == [0.8, 0.8, 0.8]
+        assert result["pinit"].tolist() == [pinit, pinit, pinit]
+        assert result["extra"].tolist() == [3, 3, 3]
 
 
-def test_a_worker_snapshot_includes_external_models(tmp_path: Path) -> None:
+def test_a_loaded_model_includes_its_external_models(tmp_path: Path) -> None:
     inner = HIERARCHICAL_SBML.split("<comp:listOfModelDefinitions>")[1]
     inner = inner.split("</comp:listOfModelDefinitions>")[0]
     inner = inner.replace("comp:modelDefinition", "model")
@@ -70,19 +63,12 @@ def test_a_worker_snapshot_includes_external_models(tmp_path: Path) -> None:
     dependency.unlink()
     path.unlink()
     simulation = Simulation(end=1, steps=2, preinit_changes={"sub__k": 10})
-    serial = Simulator(n_workers=1).run(model, simulation)
-    pooled = Simulator(n_workers=2).run(model, simulation, progress=False)
-    xr.testing.assert_identical(pooled.ds, serial.ds)
-    assert pooled["sub__A1"].values.tolist() == [20, 20, 20]
+    result = Simulator("roadrunner").simulate(model, simulation)
+    assert result["sub__A1"].tolist() == [20, 20, 20]
 
 
-def test_a_model_with_an_element_without_math_runs_in_workers() -> None:
+def test_a_model_with_an_element_without_math_is_simulated() -> None:
     model = RoadrunnerSBMLModel(source=NO_MATH_SBML, selections=["time", "p"])
-    scan = Scan(
-        Simulation(end=1, steps=2),
-        [Dimension("d", values={"p": np.linspace(1, 2, 4)})],
-    )
-    serial = Simulator(n_workers=1).run(model, scan)
-    pooled = Simulator(n_workers=2).run(model, scan, progress=False)
-    xr.testing.assert_identical(pooled.ds, serial.ds)
-    assert pooled["p"].values[:, -1].tolist() == pytest.approx([1, 4 / 3, 5 / 3, 2])
+    simulation = Simulation(end=1, steps=2, preinit_changes={"p": 2.0})
+    result = Simulator("roadrunner").simulate(model, simulation)
+    assert result["p"].tolist() == [2.0, 2.0, 2.0]

@@ -4,7 +4,7 @@ The corpora without reference values (BioModels and the complex models) share
 this runner: a model (`TimecourseModel`) is an SBML file with one or more
 simulations (`TimecourseRun`), each a time course at given output times with
 values set before the initialization and changes at times (the doses of a
-panel). Every engine loads the model once and simulates its runs in turn; the
+dosing scheme). Every engine loads the model once and simulates its runs in turn; the
 engine core runs first and every other engine is compared with it by the
 scaled measure of the benchmark (`measurement.scaled_agreement`), at the
 tolerances `TOLERANCES`.
@@ -42,10 +42,10 @@ from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
-from sbmlsim.engine import UnsupportedModelError
 
 from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
+from sbmlsim_compare.engine import UnsupportedModelError
 
 #: the settings of the integrator of every engine, the ones of the benchmark at
 #: which the engines agree (`benchmark.TIGHT`)
@@ -97,12 +97,8 @@ def thinned_rows(columns: Mapping[str, np.ndarray]) -> np.ndarray:
     Returns:
         Whether every row is kept.
     """
-    import importlib
+    from sbmlsim_core.chart import thinning
 
-    from sbmlsim.engine import import_core
-
-    import_core()
-    thinning = importlib.import_module("sbmlsim_core.chart.thinning")
     time = np.asarray(columns["time"], dtype=float)
     values = [np.asarray(v, dtype=float) for c, v in columns.items() if c != "time"]
     if not values or time.size < int(thinning.THIN_MIN_POINTS):
@@ -226,8 +222,8 @@ class TimecourseRun:
         times: the output times, ascending, from the start on.
         preinit: the values set before the initialization, by their target
             (`[S]` the concentration of a species).
-        changes: the changes at times: the times and the values by target, a
-            number or a formula of the state before the change.
+        changes: the changes at times: the times and the values by target,
+            numbers in the units of the model.
         selections: the columns which are compared, `time` first; `None` the
             default selections of the model, every column the core gives.
         reference: the file the simulation is declared in, relative to the
@@ -241,7 +237,7 @@ class TimecourseRun:
     start: float
     times: tuple[float, ...]
     preinit: Mapping[str, float] = field(default_factory=dict)
-    changes: tuple[tuple[tuple[float, ...], Mapping[str, float | str]], ...] = ()
+    changes: tuple[tuple[tuple[float, ...], Mapping[str, float]], ...] = ()
     selections: tuple[str, ...] | None = ("time",)
     reference: str | None = None
     tags: tuple[str, ...] = ()
@@ -254,7 +250,7 @@ class TimecourseRun:
 
     def simulation(self, *, explicit_times: bool = False) -> Any:
         """Get the simulation, optionally with the explicit grid of native task files."""
-        from sbmlsim.simulation import Change, Simulation
+        from sbmlsim_compare.simulation import Change, Simulation
 
         steps = None if explicit_times else self.uniform_steps
         return Simulation(
@@ -396,7 +392,7 @@ def run_engines(
         try:
             if reason := backends.model_refusal(engine, size):
                 raise UnsupportedModelError(reason)
-            simulator = backends.simulator(engine, n_workers=1, **TOLERANCES)
+            simulator = backends.simulator(engine, **TOLERANCES)
             started = time.perf_counter()
             loaded = simulator.load(str(model.source))
             load_timing["load"] = m.timing([time.perf_counter() - started], calls=1)

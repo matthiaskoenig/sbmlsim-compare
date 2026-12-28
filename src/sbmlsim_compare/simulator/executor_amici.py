@@ -169,15 +169,6 @@ from dataclasses import dataclass
 
 import libsbml
 import numpy as np
-from sbmlsim.result import TimecourseResult
-from sbmlsim.simulator.formula import CompiledFormula
-from sbmlsim.simulator.plan import (
-    TIME_RTOL,
-    Plan,
-    SteadyStatePlan,
-    preinit_targets,
-    time_tolerance,
-)
 
 from sbmlsim_compare.engine import UnsupportedModelError
 from sbmlsim_compare.model.comparisons import COMPARISONS, trigger_comparisons
@@ -186,8 +177,17 @@ from sbmlsim_compare.model.model_amici import (
     result_field,
     run_simulation,
 )
+from sbmlsim_compare.result import TimecourseResult
 from sbmlsim_compare.simulator.changes import fire_events, fire_start_events, triggers
-from sbmlsim_compare.simulator.executor import output_columns, output_time
+from sbmlsim_compare.simulator.formula import CompiledFormula
+from sbmlsim_compare.simulator.output import output_columns, output_time
+from sbmlsim_compare.simulator.plan import (
+    TIME_RTOL,
+    Plan,
+    SteadyStatePlan,
+    preinit_targets,
+    time_tolerance,
+)
 from sbmlsim_compare.simulator.segments import simulate_segments, state_row
 from sbmlsim_compare.simulator.segments import steady_state as integrate_to_steady_state
 
@@ -412,8 +412,7 @@ class _Course:
         """Refine the rows of a segment until the linear interpolation between them is accurate.
 
         The rows are a piecewise linear curve, which every consumer of the
-        steps of the integrator interpolates (a `time=` grid of a run, the
-        bands, `ScanResult.interpolate`, the figures, the NCA), as the steps
+        steps of the integrator interpolates (e.g. a figure), as the steps
         of roadrunner, whose density CVODE chose. Every interval between two
         rows at different times (two rows at one time are a jump, the states
         before and after the events there) is checked at its midpoint, which
@@ -494,7 +493,7 @@ class _Course:
 
         Both halves are longer than the resolution of the time, so no two
         rows are within the resolution, which the interpolation of a grid
-        takes as one time, see `sbmlsim.result.timecourse.grid_weights`.
+        takes as one time.
         """
         return (b.time - a.time) / 2.0 > self._ahead(b.time)
 
@@ -928,7 +927,7 @@ class _Course:
 
         `None` for a trigger the simulator does not evaluate.
         """
-        from sbmlsim.sbml_math import compile_math
+        from sbmlsim_compare.simulator.formula import compile_math
 
         if self._tolerant is None:
             self._tolerant = []
@@ -1205,7 +1204,7 @@ def _points(
 def _compile_operands(
     pairs: Iterable[tuple[str, str]],
 ) -> list[_Comparison | None]:
-    """Compile the operands of comparisons, MathML of selections, see `sbmlsim.sbml_math.compile_math`.
+    """Compile the operands of comparisons, MathML of selections, see `sbmlsim_compare.simulator.formula.compile_math`.
 
     Returns:
         The compiled operands of every comparison with their additive terms
@@ -1213,7 +1212,7 @@ def _compile_operands(
         e.g. of `rateOf`, which is left to AMICI as written.
     """
     # sbmlmath is imported by the first model with events, see `sbml_math`
-    from sbmlsim.sbml_math import compile_math
+    from sbmlsim_compare.simulator.formula import compile_math
 
     result: list[_Comparison | None] = []
     for left, right in pairs:

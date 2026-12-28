@@ -25,15 +25,13 @@ node --test tests/dashboard/*.test.mjs # the dashboard
 
 ```bash
 uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --workers 4 --out results   # every case on every installed engine
-uv run --no-sync python -m sbmlsim_compare run petab-testsuite --engines core roadrunner  # some engines
-uv run --no-sync python -m sbmlsim_compare run petab-benchmark --smoke                    # the smoke set of a pull request
+uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --engines core roadrunner   # some engines
 uv run --no-sync python -m sbmlsim_compare run biomodels --smoke                          # three entries of BioModels
-uv run --no-sync python -m sbmlsim_compare run benchmark --workers 8 --out results        # the Python benchmark of the engines
+uv run --no-sync python -m sbmlsim_compare run complex-models --out results               # the models of the benchmark, verified
+uv run --no-sync python -m sbmlsim_compare run benchmark --out results                    # the Python benchmark of the engines
 uv run --no-sync python -m sbmlsim_compare.benchmark --sweep --measurements results       # the sweep over the output times
 uv run --no-sync python -m sbmlsim_compare report results                                 # the summary of the measurements
 uv run --no-sync python -m sbmlsim_compare baseline results --check                       # the outcomes against baselines/
-uv run --no-sync python -m sbmlsim_compare agreement pkdb_models results                  # the agreement report of a package
-uv run --no-sync python -m sbmlsim_compare records check sbmlsim                          # the records before the switch
 uv run --no-sync python -m sbmlsim_compare publish results --out published --run local    # the results of a run, for the dashboard
 uv run --no-sync python -m sbmlsim_compare.benchmark --help                               # the options of the benchmark
 ```
@@ -42,14 +40,10 @@ A corpus is downloaded once into `~/.cache/sbmlsim-compare/<corpus>/<version>`.
 
 ## What the package holds
 
-The engines with their executors (roadrunner, COPASI and AMICI moved from sbmlsim 0.59.0, OpenCOR through libOpenCOR on the CellML which sbml2cellml converts the SBML of a model to when it loads it) and the Python scan path, the entry points `simulate` and `run`, `DataSetsComparison`, the runners of the [corpora](corpora.md) with a baseline per engine, the [measurement JSON](measurement.md) every corpus and benchmark writes, the [Python benchmark](benchmarks.md) of the engines on four packaged models and one large model, the agreement reports of the model packages, which their releases cite, the evaluator of the [records before the switch](records.md), and the [native benchmarks](native.md), which measure one simulation through Python and through the native API of its engine and check that the paths agree.
+The five engines behind one simulator (`sbmlsim_compare.simulator.Simulator`, the entry point `simulate`): the engine core on the Python bindings of sbmlsim-core, roadrunner, COPASI and AMICI with their executors, which moved here from sbmlsim 0.59.0, and OpenCOR through libOpenCOR on the CellML which sbml2cellml converts the SBML of a model to when it loads it. The simulation of every engine (`sbmlsim_compare.simulation`) and its result (`sbmlsim_compare.result`), the runners of the [corpora](corpora.md) with a baseline per engine, the [measurement JSON](measurement.md) every corpus and benchmark writes, the [Python benchmark](benchmarks.md) of the engines on four packaged models and one large model, and the [native benchmarks](native.md), which measure one simulation through Python and through the native API of its engine and check that the paths agree.
 
-## The names of sbmlsim it builds on
+## The dependency rule
 
-The package builds on the stable names of sbmlsim only, listed in [`sbmlsim_api.txt`](https://github.com/matthiaskoenig/sbmlsim-compare/blob/develop/sbmlsim_api.txt) and checked against the stable API of sbmlsim ([`sbmlsim_stable_api.txt`](https://github.com/matthiaskoenig/sbmlsim-compare/blob/develop/sbmlsim_stable_api.txt)), see [The public API of sbmlsim](public-api.md).
+sbmlsim-core is the only simulation dependency of the package besides the engines it is compared with. The package does not import sbmlsim, sbmlutils or pkpdutils, and it needs no pandas, xarray or pint: the engine core is measured through the Python bindings of sbmlsim-core alone, so a time of the core is a time of the engine and not of a layer above it. What every engine needs of a simulation is in this package: the simulation and its result, the symbols and the tolerances of a model, the plan of a simulation (which the planner of sbmlsim-core compiles, `sbmlsim_compare.simulator.plans`) and the math of a trigger (`sbmlsim_compare.simulator.formula`). The package runs one simulation at a time and has no scans, worker pools of scans, observables or units.
 
-```bash
-uv run python -m tests.test_sbmlsim_api   # write sbmlsim_api.txt after a change of the imports of sbmlsim
-```
-
-The SBML Test Suite is pinned to the commit of `sbmlsim.testsuite.cases.SUITE_COMMIT` of sbmlsim, copied into `sbmlsim_compare.corpora.sbml_testsuite.SUITE_COMMIT` (the constant is no stable name of sbmlsim); the PEtab corpora take the commits of sbmlsim's own runners.
+The SBML Test Suite is pinned to the commit `sbmlsim_compare.corpora.sbml_testsuite.SUITE_COMMIT`.

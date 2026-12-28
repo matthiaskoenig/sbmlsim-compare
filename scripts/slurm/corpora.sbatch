@@ -12,7 +12,7 @@
 # allocation is larger than the workers so the engines have room for their own
 # threads.
 #
-#   sbatch --array=1-22%22 scripts/slurm/corpora.sbatch
+#   sbatch --array=1-16%16 scripts/slurm/corpora.sbatch
 #
 # By variables, which `submit.sh` sets:
 #

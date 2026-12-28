@@ -33,7 +33,6 @@ SCHEMA: Final = "stack/1"
 
 #: the packages of the Python paths the stack names, in this order
 PYTHON_PACKAGES: Final[tuple[str, ...]] = (
-    "sbmlsim",
     "sbmlsim-core",
     "libroadrunner",
     "python-copasi",

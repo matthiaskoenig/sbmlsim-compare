@@ -12,17 +12,12 @@ from typing import TYPE_CHECKING, Any, override
 
 import libsbml
 import numpy as np
-import pandas as pd
 import roadrunner
 from roadrunner import _roadrunner  # ty: ignore[missing-module-member]
-from sbmlsim.model import AbstractModel
-from sbmlsim.model.model_resources import Source
-from sbmlsim.model.symbols import TargetKind
-from sbmlsim.model.tolerances import AbsoluteTolerance, StateTolerance, state_tolerances
-from sbmlsim.units import UnitRegistry
 
 from sbmlsim_compare.engine import Engine, JitOptimization
 from sbmlsim_compare.model.event_rows import with_event_markers
+from sbmlsim_compare.model.model import AbstractModel, Source
 from sbmlsim_compare.model.model_engine import (
     INITIAL_SUFFIX,
     EngineModel,
@@ -31,10 +26,16 @@ from sbmlsim_compare.model.model_engine import (
     _is_helper,
     real_value,
 )
+from sbmlsim_compare.model.symbols import TargetKind
+from sbmlsim_compare.model.tolerances import (
+    AbsoluteTolerance,
+    StateTolerance,
+    state_tolerances,
+)
 from sbmlsim_compare.util.memory import release_freed_memory
 
 if TYPE_CHECKING:
-    from sbmlsim.simulator.plan import Assignment
+    from sbmlsim_compare.simulator.plan import Assignment
 
 #: what `RoadRunner.resetAll` resets: every variable to its initial value, with
 #: the initial assignments evaluated
@@ -262,7 +263,6 @@ class RoadrunnerSBMLModel(EngineModel):
         sid: str | None = None,
         name: str | None = None,
         selections: list[str] | None = None,
-        ureg: UnitRegistry | None = None,
         settings: dict | None = None,
         parameters: dict[str, float] | None = None,
         jit_optimization: JitOptimization | str | None = None,
@@ -281,7 +281,6 @@ class RoadrunnerSBMLModel(EngineModel):
             sid=sid,
             name=name,
             selections=selections,
-            ureg=ureg,
             parameters=parameters,
         )
         sbml = self._take_engine_sbml()
@@ -298,8 +297,7 @@ class RoadrunnerSBMLModel(EngineModel):
         if self.symbols.events:
             sbml, self.event_markers = with_event_markers(sbml)
 
-        #: the optimization level the model is compiled with, which a worker
-        #: compiles it with as well, see `sbmlsim_compare.simulator.worker.ModelSpec`
+        #: the optimization level the model is compiled with
         self.jit_optimization: JitOptimization = resolve_jit_optimization(
             jit_optimization
         )
@@ -313,7 +311,7 @@ class RoadrunnerSBMLModel(EngineModel):
             or self.source.content is not None
         )
         #: what roadrunner compiled: the SBML of the model with the helpers
-        #: and the markers of sbmlsim, else the file of the model, see
+        #: and the markers of the package, else the file of the model, see
         #: `loaded_sbml`, which reads it only when it is asked for
         self._loaded_source: str | Path = (
             sbml if from_text or self.source.path is None else Path(self.source.path)
@@ -388,7 +386,7 @@ class RoadrunnerSBMLModel(EngineModel):
     def loaded_sbml(self) -> str:
         """Get the SBML roadrunner compiled, the text it was given (`_loadable`).
 
-        The SBML of the model with the helpers and the markers of sbmlsim,
+        The SBML of the model with the helpers and the markers of the package,
         else the file of the model, which the C++ path of the native benchmark
         loads to simulate what this model simulates; read when it is first
         asked for, so a load of a model reads its file once.
@@ -456,8 +454,7 @@ class RoadrunnerSBMLModel(EngineModel):
         assignments which read it.
 
         Args:
-            assignments: the pre-initialization assignments of a plan. A
-                formula reads the parameters after the values are set.
+            assignments: the pre-initialization assignments of a plan.
         """
         if self._delayed_initial_events and self._initial_events_queued:
             self._regenerate()
@@ -474,44 +471,17 @@ class RoadrunnerSBMLModel(EngineModel):
                 concentrations.add(entity)
             elif a.kind is TargetKind.SPECIES_AMOUNT:
                 amounts.add(entity)
-        # the values first, then the formulas, which read the values and are
-        # evaluated before any of them is set
-        values = [a for a in assignments if a.value is not None]
-        for a in values:
-            if a.kind is TargetKind.COMPARTMENT:
-                self._set_compartment(a.target, float(a.value), concentrations, amounts)  # ty: ignore[invalid-argument-type]
-        for a in values:
-            if a.kind is not TargetKind.COMPARTMENT:
-                self._set(a.target, float(a.value))  # ty: ignore[invalid-argument-type]
-        # the package of the simulator imports the models
-        from sbmlsim.simulator.formula import compile_formula
-
-        evaluated: list[tuple[Assignment, float]] = []
         for a in assignments:
-            if a.formula is not None:
-                formula = compile_formula(a.formula)
-                evaluated.append(
-                    (
-                        a,
-                        formula.evaluate(
-                            [real_value(r.getValue(s)) for s in formula.symbols]
-                        ),
-                    )
-                )
-        for a, value in evaluated:
             if a.kind is TargetKind.COMPARTMENT:
-                self._set_compartment(a.target, value, concentrations, amounts)
-            else:
-                self._set(a.target, value)
+                self._set_compartment(a.target, a.value, concentrations, amounts)
+        for a in assignments:
+            if a.kind is not TargetKind.COMPARTMENT:
+                self._set(a.target, a.value)
         # the concentrations which are set, in the size of their compartment
         # after the initialization
         set_concentrations = {
-            symbols.entity(a.target): float(a.value)  # ty: ignore[invalid-argument-type]
-            for a in values
-            if a.kind is TargetKind.SPECIES_CONCENTRATION
-        } | {
-            symbols.entity(a.target): value
-            for a, value in evaluated
+            symbols.entity(a.target): a.value
+            for a in assignments
             if a.kind is TargetKind.SPECIES_CONCENTRATION
         }
 
@@ -621,7 +591,7 @@ class RoadrunnerSBMLModel(EngineModel):
         """Get the values of the model as loaded, read once per instance of roadrunner.
 
         They are read when the model is loaded, before an initialization
-        changes a value. sbmlsim never replaces its instance of roadrunner
+        changes a value. The package never replaces its instance of roadrunner
         (`regenerateModel` keeps it); an instance which replaces `r` from
         outside is read at its first reset, before it is reset, so it has to
         be in the state it was loaded in, see `_restore_loaded_state`.
@@ -716,7 +686,7 @@ class RoadrunnerSBMLModel(EngineModel):
         large one). Every point of a scan reaches the same end, so a scan
         regenerates no model, unless it integrates to a steady state.
 
-        The selections and the absolute tolerances of sbmlsim are set again
+        The selections and the absolute tolerances of the package are set again
         after it. The next initialization resets the new model, which queues
         its events at t0.
 
@@ -792,7 +762,6 @@ class RoadrunnerSBMLModel(EngineModel):
     def from_abstract_model(
         abstract_model: AbstractModel,
         selections: list[str] | None = None,
-        ureg: UnitRegistry | None = None,
         settings: dict | None = None,
         jit_optimization: JitOptimization | str | None = None,
     ):
@@ -806,7 +775,6 @@ class RoadrunnerSBMLModel(EngineModel):
             name=abstract_model.name,
             base_path=abstract_model.base_path,
             selections=abstract_model.selections if selections is None else selections,
-            ureg=ureg,
             settings=settings,
             jit_optimization=jit_optimization,
         )
@@ -830,7 +798,7 @@ class RoadrunnerSBMLModel(EngineModel):
         # load model
         if source.path is not None:
             r = load_roadrunner(source.path, optimization)
-        elif source.is_content():
+        else:
             r = load_roadrunner(str(source.content), optimization)
 
         return r
@@ -951,7 +919,7 @@ class RoadrunnerSBMLModel(EngineModel):
         `initial_time_step`, `minimum_time_step`, `maximum_time_step` and
         `maximum_num_steps`. `absolute_tolerance`, a float or an
         `AbsoluteTolerance`, is set as one tolerance per state, see
-        `sbmlsim.model.tolerances`.
+        `sbmlsim_compare.model.tolerances`.
 
         A setting the integrator has already is not set again, so that a
         simulator which applies its settings before every simulation costs
@@ -1143,116 +1111,15 @@ class RoadrunnerSBMLModel(EngineModel):
             _floats(integrator.getAbsoluteToleranceVector()),
         )
 
-    def tolerances(self) -> pd.DataFrame:
-        """Get the absolute tolerance of every state.
-
-        Returns:
-            A row per state with `sid`, `kind`, `compartment` (the compartment
-            of a species, amount and concentration, empty for another state),
-            `volume` (the reference volume of a concentration species, which
-            scales its tolerance, empty for another state),
-            `absolute_tolerance` and `scale` (the scale of a tolerance
-            relative to it, see `AbsoluteTolerance.relative`, empty for the
-            tolerance of a kind or an override).
-        """
-        compartments = self.symbols.species_compartment
-        return pd.DataFrame(
-            [
-                {
-                    "sid": s.sid,
-                    "kind": s.kind.value,
-                    "compartment": compartments.get(s.sid, s.compartment),
-                    "volume": s.volume,
-                    "absolute_tolerance": s.absolute_tolerance,
-                    "scale": np.nan if s.scale is None else s.scale,
-                }
-                for s in self._state_tolerances
-            ],
-            columns=[
-                "sid",
-                "kind",
-                "compartment",
-                "volume",
-                "absolute_tolerance",
-                "scale",
-            ],
-        )
-
     @staticmethod
-    def parameter_df(r: roadrunner.RoadRunner) -> pd.DataFrame:
-        """Create GlobalParameter DataFrame.
+    def parameter_ids(r: roadrunner.RoadRunner) -> list[str]:
+        """Get the global parameters of the model, without the helpers of the package.
 
-        :return: pandas DataFrame
+        The helpers of the initial assignments and the markers of the events
+        are not parameters of the model, see `initialize`.
         """
-        r_model: roadrunner.ExecutableModel = executable_model(r)
-        doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(r.getCurrentSBML())
-        model: libsbml.Model = doc.getModel()
-        # the helpers of the initial assignments and the markers of the events
-        # are not parameters of the model, see `initialize`
-        sids = [sid for sid in r_model.getGlobalParameterIds() if not _is_helper(sid)]
-        parameters: list[libsbml.Parameter] = [model.getParameter(sid) for sid in sids]
-        data = {
-            "sid": sids,
-            "value": [r.getValue(sid) for sid in sids],
-            "unit": [p.getUnits() for p in parameters],
-            "constant": [p.getConstant() for p in parameters],
-            "name": [p.getName() for p in parameters],
-        }
-        return pd.DataFrame(
-            data, columns=pd.Index(["sid", "value", "unit", "constant", "name"])
-        )
-
-    @staticmethod
-    def species_df(r: roadrunner.RoadRunner) -> pd.DataFrame:
-        """Create FloatingSpecies DataFrame.
-
-        :return: pandas DataFrame
-        """
-        r_model: roadrunner.ExecutableModel = executable_model(r)
-        sbml_str = r.getCurrentSBML()
-
-        doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(sbml_str)
-        model: libsbml.Model = doc.getModel()
-
-        sids = r_model.getFloatingSpeciesIds() + r_model.getBoundarySpeciesIds()
-        species: list[libsbml.Species] = [model.getSpecies(sid) for sid in sids]
-
-        data = {
-            "sid": sids,
-            "concentration": np.concatenate(
-                [
-                    r_model.getFloatingSpeciesConcentrations(),
-                    r_model.getBoundarySpeciesConcentrations(),
-                ],
-                axis=0,
-            ),
-            "amount": np.concatenate(
-                [
-                    executable_model(r).getFloatingSpeciesAmounts(),
-                    executable_model(r).getBoundarySpeciesAmounts(),
-                ],
-                axis=0,
-            ),
-            "unit": [s.getUnits() for s in species],
-            "constant": [s.getConstant() for s in species],
-            "boundaryCondition": [s.getBoundaryCondition() for s in species],
-            "name": [s.getName() for s in species],
-        }
-
-        return pd.DataFrame(
-            data,
-            columns=pd.Index(
-                [
-                    "sid",
-                    "concentration",
-                    "amount",
-                    "unit",
-                    "constant",
-                    "boundaryCondition",
-                    "name",
-                ]
-            ),
-        )
+        ids = executable_model(r).getGlobalParameterIds()
+        return [sid for sid in ids if not _is_helper(sid)]
 
 
 #: the names of the settings of an integrator by its name, see `_setting_names`

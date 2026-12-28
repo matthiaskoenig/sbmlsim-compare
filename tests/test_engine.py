@@ -114,45 +114,46 @@ def test_an_amici_simulator_without_amici_names_the_extra(
         Simulator(engine="amici")
 
 
-def test_the_runs_of_the_other_engines_do_not_import_amici() -> None:
-    """A run of roadrunner, and of COPASI where it is installed, needs no AMICI."""
-    engines = ["roadrunner"]
+def _simulations(engines: list[str]) -> str:
+    """Get the code which simulates the demo model with every engine of a list."""
+    return (
+        "import sys\n"
+        "from sbmlsim_compare.resources import DEMO_SBML\n"
+        "from sbmlsim_compare.simulation import Simulation\n"
+        "from sbmlsim_compare.simulator import Simulator\n"
+        f"for engine in {engines!r}:\n"
+        "    simulator = Simulator(engine)\n"
+        "    result = simulator.simulate(simulator.load(DEMO_SBML), Simulation(end=10))\n"
+        "    assert len(result) > 1\n"
+    )
+
+
+def _engines_without_amici() -> list[str]:
+    """Get the engines which run in every environment of the tests but AMICI."""
+    engines = ["core", "roadrunner"]
     if importlib.util.find_spec("COPASI") is not None:
         engines.append("copasi")
-    code = (
-        "import sys\n"
-        "from sbmlsim.resources import DEMO_SBML\n"
-        "from sbmlsim.simulation import Scan, Simulation, Dimension\n"
-        "from sbmlsim_compare.simulator import Simulator\n"
-        "scan = Scan(Simulation(end=10), [Dimension('d', values={'Km_A': [1, 2]})])\n"
-        f"for engine in {engines!r}:\n"
-        "    Simulator(n_workers=1, engine=engine).run(DEMO_SBML, scan)\n"
+    return engines
+
+
+def test_the_simulations_of_the_other_engines_do_not_import_amici() -> None:
+    """The core and roadrunner, and COPASI where it is installed, need no AMICI."""
+    code = _simulations(_engines_without_amici()) + (
         "assert 'amici' not in sys.modules\n"
     )
     subprocess.run([sys.executable, "-I", "-c", code], check=True, timeout=TIMEOUT)
 
 
-def test_the_runs_of_the_other_engines_do_not_import_the_engine_core() -> None:
-    """A run of roadrunner, and of COPASI where it is installed, runs no engine core.
+def test_the_simulations_of_the_other_engines_do_not_run_the_engine_core() -> None:
+    """Roadrunner, and COPASI where it is installed, import no executor of the core.
 
-    sbmlsim-core compiles the plans of every engine (`sbmlsim.simulator.plans`)
-    from the model of sbmlsim, which is the model of the engine core
-    (`sbmlsim.model.model_core`), so its bindings and that model are imported,
-    but the executor and the scans of the engine core are not.
+    sbmlsim-core compiles the plans of every engine
+    (`sbmlsim_compare.simulator.plans`), so its bindings are imported, but
+    the executor of the engine core is not.
     """
-    engines = ["roadrunner"]
-    if importlib.util.find_spec("COPASI") is not None:
-        engines.append("copasi")
-    code = (
-        "import sys\n"
-        "from sbmlsim.resources import DEMO_SBML\n"
-        "from sbmlsim.simulation import Scan, Simulation, Dimension\n"
-        "from sbmlsim_compare.simulator import Simulator\n"
-        "scan = Scan(Simulation(end=10), [Dimension('d', values={'Km_A': [1, 2]})])\n"
-        f"for engine in {engines!r}:\n"
-        "    Simulator(n_workers=1, engine=engine).run(DEMO_SBML, scan)\n"
-        "assert 'sbmlsim.simulator.executor_core' not in sys.modules\n"
-        "assert 'sbmlsim.simulator.scan_core' not in sys.modules\n"
+    code = _simulations(_engines_without_amici()[1:]) + (
+        "assert 'sbmlsim_core' in sys.modules\n"
+        "assert 'sbmlsim_compare.simulator.executor_core' not in sys.modules\n"
     )
     subprocess.run([sys.executable, "-I", "-c", code], check=True, timeout=TIMEOUT)
 
@@ -162,8 +163,9 @@ def test_every_engine_is_a_key_of_the_mappings_keyed_by_engine() -> None:
     from tests.engines import _MODULES, OTHER_ENGINES, model_class
 
     engines = set(Engine)
-    # the engines besides roadrunner, which has no module of its own in the tests
-    others = engines - {Engine.ROADRUNNER}
+    # the engines besides roadrunner and the engine core, which the tests of
+    # the engines do not run, see `tests.engines`
+    others = engines - {Engine.ROADRUNNER, Engine.CORE}
     assert set(OTHER_ENGINES) == others
     assert set(_MODULES) == others
     for engine in others:

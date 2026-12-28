@@ -1,26 +1,26 @@
 """The tasks of the native benchmark, `nativetask/1`: one simulation which three paths measure.
 
 A task is written by Python, from the simulation of a model the Python path
-of sbmlsim runs, and read by the Rust and the C++ path. Per model it is a
+of the engine core runs, and read by the Rust and the C++ path. Per model it is a
 directory `<out>/<corpus>/<model id>/` of
 
 - `model.xml`, the SBML the engine compiles (`SBMLModel.engine_sbml`, the
-  SBML of the model with the parameters sbmlsim adds, the one
-  `sbmlsim.model.model_core.compiled_model` compiles);
+  SBML of the model with the parameters the package adds, the one
+  `sbmlsim_compare.model.model_core.compiled_model` compiles);
 - `task.json`, the task: the corpus and the model as a measurement names
   them, the SBML with its sha256, the options the engine compiles it with
   (`OPTIMIZE`, `JACOBIAN`, and the analytic parameter Jacobian the bindings
   compile by default), how every phase is measured (`measure`), the
   simulation as a measurement records it, the output times, the selections,
   the states of the absolute tolerance vector and, per simulation, the
-  settings of the integrator and the request of `simulation/1` sbmlsim sends
+  settings of the integrator and the request of `simulation/1` the package sends
   to the engine for it.
 
 A task has two simulations, the ones of the Python benchmark of a model:
 `timed`, at the settings of a run (`Simulator()`), which every path times,
 and `agreement`, at the tolerances the engines agree at (atol 1e-12, rtol
 1e-10, `benchmark.TIGHT`), whose output the equivalence check compares
-across the engines. The request of a simulation is the one sbmlsim builds
+across the engines. The request of a simulation is the one the package builds
 for it (`simulation_plan`, then the request of the plan); a task is only
 written when that request, simulated on the engine of the bindings, gives the
 output of `Simulator.simulate` of the same simulation bit for bit, so the
@@ -109,8 +109,8 @@ class NativeModel:
         id: the id of the model in its corpus.
         source: the SBML file of the model.
         root: the root of the corpus, which the file of the model is named
-            relative to, `None` for a packaged model of sbmlsim.
-        simulation: the simulation of sbmlsim.
+            relative to, `None` for a packaged model.
+        simulation: the simulation.
         selections: the selections, `None` for the default selections of
             the model.
         measure: how its phases are measured.
@@ -180,7 +180,7 @@ def benchmark_models(ids: Sequence[str] | None = None) -> list[NativeModel]:
         _of_benchmark(
             name,
             benchmark.MODELS[name],
-            # a packaged model of sbmlsim has no root, though a virtual
+            # a packaged model has no root, though a virtual
             # environment of the repository puts it under the repository
             root
             if Path(benchmark.MODELS[name].source).resolve().is_relative_to(root)
@@ -188,24 +188,6 @@ def benchmark_models(ids: Sequence[str] | None = None) -> list[NativeModel]:
             else None,
         )
         for name in names
-    ]
-
-
-def complex_models(ids: Sequence[str] | None = None) -> list[NativeModel]:
-    """Get the models of the complex-models catalogue (`complex_models.catalogue`)."""
-    from sbmlsim_compare.corpora import complex_models
-
-    found = list(complex_models.models(complex_models.fetch(), ids))
-    catalogue = complex_models.catalogue(found)
-    by_key = {model.key: model for model in found}
-    return [
-        _of_benchmark(
-            key,
-            model,
-            by_key[key].root,
-            by_key[key].runs[0].tags,
-        )
-        for key, model in catalogue.items()
     ]
 
 
@@ -267,7 +249,7 @@ DOSING_SELECTIONS: Final[dict[str, tuple[str, ...]]] = {
 
 def _dosing() -> dict[str, tuple[str, Any]]:
     """Get the dosed simulations: their model of the benchmark and simulation."""
-    from sbmlsim.simulation import Change, Simulation, SteadyState
+    from sbmlsim_compare.simulation import Change, Simulation, SteadyState
 
     return {
         # an oral dose repeated twice, the changes at absolute times
@@ -336,12 +318,6 @@ def dosing_models(ids: Sequence[str] | None = None) -> list[NativeModel]:
     return found
 
 
-def _complex_version() -> str:
-    from sbmlsim_compare.corpora import complex_models
-
-    return complex_models.version()
-
-
 def _biomodels_version() -> str:
     from sbmlsim_compare.corpora import biomodels as b
 
@@ -354,7 +330,6 @@ MODEL_SETS: Final[dict[str, ModelSet]] = {
         benchmark.CORPUS, lambda: benchmark.CORPUS_VERSION, benchmark_models
     ),
     DOSING: ModelSet(DOSING, lambda: DOSING_VERSION, dosing_models),
-    "complex-models": ModelSet("complex-models", _complex_version, complex_models),
     "biomodels": ModelSet("biomodels", _biomodels_version, biomodels),
 }
 
@@ -394,7 +369,7 @@ def task_directory(corpus: str, model_id: str) -> Path:
 def source_file(source: str) -> Path:
     """Get the file of the model of a task by the name its measurement gives it.
 
-    A packaged model of sbmlsim, `sbmlsim/resources/models/<file>` (see
+    A packaged model, `sbmlsim/resources/models/<file>` (see
     `benchmark.packaged_source`), is the file of the installed package; any
     other name is the path as it is, relative to the working directory.
     """
@@ -407,7 +382,7 @@ def source_file(source: str) -> Path:
 def _source(model: NativeModel) -> str:
     """Get the file of a model as a measurement names it, relative to its corpus.
 
-    A packaged model of sbmlsim, which has no root, by its name in the
+    A packaged model, which has no root, by its name in the
     package, wherever it is installed, see `benchmark.packaged_source`.
     """
     path = Path(model.source).resolve()
@@ -472,14 +447,14 @@ def simulate(
 
     The model is loaded in the engine core and simulated with
     `Simulator.simulate` at the settings, which applies them to the model;
-    the request is the one sbmlsim builds for the plan of the simulation
+    the request is the one the package builds for the plan of the simulation
     against the model (`simulation_plan`, `executor_core.request_of`) with
     the columns of the output, and it is simulated once more on an instance
     of the compiled model of the bindings.
 
     Args:
         model: the model.
-        settings: the settings of the integrator, by the names of sbmlsim.
+        settings: the settings of the integrator, by their names in roadrunner.
         parameter_jacobian: generate native parameter derivatives for this task.
         engine: the engine core on its model backend, the native C model of
             the task by default, the JIT (`Engine.CORE_JIT`) for its row.
@@ -492,12 +467,15 @@ def simulate(
             `Simulator.simulate` bit for bit.
         UnsupportedModelError: for a model the engine refuses.
     """
-    from sbmlsim.simulator import executor_core
-    from sbmlsim.simulator.plans import simulation_plan
+    from sbmlsim_compare.model.model_core import CoreSBMLModel
+    from sbmlsim_compare.simulator import executor_core
+    from sbmlsim_compare.simulator.plans import simulation_plan
 
     loaded = benchmark.load_model(
         Path(model.source), engine, parameter_jacobian=parameter_jacobian
     )
+    if not isinstance(loaded, CoreSBMLModel):
+        raise TypeError(f"The model '{model.id}' is no model of the engine core.")
     backends.native_build(loaded.planning_model(), benchmark.backend_of(engine))
     if model.selections is not None:
         loaded.set_selections(list(model.selections))
@@ -595,7 +573,11 @@ def _roadrunner(model: NativeModel, selections: Sequence[str]) -> Roadrunner:
         "simulations": {},
     }
     try:
+        from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+
         loaded = benchmark.load_model(Path(model.source), benchmark.Engine.ROADRUNNER)
+        if not isinstance(loaded, RoadrunnerSBMLModel):
+            raise TypeError(f"The model '{model.id}' is no model of roadrunner.")
         loaded.set_selections(list(selections))
     except Exception as err:  # the refusal of roadrunner is the measurement
         message = f"{type(err).__name__}: {err}"
@@ -680,7 +662,7 @@ def build_task(
             path, see `simulate`.
         UnsupportedModelError: for a model the engine refuses.
     """
-    from sbmlsim.model.model_core import JACOBIAN, OPTIMIZE
+    from sbmlsim_compare.model.model_core import JACOBIAN, OPTIMIZE
 
     simulated: dict[str, Simulated] = {}
     records: dict[str, dict[str, Any]] = {}

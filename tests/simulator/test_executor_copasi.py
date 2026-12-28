@@ -23,17 +23,24 @@ with contextlib.suppress(ImportError):
     import_copasi()
 COPASI = pytest.importorskip("COPASI")
 
-from sbmlsim.model import AbstractModel  # noqa: E402
-from sbmlsim.resources import DEMO_SBML, HCTZ_SBML, MIDAZOLAM_SBML, REPRESSILATOR_SBML  # noqa: E402
-from sbmlsim.result import TimecourseResult  # noqa: E402
-from sbmlsim.simulation import Change, Simulation, SteadyState  # noqa: E402
-from sbmlsim.simulator.plan import time_tolerance  # noqa: E402
-from sbmlsim.simulator.plans import simulation_plan  # noqa: E402
-
-from sbmlsim_compare.model import RoadrunnerSBMLModel, model_copasi  # noqa: E402
+from sbmlsim_compare.model import (  # noqa: E402
+    AbstractModel,
+    model_copasi,
+)
 from sbmlsim_compare.model.model_copasi import COPASI_ATOL_FACTOR, CopasiSBMLModel  # noqa: E402
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel  # noqa: E402
+from sbmlsim_compare.resources import (  # noqa: E402
+    DEMO_SBML,
+    HCTZ_SBML,
+    MIDAZOLAM_SBML,
+    REPRESSILATOR_SBML,
+)
+from sbmlsim_compare.result import TimecourseResult  # noqa: E402
+from sbmlsim_compare.simulation import Change, Simulation, SteadyState  # noqa: E402
 from sbmlsim_compare.simulator import Simulator, executor_copasi  # noqa: E402
 from sbmlsim_compare.simulator.executor import SteadyStateError, execute, segment_stop  # noqa: E402
+from sbmlsim_compare.simulator.plan import time_tolerance  # noqa: E402
+from sbmlsim_compare.simulator.plans import simulation_plan  # noqa: E402
 from tests.simulator import engine_comparison  # noqa: E402
 from tests.simulator.engine_comparison import (  # noqa: E402
     AT_SIX,
@@ -135,7 +142,7 @@ def test_a_model_loaded_after_a_release_agrees_with_roadrunner() -> None:
     tolerance of the settings, which is about 1000 times.
     """
     roadrunner_model = RoadrunnerSBMLModel(source=HCTZ_SBML, settings=SETTINGS)
-    plan = simulation_plan(roadrunner_model, HCTZ_DOSE, model_changes=False)
+    plan = simulation_plan(roadrunner_model, HCTZ_DOSE)
     released = CopasiSBMLModel(source=HCTZ_SBML, settings=SETTINGS)
     selections = released.selections
     assert selections is not None
@@ -179,12 +186,11 @@ def test_a_compartment_change_keeps_concentrations() -> None:
 @pytest.mark.parametrize("times", [[0, 1, 2], None])
 def test_a_change_at_an_output_time_has_two_rows(times: list[float] | None) -> None:
     """The output at a change after the start has the states before and after it."""
-    simulation = Simulation(
-        end=2, changes=[Change(1, {"[A]": "[A] + 10"})], times=times
-    )
+    simulation = Simulation(end=2, changes=[Change(1, {"[A]": 15.0})], times=times)
     copasi, roadrunner = both(sbml(), simulation, SEL)
     before, after = rows_at(copasi, 1.0)
-    assert after[1] == pytest.approx(before[1] + 10.0, rel=1e-12)
+    assert after[1] == 15.0
+    assert before[1] < 10.0
     if times is None:
         assert_equal_rows(copasi, roadrunner, changes=[1.0])
     else:
@@ -215,7 +221,7 @@ def test_an_event_at_the_time_of_a_change_fires_after_it(
     simulation = Simulation(
         end=15,
         preinit_changes={"[S]": 2.0},
-        changes=[Change(10, {"[S]": "C + [S]", "C": 8.0})],
+        changes=[Change(10, {"[S]": 6.0, "C": 8.0})],
         times=times,
     )
     copasi, roadrunner = both(sbml(TIME_EVENT), simulation, ["time", "C", "[S]", "S"])
@@ -288,12 +294,12 @@ def test_an_event_of_a_change_at_the_start_after_a_presimulation() -> None:
 
 @pytest.mark.parametrize("times", [[0, 6, 12, 18, 24, 36], None])
 def test_multiple_dosing(times: list[float] | None) -> None:
-    """A dose at a vector of times is applied at each of them."""
+    """A dose which grows at each of its times is applied at each of them."""
     simulation = Simulation(
         end=36,
         changes=[
             Change(0, {"PODOSE": 100.0}),
-            Change([6, 12, 18, 24], {"PODOSE": "PODOSE + 100"}),
+            *(Change(6.0 * k, {"PODOSE": 100.0 * (k + 1)}) for k in range(1, 5)),
         ],
         times=times,
     )
@@ -467,7 +473,7 @@ def test_an_event_whose_trigger_is_true_between_output_times() -> None:
         "  E: at (X > 0.5 && X < 0.8), t0=true: Y = Y + 1\nend"
     )
     model = CopasiSBMLModel(source=source, settings=SETTINGS)
-    plan = simulation_plan(model, Simulation(end=3, times=[0, 3]), model_changes=False)
+    plan = simulation_plan(model, Simulation(end=3, times=[0, 3]))
     result = executor_copasi.execute(plan, model, ["time", "Y"])
     assert result["Y"].tolist() == [0.0, 1.0]
 
@@ -505,25 +511,13 @@ def test_a_pending_event_is_not_carried_into_the_next_simulation() -> None:
     ]
 
 
-def test_formula_values_of_a_change_are_evaluated_simultaneously() -> None:
-    """All values of a change are evaluated before any of them is assigned."""
-    simulation = Simulation(
-        end=1, changes=[Change(0.5, {"[A]": "[B]", "[B]": "[A]"})], times=[0.5, 1]
-    )
-    copasi, roadrunner = both(sbml(), simulation, SEL)
-    before, after = rows_at(copasi, 0.5)
-    assert after[1] == before[2]
-    assert after[2] == before[1]
-    assert_equal_results(copasi, roadrunner)
-
-
 @pytest.mark.parametrize("times", [[-1, 0, 1], None])
 def test_negative_start_and_time_shift(times: list[float] | None) -> None:
     """A simulation from a negative time, its output shifted."""
     simulation = Simulation(
         start=-1,
         end=1,
-        changes=[Change(0, {"[A]": "[A] + 10"})],
+        changes=[Change(0, {"[A]": 15.0})],
         times=times,
         time_shift=1,
     )
@@ -714,7 +708,8 @@ def test_the_event_of_the_targets_does_not_change_the_steps() -> None:
                 )
             )
         dm.addInterface(handler)
-        task.initializeRawWithOutputHandler(COPASI.CCopasiTask.OUTPUT_DURING, handler)
+        output = COPASI.CCopasiTask.OUTPUT_DURING  # ty: ignore[missing-attribute]
+        task.initializeRawWithOutputHandler(output, handler)
         assert task.processRaw(True)
         task.restore(True)
         dm.removeInterface(handler)
@@ -1267,7 +1262,7 @@ def test_a_slow_comparison_at_its_threshold_fires_in_time(
     )
     copasi_model = CopasiSBMLModel(source=source)
     roadrunner_model = RoadrunnerSBMLModel(source=source)
-    plan = simulation_plan(roadrunner_model, simulation, model_changes=False)
+    plan = simulation_plan(roadrunner_model, simulation)
     selections = ["time", "X", "n", "T1"]
     copasi = executor_copasi.execute(plan, copasi_model, selections)
     roadrunner = execute(plan, roadrunner_model, selections)
@@ -1294,7 +1289,7 @@ def test_values_are_set_with_the_api_of_copasi(
     simulation = Simulation(end=5, changes=[Change(1, {"X": 2.0})], times=times)
     copasi_model = CopasiSBMLModel(source=source)
     roadrunner_model = RoadrunnerSBMLModel(source=source)
-    plan = simulation_plan(roadrunner_model, simulation, model_changes=False)
+    plan = simulation_plan(roadrunner_model, simulation)
     selections = ["time", "X", "n", "T1"]
     copasi = executor_copasi.execute(plan, copasi_model, selections)
     roadrunner = execute(plan, roadrunner_model, selections)

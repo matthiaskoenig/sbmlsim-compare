@@ -30,7 +30,7 @@ change can set apart:
 - the species are states of AMICI anyway.
 
 The initial value of every such state is an initial assignment of two free
-parameters which sbmlsim adds per entity, its value and its kind
+parameters which the package adds per entity, its value and its kind
 (`VALUE_PREFIX`, `KIND_PREFIX`): `piecewise(value as amount, kind == 1, value
 as concentration, kind == 2, initial value of the SBML)`, the initial value of
 the SBML being its initial assignment or its number, an amount of a species
@@ -119,11 +119,6 @@ from typing import TYPE_CHECKING, Any, Final, override
 
 import libsbml
 import numpy as np
-from sbmlsim.model import AbstractModel
-from sbmlsim.model.model_resources import Source
-from sbmlsim.model.symbols import EVENT_PREFIX, ModelSymbols, TargetKind, selection_math
-from sbmlsim.model.tolerances import AbsoluteTolerance
-from sbmlsim.units import UnitRegistry
 
 from sbmlsim_compare.engine import Engine, UnsupportedModelError, import_amici
 from sbmlsim_compare.model.comparisons import (
@@ -132,6 +127,7 @@ from sbmlsim_compare.model.comparisons import (
     shift_comparison,
     trigger_comparisons,
 )
+from sbmlsim_compare.model.model import AbstractModel, Source
 from sbmlsim_compare.model.model_engine import (
     EngineModel,
     EngineSettings,
@@ -143,9 +139,16 @@ from sbmlsim_compare.model.model_engine import (
     reads_rate_of,
     variable_features,
 )
+from sbmlsim_compare.model.symbols import (
+    EVENT_PREFIX,
+    ModelSymbols,
+    TargetKind,
+    selection_math,
+)
+from sbmlsim_compare.model.tolerances import AbsoluteTolerance
 
 if TYPE_CHECKING:
-    from sbmlsim.simulator.plan import Assignment
+    from sbmlsim_compare.simulator.plan import Assignment
 
 logger = logging.getLogger(__name__)
 
@@ -153,11 +156,10 @@ logger = logging.getLogger(__name__)
 #: `cache_root`
 CACHE_ENV = "SBMLSIM_AMICI_CACHE"
 
-#: the directory of the compiled models a worker loads the models of its
-#: parent from, see `using_cache`
+#: the directory of the compiled models while `using_cache` sets one
 _CACHE: ContextVar[Path | None] = ContextVar("sbmlsim_amici_cache", default=None)
 
-#: the version of the way sbmlsim compiles a model with AMICI, part of the key
+#: the version of the way the package compiles a model with AMICI, part of the key
 #: of the cache: a change of the options or of the files of a compiled model
 #: raises it (4: the models are compiled with `COMPILE_FLAGS`)
 CACHE_FORMAT = 4
@@ -237,7 +239,7 @@ INTEGRATOR = "cvodes"
 #: in AMICI, so AMICI integrates at least as accurately as roadrunner at equal
 #: settings. roadrunner gives every state the absolute tolerance of its kind,
 #: a concentration species its tolerance times the volume of its compartment,
-#: see `sbmlsim.model.tolerances`; AMICI has one tolerance, of the
+#: see `sbmlsim_compare.model.tolerances`; AMICI has one tolerance, of the
 #: concentration of a species whose state is a concentration and of the amount
 #: of the other species. Measured on the HCTZ model, doses of 10, 25 and 50 mg
 #: over 24 hr (240 output times), against roadrunner at an absolute tolerance
@@ -301,7 +303,7 @@ class StrictComparison:
 
     AMICI compiles it shifted, `a > b + shift` or `a + shift < b`, see the
     module; the operands are MathML of selections, which
-    `sbmlsim.sbml_math.compile_math` compiles, so the executor tells where
+    `sbmlsim_compare.simulator.formula.compile_math` compiles, so the executor tells where
     the comparison is exactly at its threshold, `a == b`.
 
     Attributes:
@@ -321,7 +323,7 @@ class Switch:
 
     AMICI compiles it shifted by a free parameter so that it keeps its value
     at its threshold until the operands move, see the module; the operands
-    are MathML of selections, which `sbmlsim.sbml_math.compile_math`
+    are MathML of selections, which `sbmlsim_compare.simulator.formula.compile_math`
     compiles, so the executor tells where the comparison is exactly at its
     threshold, `a == b`, and shifts it there.
 
@@ -365,7 +367,6 @@ class AmiciSBMLModel(EngineModel):
         sid: str | None = None,
         name: str | None = None,
         selections: list[str] | None = None,
-        ureg: UnitRegistry | None = None,
         settings: dict | None = None,
         parameters: dict[str, float] | None = None,
     ):
@@ -387,7 +388,6 @@ class AmiciSBMLModel(EngineModel):
             sid=sid,
             name=name,
             selections=selections,
-            ureg=ureg,
             parameters=parameters,
         )
         sbml = self._take_engine_sbml()
@@ -414,8 +414,7 @@ class AmiciSBMLModel(EngineModel):
         self._flagged: frozenset[str] = compiled.flagged
         self._not_a_number: frozenset[str] = compiled.not_a_number
         directory = compiled_dir(compiled.sbml, self.label)
-        #: the directory of the compiled models the model was loaded from,
-        #: which a worker loads it from as well, see `using_cache`
+        #: the directory of the compiled models the model was loaded from
         self.cache_root: Path = directory.parent
         #: the directory of the compiled model, whose static library the C++
         #: path of AMICI of the native benchmark links (`native/amici`)
@@ -490,7 +489,7 @@ class AmiciSBMLModel(EngineModel):
             if sid_.startswith(KIND_PREFIX)
         }
 
-        #: the free parameters as loaded, the parameters of sbmlsim 0
+        #: the free parameters as loaded, the parameters of the package 0
         self._loaded_parameters: np.ndarray = np.array(
             amodel.get_free_parameters(), dtype=float
         )
@@ -554,7 +553,6 @@ class AmiciSBMLModel(EngineModel):
     def from_abstract_model(
         abstract_model: AbstractModel,
         selections: list[str] | None = None,
-        ureg: UnitRegistry | None = None,
         settings: dict | None = None,
     ) -> AmiciSBMLModel:
         """Create from AbstractModel, see `AmiciSBMLModel`."""
@@ -566,7 +564,6 @@ class AmiciSBMLModel(EngineModel):
             name=abstract_model.name,
             base_path=abstract_model.base_path,
             selections=abstract_model.selections if selections is None else selections,
-            ureg=ureg,
             settings=settings,
         )
 
@@ -642,7 +639,7 @@ class AmiciSBMLModel(EngineModel):
         """Start the model at the time 0 from the initial state of AMICI of free parameters.
 
         Args:
-            parameters: the free parameters of AMICI, the ones of sbmlsim of a
+            parameters: the free parameters of AMICI, the ones of the package of a
                 pre-initialization included.
         """
         amodel = self.amici_model
@@ -1042,7 +1039,7 @@ class AmiciSBMLModel(EngineModel):
 
         The free parameters of AMICI are the ones as loaded with the values
         which are set, a parameter of AMICI directly and an entity whose
-        initial value is a state of AMICI through the parameters of sbmlsim
+        initial value is a state of AMICI through the parameters of the package
         of its value and its kind, from which AMICI evaluates the initial
         state, see the module; the initialization does not depend on the one
         before it. A target replaces its own initial assignment, every
@@ -1053,14 +1050,8 @@ class AmiciSBMLModel(EngineModel):
         (`RoadrunnerSBMLModel.initialize`); the variable of an assignment
         rule follows its rule, a value of it is not used.
 
-        A formula reads what it reads in roadrunner, the values as loaded
-        with the values which are set, before the initial assignments are
-        evaluated again, and an assignment rule on that state; the values of
-        all formulas are evaluated before any of them is set (PEtab v2).
-
         Args:
-            assignments: the pre-initialization assignments of a plan. A
-                formula reads parameters only, see `Plan.preinit`.
+            assignments: the pre-initialization assignments of a plan.
 
         Raises:
             NotImplementedError: for a compartment which is a number of
@@ -1076,26 +1067,12 @@ class AmiciSBMLModel(EngineModel):
                 f"model '{self.label}', its value in the SBML is not a number, "
                 f"which AMICI keeps out of its states."
             )
-        set_values: list[tuple[Assignment, float]] = [
-            (a, float(a.value)) for a in assignments if a.value is not None
-        ]
-        formulas = [a for a in assignments if a.formula is not None]
-        if formulas:
-            # the package of the simulator imports the models
-            from sbmlsim.simulator.formula import compile_formula
-
-            compiled = [(a, compile_formula(str(a.formula))) for a in formulas]
-            values = self._formula_values(
-                set_values, {s for _, f in compiled for s in f.symbols}
-            )
-            set_values += [
-                (a, f.evaluate([values[s] for s in f.symbols])) for a, f in compiled
-            ]
         parameters = self._loaded_parameters.copy()
-        for a, value in set_values:
+        for a in assignments:
             entity = symbols.entity(a.target)
             if entity in symbols.assignment_rules:
                 continue
+            value = a.value
             if entity in self._flagged:
                 parameters[self._value_index[entity]] = value
                 parameters[self._kind_index[entity]] = (
@@ -1112,62 +1089,6 @@ class AmiciSBMLModel(EngineModel):
                     )
                 parameters[index] = value
         self._start(parameters)
-
-    def _formula_values(
-        self, set_values: Sequence[tuple[Assignment, float]], read: set[str]
-    ) -> dict[str, float]:
-        """Get the values of the parameters the formulas of an initialization read.
-
-        A formula reads what it reads in roadrunner
-        (`RoadrunnerSBMLModel.initialize`): the values which are set and
-        otherwise the values as loaded, before the initial assignments are
-        evaluated again, and the variable of an assignment rule follows its
-        rule on that state. The state is the one as loaded with the values
-        set as roadrunner sets them: the compartments first, which keep the
-        concentration of their species whose initial value is a
-        concentration or which are set as a concentration and the amount of
-        every other species, then the other values.
-
-        Args:
-            set_values: the values which are set.
-            read: the parameters the formulas read.
-
-        Returns:
-            The value of every parameter which is read.
-        """
-        symbols = self.symbols
-        self._start(self._loaded_parameters.copy())
-        concentrations = {
-            symbols.entity(a.target)
-            for a, _ in set_values
-            if a.kind is TargetKind.SPECIES_CONCENTRATION
-        }
-        amounts = {
-            symbols.entity(a.target)
-            for a, _ in set_values
-            if a.kind is TargetKind.SPECIES_AMOUNT
-        }
-        for a, value in set_values:
-            if a.kind is not TargetKind.COMPARTMENT:
-                continue
-            kept = {
-                sid: self.value(f"[{sid}]")
-                for sid, cid in symbols.species_compartment.items()
-                if cid == a.target
-                and sid not in amounts
-                and sid not in symbols.assignment_rules
-                and (sid in symbols.initial_concentration or sid in concentrations)
-            }
-            self.set_value(a.target, value)
-            for sid, concentration in kept.items():
-                self.set_value(f"[{sid}]", concentration)
-        for a, value in set_values:
-            if (
-                a.kind is not TargetKind.COMPARTMENT
-                and symbols.entity(a.target) not in symbols.assignment_rules
-            ):
-                self.set_value(a.target, value)
-        return {s: self.value(s) for s in read}
 
     @override
     def reset(self) -> None:
@@ -1320,7 +1241,7 @@ class AmiciSBMLModel(EngineModel):
 
         The species which reactions or a rate rule change, in the order of
         the SBML, then the other targets of rate rules, in the order of the
-        SBML; the states sbmlsim adds to AMICI, whose rate is 0, are not
+        SBML; the states the package adds to AMICI, whose rate is 0, are not
         part of them.
         """
         return list(self._state_ids)
@@ -1435,11 +1356,11 @@ def amici_sbml(sbml: str, symbols: ModelSymbols, label: str) -> AmiciSBML:
         label: the name of the model in a message.
 
     Returns:
-        The SBML and what sbmlsim changed in it.
+        The SBML and what the package changed in it.
 
     Raises:
         ValueError: if the model has an entity of the id of a parameter of
-            sbmlsim.
+            the package.
     """
     doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(sbml)
     model: libsbml.Model = doc.getModel()
@@ -1484,7 +1405,7 @@ def amici_sbml(sbml: str, symbols: ModelSymbols, label: str) -> AmiciSBML:
             if model.getElementBySId(pid) is not None:
                 raise ValueError(
                     f"The model '{label}' has the entity '{pid}', the id of a "
-                    f"parameter sbmlsim adds for AMICI."
+                    f"parameter the package adds for AMICI."
                 )
             parameter: libsbml.Parameter = model.createParameter()
             parameter.setId(pid)
@@ -1510,7 +1431,7 @@ def amici_sbml(sbml: str, symbols: ModelSymbols, label: str) -> AmiciSBML:
         if model.getElementBySId(sid) is not None:
             raise ValueError(
                 f"The model '{label}' has the entity '{sid}', the id of an "
-                f"element sbmlsim adds for AMICI."
+                f"element the package adds for AMICI."
             )
 
     def parameter(sid: str, constant: bool) -> None:
@@ -1750,7 +1671,7 @@ def _apply(kind: int, *children: libsbml.ASTNode) -> libsbml.ASTNode:
 
 
 def _initial_math(entity: Any, initial: libsbml.ASTNode | None) -> libsbml.ASTNode:
-    """Get the initial value of an entity of the parameters of sbmlsim, see the module.
+    """Get the initial value of an entity of the parameters of the package, see the module.
 
     Args:
         entity: a parameter, a compartment or a species of the SBML.
@@ -1830,11 +1751,8 @@ def cache_root() -> Path:
 def using_cache(root: Path | str | None) -> Generator[None]:
     """Load and compile the models of AMICI in a directory of compiled models.
 
-    A worker of a pool loads a model from the directory its parent loaded it
-    from, whatever its own environment says: a kept pool, and the forkserver
-    its workers are started from, keep the environment of the time they
-    started, so a worker would otherwise compile the model again into
-    another directory after the parent changed `SBMLSIM_AMICI_CACHE`.
+    The directory replaces the one of the environment
+    (`SBMLSIM_AMICI_CACHE`) while the context is open.
 
     Args:
         root: the directory, `None` for the one of `cache_root`.
@@ -1993,7 +1911,7 @@ def _compile(sbml: str, key: str, target: Path, label: str) -> None:
                 raise RuntimeError(
                     f"AMICI builds a model with '{BUILD_TOOL}', which is not on the "
                     f"path; it is part of the extra amici, `pip install "
-                    f"sbmlsim[amici]`."
+                    f"sbmlsim-compare[amici]`."
                 )
             try:
                 importer = importlib.import_module("amici.importers.sbml").SbmlImporter(
@@ -2141,7 +2059,7 @@ def _locked(path: Path) -> Generator[None]:
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-#: whether the current thread integrates a model of sbmlsim with AMICI, see
+#: whether the current thread integrates a model of the package with AMICI, see
 #: `_DebugMessages`
 _INTEGRATING: ContextVar[bool] = ContextVar("sbmlsim_amici_integrating", default=False)
 
@@ -2154,7 +2072,7 @@ _CVODES_MESSAGE = re.compile(r"\[cvodes:", re.IGNORECASE)
 
 
 class _DebugMessages(logging.Filter):
-    """Log the debug messages of CVODES of an integration of sbmlsim with the logger of sbmlsim.
+    """Log the debug messages of CVODES of an integration of the package with the logger of this module.
 
     AMICI logs the messages of CVODES of an integration at the level `DEBUG`
     into a handler of its own on the standard error, which prints them
@@ -2162,15 +2080,15 @@ class _DebugMessages(logging.Filter):
     the start of an integration, which the executor sets up on purpose, see
     `sbmlsim_compare.simulator.executor_amici`. The filter logs such a message with
     the logger of this module at `DEBUG` instead, while the current thread
-    integrates a model of sbmlsim (`_INTEGRATING`, a context variable, so
-    another thread and an integration of AMICI outside sbmlsim are not
+    integrates a model of the package (`_INTEGRATING`, a context variable, so
+    another thread and an integration of AMICI outside the package are not
     affected); every other record of AMICI, its information, warnings and
     errors, passes as it is.
     """
 
     @override
     def filter(self, record: logging.LogRecord) -> bool:
-        """Keep a record, but a debug message of CVODES of an integration of sbmlsim."""
+        """Keep a record, but a debug message of CVODES of an integration of the package."""
         if not _INTEGRATING.get() or record.levelno != logging.DEBUG:
             return True
         message = record.getMessage()
@@ -2208,7 +2126,7 @@ def result_field(rdata: Any, field: str, shape: tuple[int, ...]) -> np.ndarray:
 def run_simulation() -> Callable[[Any, Any], Any]:
     """Get `run_simulation` of AMICI, which integrates a model with a solver.
 
-    The debug messages of CVODES of the integration are logged with sbmlsim,
+    The debug messages of CVODES of the integration are logged with the package,
     see `_DebugMessages`, which is installed once on the logger of AMICI.
     """
     import_amici()

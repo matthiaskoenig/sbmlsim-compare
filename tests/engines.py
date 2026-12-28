@@ -1,4 +1,8 @@
-"""The engines besides roadrunner, which the tests of the engines compare with it.
+"""The engines besides roadrunner which keep the state of a simulation in their model.
+
+The tests of the engines compare COPASI, AMICI and OpenCOR with roadrunner.
+The engine core keeps no state in its model, a request carries its whole
+simulation, and has its own tests in `tests/simulator/test_simulator_core.py`.
 
 A module `test_*_engines.py` runs its tests with every engine of
 `OTHER_ENGINES` through the fixture `other_engine` of `tests.conftest`; a
@@ -7,15 +11,13 @@ engine only are in the modules of its name, e.g. `test_simulator_amici.py`.
 """
 
 import contextlib
-from pathlib import Path
-from typing import Any
 
 import pytest
 
 from sbmlsim_compare.engine import Engine, import_copasi
 from sbmlsim_compare.model.model_engine import EngineModel
 
-#: the engines besides roadrunner, by their names
+#: the engines besides roadrunner and the engine core
 OTHER_ENGINES: list[Engine] = [Engine.COPASI, Engine.AMICI, Engine.OPENCOR]
 
 #: the module of the extra of an engine
@@ -67,24 +69,3 @@ def relative_tolerance(model: EngineModel) -> float:
     """Get the relative tolerance a model of an engine integrates with."""
     _, settings = model.integrator_state()
     return float(dict(settings)["relative_tolerance"])
-
-
-def another_cache(monkeypatch: pytest.MonkeyPatch, path: Path) -> Path:
-    """Point `SBMLSIM_AMICI_CACHE` to an empty directory and fail a compilation of AMICI.
-
-    What a worker sees whose environment differs from the one its parent
-    loaded the models with: a model loaded from the directory of the parent,
-    see `sbmlsim_compare.model.model_amici.using_cache`, compiles nothing.
-
-    Returns:
-        The empty directory, which must stay empty.
-    """
-    from sbmlsim_compare.model import model_amici
-
-    def refuse(*args: Any, **kwargs: Any) -> None:
-        raise AssertionError("AMICI compiled a model")
-
-    path.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv(model_amici.CACHE_ENV, str(path))
-    monkeypatch.setattr(model_amici, "_compile", refuse)
-    return path

@@ -63,11 +63,6 @@ from typing import TYPE_CHECKING, Any, Final, override
 
 import libsbml
 import numpy as np
-from sbmlsim.model import AbstractModel
-from sbmlsim.model.model_resources import Source
-from sbmlsim.model.symbols import TargetKind
-from sbmlsim.model.tolerances import AbsoluteTolerance
-from sbmlsim.units import UnitRegistry
 
 from sbmlsim_compare.engine import (
     Engine,
@@ -82,6 +77,7 @@ from sbmlsim_compare.model.comparisons import (
     shift_comparison,
     trigger_comparisons,
 )
+from sbmlsim_compare.model.model import AbstractModel, Source
 from sbmlsim_compare.model.model_engine import (
     EngineModel,
     EngineSettings,
@@ -92,13 +88,15 @@ from sbmlsim_compare.model.model_engine import (
     rate_rule_entities,
     variable_features,
 )
+from sbmlsim_compare.model.symbols import TargetKind
+from sbmlsim_compare.model.tolerances import AbsoluteTolerance
 
 # the optional extra, its error names the extra
 import_copasi()
 import COPASI  # noqa: E402
 
 if TYPE_CHECKING:
-    from sbmlsim.simulator.plan import Assignment
+    from sbmlsim_compare.simulator.plan import Assignment
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +142,7 @@ LSODA_PARAMETERS: dict[str, str] = {
 #: in COPASI, so COPASI integrates at least as accurately as roadrunner at
 #: equal settings. roadrunner gives every state the absolute tolerance of its
 #: kind, a concentration species its tolerance times the volume of its
-#: compartment, see `sbmlsim.model.tolerances`. COPASI has one tolerance,
+#: compartment, see `sbmlsim_compare.model.tolerances`. COPASI has one tolerance,
 #: which `CLsodaMethod::initializeAtolVector` scales per state: a species by
 #: `min(V * Q2N, |N0|)` (V the volume of its compartment, Q2N the factor from
 #: amounts to particle numbers, N0 its initial particle number), so its
@@ -332,7 +330,6 @@ class CopasiSBMLModel(EngineModel):
         sid: str | None = None,
         name: str | None = None,
         selections: list[str] | None = None,
-        ureg: UnitRegistry | None = None,
         settings: dict | None = None,
         parameters: dict[str, float] | None = None,
     ):
@@ -355,7 +352,6 @@ class CopasiSBMLModel(EngineModel):
             sid=sid,
             name=name,
             selections=selections,
-            ureg=ureg,
             parameters=parameters,
         )
         sbml = self._take_engine_sbml()
@@ -529,7 +525,6 @@ class CopasiSBMLModel(EngineModel):
     def from_abstract_model(
         abstract_model: AbstractModel,
         selections: list[str] | None = None,
-        ureg: UnitRegistry | None = None,
         settings: dict | None = None,
     ) -> CopasiSBMLModel:
         """Create from AbstractModel, see `CopasiSBMLModel`."""
@@ -541,7 +536,6 @@ class CopasiSBMLModel(EngineModel):
             name=abstract_model.name,
             base_path=abstract_model.base_path,
             selections=abstract_model.selections if selections is None else selections,
-            ureg=ureg,
             settings=settings,
         )
 
@@ -599,13 +593,7 @@ class CopasiSBMLModel(EngineModel):
         are then set as the initial values of their targets and COPASI
         evaluates the initial assignments and the assignment rules which read
         them again; a target replaces its own initial assignment, whose
-        initial expression is removed in COPASI while a target sets it. A
-        formula reads the parameters as in roadrunner, the values which are
-        set and otherwise the values as loaded, before the initial
-        assignments are evaluated again (a parameter of an initial assignment
-        has its value as loaded, also when an entity it depends on is set) and
-        an assignment rule on that state, see `_formula_values`; the values
-        of all formulas are evaluated before any of them is set (PEtab v2).
+        initial expression is removed in COPASI while a target sets it.
 
         A compartment whose size changes keeps the concentration of the
         species whose initial value is a concentration and of a species which
@@ -614,129 +602,14 @@ class CopasiSBMLModel(EngineModel):
         assignment rule or of an initial assignment follows its math.
 
         Args:
-            assignments: the pre-initialization assignments of a plan. A
-                formula reads parameters only, see `Plan.preinit`.
+            assignments: the pre-initialization assignments of a plan.
         """
         symbols = self.symbols
         targets = {symbols.entity(a.target): a.kind for a in assignments}
         self._restore(frozenset(t for t in targets if t in self._expressions))
-        references: list[Any] = []
-        for a in assignments:
-            if a.value is not None:
-                references.append(self._set_initial(a.target, a.kind, float(a.value)))
-        formulas = [a for a in assignments if a.formula is not None]
-        if formulas:
-            # the package of the simulator imports the models
-            from sbmlsim.simulator.formula import compile_formula
-
-            compiled = [(a, compile_formula(str(a.formula))) for a in formulas]
-            values = self._formula_values(
-                assignments, {s for _, f in compiled for s in f.symbols}
-            )
-            evaluated = [
-                (a, f.evaluate([values[s] for s in f.symbols])) for a, f in compiled
-            ]
-            for a, value in evaluated:
-                references.append(self._set_initial(a.target, a.kind, value))
+        references = [self._set_initial(a.target, a.kind, a.value) for a in assignments]
         self._update_initial_values(references, targets)
         self._apply_initial_values()
-
-    def _formula_values(
-        self, assignments: Sequence[Assignment], symbols: set[str]
-    ) -> dict[str, float]:
-        """Get the values of the parameters the formulas of an initialization read.
-
-        A formula reads what it reads in roadrunner
-        (`RoadrunnerSBMLModel.initialize`): the values which are set and
-        otherwise the values as loaded, before the initial assignments are
-        evaluated again and before the value of any formula is set, so a
-        parameter of an initial assignment has its value as loaded, also when
-        an entity it depends on is set. The variable of an assignment rule
-        follows its rule on that state, which COPASI evaluates on the current
-        state of the model (`_values_set`).
-
-        Args:
-            assignments: the pre-initialization assignments.
-            symbols: the parameters the formulas read.
-
-        Returns:
-            The value of every symbol.
-        """
-        values = {
-            self.symbols.entity(a.target): float(a.value)
-            for a in assignments
-            if a.value is not None
-        }
-        read = {s: values.get(s, self._loaded[s]) for s in symbols}
-        rules = sorted(s for s in symbols if s in self.symbols.assignment_rules)
-        if rules:
-            self._values_set(assignments, rules)
-            read |= {s: self.value(s) for s in rules}
-        return read
-
-    def _values_set(self, assignments: Sequence[Assignment], rules: list[str]) -> None:
-        """Set the values of an initialization as the current values of COPASI.
-
-        The current state is the one as loaded with the values set as
-        roadrunner sets them (`RoadrunnerSBMLModel.initialize`): the
-        compartments first, which keep the concentration of their species
-        whose initial value is a concentration or which are set as a
-        concentration and the amount of every other species, then the other
-        values; the assignment rules are evaluated on it. The initial state
-        is not changed, the initialization applies it after.
-
-        Args:
-            assignments: the pre-initialization assignments.
-            rules: the variables of assignment rules a formula reads.
-
-        Raises:
-            NotImplementedError: if an entity which is set is not part of the
-                state of COPASI, its value in the SBML is not a number.
-        """
-        symbols = self.symbols
-        values = [a for a in assignments if a.value is not None]
-        outside = sorted(
-            symbols.entity(a.target)
-            for a in values
-            if symbols.entity(a.target) in self._not_a_number
-        )
-        if outside:
-            raise NotImplementedError(
-                f"COPASI cannot evaluate a formula before the initialization "
-                f"which reads the assignment rules {rules} while {outside} is "
-                f"set, whose value in the SBML is not a number, which COPASI "
-                f"keeps out of its state."
-            )
-        mc = self.mc
-        mc.applyInitialValues()
-        _update_current_values(mc)
-        amounts = {
-            symbols.entity(a.target)
-            for a in assignments
-            if a.kind is TargetKind.SPECIES_AMOUNT
-        }
-        concentrations = {
-            symbols.entity(a.target)
-            for a in assignments
-            if a.kind is TargetKind.SPECIES_CONCENTRATION
-        }
-        for a in values:
-            if a.kind is not TargetKind.COMPARTMENT:
-                continue
-            kept = {
-                sid: self.value(f"[{sid}]")
-                for sid, cid in symbols.species_compartment.items()
-                if cid == a.target
-                and sid not in amounts
-                and sid not in symbols.assignment_rules
-                and (sid in symbols.initial_concentration or sid in concentrations)
-            }
-            self.set_value(a.target, float(a.value))  # ty: ignore[invalid-argument-type]
-            for sid, concentration in kept.items():
-                self.set_value(f"[{sid}]", concentration)
-        for a in values:
-            if a.kind is not TargetKind.COMPARTMENT:
-                self.set_value(a.target, float(a.value))  # ty: ignore[invalid-argument-type]
 
     def _set_initial(self, target: str, kind: TargetKind, value: float) -> Any:
         """Set the initial value of a target, see `initialize`.
@@ -1100,7 +973,7 @@ class CopasiSBMLModel(EngineModel):
 
         Args:
             resolution: the resolution of the time of the simulation, see
-                `sbmlsim.simulator.plan.time_tolerance`.
+                `sbmlsim_compare.simulator.plan.time_tolerance`.
             written: whether every comparison of a trigger at its threshold
                 has its value as written, after an event of the model which
                 COPASI fired, whose processing of the states of the roots at
@@ -1824,7 +1697,7 @@ def _with_shifted_comparisons(
         if sbml_model.getElementBySId(pid) is not None:
             raise ValueError(
                 f"The model '{model.label}' has the entity '{pid}', the id of a "
-                f"parameter sbmlsim adds for COPASI."
+                f"parameter the package adds for COPASI."
             )
         parameter: libsbml.Parameter = sbml_model.createParameter()
         parameter.setId(pid)

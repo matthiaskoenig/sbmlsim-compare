@@ -24,8 +24,9 @@
 # built again. Needs git, curl, unzip, cmake and a C++17 compiler.
 set -euo pipefail
 
-#: the commit of the release 2.12.0 of libroadrunner (its tag v2.12.0)
-ROADRUNNER_COMMIT=daa01183b2ec9a5c51219ad9ecfd89fa63122d6b
+#: the commit of the build 2.13.0.dev800 of the branch `develop` of libroadrunner, the build of
+#: the lock (the release `v2.13.0.dev800` of matthiaskoenig/roadrunner-wheels)
+ROADRUNNER_COMMIT=77f43098b568fe9bc00b1813479e090672dc1cee
 REPOSITORY=https://github.com/sys-bio/roadrunner
 #: the flags of every C and C++ compilation of libroadrunner and of the harness: no fused
 #: multiply-add contracted from a multiplication and an addition, and on x86-64 the baseline of

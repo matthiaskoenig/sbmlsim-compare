@@ -23,10 +23,10 @@ def _run_root(root: Path, channels: tuple[str, ...], failing: str = "") -> Path:
         runner.write_text(
             "#!/bin/bash\n"
             'printf \'{"channel": "%s", "cpus": "%s", "cache": "%s", '
-            '"workers": "%s", "max_load": "%s", "cwd": "%s", "out": "%s", '
+            '"max_load": "%s", "cwd": "%s", "out": "%s", '
             '"start": %s}\\n\' '
             '"$BENCHMARK_ENGINES" "$BENCHMARK_CPUS" "$BENCHMARK_CACHE" '
-            '"$BENCHMARK_WORKERS" "$BENCHMARK_MAX_LOAD" "$PWD" "$1" '
+            '"$BENCHMARK_MAX_LOAD" "$PWD" "$1" '
             '"$(date +%s.%N)" > "$RECORD/$BENCHMARK_ENGINES.json"\n'
             "sleep 1\n"
             'python3 -c "import json,sys,time;'
@@ -106,14 +106,13 @@ def test_the_cpu_sets_of_the_channels_are_disjoint(tmp_path: Path) -> None:
     assert not set(sets[0]) & set(sets[1])
 
 
-def test_every_channel_measures_with_the_workers_of_its_slot(tmp_path: Path) -> None:
+def test_every_channel_measures_with_the_load_limit_of_the_node(tmp_path: Path) -> None:
     root = _run_root(tmp_path, ("release", "develop"))
     done = _job(root)
     assert done.returncode == 0, done.stdout + done.stderr
     runs = _records(root)
     assert len(runs) == 2
     for one in runs:
-        assert one["workers"] == "8"
         assert one["max_load"] == "48"
 
 

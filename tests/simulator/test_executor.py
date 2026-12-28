@@ -4,14 +4,11 @@ import warnings
 
 import numpy as np
 import pytest
-from sbmlsim.result import TimecourseResult
-from sbmlsim.simulation import Change, Simulation, SteadyState
-from sbmlsim.simulator.plan import time_tolerance
-from sbmlsim.simulator.plans import simulation_plan
 
-from sbmlsim_compare.model import RoadrunnerSBMLModel
 from sbmlsim_compare.model.event_rows import EVENT_TRIGGER_PREFIX
-from sbmlsim_compare.model.model_roadrunner import executable_model
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel, executable_model
+from sbmlsim_compare.result import TimecourseResult
+from sbmlsim_compare.simulation import Change, Simulation, SteadyState
 from sbmlsim_compare.simulator import Simulator
 from sbmlsim_compare.simulator.executor import (
     SteadyStateError,
@@ -20,6 +17,8 @@ from sbmlsim_compare.simulator.executor import (
     execute,
     steady_state,
 )
+from sbmlsim_compare.simulator.plan import time_tolerance
+from sbmlsim_compare.simulator.plans import simulation_plan
 from tests.simulator.models import SPECIES_KINDS, sbml, sbml_pk
 
 SEL = ["time", "[A]", "[B]", "X", "C", "k1"]
@@ -31,7 +30,7 @@ A_STEADY = 0.6 / 1.4
 def run(sim: Simulation, model: RoadrunnerSBMLModel | None = None) -> TimecourseResult:
     """Run a simulation of the probe model."""
     model = model or RoadrunnerSBMLModel(source=sbml())
-    plan = simulation_plan(model, sim, model_changes=False)
+    plan = simulation_plan(model, sim)
     return execute(plan, model, SEL)
 
 
@@ -74,7 +73,7 @@ def test_change_at_start_and_output_at_the_time_of_a_change() -> None:
     res = run(
         Simulation(
             end=2,
-            changes=[Change(0, {"[A]": 5.0}), Change(1, {"[A]": "[A] + 10"})],
+            changes=[Change(0, {"[A]": 5.0}), Change(1, {"[A]": 15.0})],
             times=[0, 1, 2],
         )
     )
@@ -82,25 +81,8 @@ def test_change_at_start_and_output_at_the_time_of_a_change() -> None:
     assert res["[A]"][0] == pytest.approx(5.0)
     before = run(Simulation(end=1, changes=[Change(0, {"[A]": 5.0})], times=[0, 1]))
     assert res["[A]"][1] == pytest.approx(before["[A]"][1])
-    assert res["[A]"][2] == pytest.approx(before["[A]"][1] + 10.0)
-
-
-def test_simultaneous_formulas_use_the_old_values() -> None:
-    """All values of a change are evaluated before any of them is assigned."""
-    res = run(
-        Simulation(
-            end=1, changes=[Change(0.5, {"[A]": "[B]", "[B]": "[A]"})], times=[0.5]
-        )
-    )
-    ref = run(Simulation(end=0.5, times=[0.5]))
-    assert res["[A]"][-1] == pytest.approx(ref["[B]"][0])
-    assert res["[B]"][-1] == pytest.approx(ref["[A]"][0])
-
-
-def test_formula_reads_the_time() -> None:
-    """`time` in a formula is the time of the change."""
-    res = run(Simulation(end=2, changes=[Change(1.5, {"k1": "time * 2"})], times=[2]))
-    assert res["k1"][0] == pytest.approx(3.0)
+    assert res["[A]"][1] != pytest.approx(15.0)
+    assert res["[A]"][2] == pytest.approx(15.0)
 
 
 def test_compartment_change_keeps_concentrations_and_amounts() -> None:
@@ -124,7 +106,6 @@ def test_compartment_change_with_a_species_of_an_assignment_rule() -> None:
     plan = simulation_plan(
         model,
         Simulation(end=2, changes=[Change(1, {"V": 30.0})], times=[1]),
-        model_changes=False,
     )
     res = execute(plan, model, selections)
     assert res.time.tolist() == [1.0, 1.0]
@@ -173,12 +154,13 @@ def test_multiple_dosing() -> None:
     res = run(
         Simulation(
             end=3,
-            changes=[Change([0, 1, 2], {"X": "X + 1"})],
+            changes=[Change([0, 1, 2], {"[A]": 5.0})],
             times=[0, 1, 2, 3],
         )
     )
     assert res.time.tolist() == [0.0, 1.0, 1.0, 2.0, 2.0, 3.0]
-    np.testing.assert_allclose(res["X"], [13.0, 13.0, 14.0, 14.0, 15.0, 15.0])
+    np.testing.assert_allclose(res["[A]"][[0, 2, 4]], 5.0)
+    assert np.all(res["[A]"][[1, 3, 5]] < 4.9)
 
 
 def test_change_at_the_end() -> None:
@@ -260,7 +242,6 @@ def test_steady_state_of_a_model_with_a_rate_rule_of_a_stoichiometry() -> None:
     plan = simulation_plan(
         model,
         Simulation(end=1, presimulation=SteadyState(), times=[0]),
-        model_changes=False,
     )
     res = execute(plan, model, ["time", "A", "B"])
     assert res["A"][0] == pytest.approx(0.0, abs=1e-6)
@@ -286,7 +267,6 @@ def test_steady_state_not_reached_raises() -> None:
     plan = simulation_plan(
         model,
         Simulation(end=1, presimulation=SteadyState(max_time=100)),
-        model_changes=False,
     )
     with pytest.raises(SteadyStateError, match="100"):
         execute(plan, model, ["time", "x"])
@@ -304,7 +284,7 @@ def test_parameter_with_initial_assignment_preinit() -> None:
 def test_selections_without_time_get_it() -> None:
     """The result always has the time as its first column."""
     model = RoadrunnerSBMLModel(source=sbml())
-    plan = simulation_plan(model, Simulation(end=1, times=[0, 1]), model_changes=False)
+    plan = simulation_plan(model, Simulation(end=1, times=[0, 1]))
     res = execute(plan, model, ["[A]"])
     assert res.columns == ("time", "[A]")
 
@@ -409,34 +389,10 @@ def test_steady_state_error_names_the_model() -> None:
     plan = simulation_plan(
         model,
         Simulation(end=1, presimulation=SteadyState(max_time=10)),
-        model_changes=False,
     )
     with pytest.raises(SteadyStateError) as err:
         execute(plan, model, ["time", "x"])
     assert "'None'" not in str(err.value)
-
-
-def test_preinit_formula_of_parameters() -> None:
-    """A formula before the initialization reads the parameters as they are set."""
-    res = run(Simulation(end=1, preinit_changes={"[B]": "a0 + b0"}, times=[0]))
-    assert res["[B]"][0] == pytest.approx(2.0)
-    res = run(
-        Simulation(end=1, preinit_changes={"a0": 3.0, "[B]": "a0 + b0"}, times=[0])
-    )
-    assert res["[B]"][0] == pytest.approx(4.0)
-    # the initial assignment A = a0 follows the parameter
-    assert res["[A]"][0] == pytest.approx(3.0)
-
-
-def test_preinit_formula_reads_only_parameters() -> None:
-    """A formula before the initialization cannot read a species, which has no value yet."""
-    model = RoadrunnerSBMLModel(source=sbml())
-    with pytest.raises(ValueError, match=r"'\[A\]'.*parameter"):
-        simulation_plan(
-            model,
-            Simulation(end=1, preinit_changes={"[B]": "[A] + 1"}),
-            model_changes=False,
-        )
 
 
 def test_steady_state_output_at_infinity() -> None:
@@ -565,10 +521,9 @@ def test_a_change_triggers_an_event() -> None:
         Simulation(
             end=15,
             preinit_changes={"[S]": 2.0},
-            changes=[Change(10, {"[S]": "C + [S]", "C": 8.0})],
+            changes=[Change(10, {"[S]": 16.0, "C": 8.0})],
             times=[0, 5, 10, 15],
         ),
-        model_changes=False,
     )
     res = execute(plan, model, ["time", "C", "[S]", "S"])
     after = _after(res)
@@ -589,7 +544,6 @@ def test_an_event_fires_once_after_a_change() -> None:
     plan = simulation_plan(
         model,
         Simulation(end=10, changes=[Change(5, {"X": 2.0})], times=[0, 5, 10]),
-        model_changes=False,
     )
     res = execute(plan, model, ["time", "Y"])
     np.testing.assert_allclose(res["Y"], [0, 0, 1, 1])
@@ -614,10 +568,9 @@ def test_an_event_at_the_time_of_a_change_fires_after_it(
         Simulation(
             end=15,
             preinit_changes={"[S]": 2.0},
-            changes=[Change(10, {"[S]": "C + [S]", "C": 8.0})],
+            changes=[Change(10, {"[S]": 16.0, "C": 8.0})],
             times=times,
         ),
-        model_changes=False,
     )
     res = execute(plan, model, ["time", "C", "[S]", "S"])
     rows = np.isin(res.time, [0, 10, 15]) & _after(res)
@@ -641,7 +594,7 @@ def test_an_event_of_a_change_at_the_start_after_a_pre_equilibration() -> None:
     simulation = Simulation(
         end=1, steps=2, presimulation=SteadyState(), changes=[Change(0, {"X": 2.0})]
     )
-    plan = simulation_plan(model, simulation, model_changes=False)
+    plan = simulation_plan(model, simulation)
     result = execute(plan, model, ["time", "X", "Y"])
     assert np.asarray(result["Y"]).tolist() == [1.0, 1.0, 1.0]
 
@@ -650,7 +603,7 @@ def test_an_event_of_a_change_at_the_end() -> None:
     """The change at the end triggers the event, its output is after both."""
     model = RoadrunnerSBMLModel(source=sbml(COUNTER))
     simulation = Simulation(end=1, steps=2, changes=[Change(1, {"X": 2.0})])
-    plan = simulation_plan(model, simulation, model_changes=False)
+    plan = simulation_plan(model, simulation)
     result = execute(plan, model, ["time", "X", "Y"])
     assert np.asarray(result["X"])[-1] == 2.0
     assert result.time.tolist() == [0.0, 0.5, 1.0, 1.0]
@@ -660,7 +613,7 @@ def test_an_event_of_a_change_at_the_end() -> None:
 #: a change at the start, after it and at the end of the probe model
 CHANGES = [
     Change(0, {"[A]": 5.0}),
-    Change(1, {"[A]": "[A] + 10"}),
+    Change(1, {"[A]": 15.0}),
     Change(2, {"X": 0.0}),
 ]
 
@@ -679,7 +632,7 @@ def test_the_states_before_and_after_the_changes_after_the_start() -> None:
     assert result["[A]"][0] == pytest.approx(5.0)
     before, after = _rows_at(result, 1.0)
     assert before[1] == pytest.approx(reference["[A]"][1], rel=1e-6)
-    assert after[1] == pytest.approx(reference["[A]"][1] + 10.0, rel=1e-6)
+    assert after[1] == pytest.approx(15.0)
     np.testing.assert_allclose(result["X"][-2:], [12.0, 0.0])
 
 
@@ -688,7 +641,7 @@ def test_the_states_at_a_change_from_a_negative_start() -> None:
     simulation = Simulation(
         start=-1,
         end=1,
-        changes=[Change(0, {"[A]": "[A] + 10"})],
+        changes=[Change(0, {"[A]": 15.0})],
         times=[-1, 0, 1],
         time_shift=1,
     )
@@ -696,7 +649,7 @@ def test_the_states_at_a_change_from_a_negative_start() -> None:
     reference = run(Simulation(end=1, times=[0, 1]))
     np.testing.assert_allclose(result.time, [0, 1, 1, 2])
     assert result["[A]"][1] == pytest.approx(reference["[A]"][1], rel=1e-6)
-    assert result["[A]"][2] == pytest.approx(reference["[A]"][1] + 10.0, rel=1e-6)
+    assert result["[A]"][2] == pytest.approx(15.0)
 
 
 def test_the_state_before_a_change_is_before_the_event_it_triggers() -> None:
@@ -705,7 +658,7 @@ def test_the_state_before_a_change_is_before_the_event_it_triggers() -> None:
     simulation = Simulation(
         end=2, times=[0, 1, 2], changes=[Change(1, {"X": 2.0}), Change(2, {"X": 0.0})]
     )
-    plan = simulation_plan(model, simulation, model_changes=False)
+    plan = simulation_plan(model, simulation)
     result = execute(plan, model, ["time", "X", "Y"])
     assert result.time.tolist() == [0.0, 1.0, 1.0, 2.0, 2.0]
     assert np.asarray(result["X"]).tolist() == [0.0, 0.0, 2.0, 2.0, 0.0]
@@ -724,7 +677,7 @@ def test_the_states_before_the_changes_are_the_ends_of_the_segments(
     """
     model = RoadrunnerSBMLModel(source=sbml())
     simulation = Simulation(end=2, changes=CHANGES, times=times, time_shift=3)
-    plan = simulation_plan(model, simulation, model_changes=False)
+    plan = simulation_plan(model, simulation)
     assert plan.change_times == (1.0, 2.0)
     result = execute(plan, model, SEL)
     first = run(Simulation(end=1, changes=CHANGES[:1], times=times and times[:2]))
@@ -749,7 +702,8 @@ def test_the_states_after_the_changes(times: list[float] | None) -> None:
     result = run(Simulation(end=2, changes=CHANGES, times=times), model)
     if times is None:
         before, after = _rows_at(result, 1.0)
-        assert after[1] == pytest.approx(before[1] + 10.0)
+        assert before[1] != pytest.approx(15.0)
+        assert after[1] == pytest.approx(15.0)
     else:
         assert not np.isin(1.0, result.time)
     assert result["X"][-1] == 0.0
@@ -801,11 +755,9 @@ def test_a_model_at_the_end_is_not_integrated_again() -> None:
 def test_a_plan_without_changes_after_the_start_has_one_row_per_time() -> None:
     """A change at the start is the initial condition, it has one row."""
     model = RoadrunnerSBMLModel(source=sbml())
-    plan = simulation_plan(
-        model, Simulation(end=1, changes=CHANGES[:1], times=[0, 1]), model_changes=False
-    )
+    plan = simulation_plan(model, Simulation(end=1, changes=CHANGES[:1], times=[0, 1]))
     assert execute(plan, model, SEL).time.tolist() == [0.0, 1.0]
-    assert plan.at_change([0.0, 1.0]).tolist() == [-1, -1]
+    assert plan.change_times == ()
 
 
 #: the oral dose of the PK model, in mg
@@ -818,7 +770,7 @@ def run_on(
     model: RoadrunnerSBMLModel, sim: Simulation, selections: list[str]
 ) -> TimecourseResult:
     """Run a simulation of a model."""
-    plan = simulation_plan(model, sim, model_changes=False)
+    plan = simulation_plan(model, sim)
     return execute(plan, model, selections)
 
 
@@ -1108,9 +1060,7 @@ def test_two_close_events_in_a_segment_whose_last_step_ends_after_an_event(
 def test_a_steady_state_ends_at_the_end_of_its_last_horizon() -> None:
     """The presimulation ends in the state at the end of its last horizon."""
     model = RoadrunnerSBMLModel(source=sbml())
-    plan = simulation_plan(
-        model, Simulation(end=1, presimulation=SteadyState()), model_changes=False
-    )
+    plan = simulation_plan(model, Simulation(end=1, presimulation=SteadyState()))
     assert plan.steady_state is not None
     model.initialize([])
     time = steady_state(model, plan.steady_state)
@@ -1497,7 +1447,7 @@ def test_a_dose_at_a_change_and_a_change_of_a_grid_one_unit_after_it(
         model,
         Simulation(
             end=1.0,
-            changes=[dose, Change(list(grid[1:]), {"r": "r + 0"})],
+            changes=[dose, Change(list(grid[1:]), {"r": 0.0})],
             times=times,
         ),
         ["time", "A", "Y"],
@@ -1658,7 +1608,7 @@ def test_an_event_which_the_integrator_keeps_pending_does_not_reach_the_next_sim
     the end; libroadrunner 2.11 keeps it pending across the reset, and the
     next simulation missed the next rise of the trigger.
     """
-    simulator = Simulator(n_workers=1, variable_step_size=False)
+    simulator = Simulator(variable_step_size=False)
     model = simulator.load(sbml(PULSES))
     simulation = Simulation(end=10, steps=100)
     first = np.asarray(simulator.simulate(model, simulation)["Q"])
@@ -1703,7 +1653,7 @@ def _pending_at(
         The model and the time of the trigger.
     """
     probe = _delayed(trigger, pending - trigger)
-    execute(simulation_plan(probe, simulation, model_changes=False), probe, ["X"])
+    execute(simulation_plan(probe, simulation), probe, ["X"])
     found = probe.value(f"{EVENT_TRIGGER_PREFIX}E")
     delay = pending - found
     assert found + delay == pending
@@ -1737,7 +1687,7 @@ def test_a_delayed_event_pending_closer_after_the_start_than_cvode_integrates(
     """
     simulation = Simulation(end=4, changes=[change] if change else [], times=times)
     model, found = _pending_at(trigger, pending, simulation)
-    plan = simulation_plan(model, simulation, model_changes=False)
+    plan = simulation_plan(model, simulation)
     result = execute(plan, model, ["time", "X", "p"])
     # the event fired once, of the trigger found before
     assert model.r_loaded.getValue(f"{EVENT_TRIGGER_PREFIX}E") == found

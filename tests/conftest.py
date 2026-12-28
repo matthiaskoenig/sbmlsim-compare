@@ -2,22 +2,17 @@
 
 import locale
 import logging
-import multiprocessing
 import os
 import re
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-import roadrunner
-from sbmlsim import parallel
-from sbmlsim.resources import DEMO_SBML, REPRESSILATOR_SBML
 
 from sbmlsim_compare.engine import Engine
 from sbmlsim_compare.model.model_amici import CACHE_ENV
 from tests.engines import OTHER_ENGINES, require
-from tests.pools import Pools, record
 
 # the message of the warning python 3.12 and later give when a process which runs
 # threads forks
@@ -57,12 +52,6 @@ def other_engine(request: pytest.FixtureRequest) -> Engine:
     return engine
 
 
-@pytest.fixture
-def pools(monkeypatch: pytest.MonkeyPatch) -> Pools:
-    """Record the pools of `sbmlsim.parallel` the runs of a test take."""
-    return record(monkeypatch)
-
-
 @pytest.fixture(autouse=True)
 def _working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Run every test in a temporary working directory.
@@ -77,13 +66,12 @@ def _working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def _package_logging() -> Iterator[None]:
     """Restore the logging configuration of the package after every test.
 
-    A test which runs a command line tool or an example calls
-    `log.enable_rich_logging()`, which adds a handler writing to stdout to the
-    `sbmlsim` logger. Without the restore every later test in the same worker
-    finds the log records in its captured output. The loggers of sbmlsim and
-    of this package are restored.
+    A test which runs a command line tool or an example may add a handler
+    writing to stdout to the logger of the package. Without the restore every
+    later test in the same worker finds the log records in its captured
+    output.
     """
-    loggers = [logging.getLogger(name) for name in ("sbmlsim", "sbmlsim_compare")]
+    loggers = [logging.getLogger(name) for name in ("sbmlsim_compare",)]
     states = [(list(lg.handlers), lg.level, lg.propagate) for lg in loggers]
     yield
     for logger, (handlers, level, propagate) in zip(loggers, states, strict=True):
@@ -117,10 +105,9 @@ def _encoding_kept() -> Iterator[None]:
 def _environment_kept() -> Iterator[None]:
     """Fail a test after which the environment of the process changed.
 
-    A worker of a pool which is spawned, every worker on windows, starts with
-    the environment of its parent, so a variable which a test leaves set
-    reaches the workers of every later test of the same worker of
-    pytest-xdist, while the parent, which read it before, does not see it.
+    A process a later test starts gets the environment of its parent, so a
+    variable which a test leaves set reaches every later test of the same
+    worker of pytest-xdist.
     A variable set with `monkeypatch` is restored before this check; the
     variables `PYTEST_*` are pytest's own.
     """
@@ -140,21 +127,10 @@ def _environment_kept() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def _no_pool_left() -> Iterator[None]:
-    """Stop the kept pools a test started, so that no test leaves workers behind.
-
-    A kept pool lives as long as its process; a worker of pytest-xdist runs
-    many tests, whose pools would add up.
-    """
-    yield
-    parallel.shutdown()
-
-
-@pytest.fixture(autouse=True)
 def _no_fork_of_threads() -> Iterator[None]:
     """Fail a test in which a process which runs threads is forked.
 
-    No pool of sbmlsim forks, see `sbmlsim.parallel.process_context`: a fork of a
+    No process pool of the package forks: a fork of a
     process with threads may deadlock in the child, and the process of a test
     runs threads (every worker of pytest-xdist does). Python reports the fork
     as a `DeprecationWarning` which it clears right after raising it, so the
@@ -177,49 +153,6 @@ def _no_fork_of_threads() -> Iterator[None]:
     )
 
 
-@pytest.fixture
-def start_methods(monkeypatch: pytest.MonkeyPatch) -> Callable[[str | None, str], None]:
-    """Get the function which pretends the start methods of a platform.
-
-    `start_methods(explicit, default)` makes `multiprocessing` report the start
-    method set with `set_start_method` (`None` if none is set) and the default
-    of the platform, the first of the supported start methods.
-    """
-
-    def pretend(explicit: str | None, default: str) -> None:
-        monkeypatch.setattr(
-            multiprocessing,
-            "get_start_method",
-            lambda allow_none=False: explicit if allow_none else explicit or default,
-        )
-        monkeypatch.setattr(
-            multiprocessing,
-            "get_all_start_methods",
-            lambda: [default, *({"fork", "spawn", "forkserver"} - {default})],
-        )
-
-    return pretend
-
-
-@pytest.fixture
-def repressilator_model_state() -> bytes:
-    """Get repressilator roadrunner state."""
-    rr: roadrunner.RoadRunner = roadrunner.RoadRunner(str(REPRESSILATOR_SBML))
-    return rr.saveStateS()
-
-
-@pytest.fixture
-def repressilator_path() -> Path:
-    """Get repressilator SBML path."""
-    return REPRESSILATOR_SBML
-
-
-@pytest.fixture
-def demo_path() -> Path:
-    """Get demo SBML path."""
-    return DEMO_SBML
-
-
 #: the corpora of the tests, a few models of every corpus, see its README
 CORPORA = Path(__file__).resolve().parent / "data" / "corpora"
 
@@ -233,6 +166,4 @@ def corpora(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     shutil.copytree(CORPORA, root)
     monkeypatch.setenv("SBMLSIM_COMPARE_CACHE", str(tmp_path / "cache"))
     monkeypatch.setenv("SBMLSIM_COMPARE_SBML_TESTSUITE", str(root / "sbml-testsuite"))
-    monkeypatch.setenv("SBMLSIM_COMPARE_PETAB_TESTSUITE", str(root / "petab-testsuite"))
-    monkeypatch.setenv("SBMLSIM_COMPARE_PETAB_BENCHMARK", str(root / "petab-benchmark"))
     return root

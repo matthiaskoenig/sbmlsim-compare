@@ -1,6 +1,5 @@
 """The optimization level the code of a model is compiled with (sbmlsim#331)."""
 
-import pickle
 import shutil
 import subprocess
 import sys
@@ -10,8 +9,6 @@ import libsbml
 import numpy as np
 import pytest
 import roadrunner
-from sbmlsim.resources import HCTZ_SBML as MODEL_PATH
-from sbmlsim.simulation import Simulation
 
 from sbmlsim_compare.engine import JitOptimization
 from sbmlsim_compare.model import RoadrunnerSBMLModel
@@ -21,8 +18,9 @@ from sbmlsim_compare.model.model_roadrunner import (
     _loadable,
     resolve_jit_optimization,
 )
+from sbmlsim_compare.resources import HCTZ_SBML as MODEL_PATH
+from sbmlsim_compare.simulation import Simulation
 from sbmlsim_compare.simulator import Simulator
-from sbmlsim_compare.simulator.worker import ModelSpec
 from tests.simulator.models import sbml
 
 
@@ -79,7 +77,7 @@ def test_a_model_is_compiled_with_lljit_at_its_level(
 
 
 def test_the_levels_simulate_the_same() -> None:
-    simulator = Simulator(n_workers=1)
+    simulator = Simulator()
     simulation = Simulation(end=10, steps=20)
     results = [
         simulator.simulate(
@@ -89,21 +87,6 @@ def test_the_levels_simulate_the_same() -> None:
     ]
     for result in results[1:]:
         np.testing.assert_allclose(result.values, results[0].values, rtol=1e-12)
-
-
-def test_a_worker_compiles_a_model_at_the_level_of_the_parent(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    model = RoadrunnerSBMLModel(source=sbml(), jit_optimization="O0")
-    spec = ModelSpec.of(model)
-    assert spec.jit_optimization is JitOptimization.O0
-    other = RoadrunnerSBMLModel(source=sbml(), jit_optimization="O2")
-    assert ModelSpec.of(other).key != spec.key
-    # the environment of a worker is not the one of the parent
-    monkeypatch.setenv(JIT_OPTIMIZATION_VARIABLE, "O2")
-    loaded = pickle.loads(pickle.dumps(spec)).load()
-    assert loaded.jit_optimization is JitOptimization.O0
-    assert ModelSpec.of(loaded) == spec
 
 
 #: compiles a model at the levels of the arguments in one process, its dose a

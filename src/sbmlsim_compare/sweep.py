@@ -164,7 +164,7 @@ def figure(found: Sequence[Point], path: Path, dpi: float = 200) -> list[Path]:
     Raises:
         ValueError: if the sweep has no point.
     """
-    from sbmlsim.plot.chart import Chart, ChartAxis
+    from sbmlsim_core.chart import Chart, ChartAxis
 
     if not found:
         raise ValueError("The sweep measured nothing.")

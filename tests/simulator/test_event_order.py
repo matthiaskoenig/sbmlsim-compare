@@ -5,9 +5,9 @@ import math
 
 import libsbml
 import pytest
-from sbmlsim.simulation import Change, Simulation
 
-from sbmlsim_compare.model import RoadrunnerSBMLModel
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+from sbmlsim_compare.simulation import Change, Simulation
 from sbmlsim_compare.simulator.changes import MAX_EXECUTIONS_PER_EVENT
 from tests.simulator.models import roadrunner_simulator, sbml
 
@@ -30,7 +30,7 @@ def _run(doc: libsbml.SBMLDocument, selection: str) -> list[float]:
     model = RoadrunnerSBMLModel(
         source=libsbml.writeSBMLToString(doc), selections=["time", selection]
     )
-    result = roadrunner_simulator(n_workers=1).simulate(
+    result = roadrunner_simulator().simulate(
         model,
         Simulation(end=2, changes=[Change(1, {"q": 1})], times=[0, 1, 2]),
     )
@@ -150,7 +150,7 @@ def test_a_priority_of_the_math_of_sbml_is_evaluated(
         {"first": priority, "second": "1"},
         functions="function twice(x)\n  2*x\nend",
     )
-    with caplog.at_level(logging.WARNING, logger="sbmlsim.simulator"):
+    with caplog.at_level(logging.WARNING, logger="sbmlsim_compare.simulator"):
         assert _run(doc, "X") == [0, 0, 10, 10]
     assert not caplog.records
 
@@ -165,7 +165,7 @@ NECROSIS = (
 
 
 def test_a_change_fires_an_event_with_numbers_with_units() -> None:
-    """The numbers of the math of sbmlutils carry units (sbmlsim#293)."""
+    """The numbers of the math of a model may carry units (sbmlsim#293)."""
     doc = _document(NECROSIS, {})
     event: libsbml.Event = doc.getModel().getEvent("necrosis_event")
     event.getTrigger().setMath(libsbml.parseL3Formula("necrosis > 0.5 dimensionless"))
@@ -174,7 +174,7 @@ def test_a_change_fires_an_event_with_numbers_with_units() -> None:
         source=libsbml.writeSBMLToString(doc),
         selections=["time", "necrosis", "alt", "alt_ext"],
     )
-    result = roadrunner_simulator(n_workers=1).simulate(
+    result = roadrunner_simulator().simulate(
         model,
         Simulation(end=2, changes=[Change(1, {"threshold": 1000})], times=[0, 1, 2]),
     )
@@ -196,7 +196,7 @@ def test_a_trigger_the_simulator_cannot_evaluate_is_reported_once(
     model = RoadrunnerSBMLModel(
         source=libsbml.writeSBMLToString(doc), selections=["time", "X"]
     )
-    simulator = roadrunner_simulator(n_workers=1)
+    simulator = roadrunner_simulator()
     simulation = Simulation(
         end=3, changes=[Change(1, {"q": 1}), Change(2, {"q": 2})], times=[0, 1, 2, 3]
     )
@@ -214,7 +214,7 @@ def _fired(doc: libsbml.SBMLDocument, selections: list[str]) -> dict[str, float]
     model = RoadrunnerSBMLModel(
         source=libsbml.writeSBMLToString(doc), selections=["time", *selections]
     )
-    result = roadrunner_simulator(n_workers=1).simulate(
+    result = roadrunner_simulator().simulate(
         model, Simulation(end=2, changes=[Change(1, {"q": 5})], times=[0, 1, 2])
     )
     assert result["time"].tolist() == [0, 1, 1, 2]
@@ -299,7 +299,7 @@ def test_a_change_fires_an_event_of_the_math_of_sbml(
         event.getEventAssignment(target).setMath(
             libsbml.parseL3FormulaWithSettings(formula, settings)
         )
-    with caplog.at_level(logging.WARNING, logger="sbmlsim.simulator"):
+    with caplog.at_level(logging.WARNING, logger="sbmlsim_compare.simulator"):
         fired = _fired(doc, ["X", "Y", "Z"])
     assert not caplog.records
     assert fired["X"] == 6 + 2

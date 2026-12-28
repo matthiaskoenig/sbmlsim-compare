@@ -34,13 +34,13 @@ export const PHASE_TABLE = {
         "sum": [
           "load"
         ],
-        "what": "load_model of sbmlsim with compiled model code cached in the process: read the SBML and set up the model"
+        "what": "load_model with compiled model code cached in the process: read the SBML and set up the model"
       },
       "simulate": {
         "sum": [
           "simulate"
         ],
-        "what": "Simulator.simulate of sbmlsim: the plan, the request, the integration and the result"
+        "what": "Simulator.simulate: the plan, the request, the integration and the result"
       },
       "compile_load": {
         "sum": [
@@ -89,13 +89,13 @@ export const PHASE_TABLE = {
         "sum": [
           "load"
         ],
-        "what": "load_model of sbmlsim on the JIT with the model compiled in the process: read the SBML and set up the model"
+        "what": "load_model on the JIT with the model compiled in the process: read the SBML and set up the model"
       },
       "simulate": {
         "sum": [
           "simulate"
         ],
-        "what": "Simulator.simulate of sbmlsim on the JIT: the plan, the request, the integration and the result"
+        "what": "Simulator.simulate on the JIT: the plan, the request, the integration and the result"
       },
       "compile_load": {
         "sum": [

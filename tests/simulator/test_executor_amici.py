@@ -17,22 +17,24 @@ import pytest
 
 pytest.importorskip("amici")
 
-from sbmlsim.resources import DEMO_SBML, HCTZ_SBML, MIDAZOLAM_SBML, REPRESSILATOR_SBML
-from sbmlsim.result import TimecourseResult
-from sbmlsim.result.timecourse import interpolate
-from sbmlsim.simulation import Change, Simulation, SteadyState
-from sbmlsim.simulator.plan import time_tolerance
-from sbmlsim.simulator.plans import simulation_plan
-
-from sbmlsim_compare.model import RoadrunnerSBMLModel
 from sbmlsim_compare.model.model_amici import (
     SHIFT_PREFIX,
     AmiciSBMLModel,
     amici_sbml,
     shift_ids,
 )
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+from sbmlsim_compare.resources import (
+    DEMO_SBML,
+    HCTZ_SBML,
+    MIDAZOLAM_SBML,
+    REPRESSILATOR_SBML,
+)
+from sbmlsim_compare.result import TimecourseResult
+from sbmlsim_compare.simulation import Change, Simulation, SteadyState
 from sbmlsim_compare.simulator import engines, executor_amici
 from sbmlsim_compare.simulator.executor import SteadyStateError, execute
+from sbmlsim_compare.simulator.plans import simulation_plan
 from tests.simulator import engine_comparison
 from tests.simulator.engine_comparison import (
     AT_SIX,
@@ -166,6 +168,22 @@ def assert_agree(
         assert_equal_results(amici, roadrunner)
 
 
+def interpolate(result: TimecourseResult, grid: np.ndarray) -> np.ndarray:
+    """Interpolate the rows of a result linearly onto the times of a grid.
+
+    A time of the grid which is a time of the result has its last row, the
+    state after an event.
+    """
+    time, values = result.time, result.values
+    last = np.searchsorted(time, grid, side="right") - 1
+    upper = np.minimum(last + 1, len(time) - 1)
+    span = time[upper] - time[last]
+    weight = np.where(
+        span > 0.0, (grid - time[last]) / np.where(span > 0.0, span, 1.0), 0.0
+    )
+    return values[last] + weight[:, None] * (values[upper] - values[last])
+
+
 def assert_interpolates(
     result: TimecourseResult,
     source: str | Path,
@@ -178,8 +196,7 @@ def assert_interpolates(
     """Interpolate the steps of the integrator onto a grid and compare with the exact output of roadrunner at the grid.
 
     Every column within `tolerance` of its largest magnitude, as the
-    consumers of the steps interpolate them (`time=` of a run, the bands,
-    `ScanResult.interpolate`); a column of a math which jumps, e.g. of a
+    consumers of the steps interpolate them; a column of a math which jumps, e.g. of a
     piecewise, is left out, no linear interpolation has its jump.
 
     Args:
@@ -195,18 +212,10 @@ def assert_interpolates(
     model = RoadrunnerSBMLModel(source=source, settings=SETTINGS)
     # a change is two rows of the exact output, its time is left out
     grid = grid[~np.isin(grid, changes)]
-    plan = simulation_plan(
-        model, Simulation(times=grid.tolist(), **simulation), model_changes=False
-    )
+    plan = simulation_plan(model, Simulation(times=grid.tolist(), **simulation))
     exact = execute(plan, model, list(result.columns))
     assert np.array_equal(exact.time, grid)
-    interpolated = interpolate(
-        result.time,
-        result.values,
-        grid,
-        time_tolerance(plan.start, plan.end),
-        np.asarray(changes, dtype=float),
-    )
+    interpolated = interpolate(result, grid)
     for k, column in enumerate(result.columns):
         if columns is not None and column not in columns:
             continue
@@ -385,12 +394,11 @@ def test_a_compartment_change_keeps_concentrations() -> None:
 @pytest.mark.parametrize("times", [[0, 1, 2], None])
 def test_a_change_at_an_output_time_has_two_rows(times: list[float] | None) -> None:
     """The output at a change after the start has the states before and after it."""
-    simulation = Simulation(
-        end=2, changes=[Change(1, {"[A]": "[A] + 10"})], times=times
-    )
+    simulation = Simulation(end=2, changes=[Change(1, {"[A]": 15.0})], times=times)
     amici, roadrunner = both(sbml(), simulation, SEL)
     before, after = rows_at(amici, 1.0)
-    assert after[1] == pytest.approx(before[1] + 10.0, rel=1e-12)
+    assert after[1] == 15.0
+    assert before[1] < 10.0
     if times is not None:
         assert amici.time.tolist() == [0.0, 1.0, 1.0, 2.0]
     assert_agree(amici, roadrunner, times, changes=[1.0])
@@ -416,7 +424,7 @@ def test_an_event_at_the_time_of_a_change_fires_after_it(
     simulation = Simulation(
         end=15,
         preinit_changes={"[S]": 2.0},
-        changes=[Change(10, {"[S]": "C + [S]", "C": 8.0})],
+        changes=[Change(10, {"[S]": 6.0, "C": 8.0})],
         times=times,
     )
     amici, roadrunner = both(sbml(TIME_EVENT), simulation, ["time", "C", "[S]", "S"])
@@ -522,12 +530,12 @@ def test_an_event_of_a_change_at_the_start_after_a_presimulation() -> None:
 
 @pytest.mark.parametrize("times", [[0, 6, 12, 18, 24, 36], None])
 def test_multiple_dosing(times: list[float] | None) -> None:
-    """A dose at a vector of times is applied at each of them."""
+    """A dose which grows at each of its times is applied at each of them."""
     simulation = Simulation(
         end=36,
         changes=[
             Change(0, {"PODOSE": 100.0}),
-            Change([6, 12, 18, 24], {"PODOSE": "PODOSE + 100"}),
+            *(Change(6.0 * k, {"PODOSE": 100.0 * (k + 1)}) for k in range(1, 5)),
         ],
         times=times,
     )
@@ -642,25 +650,13 @@ def test_the_strict_comparisons_of_the_triggers_are_shifted() -> None:
     assert set(shift_ids(model.comparisons)) <= set(free)
 
 
-def test_formula_values_of_a_change_are_evaluated_simultaneously() -> None:
-    """All values of a change are evaluated before any of them is assigned."""
-    simulation = Simulation(
-        end=1, changes=[Change(0.5, {"[A]": "[B]", "[B]": "[A]"})], times=[0.5, 1]
-    )
-    amici, roadrunner = both(sbml(), simulation, SEL)
-    before, after = rows_at(amici, 0.5)
-    assert after[1] == before[2]
-    assert after[2] == before[1]
-    assert_equal_results(amici, roadrunner)
-
-
 @pytest.mark.parametrize("times", [[-1, 0, 1], None])
 def test_negative_start_and_time_shift(times: list[float] | None) -> None:
     """A simulation from a negative time, its output shifted."""
     simulation = Simulation(
         start=-1,
         end=1,
-        changes=[Change(0, {"[A]": "[A] + 10"})],
+        changes=[Change(0, {"[A]": 15.0})],
         times=times,
         time_shift=1,
     )
@@ -1548,11 +1544,11 @@ def test_a_piecewise_of_a_difference_at_its_threshold_after_a_change(
 ) -> None:
     """A comparison of a difference of states at its threshold after a change switches as the states move.
 
-    `B` is 100 and set to `A` at 5, so `A - B` is exactly 0 there and rises
+    `B` is 100 and set to 6, the value of `A` at 5, so `A - B` is 0 there and rises
     after it; the shift is sized by the terms `A` and `B`.
     """
     model = SWITCH_OF_A_DIFFERENCE.replace("CONDITION", condition)
-    simulation = Simulation(end=20, times=times, changes=[Change(5, {"B": "A"})])
+    simulation = Simulation(end=20, times=times, changes=[Change(5, {"B": 6.0})])
     amici, roadrunner = both(sbml(model), simulation, ["time", "A", "B", "X"])
     np.testing.assert_allclose(amici["X"][-1], expected, rtol=1e-6)
     assert_agree(amici, roadrunner, times, changes=[5.0])

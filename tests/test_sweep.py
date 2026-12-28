@@ -3,11 +3,11 @@
 from pathlib import Path
 
 import pytest
-from sbmlsim.result import TimecourseResult
 
 from sbmlsim_compare import benchmark, publish, timings
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.benchmark import Engine
+from sbmlsim_compare.result import TimecourseResult
 
 
 def test_the_counts_of_the_sweep_are_powers_of_two_from_eight() -> None:
@@ -45,16 +45,12 @@ def test_the_sweep_measures_simulate_and_no_other_phase() -> None:
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
         steps=7,
         phases=benchmark.SWEEP_PHASES,
     )
     row = result.rows["repressilator", Engine.CORE]
     assert row.simulate_s is not None
     assert row.load_s is None
-    assert row.scan_serial_s is None
-    assert row.scan_parallel_s is None
     # the output grid of the count: 8 output times for `steps=7`
     assert result.configurations["repressilator"].output_times == 8
 
@@ -76,8 +72,6 @@ def test_every_count_of_the_sweep_is_published_as_its_own_corpus(
             repetitions=1,
             rounds=1,
             warmups=0,
-            points=2,
-            workers=1,
             steps=points - 1,
             phases=benchmark.SWEEP_PHASES,
         )
@@ -117,8 +111,6 @@ def test_a_failed_count_is_missing_and_never_carried_over(tmp_path: Path) -> Non
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
         steps=7,
         phases=benchmark.SWEEP_PHASES,
     )
@@ -282,8 +274,6 @@ def test_an_engine_which_fails_at_a_count_does_not_end_the_sweep(
             "--repetitions",
             "1",
             "--rounds",
-            "1",
-            "--workers",
             "1",
             "--measurements",
             str(out),

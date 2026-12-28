@@ -4,16 +4,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sbmlsim.model import AbstractModel
-from sbmlsim.simulation import Scan, Simulation
-from sbmlsim.simulator.plan import model_units
-from sbmlsim.units import UnitsInformation, ureg
 
-from sbmlsim_compare.model import RoadrunnerSBMLModel
+from sbmlsim_compare.model import AbstractModel
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+from sbmlsim_compare.simulation import Simulation
 from sbmlsim_compare.simulator import Simulator
-from sbmlsim_compare.simulator.worker import ModelSpec, run_chunk, run_chunk_in_worker
-from tests.pools import fresh_worker_cache
-from tests.simulator.models import PROBE, sbml, sbml_minutes
+from tests.simulator.models import PROBE, sbml
 
 
 def test_loading_a_description_keeps_its_resolved_file(
@@ -28,10 +24,10 @@ def test_loading_a_description_keeps_its_resolved_file(
     monkeypatch.chdir(tmp_path / "first")
     description = AbstractModel("model.xml", selections=["time", "k1"])
     monkeypatch.chdir(tmp_path / "second")
-    model = Simulator(n_workers=1).load(description)
+    model = Simulator().load(description)
     assert model.source.path == description.source.path
     assert model.selections == description.selections
-    result = Simulator(n_workers=1).simulate(description, Simulation(end=1, steps=1))
+    result = Simulator().simulate(description, Simulation(end=1, steps=1))
     np.testing.assert_array_equal(result["k1"], [0.8, 0.8])
 
 
@@ -43,19 +39,8 @@ def test_explicit_selections_override_model_description() -> None:
     assert model.selections == ["time", "B"]
 
 
-def test_a_plan_cannot_change_time_units_when_reused() -> None:
-    simulator = Simulator(n_workers=1)
-    seconds = simulator.load(sbml())
-    minutes = simulator.load(sbml_minutes())
-    definition = Simulation(end=ureg.Quantity(60, "second"), steps=1)
-    plan = simulator.compile(seconds, definition)
-    with pytest.raises(ValueError, match="different model units"):
-        simulator.simulate(minutes, plan)
-    np.testing.assert_array_equal(simulator.simulate(minutes, definition).time, [0, 1])
-
-
 def test_a_plan_cannot_change_target_kinds_when_reused() -> None:
-    simulator = Simulator(n_workers=1)
+    simulator = Simulator()
     amount = simulator.load(sbml())
     concentration = simulator.load(
         sbml(PROBE.replace("substanceOnly species X", "species X"))
@@ -65,119 +50,15 @@ def test_a_plan_cannot_change_target_kinds_when_reused() -> None:
         simulator.simulate(concentration, plan)
 
 
-def test_compatible_plans_can_run_other_parameter_values_and_snapshots() -> None:
-    simulator = Simulator(n_workers=1)
+def test_a_plan_runs_on_a_model_of_other_parameter_values() -> None:
+    simulator = Simulator()
     first = simulator.load(sbml())
     other = simulator.load(sbml(PROBE.replace("k1 = 0.8", "k1 = 0.1")))
-    definition = Simulation(end=1, steps=1)
-    plan = simulator.compile(first, definition).with_values({"a0": 2})
+    definition = Simulation(end=1, steps=1, preinit_changes={"a0": 2})
+    plan = simulator.compile(first, definition)
     result = simulator.simulate(other, plan)
     assert result["k1"][0] == 0.1
     assert result["A"][0] == 4
-    snapshot = ModelSpec.of(other).load()
     np.testing.assert_array_equal(
-        simulator.simulate(snapshot, plan).values, result.values
+        simulator.simulate(other, definition).values, result.values
     )
-
-
-@pytest.mark.parametrize("worker", [False, True])
-def test_chunks_reject_incompatible_model_units_before_executing(
-    worker: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # the worker runs in this process and keeps its model
-    fresh_worker_cache(monkeypatch)
-    # the chunks of the reference engines; a scan of the engine core is
-    # planned by sbmlsim-core
-    simulator = Simulator(n_workers=1, engine="roadrunner")
-    seconds = simulator.load(sbml())
-    minutes = simulator.load(sbml_minutes())
-    compiled = simulator._compile(seconds, Scan(Simulation(end=1, steps=1)), None)
-    chunk = compiled.chunks(1, "flag")[0]
-    with pytest.raises(ValueError, match="different model units"):
-        if worker:
-            run_chunk_in_worker(ModelSpec.of(minutes), chunk)
-        else:
-            run_chunk(chunk, minutes)
-
-
-#: a model in years, a year in seconds: its reaction has the unit
-#: `item/(31557600.0*s)`, a unit with a factor (Rahman_MBS2016 of the PEtab
-#: benchmark collection)
-YEAR_SBML = """<?xml version="1.0" encoding="UTF-8"?>
-<sbml xmlns="http://www.sbml.org/sbml/level3/version1/core" level="3" version="1">
-  <model id="years" substanceUnits="item" timeUnits="year" extentUnits="item">
-    <listOfUnitDefinitions>
-      <unitDefinition id="year">
-        <listOfUnits>
-          <unit kind="second" exponent="1" scale="0" multiplier="31557600"/>
-        </listOfUnits>
-      </unitDefinition>
-      <unitDefinition id="per_year">
-        <listOfUnits>
-          <unit kind="second" exponent="-1" scale="0" multiplier="31557600"/>
-        </listOfUnits>
-      </unitDefinition>
-    </listOfUnitDefinitions>
-    <listOfCompartments>
-      <compartment id="c" spatialDimensions="3" size="1" units="dimensionless"
-                   constant="true"/>
-    </listOfCompartments>
-    <listOfSpecies>
-      <species id="S" compartment="c" initialAmount="10" substanceUnits="item"
-               hasOnlySubstanceUnits="true" boundaryCondition="false"
-               constant="false"/>
-    </listOfSpecies>
-    <listOfParameters>
-      <parameter id="k" value="0.5" units="per_year" constant="true"/>
-    </listOfParameters>
-    <listOfReactions>
-      <reaction id="v" reversible="false">
-        <listOfReactants>
-          <speciesReference species="S" stoichiometry="1" constant="true"/>
-        </listOfReactants>
-        <kineticLaw>
-          <math xmlns="http://www.w3.org/1998/Math/MathML">
-            <apply><times/><ci> k </ci><ci> S </ci></apply>
-          </math>
-        </kineticLaw>
-      </reaction>
-    </listOfReactions>
-  </model>
-</sbml>
-"""
-
-
-def test_a_unit_with_a_factor_has_the_factor_in_its_scale() -> None:
-    simulator = Simulator(n_workers=1)
-    model = simulator.load(YEAR_SBML)
-    assert model.uinfo["v"] == "item/(31557600.0*s)"
-    plan = simulator.compile(model, Simulation(end=1, steps=1))
-    assert plan.units is not None
-    units = {key: (unit, scale) for key, unit, scale in plan.units}
-    assert units["S"] == ("count", 1.0)
-    # the unit of a reaction is derived from its math, which a change never
-    # sets, so the contract of the units of a plan leaves it out (sbmlsim 0.68)
-    assert "v" not in units
-    assert "v" in model.uinfo.derived
-    result = simulator.simulate(model, plan)
-    assert result["S"][-1] == pytest.approx(10 * np.exp(-0.5), rel=1e-4)
-
-
-def test_a_unit_pint_does_not_normalize_is_compared_as_it_is() -> None:
-    uinfo = UnitsInformation({"x": "mole/(", "y": "mmol"}, ureg)
-    assert model_units(uinfo) == (("x", "mole/(", None), ("y", "mole", 0.001))
-
-
-def test_the_units_of_a_model_are_computed_once_per_content() -> None:
-    uinfo = UnitsInformation({"x": "mmol", "y": "l"}, ureg)
-    contract = model_units(uinfo)
-    assert model_units(uinfo) is contract
-    uinfo["x"] = "mol"
-    assert model_units(uinfo) == (
-        ("x", "mole", 1.0),
-        ("y", "meter ** 3", pytest.approx(1e-3)),
-    )
-    uinfo.udict["y"] = "ml"
-    assert model_units(uinfo)[1] == ("y", "meter ** 3", pytest.approx(1e-6))
-    other = UnitsInformation(dict(uinfo.udict), ureg)
-    assert model_units(other) == model_units(uinfo)

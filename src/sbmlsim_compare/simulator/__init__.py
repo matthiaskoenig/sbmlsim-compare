@@ -9,12 +9,11 @@ from sbmlsim_compare.engine import (
 )
 from sbmlsim_compare.model.model_engine import IntegratorSettings
 
-from .simulator import ScanError, Simulator
+from .simulator import Simulator
 
 __all__ = [
     "Engine",
     "IntegratorSettings",
-    "ScanError",
     "Simulator",
     "UnsupportedModelError",
     "import_amici",

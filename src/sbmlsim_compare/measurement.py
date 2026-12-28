@@ -21,8 +21,8 @@ checked with `validate` and written with `write` into a directory as
 
 The engine core runs the code of a model on one of its model backends
 (`engine.model_backend`): the native C model (`native-c`), compiled by the C
-compiler of the machine, or the JIT of sbmlsim-core (`native-jit`), the
-default of sbmlsim, which compiles the same functions in the process. The two
+compiler of the machine, or the JIT of sbmlsim-core (`native-jit`),
+which compiles the same functions in the process. The two
 compute the same bits and solver counters and differ in the time to compile a
 model and the time of a call, so the benchmarks measure both side by side: a
 measurement of the JIT is a row of its own, its path followed by `-jit`
@@ -99,7 +99,6 @@ ENGINE_DISTRIBUTIONS: dict[str, str] = {
 #: the packages whose versions the environment of a measurement records
 PACKAGES: tuple[str, ...] = (
     "sbmlsim-compare",
-    "sbmlsim",
     "sbmlsim-core",
     "libroadrunner",
     "python-copasi",
@@ -107,12 +106,9 @@ PACKAGES: tuple[str, ...] = (
     "libopencor",
     "sbml2cellml",
     "python-libsbml",
-    "sbmlutils",
-    "petab",
     "numpy",
     "scipy",
-    "pandas",
-    "xarray",
+    "sympy",
 )
 
 #: the variable which declares the source of a distribution built from a
@@ -124,7 +120,7 @@ SOURCES_VARIABLE: Final = "SBMLSIM_COMPARE_SOURCES"
 
 #: the largest relative difference of a column at which two engines agree,
 #: at atol 1e-12 and rtol 1e-10: the agreement of the engines on the packaged
-#: models of sbmlsim (docs/benchmarks.md)
+#: models (docs/benchmarks.md)
 AGREEMENT_RTOL = 2.7e-7
 #: the absolute tolerance of the integrations of the benchmark, the absolute
 #: term of the bound of every column at its strict settings (`mixed_bound`)
@@ -181,7 +177,7 @@ def source_of(distribution: str) -> dict[str, Any] | None:
     The record of PEP 610 (`direct_url.json`) of a distribution installed
     from a version control system, a directory or an archive: for a
     repository its url and the commit (`vcs_info.commit_id`), which the
-    version alone does not tell (every commit of a branch of sbmlsim has the
+    version alone does not tell (every commit of a branch of sbmlsim-core has the
     version of its last release); for a directory whether it is editable and,
     when it is a checkout of git, its commit and whether it has changes. The
     path of a directory is not recorded.
@@ -286,7 +282,7 @@ def engines_record(channel: str) -> dict[str, Any]:
         channel: the engines of the run (`CHANNELS`).
 
     Returns:
-        The channel and, of sbmlsim, of the distribution of every engine and
+        The channel and, of the distribution of every engine and
         of sbml2cellml, the converter of OpenCOR, the exact version (`exact_version`) and the source (`source_of`);
         in a run of GitHub Actions also the id of the workflow run (`run`,
         `GITHUB_RUN_ID`), by which the page of the benchmark names the run
@@ -298,7 +294,7 @@ def engines_record(channel: str) -> dict[str, Any]:
     if channel not in CHANNELS:
         raise ValueError(f"Unknown engines '{channel}', they are {CHANNELS}.")
     # sbml2cellml converts the models of OpenCOR to CellML, part of its engine
-    names = ("sbmlsim", *ENGINE_DISTRIBUTIONS.values(), "sbml2cellml")
+    names = (*ENGINE_DISTRIBUTIONS.values(), "sbml2cellml")
     record: dict[str, Any] = {"engines": channel}
     if run := os.environ.get("GITHUB_RUN_ID"):
         record["run"] = run
@@ -598,7 +594,7 @@ def timing(
 
 @dataclass(frozen=True)
 class ScaledDifferences:
-    """The differences of two results by the measure of sbmlsim's benchmark.
+    """The differences of two results by the measure of the benchmark.
 
     Attributes:
         max_rel: the largest difference of a column over the largest
@@ -649,9 +645,9 @@ def scaled_differences(
     absolute: float | None = None,
     relative: float = AGREEMENT_RTOL,
 ) -> ScaledDifferences:
-    """Get the differences of two results by the measure of sbmlsim's benchmark.
+    """Get the differences of two results by the measure of the benchmark.
 
-    The measure of `agreement` of sbmlsim's `scripts/engine_benchmark.py`:
+    The measure of `agreement` of the engine benchmark (`sbmlsim_compare.benchmark`):
     the columns of the reference are compared one by one with the ones of the
     other result, the values which are finite in both (a value which is not
     finite in either result is left out of its column); a column which is not
@@ -745,7 +741,7 @@ def scaled_passed(
     `strict_core_passed`.
 
     The largest relative difference is at most `relative` (2.7e-7, the
-    agreement of the engines on the packaged models of sbmlsim at atol 1e-12
+    agreement of the engines on the packaged models at atol 1e-12
     and rtol 1e-10, docs/benchmarks.md) and the largest difference of a
     column which is zero in the reference at most `absolute`, the absolute
     tolerance the simulations were integrated with (the absolute term of the
@@ -756,10 +752,6 @@ def scaled_passed(
     return (max_rel is None or max_rel <= relative) and (
         max_abs is None or max_abs <= absolute
     )
-
-
-#: PEtab's solver receives one absolute tolerance in native state coordinates.
-PETAB_CORE_WEIGHT_REFERENCE = "petab-native-state-scalar/1"
 
 
 def timed_weights_equivalent(reports: Mapping[str, Any] | None) -> bool | None:
@@ -813,7 +805,7 @@ def scaled_agreement(
     absolute: float,
     relative: float = AGREEMENT_RTOL,
 ) -> dict[str, Any]:
-    """Get the agreement of two results by the measure of sbmlsim's benchmark.
+    """Get the agreement of two results by the measure of the benchmark.
 
     The criterion is mixed: a column agrees when its largest difference is
     at most `relative` times its largest magnitude in the reference plus

@@ -111,7 +111,7 @@ def test_a_run_whose_units_have_no_measurements_is_not_published(
     assert done.returncode != 0
     printed = done.stdout + done.stderr
     assert "biomodels-amici-1" in printed
-    assert "21" in printed, "it names how many units are missing"
+    assert "15" in printed, "it names how many units are missing"
     assert not _published(root)
 
 
@@ -326,7 +326,7 @@ def test_the_note_of_the_corpora_names_the_array_and_not_a_held_node(
     benchmark = next(line for line in _published(root) if "--kind benchmark" in line)
     assert "held the whole node" not in corpora
     assert "slots of" not in corpora
-    assert "22 tasks" in corpora
+    assert "16 tasks" in corpora
     assert "16 CPUs" in corpora
     assert "share the nodes" in corpora or "shared" in corpora
     assert "held the whole node" in benchmark

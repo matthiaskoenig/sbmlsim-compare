@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The speed benchmarks of sbmlsim-compare on the fixed machine of the benchmark (docs/benchmarks.md,
 # The run): the engines at their newest releases or at the heads of their development branches,
-# the head of a branch of sbmlsim, the native paths built on the builds the Python paths run, a
+# the native paths built on the builds the Python paths run, a
 # wait until the pinned CPUs are quiet, then the engine benchmark and the native benchmark of its
 # five models, pinned to those CPUs, with the WebAssembly paths of the engine core in headless
 # Chromium and in Node on the npm release of sbmlsim-core of the bindings.
@@ -18,7 +18,7 @@
 #   OUT/tasks/...          the tasks of the native benchmark
 #   OUT/native.md|.json    the equivalence check of the native paths
 #   OUT/engines.json       the engines of the run (`release` or `develop`) and the exact version
-#                          and source of every engine and of sbmlsim
+#                          and source of every engine
 #   OUT/conditions.json    the CPUs, the load and every look of the wait, before the measurement
 #   OUT/conditions-models.json   the same before every model of the engine benchmark
 #   OUT/conditions-native.json   the same before the native benchmark
@@ -38,9 +38,7 @@
 #                       libOpenCOR, each built from source with its native path from the same
 #                       commit; COPASI stays the newest release, which has no repository to build
 #                       from, and so does sbml2cellml, the converter of OpenCOR
-#   SBMLSIM_BRANCH      the trusted branch or published tag of sbmlsim, develop
 #   BENCHMARK_CPUS      the CPUs the run is pinned to, one hardware thread per physical core
-#   BENCHMARK_WORKERS   the workers of a parallel scan, one per pinned CPU
 #   BENCHMARK_MAX_LOAD  the largest load to start a phase at: the CPUs of the machine busy on
 #                       average over 30 seconds (`sbmlsim_compare.machine.busy_cpus`)
 #   BENCHMARK_TIMEOUT   the seconds the run waits for a quiet machine at most, all waits together
@@ -66,7 +64,6 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
 
 : "${BENCHMARK_ENGINES:=release}"
-: "${SBMLSIM_BRANCH:=develop}"
 : "${BENCHMARK_CPUS:=120-127}"
 : "${BENCHMARK_MAX_LOAD:=32}"
 : "${BENCHMARK_TIMEOUT:=21600}"
@@ -96,11 +93,8 @@ CORE_REPOSITORY=https://github.com/matthiaskoenig/sbmlsim-core
 ROADRUNNER_REPOSITORY=https://github.com/sys-bio/roadrunner
 AMICI_REPOSITORY=https://github.com/AMICI-dev/AMICI
 LIBOPENCOR_REPOSITORY=https://github.com/opencor/libopencor
-SBMLSIM_REPOSITORY=https://github.com/matthiaskoenig/sbmlsim
 
-sbmlsim_commit=$(scripts/benchmark/runner/resolve-source.sh "$SBMLSIM_BRANCH")
-step "the engines: $BENCHMARK_ENGINES, sbmlsim at $SBMLSIM_BRANCH ($sbmlsim_commit)"
-uv add --no-sync "sbmlsim @ git+$SBMLSIM_REPOSITORY@$sbmlsim_commit"
+step "the engines: $BENCHMARK_ENGINES"
 if [ "$BENCHMARK_ENGINES" = develop ]; then
     core_commit=$(head_of "$CORE_REPOSITORY" HEAD)
     roadrunner_commit=$(head_of "$ROADRUNNER_REPOSITORY" refs/heads/develop)
@@ -130,8 +124,7 @@ if [ "$BENCHMARK_ENGINES" = develop ]; then
     # the wheel names no commit, the measurements record the one it was built from
     export SBMLSIM_COMPARE_SOURCES="{\"libroadrunner\": {\"url\": \"$ROADRUNNER_REPOSITORY\", \"commit\": \"$roadrunner_commit\", \"requested_revision\": \"develop\"}}"
 fi
-uv run --no-sync python -c "import amici, roadrunner, COPASI, sbmlsim, sbmlsim_core, libopencor; print('amici', amici.__version__, 'roadrunner', roadrunner.__version__, 'libopencor', libopencor.version_string(), 'sbmlsim', sbmlsim.__version__)"
-workers=${BENCHMARK_WORKERS:-$(uv run --no-sync python -c "from sbmlsim_compare.machine import parse_cpus; print(len(parse_cpus('$BENCHMARK_CPUS')))")}
+uv run --no-sync python -c "import amici, roadrunner, COPASI, sbmlsim_core, libopencor; from importlib.metadata import version; print('amici', amici.__version__, 'roadrunner', roadrunner.__version__, 'libopencor', libopencor.version_string(), 'sbmlsim-core', version('sbmlsim-core'))"
 
 step "the Rust path on the build of sbmlsim-core the bindings run"
 if [ "$BENCHMARK_ENGINES" = develop ]; then
@@ -227,8 +220,8 @@ step "waiting for CPUs $BENCHMARK_CPUS and their siblings to be quiet"
 wait_quiet "$out/conditions.json"
 
 pinned() { taskset -c "$BENCHMARK_CPUS" "$@"; }
-step "the engine benchmark on $workers workers, a wait for a quiet machine before every model"
-pinned uv run --no-sync python -m sbmlsim_compare.benchmark --min-rounds 8 --workers "$workers" --measurements "$out/benchmark" \
+step "the engine benchmark, a wait for a quiet machine before every model"
+pinned uv run --no-sync python -m sbmlsim_compare.benchmark --min-rounds 8 --measurements "$out/benchmark" \
     --quiet "$BENCHMARK_CPUS" --max-load "$BENCHMARK_MAX_LOAD" --quiet-timeout "$(remaining)" \
     --conditions "$out/conditions-models.json"
 
@@ -277,7 +270,7 @@ step "the sweep over the output times, the timed simulation of every model at ev
 # a corpus per count (`sweep-8` ... `sweep-1024`), `simulate` alone: the 101 output times of
 # the benchmark above stay in the `benchmark` dataset, so its history is unchanged
 pinned uv run --no-sync python -m sbmlsim_compare.benchmark --sweep --min-rounds 8 \
-    --workers "$workers" --measurements "$out/benchmark" \
+    --measurements "$out/benchmark" \
     --quiet "$BENCHMARK_CPUS" --max-load "$BENCHMARK_MAX_LOAD" --quiet-timeout "$(remaining)" \
     --conditions "$out/conditions-sweep.json" --out "$out/sweep.md"
 

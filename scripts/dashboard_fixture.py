@@ -2,13 +2,13 @@ r"""Write the fixture of published results which the tests of the dashboard read
 
     uv run --no-sync python scripts/dashboard_fixture.py SMOKE NATIVE [--out tests/data/published]
 
-`SMOKE` is a run of the smoke sets of the five corpora on the four engines with
+`SMOKE` is a run of the smoke sets of the three corpora on the four engines with
 their time courses, `NATIVE` a run of the native benchmark on its model sets
 `benchmark` and `dosing` and three entries of BioModels through its four paths
 with its check:
 
 ```bash
-for c in sbml-testsuite petab-testsuite petab-benchmark biomodels complex-models; do
+for c in sbml-testsuite biomodels complex-models; do
   uv run --no-sync python -m sbmlsim_compare run $c --smoke --timecourses \
       --engines core roadrunner copasi amici --out smoke
 done

@@ -46,7 +46,7 @@ jobs:
 
   smoke:
     # the smoke set of the corpora: a handful of cases of the SBML Test Suite,
-    # two cases of the PEtab test suite, three entries of BioModels and two
+    # three entries of BioModels and two
     # models of the benchmark from the complex models on the engine core,
     # roadrunner, COPASI and OpenCOR,
     # checked against the committed baselines; AMICI runs it in its job. The
@@ -76,7 +76,6 @@ jobs:
     - name: Run the smoke set
       run: |
         uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core roadrunner copasi opencor --out results
-        uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core roadrunner copasi opencor --out results
         SBMLSIM_COMPARE_BIOMODELS=tests/data/corpora/biomodels uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core roadrunner copasi opencor --out results
         uv run --no-sync python -m sbmlsim_compare run complex-models --smoke --engines core roadrunner copasi opencor --out results
     - name: Report and compare with the baselines
@@ -118,10 +117,10 @@ jobs:
         cache-suffix: amici
         save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
     - name: Test
-      # the tests of the engines: every test file with `amici` in its name, the
-      # comparisons of the engines and the equivalence with sbmlsim
+      # the tests of the engines: every test file with `amici` in its name and
+      # the comparisons of the engines
       run: >-
-        uv run --no-sync pytest --skip-slow tests/test_engine.py tests/test_sbmlsim_equivalence.py
+        uv run --no-sync pytest --skip-slow tests/test_engine.py
         tests/corpora $(find tests -name 'test_*amici*.py' -o -name 'test_*_engines.py')
     - name: Restore the corpora
       uses: actions/cache@v4
@@ -131,7 +130,6 @@ jobs:
     - name: Run the smoke set on AMICI
       run: |
         uv run --no-sync python -m sbmlsim_compare run sbml-testsuite --smoke --engines core amici --out results
-        uv run --no-sync python -m sbmlsim_compare run petab-testsuite --smoke --engines core amici --out results
         SBMLSIM_COMPARE_BIOMODELS=tests/data/corpora/biomodels uv run --no-sync python -m sbmlsim_compare run biomodels --smoke --engines core amici --out results
         uv run --no-sync python -m sbmlsim_compare baseline results --check --engines amici
 

@@ -19,7 +19,12 @@ from typing import Any, Final
 
 import numpy as np
 
+from sbmlsim_compare.result import TIME
+
 logger = logging.getLogger(__name__)
+
+#: the unit sbmlsim-core writes for a kind which SBML does not have
+INVALID_UNIT: Final[str] = "Invalid UnitKind"
 
 #: the names of the values which are not finite
 NOT_FINITE: Final[dict[str, float]] = {
@@ -66,14 +71,16 @@ def encode(
 
 
 def units_of(sbml: str | Path, columns: Sequence[str]) -> dict[str, str]:
-    """Get the units an SBML model states for columns, as sbmlsim reads them.
+    """Get the units an SBML model states for columns, as sbmlsim-core reads them.
 
-    The units of `UnitsInformation.from_sbml` of sbmlsim: `time` the time unit
-    of the model, `S` the amount and `[S]` the concentration of a species, a
-    parameter or a compartment its unit; a column whose unit the model does not
-    state, and every column of a model sbmlsim cannot read the units of, has
-    none, which costs only the units of the axes of a figure, so the error of
-    sbmlsim is logged as a warning with its type and message and not raised.
+    The units of the description of the model sbmlsim-core compiles
+    (`model/2`): `time` the time unit of the model, `S` the amount and `[S]`
+    the concentration of a species, a parameter or a compartment its unit; a
+    column whose unit the model does not state or states with a kind SBML
+    does not have, and every column of a model sbmlsim-core does not compile,
+    has none, which costs only the units of the
+    axes of a figure, so the refusal is logged as a warning with its type and
+    message and not raised.
 
     Args:
         sbml: the SBML file or its text.
@@ -82,28 +89,29 @@ def units_of(sbml: str | Path, columns: Sequence[str]) -> dict[str, str]:
     Returns:
         The units by column, of the columns which have one.
     """
-    from sbmlsim.units import UnitsInformation
+    from sbmlsim_compare import sbml as sbml_text
+    from sbmlsim_compare.simulator.plans import planning_model
 
+    path = sbml if isinstance(sbml, Path) else None
+    name = str(path) if path is not None else "an SBML text"
     try:
-        info = UnitsInformation.from_sbml(sbml)
+        text = sbml_text.read_sbml_file(path) if path is not None else str(sbml)
+        flat, _ = sbml_text.flat(text, name, path)
+        description = planning_model(flat, name).description
     except Exception as err:  # a model without readable units shows none
-        name = sbml if isinstance(sbml, Path) else "an SBML text"
         logger.warning(
-            "No units of %s, sbmlsim cannot read them: %s: %s",
+            "No units of %s, sbmlsim-core cannot read them: %s: %s",
             name,
             type(err).__name__,
             err,
         )
         return {}
-    units: dict[str, str] = {}
-    for column in columns:
-        try:
-            unit = info[column]
-        except KeyError:
-            continue
-        if unit:
-            units[column] = str(unit)
-    return units
+    stated = {TIME: description.get("time_unit"), **(description.get("units") or {})}
+    return {
+        c: str(stated[c])
+        for c in columns
+        if stated.get(c) and INVALID_UNIT not in str(stated[c])
+    }
 
 
 def decode(output: Mapping[str, Any]) -> tuple[tuple[str, ...], np.ndarray]:

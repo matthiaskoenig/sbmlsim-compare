@@ -1,9 +1,10 @@
-"""The engines of the comparison: roadrunner, COPASI, AMICI and OpenCOR.
+"""The engines of the comparison: sbmlsim-core, roadrunner, COPASI, AMICI and OpenCOR.
 
 The models of the engines are loaded by `sbmlsim_compare.model.model_engine.load_model`
-and the plans they run are compiled by sbmlsim (sbmlsim-core), see
-`sbmlsim_compare.simulator`. `UnsupportedModelError` is the one of sbmlsim,
-which its planner raises as well, so a caller catches one error for both.
+and the plans they run are compiled by sbmlsim-core, see
+`sbmlsim_compare.simulator.plans`. `UnsupportedModelError` is the refusal of
+a model or a simulation by an engine or by the planner, so a caller catches
+one error for both.
 """
 
 import contextlib
@@ -11,28 +12,34 @@ import importlib
 import locale
 import os
 import sys
-from collections.abc import Generator, Iterable
+from collections.abc import Generator
 from enum import StrEnum
 from importlib import metadata
 from types import ModuleType
 from typing import Final
-
-from sbmlsim.engine import UnsupportedModelError
 
 __all__ = [
     "DEFAULT_ENGINE",
     "Engine",
     "JitOptimization",
     "UnsupportedModelError",
-    "amici_cache",
     "check_roadrunner",
     "import_amici",
     "import_copasi",
     "import_opencor",
     "kept_encoding",
     "resolve_engine",
-    "using_amici_cache",
 ]
+
+
+class UnsupportedModelError(ValueError, NotImplementedError):
+    """A model or a simulation an engine does not simulate.
+
+    The planner of sbmlsim-core raises it for a model it cannot compile and
+    the model of an engine for a feature the engine has not, so a caller
+    catches one error for both.
+    """
+
 
 #: why OpenCOR skips event-bearing SBML before loading or replaying it
 OPENCOR_EVENTS: Final = (
@@ -196,6 +203,7 @@ def check_roadrunner() -> None:
 class Engine(StrEnum):
     """The engine which integrates a model."""
 
+    CORE = "core"
     ROADRUNNER = "roadrunner"
     COPASI = "copasi"
     AMICI = "amici"
@@ -369,45 +377,3 @@ def import_opencor() -> ModuleType:
     )
     _import_optional("sbml2cellml.rust", message)
     return _import_optional("libopencor", message)
-
-
-def amici_cache(engine: Engine, models: Iterable[object]) -> str | None:
-    """Get the directory of the compiled models of AMICI the workers of a pool load from.
-
-    The directory the first model of AMICI of `models` was loaded from, else
-    the one of the process, see `sbmlsim_compare.model.model_amici.cache_root`,
-    so a worker does not compile the models again into the directory of its
-    own environment, see `sbmlsim_compare.model.model_amici.using_cache`.
-
-    Args:
-        engine: the engine of the models.
-        models: the models of the parent.
-
-    Returns:
-        The directory, `None` for another engine.
-    """
-    if engine is not Engine.AMICI:
-        return None
-    # the module of the model of AMICI does not import AMICI
-    from sbmlsim_compare.model.model_amici import AmiciSBMLModel, cache_root
-
-    for model in models:
-        if isinstance(model, AmiciSBMLModel):
-            return str(model.cache_root)
-    return str(cache_root())
-
-
-def using_amici_cache(root: str | None) -> contextlib.AbstractContextManager[None]:
-    """Load the models of AMICI from the directory of compiled models of a parent.
-
-    Args:
-        root: the directory, see `amici_cache`; `None` changes nothing.
-
-    Returns:
-        The context in which the models are loaded from it.
-    """
-    if root is None:
-        return contextlib.nullcontext()
-    from sbmlsim_compare.model.model_amici import using_cache
-
-    return using_cache(root)

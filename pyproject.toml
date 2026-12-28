@@ -37,50 +37,37 @@ keywords = [
 	"OpenCOR",
 ]
 dependencies = [
-	# the plans of the simulations (compiled by sbmlsim-core), the models, the
-	# results, the units and the engine core which the engines of this package
-	# are compared with; the package builds on its stable names only
-	# (`sbmlsim_api.txt`, `docs/public-api.md`), and the refresh of the complex
-	# models reads the panels of their releases (`ns/panel/2`); 0.71.0 keeps the
-	# compiled plan of a simulation and the request text of a run per model and
-	# runs a scan on the batch executor the model keeps, which every timed path
-	# of the benchmark reuses across its repetitions, and builds the dataset of
-	# a `ScanResult` on demand, 0.71.1 the setter of that dataset, 0.73.0 the
-	# analyses of its run layer as the task types of simrun, the units of a
-	# request the engine core does not have and an interpolation in blocks,
-	# 0.74.0 the reports of the base64 columns of the figures of sbmlsim-core,
-	# 0.84.0 runs the JIT by default. The benchmark selects native-c explicitly.
-	"sbmlsim[io,zstd]>=0.87.0",
-	# Keep the planner, simulation engine and SBML reader aligned with sbmlsim.
-	"sbmlsim-core>=0.100.0",
-	"sbmlutils>=0.30.1",
+	# the engine core the engines of this package are compared with, through
+	# its Python bindings alone: the simulation engine, the planner which
+	# compiles the plan of a simulation for every engine, its reader of SBML
+	# and its charts. It is the only simulation dependency besides the
+	# engines it is compared with; the package does not depend on sbmlsim
+	"sbmlsim-core>=0.110.0",
 	# the validation of the measurement JSON against its JSON Schema
 	# (`sbmlsim_compare.measurement`)
 	"jsonschema>=4.25.1",
-	# the files of the corpora (the solutions of the PEtab suites)
-	"pyyaml>=6.0.3",
-	# the simulator of the engine `roadrunner`, from PyPI: 2.12.0 is the
-	# release which carries the fixes its executor relies on (roadrunner
-	# #1381, #1382, #1383, #1384, #1420, #1430, #1445, #1446, #1460) and the
-	# sparse linear solver KLU the benchmark measures (#1450), so the package
-	# no longer needs a build of the `develop` branch of libroadrunner from
-	# the index of the builds (matthiaskoenig/roadrunner-wheels); the release
-	# before it loads the models and simulates them with other rows at the
-	# events and the changes of a simulation, i.e. it gives wrong results
-	# instead of an error, which is why the floor is checked at the import
-	# (`sbmlsim_compare.engine.check_roadrunner`)
+	# the simulator of the engine `roadrunner`: 2.12.0 is the release which
+	# carries the fixes its executor relies on (roadrunner #1381, #1382,
+	# #1383, #1384, #1420, #1430, #1445, #1446, #1460) and the sparse linear
+	# solver KLU the benchmark measures (#1450); the release before it loads
+	# the models and simulates them with other rows at the events and the
+	# changes of a simulation, i.e. it gives wrong results instead of an
+	# error, which is why the floor is checked at the import
+	# (`sbmlsim_compare.engine.check_roadrunner`). The lock takes the newest
+	# build of the branch `develop` of libroadrunner instead of the release,
+	# so the comparison is with the roadrunner of today (`tool.uv.sources`);
+	# a direct dependency so that the source of the index applies to it
 	"libroadrunner>=2.12.0",
 	# the comparison of the installed libroadrunner with this requirement at
 	# `import sbmlsim_compare` (`sbmlsim_compare.engine.check_roadrunner`)
 	"packaging>=25.0",
+	# the SBML of the models of roadrunner, COPASI, AMICI and OpenCOR, which
+	# the package converts to level 3 and adds its helpers to
 	"python-libsbml>=5.22.0",
 	"numpy>=2.5.3",
-	"pandas>=3.0.6",
-	"xarray>=2026.9.0",
-	"pint>=0.26.1",
-	# the non-compartmental analysis of a PK observable of a scan
-	# (`sbmlsim_compare.simulator.pk`), imported when one is compiled
-	"pkpdutils>=2.1.1",
+	# the math of the triggers and the priorities of events, which the
+	# executors evaluate at a change (`sbmlsim_compare.simulator.formula`)
+	"sympy>=1.14.0",
 ]
 
 [project.optional-dependencies]
@@ -124,6 +111,8 @@ dev = [
 	"pytest-xdist>=3.8.0",
 	# the probe models of the tests of the executors are written in antimony
 	"antimony>=3.1.3",
+	# the workflows, which the tests of the benchmark machine read
+	"pyyaml>=6.0.3",
 	"zensical>=0.0.68",
 	"mkdocstrings-python>=2.0.9",
 ]
@@ -140,15 +129,10 @@ path = "./src/sbmlsim_compare/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/sbmlsim_compare"]
 
-[tool.hatch.build.targets.sdist]
-# the records of libroadrunner before the switch to the engine core are data of
-# the repository, read by its tests and later comparisons, not of the package
-exclude = ["records"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # the tests run in parallel (pytest-xdist), `pytest -n 0` runs them in one
-# process; the speed of the scan path is measured on demand,
+# process; the overhead of the simulator is measured on demand,
 # `pytest -m benchmark -n 0 -s tests/simulator/test_benchmark.py`
 # the downloads of the corpora run on demand, `pytest -m network`
 addopts = "-n auto --dist worksteal -m 'not benchmark and not network'"
@@ -160,7 +144,7 @@ filterwarnings = [
     "error",
 ]
 markers = [
-    "benchmark: the speed of the scan path, run on demand with `-n 0 -s`",
+    "benchmark: the overhead of the simulator, run on demand with `-n 0 -s`",
     "slow: a long end-to-end run, deselected on pull requests with `--skip-slow`",
     "network: a download of a corpus, run on demand with `-m network`",
 ]
@@ -175,12 +159,6 @@ root = ["./src", ".", "./scripts/slurm"]
 
 [tool.ty.src]
 include = ["src", "tests", "examples", "scripts"]
-# the scripts which recorded the results of libroadrunner before the switch to
-# the engine core (records/before-switch) run in the environment of sbmlsim
-# 0.59 and its packages, with libroadrunner, and use names of sbmlsim
-# which later releases remove; they are a tool of that environment, not users
-# of the sbmlsim this package builds on
-exclude = ["scripts/record_*.py", "scripts/recording"]
 
 [tool.ty.terminal]
 # warnings are failures: keep the codebase free of any diagnostic
@@ -199,3 +177,17 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "src/sbmlsim_compare/__init_
 # moved the numbers of AMICI away from the ones of a machine whose compiler
 # targets x86-64. uv builds the package again when they change
 amici = { CFLAGS = "-ffp-contract=off", CXXFLAGS = "-ffp-contract=off" }
+
+[tool.uv.sources]
+# the builds of the branch `develop` of libroadrunner, a package index of
+# their wheels (matthiaskoenig/roadrunner-wheels, versions
+# `<version>.dev<run>`): the lock of the repository takes the newest build,
+# `uv lock --upgrade-package libroadrunner` moves it to the latest one. The
+# sources are no part of the built package, which depends on the release of
+# libroadrunner on PyPI
+libroadrunner = { index = "roadrunner-dev" }
+
+[[tool.uv.index]]
+name = "roadrunner-dev"
+url = "https://matthiaskoenig.github.io/roadrunner-wheels/simple/"
+explicit = true

@@ -372,7 +372,11 @@ def measure_python(
     output = None
     options: dict[str, str] = {}
     try:
+        from sbmlsim_compare.model.model_amici import AmiciSBMLModel
+
         loaded = benchmark.load_model(source, benchmark.Engine.AMICI)
+        if not isinstance(loaded, AmiciSBMLModel):
+            raise TypeError(f"The model '{source}' is no model of AMICI.")
         loaded.set_selections(list(task["selections"]))
         simulator = benchmark.simulator(
             benchmark.Engine.AMICI, **tasks.SETTINGS[tasks.TIMED]

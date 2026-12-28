@@ -1,4 +1,4 @@
-"""The Python path of the native benchmark: the engine core through sbmlsim, roadrunner and AMICI through sbmlsim-compare.
+"""The Python path of the native benchmark: every engine through sbmlsim-compare, the engine core through its bindings.
 
 Every task is simulated as the Python benchmark simulates its models: the
 model of the task is built again from its model set (`tasks.MODEL_SETS`) and
@@ -13,11 +13,11 @@ each the median of its timed calls):
 - `load`: `load_model` of the model in the engine core, which finds it
   compiled, as `load s` of the Python benchmark;
 - `simulate`: `Simulator.simulate` of the timed simulation, the whole path of
-  sbmlsim: the plan, the request, the simulation and the result.
+  the package: the plan, the request, the simulation and the result.
 
 The measurement (`path: python`, engine `core`) carries the task and the
 output of every simulation of the task, `Simulator.simulate` of it. The JIT of
-the engine core, the default of sbmlsim, is measured beside it on the same
+the engine core is measured beside it on the same
 task with the same phases (`path: python`, `engine.model_backend`
 `native-jit`, the row `python-jit`): its `compile` is the compilation of the
 model by the JIT in a fresh runtime, measured in rounds as it is
@@ -237,8 +237,8 @@ def _jit_document(
 
     The phases are the ones of the native C model: `compile`, the JIT of the
     SBML of the task in a fresh runtime, which compiles it again every time
-    (milliseconds, so in rounds), `instantiate`, `load`, `load_model` of
-    sbmlsim, which finds the model compiled in its process, and `simulate`.
+    (milliseconds, so in rounds), `instantiate`, `load`, `load_model`,
+    which finds the model compiled in its process, and `simulate`.
     The outputs and the solver counters are the JIT's own simulations of the
     task; a request other than the task's is a failure of the measurement.
     """

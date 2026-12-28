@@ -281,7 +281,7 @@ def markdown(found: Sequence[Model]) -> str:
     for phase in PHASES:
         lines += _table(found, phase)
     lines += [
-        "- `Python` is sbmlsim-core through sbmlsim and its Python bindings, `Rust` the native "
+        "- `Python` is sbmlsim-core through its Python bindings, `Rust` the native "
         "Rust engine without Python, both with the native C model; `Chromium` and `Node` the npm "
         "release of the same version of sbmlsim-core, its engine and the model compiled to "
         "WebAssembly, in headless Chromium (in a dedicated worker of a page isolated from other "

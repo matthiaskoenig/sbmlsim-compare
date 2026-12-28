@@ -2,7 +2,7 @@
 
 These tests prove the shape of the measurement and of its tables, not the
 speed of the engines: they measure the smallest benchmark there is (two
-repetitions, one round, a scan of four points) and assert what the tables
+repetitions, one round) and assert what the tables
 say of it, and that the measurement JSON it writes reads back into the same
 tables. The numbers of the documentation are measured by hand with the
 command line, see the module docstring.
@@ -18,7 +18,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sbmlsim.result import TimecourseResult
 
 import sbmlsim_compare.benchmark as engine_benchmark
 from sbmlsim_compare.benchmark import (
@@ -39,6 +38,7 @@ from sbmlsim_compare.benchmark import (
 )
 from sbmlsim_compare.engine import UnsupportedModelError
 from sbmlsim_compare.measurement import read as read_measurements
+from sbmlsim_compare.result import TimecourseResult
 
 
 @pytest.fixture(scope="module")
@@ -50,8 +50,6 @@ def measured() -> BenchmarkResult:
         repetitions=2,
         rounds=1,
         warmups=1,
-        points=4,
-        workers=1,
     )
 
 
@@ -131,7 +129,7 @@ def _measurement(median: float, rounds: int = 1) -> Measurement:
 
 
 def _handmade() -> BenchmarkResult:
-    """Get a result of a parallel run of two engines, measured by nothing."""
+    """Get a result of two engines, measured by nothing."""
     return BenchmarkResult(
         rows={
             ("hctz", Engine.CORE): BenchmarkRow(
@@ -140,16 +138,12 @@ def _handmade() -> BenchmarkResult:
                 instantiate_s=_measurement(0.004),
                 first_compile_s=0.122,
                 simulate_s=_measurement(0.00289),
-                scan_serial_s=_measurement(1.137),
-                scan_parallel_s=_measurement(0.258, MIN_ROUNDS),
                 max_relative_difference=2.4e-11,
             ),
             ("hctz", Engine.ROADRUNNER): BenchmarkRow(
                 load_s=_measurement(0.215),
                 first_compile_s=0.264,
                 simulate_s=_measurement(0.00357),
-                scan_serial_s=_measurement(1.643),
-                scan_parallel_s=_measurement(1.583),
                 max_relative_difference=0.0,
                 max_absolute_difference=0.0,
             ),
@@ -157,33 +151,28 @@ def _handmade() -> BenchmarkResult:
         repetitions=20,
         rounds=3,
         warmups=3,
-        points=1000,
-        workers=8,
         configurations={
             "hctz": ModelConfiguration(
-                output_times=101, points=1000, repetitions=20, warmups=3, rounds=3
+                output_times=101, repetitions=20, warmups=3, rounds=3
             )
         },
         skipped={Engine.AMICI: "The engine 'amici' needs AMICI"},
-        versions={"python": "3.14.1", "sbmlsim": "0.14.0"},
+        versions={"python": "3.14.1", "sbmlsim-core": "0.100.0"},
     )
 
 
 def test_the_benchmark_measures_every_engine_it_finds() -> None:
-    """Every phase of a measured cell has its number: the load, a simulation and a scan."""
+    """Every phase of a measured cell has its number: the load and a simulation."""
     result = measure(
         ["repressilator"],
         [Engine.ROADRUNNER],
         repetitions=2,
         rounds=1,
         warmups=1,
-        points=4,
-        workers=1,
     )
     row = result.rows[("repressilator", Engine.ROADRUNNER)]
     assert row.load_s is not None and row.load_s.median > 0
     assert row.simulate_s is not None and row.simulate_s.median > 0
-    assert row.scan_serial_s is not None and row.scan_serial_s.median > 0
     assert row.first_compile_s is not None and row.first_compile_s > 0
     assert row.note is None
 
@@ -199,7 +188,7 @@ def test_every_table_has_a_row_per_model_and_engine(measured: BenchmarkResult) -
     assert [row["model"] for row in tables["What every model was measured with"]] == [
         "repressilator"
     ]
-    for heading in ("Loading a model", "One simulation and a scan"):
+    for heading in ("Loading a model", "One simulation"):
         assert [(row["model"], row["engine"]) for row in tables[heading]] == expected
     assert [(row["model"], row["engine"]) for row in _cells(markdown(measured))] == (
         expected
@@ -218,8 +207,6 @@ def test_an_engine_which_is_not_installed_is_skipped() -> None:
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
     )
     assert ("repressilator", Engine.ROADRUNNER) in result.rows
     if Engine.AMICI in result.skipped:
@@ -238,8 +225,6 @@ def test_the_agreement_with_the_core_is_reported() -> None:
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
     )
     row = result.rows[("repressilator", Engine.ROADRUNNER)]
     assert row.max_relative_difference is not None
@@ -302,37 +287,6 @@ def test_the_agreement_of_a_measured_engine_is_a_number(
             assert cell == "" or math.isfinite(float(cell)), (row_cells, column)
 
 
-def test_a_parallel_scan_is_measured_on_the_workers_of_the_run() -> None:
-    """Two workers add the parallel scan to the table, which runs it in a pool."""
-    result = measure(
-        ["repressilator"],
-        [Engine.ROADRUNNER],
-        repetitions=1,
-        rounds=1,
-        warmups=0,
-        points=2,
-        workers=2,
-    )
-    row = result.rows[("repressilator", Engine.ROADRUNNER)]
-    assert row.scan_parallel_s is not None and row.scan_parallel_s.median > 0
-    assert "2 python processes" in markdown(result)
-
-
-def test_the_legend_says_whether_a_parallel_scan_ran_on_processes_or_threads() -> None:
-    """A parallel scan of sbmlsim-core runs on threads, every other one on processes.
-
-    It is the same for every row of a run, so it is one line of the legend
-    and not a column which repeats it; the tables are narrow.
-    """
-    text = markdown(_handmade())
-    rows = {cells["engine"]: cells for cells in _cells(text)}
-    assert rows["roadrunner"]["scan parallel s"] == "1.58"
-    assert "parallel on" not in rows["roadrunner"]
-    assert "8 python processes for roadrunner" in text
-    assert "threads of the engine" in text
-    assert "do not scale alike" in text
-
-
 def test_a_measurement_which_was_not_made_is_an_empty_cell() -> None:
     """A column an engine has no measurement of is an empty cell of its row."""
     rows = {cells["engine"]: cells for cells in _cells(markdown(_handmade()))}
@@ -372,14 +326,11 @@ def test_a_model_an_engine_refuses_keeps_its_row_with_the_refusal(
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
     )
     row = result.rows[("demo", Engine.ROADRUNNER)]
     assert row.note is not None and "cannot compile" in row.note
     assert row.load_s is None
     assert row.simulate_s is None
-    assert row.scan_serial_s is None
     cells = _cells(markdown(result))[0]
     assert "cannot compile" in cells["why"]
     assert cells["load s"] == ""
@@ -414,15 +365,12 @@ def test_a_comparison_which_fails_keeps_its_row_with_the_problem(
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
     )
     row = result.rows[("demo", Engine.ROADRUNNER)]
     assert row.note == str(error)
     # the load is measured before the comparison and is kept
     assert row.load_s is not None
     assert row.simulate_s is None
-    assert row.scan_serial_s is None
     assert row.max_relative_difference is None
     cells = _cells(markdown(result))[0]
     assert cells["why"] == str(error)
@@ -454,8 +402,6 @@ def test_an_engine_which_fails_to_simulate_is_a_failed_row_and_the_others_are_me
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
     )
     failed = result.rows[("demo", Engine.ROADRUNNER)]
     assert failed.failed
@@ -464,7 +410,7 @@ def test_an_engine_which_fails_to_simulate_is_a_failed_row_and_the_others_are_me
     assert failed.simulate_s is None
     core = result.rows[("demo", Engine.CORE)]
     assert not core.failed and core.note is None
-    assert core.simulate_s is not None and core.scan_serial_s is not None
+    assert core.simulate_s is not None
     documents = {d["engine"]["name"]: d for d in engine_benchmark.measurements(result)}
     assert documents["roadrunner"]["status"] == {
         "code": "failed",
@@ -516,11 +462,9 @@ def test_a_failed_measurement_reads_back_as_a_failed_row(tmp_path: Path) -> None
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
         configurations={
             "demo": ModelConfiguration(
-                output_times=101, points=2, repetitions=1, warmups=0, rounds=1
+                output_times=101, repetitions=1, warmups=0, rounds=1
             )
         },
         versions={},
@@ -552,10 +496,6 @@ def test_the_command_line_writes_the_table_and_the_json(tmp_path: Path) -> None:
             "1",
             "--rounds",
             "1",
-            "--points",
-            "2",
-            "--workers",
-            "1",
             "--out",
             str(table),
             "--measurements",
@@ -567,18 +507,18 @@ def test_the_command_line_writes_the_table_and_the_json(tmp_path: Path) -> None:
     assert text.startswith("### What every model was measured with")
     assert "| model | engine | load s |" in text
     [written] = list(read_measurements(payload))
-    assert written["simulation"]["points"] == 2
+    assert "points" not in written["simulation"]
     assert (written["model"]["id"], written["engine"]["name"]) == (
         "repressilator",
         "roadrunner",
     )
     assert written["timings"]["load"]["median"] > 0
-    assert written["values"]["points"] == 2
+    assert written["values"]["output_times"] == 101
     # the tables of the measurement JSON are the tables of the run
     assert markdown(result_from_measurements([written])) == text
 
 
-def test_every_model_of_the_benchmark_is_a_file_which_is_scanned() -> None:
+def test_every_model_of_the_benchmark_is_a_file() -> None:
     """The models are the four packaged ones and the large model of `benchmarks/`."""
     assert list(MODELS) == [
         "repressilator",
@@ -589,10 +529,7 @@ def test_every_model_of_the_benchmark_is_a_file_which_is_scanned() -> None:
     ]
     for name, benchmark in MODELS.items():
         assert benchmark.source.exists(), name
-        # the scanned target is an entity of the model
-        sbml = benchmark.source.read_text(encoding="utf-8")
-        assert f'id="{benchmark.target}"' in sbml, name
-        assert benchmark.low < benchmark.high, name
+        assert benchmark.simulation.steps == 100, name
 
 
 def test_a_model_which_is_no_model_of_the_benchmark_names_the_models() -> None:
@@ -604,50 +541,10 @@ def test_a_model_which_is_no_model_of_the_benchmark_names_the_models() -> None:
             repetitions=1,
             rounds=1,
             warmups=0,
-            points=2,
-            workers=1,
         )
 
 
-def test_cold_reports_the_first_run_of_every_scan() -> None:
-    """`--cold` times the run before the timed ones and gives it columns of its own."""
-    result = measure(
-        ["repressilator"],
-        [Engine.ROADRUNNER],
-        repetitions=1,
-        rounds=1,
-        warmups=0,
-        points=2,
-        workers=2,
-        cold=True,
-    )
-    row = result.rows[("repressilator", Engine.ROADRUNNER)]
-    assert row.scan_serial_cold_s is not None and row.scan_serial_cold_s > 0
-    assert row.scan_parallel_cold_s is not None and row.scan_parallel_cold_s > 0
-    # the cold run of a parallel scan starts the pool and loads the model in
-    # every worker, which the warm median does not pay
-    assert row.scan_parallel_s is not None
-    assert row.scan_parallel_cold_s > row.scan_parallel_s.median
-    text = markdown(result)
-    cells = _cells(text)[0]
-    assert cells["scan serial cold s"] != ""
-    assert cells["scan parallel cold s"] != ""
-    # the legend says that only the first cell of a run is a cold measurement
-    assert "a run of its own" in text
-
-
-def test_without_cold_the_table_has_no_cold_columns(measured: BenchmarkResult) -> None:
-    """The cold columns are rendered for `--cold` only, the default table is unchanged."""
-    header = list(_table(markdown(measured), "One simulation and a scan")[0])
-    assert "scan serial cold s" not in header
-    assert "scan parallel cold s" not in header
-    assert all(
-        row.scan_serial_cold_s is None and row.scan_parallel_cold_s is None
-        for row in measured.rows.values()
-    )
-
-
-def test_steps_scans_every_model_on_that_output_grid() -> None:
+def test_steps_simulates_every_model_on_that_output_grid() -> None:
     """`--steps` replaces the output of every model, which the legend names."""
     result = measure(
         ["repressilator"],
@@ -655,8 +552,6 @@ def test_steps_scans_every_model_on_that_output_grid() -> None:
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
         steps=5,
     )
     assert result.steps == 5
@@ -672,40 +567,8 @@ def test_an_output_grid_keeps_the_rest_of_the_simulation_of_a_model() -> None:
     assert narrow.output_times == 10
     assert narrow.simulation.end == hctz.simulation.end
     assert narrow.simulation.preinit_changes == hctz.simulation.preinit_changes
-    assert (narrow.target, narrow.low, narrow.high) == (
-        hctz.target,
-        hctz.low,
-        hctz.high,
-    )
-
-
-def test_an_output_grid_keeps_an_uncertain_pre_initialization() -> None:
-    """`with_steps` rebuilds the simulation and must not drop its uncertain values.
-
-    No packaged model of the benchmark has one, so nothing else would notice
-    that the copy lost it.
-    """
-    from dataclasses import replace
-
-    from sbmlsim.simulation import Simulation
-    from sbmlsim.uncertainty import Uncertain
-
-    hctz = MODELS["hctz"]
-    dose = Uncertain(25.0, cv=0.2)
-    model = replace(
-        hctz,
-        simulation=Simulation(
-            end=hctz.simulation.end,
-            steps=hctz.simulation.steps,
-            preinit_changes={"PODOSE_hctz": dose},
-        ),
-    )
-    assert model.simulation.uncertain_preinit == {"PODOSE_hctz": dose}
-    narrow = model.with_steps(9)
-    assert narrow.output_times == 10
-    assert narrow.simulation.uncertain_preinit == {"PODOSE_hctz": dose}
-    # the nominal value is the one a simulation simulates, in both
-    assert narrow.simulation.preinit_changes == model.simulation.preinit_changes
+    assert narrow.simulation.start == hctz.simulation.start
+    assert narrow.source == hctz.source
 
 
 def test_an_output_grid_which_is_not_positive_is_refused() -> None:
@@ -717,16 +580,14 @@ def test_an_output_grid_which_is_not_positive_is_refused() -> None:
             repetitions=1,
             rounds=1,
             warmups=0,
-            points=2,
-            workers=1,
             steps=0,
         )
 
 
-def test_the_command_line_takes_the_cold_runs_and_the_output_grid(
+def test_the_command_line_takes_the_output_grid(
     tmp_path: Path,
 ) -> None:
-    """`--cold` and `--steps` reach the measurement and its JSON."""
+    """`--steps` reaches the measurement and its JSON."""
     payload = tmp_path / "measurements"
     code = main(
         [
@@ -738,11 +599,6 @@ def test_the_command_line_takes_the_cold_runs_and_the_output_grid(
             "1",
             "--rounds",
             "1",
-            "--points",
-            "2",
-            "--workers",
-            "1",
-            "--cold",
             "--steps",
             "5",
             "--measurements",
@@ -751,9 +607,9 @@ def test_the_command_line_takes_the_cold_runs_and_the_output_grid(
     )
     assert code == 0
     [written] = list(read_measurements(payload))
-    assert written["values"]["cold"] == 1
     assert written["values"]["steps"] == 5
-    assert written["timings"]["scan_serial_cold"]["median"] > 0
+    assert written["values"]["output_times"] == 6
+    assert set(written["timings"]) == {"load", "first_compile", "simulate"}
 
 
 def test_a_measurement_is_the_median_of_its_rounds() -> None:
@@ -779,8 +635,8 @@ def test_a_slow_round_does_not_move_the_median() -> None:
 def test_a_cell_is_rendered_as_its_median() -> None:
     """A cell is the median of its rounds with three significant digits and no deviation."""
     rows = {cells["engine"]: cells for cells in _cells(markdown(_handmade()))}
-    assert rows["sbmlsim-core"]["scan parallel s"] == "0.258"
-    assert rows["sbmlsim-core"]["scan serial s"] == "1.14"
+    assert rows["sbmlsim-core"]["load s"] == "0.0122"
+    assert rows["sbmlsim-core"]["simulate ms"] == "2.89"
     assert rows["roadrunner"]["load s"] == "0.215"
     assert "±" not in markdown(_handmade())
 
@@ -803,7 +659,6 @@ def test_the_tables_say_what_every_model_was_measured_with() -> None:
         {
             "model": "hctz",
             "output times": "101",
-            "scan points": "1000",
             "simulations": "20",
             "warm ups": "3",
             "rounds": "3",
@@ -811,36 +666,30 @@ def test_the_tables_say_what_every_model_was_measured_with() -> None:
     ]
 
 
-def test_a_model_carries_its_own_points_and_rounds() -> None:
-    """A large model is scanned over fewer points and measured in shorter rounds.
+def test_a_model_carries_its_own_rounds() -> None:
+    """A large model is measured in fewer and shorter rounds.
 
     One simulation of the perfusion model is tens of seconds in some
     engines, so the defaults of a run would measure it for hours.
     """
     perfusion = MODELS["perfusion"]
-    assert perfusion.points == 8
     assert perfusion.rounds == MIN_ROUNDS
     assert perfusion.repetitions == 3
     assert perfusion.warmups == 1
     # a packaged model takes the configuration of the run
     for name in ("repressilator", "demo", "midazolam", "hctz"):
         model = MODELS[name]
-        assert (model.points, model.repetitions, model.warmups, model.rounds) == (
-            None,
-            None,
-            None,
-            None,
-        )
+        assert (model.repetitions, model.warmups, model.rounds) == (None, None, None)
 
 
 def test_the_configuration_of_a_model_wins_over_the_one_of_the_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A model with its own points and rounds is measured with them, not with the run's."""
+    """A model with its own rounds is measured with them, not with the run's."""
     from dataclasses import replace
 
     monkeypatch.setitem(
-        MODELS, "demo", replace(MODELS["demo"], points=3, repetitions=1, rounds=1)
+        MODELS, "demo", replace(MODELS["demo"], repetitions=1, rounds=1)
     )
     result = measure(
         ["demo"],
@@ -848,21 +697,15 @@ def test_the_configuration_of_a_model_wins_over_the_one_of_the_run(
         repetitions=7,
         rounds=5,
         warmups=0,
-        points=99,
-        workers=1,
     )
     configuration = result.configurations["demo"]
-    assert (configuration.points, configuration.repetitions, configuration.rounds) == (
-        3,
-        1,
-        1,
-    )
+    assert (configuration.repetitions, configuration.rounds) == (1, 1)
     # the run keeps its own settings, which every other model is measured with
-    assert (result.points, result.repetitions, result.rounds) == (99, 7, 5)
+    assert (result.repetitions, result.rounds) == (7, 5)
     row = result.rows[("demo", Engine.ROADRUNNER)]
     assert row.load_s is not None and row.load_s.rounds == 1
     rows = _table(markdown(result), "What every model was measured with")
-    assert rows[0]["scan points"] == "3"
+    assert rows[0]["simulations"] == "1"
 
 
 def test_the_engines_of_the_table_begin_with_the_engine_core() -> None:
@@ -892,10 +735,6 @@ def test_the_command_line_draws_the_figure(tmp_path: Path) -> None:
             "1",
             "--rounds",
             "1",
-            "--points",
-            "2",
-            "--workers",
-            "1",
             "--figure",
             str(drawn),
         ]
@@ -920,8 +759,6 @@ def test_a_figure_of_nothing_which_was_measured_is_refused(tmp_path: Path) -> No
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
     )
     with pytest.raises(ValueError, match="no cell to draw"):
         figure(empty, tmp_path / "engines.svg")
@@ -953,13 +790,9 @@ def test_the_script_measures_a_quick_model(tmp_path: Path) -> None:
             "--engines",
             "roadrunner",
             "core",
-            "--points",
-            "4",
             "--repetitions",
             "1",
             "--rounds",
-            "1",
-            "--workers",
             "1",
             "--measurements",
             str(out),
@@ -1048,16 +881,13 @@ def test_failed_external_check_excludes_cross_engine_ratios_but_keeps_times(
 
 def test_any_model_of_a_corpus_is_measured_by_the_method_of_the_benchmark() -> None:
     """A model which is no model of `MODELS` is measured and written as a model of its corpus."""
-    from sbmlsim.resources import DEMO_SBML
-    from sbmlsim.simulation import Simulation
+    from sbmlsim_compare.resources import DEMO_SBML
+    from sbmlsim_compare.simulation import Simulation
 
     catalogue = {
         "demo-km": engine_benchmark.ModelBenchmark(
             source=DEMO_SBML,
             simulation=Simulation(end=10, steps=10),
-            target="Km_A",
-            low=0.5,
-            high=2.0,
         )
     }
     result = measure(
@@ -1066,8 +896,6 @@ def test_any_model_of_a_corpus_is_measured_by_the_method_of_the_benchmark() -> N
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
         catalogue=catalogue,
     )
     documents = engine_benchmark.measurements(
@@ -1128,8 +956,6 @@ def test_opencor_skips_event_benchmarks_before_loading(
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
     )
     row = result.rows["events", Engine.OPENCOR]
     assert row.note and "events" in row.note
@@ -1147,8 +973,6 @@ def test_benchmark_publishes_actual_opencor_weights_for_each_phase() -> None:
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=1,
-        workers=1,
     )
     [document] = benchmark.measurements(run)
     weights = document["simulation"]["absolute_tolerances"]
@@ -1168,8 +992,6 @@ def test_round_floor_applies_after_perfusion_override(
         rounds=5,
         min_rounds=minimum,
         warmups=0,
-        points=2,
-        workers=1,
     )
     assert result.configurations["perfusion"].rounds == expected
 

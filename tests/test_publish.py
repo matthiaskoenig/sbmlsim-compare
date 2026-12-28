@@ -153,7 +153,8 @@ def test_a_run_is_published_with_its_versions_summaries_and_models(
         ("roadrunner", "python"),
         ("roadrunner", "cpp"),
     ]
-    assert "sbmlsim" in run["packages"]
+    assert "sbmlsim-core" in run["packages"]
+    assert "sbmlsim" not in run["packages"]
     assert [d["id"] for d in run["datasets"]] == ["biomodels", "native-biomodels"]
     assert run["thinning"]["tolerance"] == 1e-4
     assert run["bytes"] == sum(d["bytes"] for d in run["datasets"])
@@ -254,8 +255,8 @@ def test_source_clusters_and_exact_timing_samples_survive_publication(
         ("reordered", [second, first]),
         ("legacy", []),
     ]:
-        [doc, _] = _corpus_run(model, corpus="petab-testsuite")
-        doc["model"].update(source="problem.yaml", sha256="d" * 64)
+        [doc, _] = _corpus_run(model, corpus="sbml-testsuite")
+        doc["model"].update(source="archive.omex", sha256="d" * 64)
         if hashes:
             doc["model"]["sbml_hashes"] = hashes
         doc["timings"]["simulate"] = timing
@@ -273,7 +274,7 @@ def test_source_clusters_and_exact_timing_samples_survive_publication(
         )
         return {model["id"]: model["cluster"] for model in summary["models"]}
 
-    actual = clusters("petab-testsuite")
+    actual = clusters("sbml-testsuite")
     assert (
         actual["first"]
         == actual["variant"]
@@ -288,7 +289,7 @@ def test_source_clusters_and_exact_timing_samples_survive_publication(
     detail = (
         run.directory
         / "models"
-        / "petab-testsuite"
+        / "sbml-testsuite"
         / f"{publish.model_key('first')}.json"
     )
     assert (
@@ -425,7 +426,7 @@ def test_refresh_requires_all_base_keys_before_writing(tmp_path: Path) -> None:
     assert len(result.run["datasets"]) == 2
 
 
-@pytest.mark.parametrize("package", ["sbmlsim", "sbmlsim-core"])
+@pytest.mark.parametrize("package", ["sbmlsim-compare", "sbmlsim-core"])
 def test_refresh_rejects_different_library_versions(
     tmp_path: Path, package: str
 ) -> None:
@@ -510,8 +511,6 @@ def test_the_committed_fixture_is_published_results() -> None:
     assert pairs >= {("core", "rust"), ("roadrunner", "cpp")}
     assert {d["corpus"] for d in latest["datasets"]} >= {
         "sbml-testsuite",
-        "petab-testsuite",
-        "petab-benchmark",
         "biomodels",
         "complex-models",
     }
@@ -677,7 +676,6 @@ def test_the_engines_of_an_environment_are_its_exact_versions_and_sources(
     monkeypatch.setenv("GITHUB_RUN_ID", "47303396226")
     assert m.engines_record("release")["run"] == "47303396226"
     assert list(record["versions"]) == [
-        "sbmlsim",
         "sbmlsim-core",
         "libroadrunner",
         "python-copasi",
@@ -912,42 +910,6 @@ def test_only_reported_physical_equality_of_timed_integrations_reaches_summary(
     )
 
 
-def test_published_engine_detail_keeps_the_physical_tolerances_of_each_experiment(
-    tmp_path: Path, corpora: Path
-) -> None:
-    from sbmlsim_compare import backends
-    from sbmlsim_compare.corpora import petab
-
-    if backends.missing("opencor"):
-        pytest.skip("OpenCOR is not installed")
-    problem = petab.testsuite_problem(petab.fetch_testsuite(), "sbml/0001")
-    core, opencor = petab.run_engines(problem, ["core", "opencor"])
-    reports = opencor["simulation"]["absolute_tolerances"]
-    assert reports["timed"] and all("experiment" in r for r in reports["timed"])
-    assert publish._opencor_timed_equivalent(opencor) is True
-    for entry in reports["timed"]:
-        weights = entry["weights"]
-        reference = weights.pop("core_reference")
-        assert publish._opencor_timed_equivalent(opencor) is None
-        weights["core_reference"] = reference
-        state = weights["states"][0]
-        applied = state.pop("applied_in_core_coordinate")
-        assert publish._opencor_timed_equivalent(opencor) is None
-        state["applied_in_core_coordinate"] = applied
-    measured = _write([core, opencor], tmp_path / "measurements")
-    before = m.file_of(opencor, measured).read_bytes()
-    published = publish.publish(
-        [measured], tmp_path / "published", "1", created=_created(29)
-    )
-    [file] = (published.directory / "models" / "petab-testsuite").glob("*.json")
-    model = json.loads(file.read_text())
-    details = {entry["engine"]["name"]: entry for entry in model["measurements"]}
-    assert details["opencor"]["absolute_tolerances"] == reports
-    assert "absolute_tolerances" not in details["core"]
-    assert "absolute_tolerances" not in model["simulation"]
-    assert m.file_of(opencor, measured).read_bytes() == before
-
-
 def test_the_summary_of_a_dataset_says_what_its_simulations_were_measured_with(
     tmp_path: Path,
 ) -> None:
@@ -960,7 +922,6 @@ def test_the_summary_of_a_dataset_says_what_its_simulations_were_measured_with(
         )
         document["values"] = {
             "output_times": 101,
-            "points": 1000,
             "repetitions": 20,
             "warmups": 3,
             "rounds": 5,
@@ -980,7 +941,6 @@ def test_the_summary_of_a_dataset_says_what_its_simulations_were_measured_with(
     assert measured["agreement_tolerances"] == {"absolute": 1e-12, "relative": 1e-10}
     assert measured["models"]["m1"] == {
         "output_times": 101,
-        "points": 1000,
         "repetitions": 20,
         "warmups": 3,
         "rounds": 5,

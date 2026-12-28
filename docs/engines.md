@@ -1,21 +1,22 @@
 # The engines
 
-roadrunner, COPASI, AMICI and OpenCOR are the four engines of `sbmlsim-compare`. roadrunner, COPASI and AMICI moved here from sbmlsim 0.59.0, the last release where they are engines of its simulator next to the engine core, as they were: their models, their executors and the python scan path they run on, adapted only to build on the [stable API of sbmlsim](public-api.md). sbmlsim now simulates with the engine core alone (sbmlsim-core), so this package is where the engine core is compared with the others: on the [corpora](corpora.md) and in the [benchmark](benchmarks.md). OpenCOR was added later, see [OpenCOR](#opencor). The results of the engines of sbmlsim 0.59.0 are frozen as records, which the moved engines are compared with (see [The proof of the move](#the-proof-of-the-move)).
+sbmlsim-core, roadrunner, COPASI, AMICI and OpenCOR are the five engines of `sbmlsim-compare`. sbmlsim-core, the engine core, is the reference every other engine is compared with: on the [corpora](corpora.md) and in the [benchmark](benchmarks.md). It runs through its Python bindings alone, the package `sbmlsim-core` of PyPI, with no layer of another package in between, so its time is the time of the engine; roadrunner, COPASI, AMICI and OpenCOR run through their own Python bindings and the executors of this package.
 
 ## What an engine runs
 
-An engine runs plans. sbmlsim compiles a simulation or a scan against a model into its plans (`sbmlsim.simulator.plans.compile_scan`, the planner of sbmlsim-core), a plan per simulation and model with the values of the pre-initialization, the changes merged into one event per time, the steady states and the output times, every number in the units of the model. The executor of an engine runs a plan with the semantics of PEtab v2, so the engines simulate the same thing as the engine core: the state before and after a change at its time, the events a change fires, an event of the model as two rows in the steps of the integrator and the steady state of the same criterion. A difference between two engines is a difference of their integrators.
+An engine runs plans. The planner of sbmlsim-core compiles a simulation against a model into its plan (`sbmlsim_compare.simulator.plans.simulation_plan`, `sbmlsim_core.scan.compile_plans`), with the values of the pre-initialization, the changes merged into one event per time, the steady states and the output times, every number in the units of the model. The executor of an engine runs a plan with the semantics of PEtab v2, so the engines simulate the same thing as the engine core: the state before and after a change at its time, the events a change fires, an event of the model as two rows in the steps of the integrator and the steady state of the same criterion. A difference between two engines is a difference of their integrators.
 
 | Engine | Model | Executor | Integrator |
 |---|---|---|---|
+| `core` | `sbmlsim_compare.model.model_core.CoreSBMLModel` | `sbmlsim_compare.simulator.executor_core` | CVODE of sbmlsim-core, one request `simulation/1` per simulation |
 | `roadrunner` | `sbmlsim_compare.model.model_roadrunner.RoadrunnerSBMLModel` | `sbmlsim_compare.simulator.executor` | CVODE of libroadrunner |
 | `copasi` | `sbmlsim_compare.model.model_copasi.CopasiSBMLModel` | `sbmlsim_compare.simulator.executor_copasi` | LSODA of COPASI |
 | `amici` | `sbmlsim_compare.model.model_amici.AmiciSBMLModel` | `sbmlsim_compare.simulator.executor_amici` | CVODES of AMICI |
 | `opencor` | `sbmlsim_compare.model.model_opencor.OpencorSBMLModel` | `sbmlsim_compare.simulator.executor_opencor` | CVODE of libOpenCOR, on the CellML sbml2cellml converts the SBML to |
 
-The models of the engines share the base `sbmlsim_compare.model.model_engine.EngineModel`: it reads the SBML of a model once, flattens a hierarchical model, adds the parameters of its description and derives its symbols and units, and it declares the hooks an executor needs (`initialize`, `reset`, `value`, `set_selections`, `set_integrator_settings`, `integrator_state`, `state_ids`, ...). `load_model(model, engine)` is the one place a model of an engine is created; a model of one engine is loaded again in another one from its description. The module docstrings of the executors of COPASI and AMICI list their known differences to roadrunner.
+The models of the engines share the base `sbmlsim_compare.model.model_engine.SBMLModel`: it reads the SBML of a model once, flattens a hierarchical model, adds the parameters of its description and derives its symbols. The engine core is stateless, its model (`CoreSBMLModel`) holds the compiled model of the bindings and every simulation is one request; the models of roadrunner, COPASI, AMICI and OpenCOR hold the state of their engine and share `EngineModel`, which declares the hooks an executor needs (`initialize`, `reset`, `value`, `set_selections`, `set_integrator_settings`, `integrator_state`, `state_ids`, ...). A simulation is in the units of the model, every time and every value a number, so no engine converts a unit. `load_model(model, engine)` is the one place a model of an engine is created; a model of one engine is loaded again in another one from its description. The module docstrings of the executors of COPASI and AMICI list their known differences to roadrunner.
 
-COPASI imports a model without its annotations and without the package distrib (`model_copasi._importable`): the import of python-copasi 4.48 ended the process with a segmentation fault or a corrupted heap now and then for the same document when its elements carried annotations (5 of 12 imports of the model `hba1c` of pkdb_models, with the RDF of sbmlutils) and every time for the models of pkdb_models which enable distrib for the uncertainties and domains of their parameters. An annotation and an uncertainty describe a model and change no simulation, so COPASI simulates the same mathematics as the other engines; a model which still draws from a distribution in its math is refused with an `UnsupportedModelError`. The crash was not reproduced with a public model (the packaged models of sbmlsim, which carry annotations and distrib, and a minimal distrib document import every time), so it is not reported upstream yet.
+COPASI imports a model without its annotations and without the package distrib (`model_copasi._importable`): the import of python-copasi 4.48 ended the process with a segmentation fault or a corrupted heap now and then for the same document when its elements carried annotations (5 of 12 imports of the model `hba1c` of pkdb_models, with the RDF of sbmlutils) and every time for the models of pkdb_models which enable distrib for the uncertainties and domains of their parameters. An annotation and an uncertainty describe a model and change no simulation, so COPASI simulates the same mathematics as the other engines; a model which still draws from a distribution in its math is refused with an `UnsupportedModelError`. The crash was not reproduced with a public model (the packaged models, which carry annotations and distrib, and a minimal distrib document import every time), so it is not reported upstream yet.
 
 python-copasi 4.49 changed how LSODA in COPASI handles a root function which is exactly 0 when an integration starts: 4.48.311 did not watch it until it left 0, which the executor relied on for a comparison of a trigger which COPASI found turned at its threshold, e.g. `G: X > 0` at `X = 0` with `t0=true`, whose event COPASI fires at the initial values; 4.49.312 finds it leaving 0 and fired the event a second time. The executor keeps such a comparison turned: after `resetEventsFound` its roots are toggled back to the turned state (`CopasiSBMLModel.reset_events_found`), except at the first start from the initial values when COPASI queued the event there and executes it itself, where COPASI keeps the states of their roots itself. Two defects of 4.49.312 the executor could not correct are fixed in **python-copasi 4.49.313, the floor of the extra `copasi`**, which keeps a trigger that toggled at a time from toggling again at that time (`CMathEvent::CTrigger::CRootProcessor::calculateTrueValue(const C_FLOAT64 & time)`, copasi/COPASI issue 3368): an event of the model which sets an operand of another trigger exactly to its threshold inside an integration (`E: X = 0` and `G: X > 0`) made COPASI fire `G` again and again at that time until LSODA exceeded its internal step limit, also without the executor (`tests/data/copasi_landing`, where 4.48.311 missed the crossing, which the executor fired), and a trigger of the time at a horizon of a steady state fired twice at the first start. Both are plain tests now, and the reproducer of the first one pins the fixed behaviour: COPASI integrates the model and fires `G` once, as roadrunner. The states of the roots of COPASI, which the executor reads to see a comparison it found turned and a crossing it missed, come from `CMathContainer::getRootProcessors` and `CRootProcessor::isTrue`; they were read out of the raw value array of the math container while that API was not known (copasi/basico#87), with the block of states located after the block of roots and validated by probes, which 4.49.313 no longer lets validate, since a root which toggled at the current time keeps its value. The steps of COPASI on a delayed event, which 4.48.311 failed (`TCRIT behind TCUR`), agree with roadrunner. One comparison the executor cannot shift off its threshold remains: a trigger whose threshold is exactly 0 and whose comparison is at it at the start, e.g. the `time > 0` of BIOMD0000000339. The executor leaves such a comparison alone when COPASI found it turned and fired its event itself, which it told from the state of the root; 4.49.313 leaves that state true whether or not the event fired, so the executor does not shift it, COPASI fires the event at the first output time instead of at the start and writes two rows there, and the entry is a `simulation_error` where 4.49.312 made it a `differs` (sbmlsim-compare#104).
 
@@ -23,7 +24,7 @@ An import of SBML adds the kinetic laws and function definitions of a model to t
 
 ### Repeated Python calls
 
-The Python timing covers `Simulator.simulate`, including plan lookup, integration and result handling. For repeated calls on the same loaded model, the four adapters use the same simulation key and cache size as sbmlsim-core's Python interface. Each call still runs the engine and reads the requested outputs. Changed simulation inputs produce a different key. Model-level changes, unhashable inputs and custom compilation bypass reuse.
+The Python timing covers `Simulator.simulate`, including plan lookup, integration and result handling. For repeated calls on the same loaded model, the five engines share one cache of compiled plans per model, by the key of the simulation (`Simulator.compile`). Each call still runs the engine and reads the requested outputs. Changed simulation inputs produce a different key. Model-level changes, unhashable inputs and custom compilation bypass reuse.
 
 A first call includes plan construction. The fixed-model benchmark warms each path before measuring it. Keep first-call corpus timings separate from warm timings when comparing engines.
 
@@ -48,16 +49,37 @@ libOpenCOR compiles the code of a model at `-O3` for the CPU it runs on (as `-ma
 
 Every engine is driven through the calls its own documentation and examples use. The code below is what the executor of each engine does for one timecourse of `n` output times at a relative tolerance `rtol` and an absolute tolerance `atol`, with the loading, the settings and the integration in the order the package calls them; the executors add the plan around it (the pre-initialization, the changes at their times, the events and the steady states, see [What an engine runs](#what-an-engine-runs)), which is the same work for all of them. Read it beside [How fair is this benchmark?](benchmarks.md#how-fair-is-this-benchmark).
 
-**sbmlsim-core** (`sbmlsim`, the reference). The model is compiled to WebAssembly once and every simulation is one request to the engine, which carries the values before the initialization, the changes, the output times and the settings of CVODE; the engine holds no state between requests.
+**sbmlsim-core** (the reference). The model is compiled once, to a native C model the C compiler of the machine builds (`native-c`, which the benchmark times) or by the JIT in the process (`native-jit`), and every simulation is one request to the engine, which carries the values before the initialization, the changes, the output times and the settings of CVODE; the engine holds no state between requests.
 
 ```py
-from sbmlsim.model import AbstractModel
-from sbmlsim.simulation import Simulation
-from sbmlsim.simulator import Simulator
+import sbmlsim_core
 
-model = AbstractModel(source=sbml)
-simulator = Simulator(relative_tolerance=rtol, absolute_tolerance=atol)
-result = simulator.simulate(model, Simulation(start=0, end=end, steps=n - 1))
+runtime = sbmlsim_core.Runtime(backend="native-c", timeout_ms=0)
+loaded = runtime.load_sbml(sbml)
+states = loaded.description["states"]
+request = {
+    "contract": sbmlsim_core.SIMULATION_CONTRACT,
+    "start": 0.0,
+    "end": end,
+    "output": {"times": list(times)},
+    "preinit": [],
+    "changes": [],
+    "steady_state": None,
+    "steady_state_after": None,
+    "selections": selections,
+    "settings": {
+        "relative_tolerance": rtol,
+        # one absolute tolerance per state, in the order of the states
+        "absolute_tolerance": {"per_state": [atol] * len(states)},
+        "maximum_num_steps": steps,
+        "maximum_time_step": 0.0,
+        "initial_time_step": 0.0,
+        "stiff": True,
+        "linear_solver": "auto",
+        "jacobian": "auto",
+    },
+}
+output = loaded.instance().simulate(request)  # output.columns, output.values
 ```
 
 **libroadrunner.** The SBML is loaded with the LLJIT backend, which compiles the model, and the integrator is CVODE with the settings named as roadrunner names them.
@@ -147,29 +169,26 @@ instance.run()
 
 The native paths run the same calls through the C++ API of the engine instead of its Python bindings, see [Native benchmarks](native.md).
 
-## Simulations and scans
+## Simulations
 
-`sbmlsim_compare.runner` has the two entry points:
+`sbmlsim_compare.runner.simulate` is the entry point:
 
 ```python
-from sbmlsim.resources import REPRESSILATOR_SBML
-from sbmlsim.simulation import Change, Dimension, Scan, Simulation
-
-from sbmlsim_compare.runner import run, simulate
+from sbmlsim_compare.resources import REPRESSILATOR_SBML
+from sbmlsim_compare.runner import simulate
+from sbmlsim_compare.simulation import Change, Simulation
 
 simulation = Simulation(end=100, changes=[Change(50, {"PX": 10})])
-timecourse = simulate("roadrunner", REPRESSILATOR_SBML, simulation)
-
-scan = Scan(simulation, [Dimension("hill", values={"n": [1.8, 2.0, 2.2]})])
-result = run("roadrunner", REPRESSILATOR_SBML, scan, n_workers=2)
+core = simulate("core", REPRESSILATOR_SBML, simulation)
+roadrunner = simulate("roadrunner", REPRESSILATOR_SBML, simulation)
 ```
 
-Both build a `sbmlsim_compare.simulator.Simulator` of the engine and the settings of the integrator, by their names in roadrunner (`relative_tolerance`, `absolute_tolerance`, `maximum_num_steps`, ...). A scan runs its points in chunks of one plan, serially or in a pool of `sbmlsim.parallel`, a worker loading the model once in the engine of the model of the parent; its result does not depend on the number of workers, bitwise with roadrunner and AMICI and within the integration with COPASI, whose results are not bitwise reproducible across loads of a model. The observables of sbmlsim (`Formula`, `PK`, `Custom`) are evaluated on the native solution of every point (`sbmlsim_compare.simulator.observables`).
+It builds a `sbmlsim_compare.simulator.Simulator` of the engine and the settings of the integrator, by their names in roadrunner (`relative_tolerance`, `absolute_tolerance`, `maximum_num_steps`, ...), loads the model and runs the simulation. A simulator which is kept loads a model once (`Simulator.load`) and simulates it many times (`Simulator.simulate`), which is what the benchmark times. The package runs one simulation at a time: it has no scans, no worker pools and no observables, which are the business of sbmlsim, so a time of the benchmark is the time of one simulation of an engine.
 
-## The proof of the move
+## The frozen results of sbmlsim 0.59.0
 
-The simulations and scans of `tests/equivalence_cases.py` were run with sbmlsim 0.59.0's own `Simulator(engine=...)` of roadrunner, COPASI and AMICI and frozen as records in `tests/data/sbmlsim_0_59` (`scripts/record_equivalence.py`, the versions in its `manifest.json`: sbmlsim 0.59.0, libroadrunner 2.12.0.dev742, python-copasi 4.48.311, AMICI 1.2.0). `tests/test_sbmlsim_equivalence.py` runs them with this package on the sbmlsim without engines and compares them with the records: on the four packaged models of sbmlsim and on a model with events, with changes, events at the changes and a steady state, serially and in a pool, and with a `Formula`, its reduction and a `PK` observable on the HCTZ model, roadrunner gives the same numbers to the last bit. COPASI is compared within its integration on a grid, and AMICI, which is deterministic, to the last bit on every machine. AMICI is compiled from source on the machine it runs on, its library at the installation (`tool.uv.extra-build-variables` of `pyproject.toml`) and every model when it is loaded first (`model_amici.COMPILE_FLAGS`), both with `-ffp-contract=off`: the gcc of a hosted runner of GitHub (Ubuntu 26.04 with the architecture variant `amd64v3`) targets x86-64-v3 and contracts a multiplication and an addition into a fused multiply-add by default, which moved the scan of the case `events` by up to 7e-10 relative from its record, written on a machine whose compiler targets x86-64. The engine tests of sbmlsim moved with the code and run against it.
+roadrunner, COPASI and AMICI were engines of sbmlsim until its release 0.59.0 and moved here as they were. The simulations of `tests/equivalence_cases.py` were run with sbmlsim 0.59.0's own roadrunner and frozen as records in `tests/data/sbmlsim_0_59` (the versions in its `manifest.json`: sbmlsim 0.59.0, libroadrunner 2.12.0.dev742). `tests/test_sbmlsim_equivalence.py` runs them with this package and compares them with the records: on the four packaged models and on a model with events, with changes, events at the changes and a steady state, roadrunner gives the same numbers to the last bit.
 
 ## Settings of roadrunner
 
-The optimization level of the compilation of a model of roadrunner is `JitOptimization` of `sbmlsim_compare.engine` (`O0` to `O3`, `O2` by default, the variable `SBMLSIM_JIT_OPTIMIZATION`), and a model of AMICI is compiled once into the cache `~/.cache/sbmlsim/amici` (the variable `SBMLSIM_AMICI_CACHE`), which the workers of a pool load from.
+The optimization level of the compilation of a model of roadrunner is `JitOptimization` of `sbmlsim_compare.engine` (`O0` to `O3`, `O2` by default, the variable `SBMLSIM_JIT_OPTIMIZATION`), and a model of AMICI is compiled once into the cache `~/.cache/sbmlsim/amici` (the variable `SBMLSIM_AMICI_CACHE`), which every process loads from.

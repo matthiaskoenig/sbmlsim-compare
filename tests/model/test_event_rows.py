@@ -66,7 +66,7 @@ def test_the_markers_are_no_parameters_of_the_model() -> None:
     model = RoadrunnerSBMLModel(source=sbml(DELAYS))
     assert model.event_markers == (EVENT_COUNTER, f"{EVENT_TRIGGER_PREFIX}D")
     assert not any(sid.startswith("sbmlsim__") for sid in model.selections or [])
-    sids = RoadrunnerSBMLModel.parameter_df(model.r_loaded)["sid"].tolist()
+    sids = RoadrunnerSBMLModel.parameter_ids(model.r_loaded)
     assert not any(sid.startswith("sbmlsim__") for sid in sids)
 
 

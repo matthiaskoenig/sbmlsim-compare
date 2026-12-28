@@ -50,8 +50,8 @@ The semantics are the ones of PEtab v2:
    after a change is never below the resolution of the time. A model which
    reads the time is integrated in absolute time.
 
-The executor uses no pint, no deepcopy, no xarray and no pandas: it is what
-an evaluation of the objective of a fit runs.
+The executor uses no deepcopy and no data frames: it is the path a timed
+simulation runs.
 """
 
 from __future__ import annotations
@@ -62,19 +62,23 @@ from collections.abc import Sequence
 
 import numpy as np
 import roadrunner
-from sbmlsim.model.symbols import ModelSymbols
-from sbmlsim.result import TimecourseResult
-from sbmlsim.simulator.plan import (
+
+from sbmlsim_compare.model.event_rows import EPSILON, at_event_times, event_pairs
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel, executable_model
+from sbmlsim_compare.result import TimecourseResult
+from sbmlsim_compare.simulator.changes import apply_changes, fire_events, triggers
+from sbmlsim_compare.simulator.output import (
+    SteadyStateError,
+    output_columns,
+    output_time,
+)
+from sbmlsim_compare.simulator.plan import (
     OutputMode,
     Plan,
     SteadyStatePlan,
     preinit_targets,
     time_tolerance,
 )
-
-from sbmlsim_compare.model.event_rows import EPSILON, at_event_times, event_pairs
-from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel, executable_model
-from sbmlsim_compare.simulator.changes import apply_changes, fire_events, triggers
 
 logger = logging.getLogger(__name__)
 
@@ -92,10 +96,6 @@ STOP = 4.0 * EPSILON
 #: the error of CVODE for an output time closer to the time of the integrator
 #: than it integrates, see `integrable`
 TOO_CLOSE = "CV_TOO_CLOSE"
-
-
-class SteadyStateError(RuntimeError):
-    """A presimulation did not reach a steady state."""
 
 
 def execute(
@@ -163,60 +163,6 @@ def execute(
 
     values = output_time(values[:, : len(columns)], columns, plan, model.symbols)
     return TimecourseResult(columns=tuple(columns), values=values)
-
-
-def output_columns(selections: Sequence[str]) -> list[str]:
-    """Get the columns of the output of a plan, the time of the simulation first.
-
-    A model may have an entity named `time` as well, which a later column
-    `time` is (case 01820); else a later column `time` is the time of the
-    simulation again, see `output_time`. Every executor shares it.
-
-    Args:
-        selections: the selections of the output.
-
-    Returns:
-        The columns, `time` added as the first one if it is not.
-    """
-    columns = list(selections)
-    if not columns or columns[0] != "time":
-        columns = ["time", *columns]
-    return columns
-
-
-def output_time(
-    values: np.ndarray, columns: Sequence[str], plan: Plan, symbols: ModelSymbols
-) -> np.ndarray:
-    """Give the columns of the time of an output the time of the simulation.
-
-    The first column is shifted by `plan.time_shift`. A later column `time`
-    is a copy of it, the time of the row: an engine reads it in its own time,
-    which is the local time of a segment or misses the shift, and the state
-    after a change is no row of the engine. A later column `time` of a model
-    with an entity named `time` is the value of that entity. Every executor
-    shares it.
-
-    Args:
-        values: the output, a column per entry of `columns`; changed in place.
-        columns: the columns, see `output_columns`.
-        plan: the plan.
-        symbols: the symbols of the model.
-
-    Returns:
-        The output.
-    """
-    if plan.time_shift != 0.0:
-        values[:, 0] += plan.time_shift
-    entity = (
-        "time" in symbols.parameters
-        or "time" in symbols.compartments
-        or "time" in symbols.species
-    )
-    if not entity:
-        for k, column in enumerate(columns[1:], start=1):
-            if column == "time":
-                values[:, k] = values[:, 0]
-    return values
 
 
 def _simulate(
@@ -414,7 +360,7 @@ def _steps(
     rows get the time of the event, see `sbmlsim_compare.model.event_rows`. An event
     closer to the end than the resolution of the time is in the chain at the
     end: its rows are left out, and the last row, at the end, is the state
-    after it, as `sbmlsim.result.timecourse.grid_weights` sees the end.
+    after it, as a time of a grid sees the end.
 
     Args:
         r: the roadrunner instance, in the state at the start.
@@ -554,8 +500,7 @@ def _event_at_the_end(
     simulation after the end, where an integration up to the end does not
     find it: a state trigger at the end, and a trigger of the time at the end
     in the steps of the integrator. An event within the resolution of the
-    time after the end is at the end, as a time of a grid sees it, see
-    `sbmlsim.result.timecourse.grid_weights`. The model is integrated with
+    time after the end is at the end, as a time of a grid sees it. The model is integrated with
     the steps of the integrator from `start` to the resolution after the end,
     which gives the two rows of every event the time of the event, see
     `_steps`.

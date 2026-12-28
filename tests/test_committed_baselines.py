@@ -1,10 +1,9 @@
-"""The committed baselines of the corpora, and the engine core against sbmlsim's own baselines.
+"""The committed baselines of the corpora, and the engine core against the baseline of sbmlsim.
 
-The engine core runs through sbmlsim in every runner of a corpus, so its
-outcomes are the ones sbmlsim's own runners record: on the SBML Test Suite the
-cases sbmlsim lists as its expected failures (1754 of 1789 pass), on the PEtab
-test suite every case, and on the PEtab benchmark collection the problems
-sbmlsim lists as its expected failures (`tests/data/sbmlsim_baselines`).
+The engine core is sbmlsim-core, the engine of sbmlsim, so its outcomes on
+the SBML Test Suite are the ones the runner of sbmlsim recorded: the cases
+sbmlsim lists as its expected failures (1754 of 1789 pass,
+`tests/data/sbmlsim_baselines`).
 """
 
 import json
@@ -18,7 +17,7 @@ from sbmlsim_compare.corpora import CORPORA, corpus
 #: the root of the repository
 ROOT = Path(__file__).resolve().parents[1]
 
-#: the committed baselines and the copies of sbmlsim's
+#: the committed baselines and the copy of the one of sbmlsim
 BASELINES = ROOT / "baselines"
 SBMLSIM = ROOT / "tests" / "data" / "sbmlsim_baselines"
 
@@ -63,26 +62,3 @@ def test_the_core_has_the_outcomes_of_sbmlsim_on_the_sbml_testsuite() -> None:
     )
     assert (ours["n_models"], ours["n_passed"]) == (1789, 1754)
     assert _failures(ours["outcomes"]) == theirs["expected_failures"]
-
-
-def test_the_core_passes_the_petab_testsuite_as_in_sbmlsim() -> None:
-    ours = _read(BASELINES / "petab-testsuite" / "core.json")
-    theirs = _read(SBMLSIM / "petab_baseline.json")
-    assert ours["version"] == theirs["suite_commit"]
-    assert theirs["expected_failures"] == {}
-    # the cases of the models; sbmlsim's baseline counts its math cases too,
-    # and one case whose conversion failed is no case of either
-    assert _failures(ours["outcomes"]) == {}
-
-
-def test_the_core_has_the_outcomes_of_sbmlsim_on_the_benchmark_collection() -> None:
-    ours = _read(BASELINES / "petab-benchmark" / "core.json")
-    theirs = _read(SBMLSIM / "benchmark_baseline.json")
-    assert ours["version"] == theirs["suite_commit"]
-    assert (ours["n_models"], ours["n_passed"]) == (
-        theirs["n_cases"],
-        theirs["n_passed"],
-    )
-    assert _failures(ours["outcomes"]) == {
-        name: entry["status"] for name, entry in theirs["expected_failures"].items()
-    }

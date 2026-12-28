@@ -172,9 +172,8 @@ def record(
         Unsupported: for a plan the harness does not execute, with the reason.
     """
     # the engine of the executor is imported only where a model of COPASI is
-    from sbmlsim.simulator.plan import OutputMode
-
     from sbmlsim_compare.simulator import executor_copasi
+    from sbmlsim_compare.simulator.plan import OutputMode
 
     symbols = model.symbols
     if symbols.events:
@@ -193,13 +192,6 @@ def record(
         )
     if float(plan.start) != 0.0:
         raise Unsupported("the simulation does not start at the time 0")
-    for assignment in plan.preinit:
-        if assignment.value is None:
-            raise Unsupported(
-                f"the value of '{assignment.target}' before the initialization is "
-                f"the formula '{assignment.formula}', the C++ harness sets numbers"
-            )
-
     parameters = _method(model)
     agreement = parameters if agreement_method is None else list(agreement_method)
 
@@ -239,14 +231,14 @@ def record(
 
 def _is_concentration(kind: Any) -> bool:
     """Whether a target of a plan is the concentration of a species."""
-    from sbmlsim.model.symbols import TargetKind
+    from sbmlsim_compare.model.symbols import TargetKind
 
     return kind is TargetKind.SPECIES_CONCENTRATION
 
 
 def _is_amount(kind: Any) -> bool:
     """Whether a target of a plan is the amount of a species."""
-    from sbmlsim.model.symbols import TargetKind
+    from sbmlsim_compare.model.symbols import TargetKind
 
     return kind is TargetKind.SPECIES_AMOUNT
 
@@ -756,7 +748,7 @@ def _recorded(
     agreement_method: list[tuple[str, str, float]] | None = None,
 ) -> Replay | None:
     """Record the replay of a simulation, `None` for a plan the harness does not execute."""
-    from sbmlsim.simulator.plans import simulation_plan
+    from sbmlsim_compare.simulator.plans import simulation_plan
 
     try:
         return record(
