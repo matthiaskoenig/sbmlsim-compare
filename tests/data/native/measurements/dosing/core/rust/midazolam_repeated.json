@@ -32,12 +32,12 @@
   "name": "dosing",
   "version": "1"
  },
- "created": "2026-12-21T08:23:56+00:00",
+ "created": "2026-12-28T14:14:45+00:00",
  "engine": {
   "integrator_backend": "native",
   "model_backend": "native-c",
   "name": "core",
-  "version": "0.100.0 (git ca3a8928)"
+  "version": "0.110.0 (git e23344b3)"
  },
  "environment": {
   "machine": {
@@ -52,12 +52,12 @@
     "model": "12th Gen Intel(R) Core(TM) i7-12700",
     "vendor": "GenuineIntel"
    },
-   "cpus": 3,
+   "cpus": 20,
    "libc": "glibc",
-   "memory": 67093471232,
+   "memory": 67093454848,
    "os": "Ubuntu 24.04.5 LTS",
    "processor": "x86_64",
-   "release": "7.0.0-44-generic",
+   "release": "7.0.0-56-generic",
    "system": "Linux"
   },
   "native_model": {
@@ -70,13 +70,13 @@
     "-fPIC",
     "-shared"
    ],
-   "library_path": "eaad8019e11c0ed557b696766bad20b760a05295be54039136b27d00fb21f425.so",
-   "library_sha256": "07911839e7a33071e4d0eee530f90f0dc231b75b843ab6914eb49bdd697d9635",
-   "source_sha256": "097a93ad9cee7e505ae417b044d30e5a99e1bc28fbd71276df67450a23f56d6a"
+   "library_path": "010ba23ef071dba71ef67ada72c7f4b76d08f8ee6e3c585325fa11c836425053.so",
+   "library_sha256": "9d6225aac7f872671b0c1f7eef817a9a63a8eeca25daa5fca0fad6c6ad867036",
+   "source_sha256": "59fa70e2cf84fd98c2413f4f9b696a989b07198ae99ba70d058fe2a7134940cc"
   },
   "packages": {
    "sbmlsim-compare-native": "0.1.0",
-   "sbmlsim-core": "0.100.0"
+   "sbmlsim-core": "0.110.0"
   },
   "python": null,
   "rust": {
@@ -87,15 +87,15 @@
   },
   "sources": {
    "sbmlsim-compare-native": {
-    "commit": "54c034cf4d6161cd265167e7e3b040fbf599c9af",
-    "dirty": false,
+    "commit": "5b1c01a85853c78bb83691928bd098e98f020071",
+    "dirty": true,
     "editable": false,
     "kind": "directory"
    },
    "sbmlsim-core": {
-    "commit": "ca3a8928d49e05ae3aeedf1b0d2d287310533cdc",
+    "commit": "e23344b399a36f9ce4ab27303dfeaf224c7801fb",
     "kind": "vcs",
-    "requested_revision": "v0.100.0",
+    "requested_revision": "v0.110.0",
     "url": "https://github.com/matthiaskoenig/sbmlsim-core",
     "vcs": "git"
    }
@@ -2425,33 +2425,33 @@
  "timings": {
   "compile": {
    "calls": 1,
-   "median": 1.191679028,
+   "median": 1.370440366,
    "rounds": [
-    1.191679028
+    1.370440366
    ],
    "warmups": 0
   },
   "instantiate": {
    "calls": 20,
-   "median": 0.00013445850000000001,
+   "median": 0.00014642650000000002,
    "rounds": [
-    0.000139674,
-    0.00013670799999999998,
-    0.00013445850000000001,
-    0.00012485300000000002,
-    0.000127522
+    0.00014642650000000002,
+    0.000140301,
+    0.00013717299999999998,
+    0.0001821355,
+    0.0001739365
    ],
    "warmups": 0
   },
   "simulate": {
    "calls": 20,
-   "median": 0.0012081330000000001,
+   "median": 0.0015658915,
    "rounds": [
-    0.0011866515000000001,
-    0.001188489,
-    0.0012293859999999998,
-    0.0012081330000000001,
-    0.001215959
+    0.0015556135000000001,
+    0.001602651,
+    0.0015638104999999998,
+    0.001574151,
+    0.0015658915
    ],
    "warmups": 3
   }
