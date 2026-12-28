@@ -44,7 +44,14 @@
 
 #include <amici/amici.h>
 
+// `amici::generic_model::get_model` of the model: AMICI 1.3.0 declares it in the
+// `wrapfunctions.h` it writes into the directory of a model, the releases after it in a header
+// of the library, and write no `wrapfunctions.h`
+#if __has_include(<amici/generic_model.h>)
+#include <amici/generic_model.h>
+#else
 #include "wrapfunctions.h"
+#endif
 
 namespace {
 
