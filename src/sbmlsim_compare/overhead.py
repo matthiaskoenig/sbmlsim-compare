@@ -3,7 +3,7 @@
 The native benchmark (`docs/native.md`) measures one simulation of a model on
 the Python path of an engine and on its native path, the same work by
 construction and by proof: the Rust path of sbmlsim-core runs the request
-sbmlsim sends to the bindings, the C++ path of roadrunner executes the
+the Python path sends to the bindings, the C++ path of roadrunner executes the
 segment plan of its Python path, and the C++ path of AMICI replays every call
 its Python path made into AMICI, and each agrees with its Python path bit for
 bit (`agreement.python` of the native measurement, which the equivalence
@@ -435,8 +435,8 @@ def _list(items: Sequence[str]) -> str:
 
 #: what the load of an engine does on its Python path against its native path
 LOAD_STEPS: Final[dict[str, str]] = {
-    "core": "sbmlsim-core through sbmlsim reads the SBML of the model and sets it up around the module the engine keeps compiled and instantiated, against the instantiation of the module on the Rust path.",
-    "roadrunner": "roadrunner reads the symbols and the units of the model in sbmlsim-compare beside the load from the cache of its JIT.",
+    "core": "sbmlsim-core through its Python bindings reads the SBML of the model and sets it up around the module the engine keeps compiled and instantiated, against the instantiation of the module on the Rust path.",
+    "roadrunner": "roadrunner reads the symbols of the model in sbmlsim-compare beside the load from the cache of its JIT.",
     "amici": "AMICI imports the extension of the model and reads and transforms its SBML to find it in the cache, where the C++ path has the model linked in and only creates it.",
     "opencor": "OpenCOR loads the same CellML into libOpenCOR on both paths.",
     "copasi": "COPASI imports the same SBML and compiles the model on both paths; the Python path reads the symbols and the units of the model in sbmlsim-compare and shifts the comparisons of its triggers besides.",
@@ -495,7 +495,7 @@ def summary(found: Sequence[Pair]) -> list[str]:
         f"- **One simulation.** The Python layer adds {_list(added)} per simulation "
         "(the median over the models of `Python − native`). On the smallest model, "
         f"`{smallest}`, sbmlsim-core simulates in {_prose_ms(native)} ms in Rust and "
-        f"{_prose_ms(python)} ms through sbmlsim, {_prose(python / native)} times; on the "
+        f"{_prose_ms(python)} ms through its Python bindings, {_prose(python / native)} times; on the "
         f"largest, `{largest}`, Python ÷ native is {_list(large)}. The geometric "
         f"mean of the overhead over the models is {_list(overhead)}.",
     ]
@@ -902,7 +902,7 @@ def figures(found: Sequence[Pair], path: Path, dpi: float = 200) -> list[Path]:
     Raises:
         ValueError: for pairs without a proven time.
     """
-    from sbmlsim.plot.chart import Chart
+    from sbmlsim_core.chart import Chart
 
     proven = [p for p in found if p.proven and p.times("simulate") is not None]
     if not proven:

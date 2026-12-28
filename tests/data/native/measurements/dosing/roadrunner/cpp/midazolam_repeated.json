@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-21T08:26:01+00:00",
+ "created": "2026-12-28T14:14:49+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -145,7 +145,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0 (git daa01183)",
+  "version": "2.13.0 (git 77f43098)",
   "options": {
    "jit_optimization": "O2"
   }
@@ -158,33 +158,33 @@
  },
  "timings": {
   "first_compile": {
-   "median": 0.201795997,
+   "median": 0.535164677,
    "rounds": [
-    0.201795997
+    0.535164677
    ],
    "calls": 1,
    "warmups": 0
   },
   "load": {
-   "median": 0.008479329,
+   "median": 0.0160151475,
    "rounds": [
-    0.008479329,
-    0.00773981,
-    0.008094937,
-    0.0088364555,
-    0.009636736
+    0.027397387500000002,
+    0.018446866,
+    0.0160151475,
+    0.015897453,
+    0.015079344500000001
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.0013468575,
+   "median": 0.0015486990000000002,
    "rounds": [
-    0.001339706,
-    0.0013468575,
-    0.001334356,
-    0.0013722564999999998,
-    0.0013796375000000001
+    0.001547998,
+    0.0015153014999999999,
+    0.0025322555,
+    0.0025135814999999997,
+    0.0015486990000000002
    ],
    "calls": 20,
    "warmups": 3
@@ -2343,7 +2343,7 @@
   "python": null,
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "7.0.0-56-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
    "cpus": 20,
@@ -2360,7 +2360,7 @@
    }
   },
   "packages": {
-   "libroadrunner": "2.12.0",
+   "libroadrunner": "2.13.0",
    "sbmlsim-compare-native": "0.1.0"
   },
   "sources": {
@@ -2368,14 +2368,14 @@
     "kind": "vcs",
     "url": "https://github.com/sys-bio/roadrunner",
     "vcs": "git",
-    "commit": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b",
-    "requested_revision": "daa01183b2ec9a5c51219ad9ecfd89fa63122d6b"
+    "commit": "77f43098b568fe9bc00b1813479e090672dc1cee",
+    "requested_revision": "77f43098b568fe9bc00b1813479e090672dc1cee"
    },
    "sbmlsim-compare-native": {
     "kind": "directory",
     "editable": false,
-    "commit": "54c034cf4d6161cd265167e7e3b040fbf599c9af",
-    "dirty": false
+    "commit": "5b1c01a85853c78bb83691928bd098e98f020071",
+    "dirty": true
    }
   }
  }

@@ -4,10 +4,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sbmlsim.simulation import Change, Simulation, SteadyState
 
 from sbmlsim_compare import benchmark
 from sbmlsim_compare.native import segments
+from sbmlsim_compare.simulation import Change, Simulation, SteadyState
 from tests.simulator.models import sbml
 
 #: a concentration species in a compartment, a parameter and an initial
@@ -96,11 +96,6 @@ def test_changes_and_a_steady_state_are_written_in_their_order(tmp_path: Path) -
     ("model", "simulation", "reason"),
     [
         (EVENTS, Simulation(end=10, steps=10), "events"),
-        (
-            INITIAL,
-            Simulation(end=10, steps=10, changes=[Change([2.0], {"k": "k + 1"})]),
-            "formula",
-        ),
         (INITIAL, Simulation(end=10), "steps of the integrator"),
     ],
 )

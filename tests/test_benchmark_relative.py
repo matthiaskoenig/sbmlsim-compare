@@ -38,11 +38,9 @@ def _result(rows: dict[tuple[str, Engine], BenchmarkRow]) -> BenchmarkResult:
         repetitions=1,
         rounds=1,
         warmups=0,
-        points=2,
-        workers=1,
         configurations={
             name: ModelConfiguration(
-                output_times=101, points=2, repetitions=1, warmups=0, rounds=1
+                output_times=101, repetitions=1, warmups=0, rounds=1
             )
             for name in models
         },
@@ -103,7 +101,7 @@ def test_the_means_leave_out_a_model_without_a_time_of_the_core() -> None:
     assert means[Engine.ROADRUNNER].value == 1.0
     assert means[Engine.ROADRUNNER].models == ("a", "b")
     # a measure nobody was measured in has no mean
-    assert relative_means(_three_models(), "scan_serial_s") == {}
+    assert relative_means(_three_models(), "load_s") == {}
 
 
 def test_the_table_relative_to_the_core_ends_with_the_geometric_means() -> None:
@@ -111,7 +109,7 @@ def test_the_table_relative_to_the_core_ends_with_the_geometric_means() -> None:
     table = text[text.index("### Relative to sbmlsim-core") :]
     table = table[: table.index("\n\n", table.index("|"))]
     rows = [line.split(" | ") for line in table.splitlines() if line.startswith("| ")]
-    cells = {(r[0].removeprefix("| "), r[1]): r[3] for r in rows[1:]}
+    cells = {(r[0].removeprefix("| "), r[1]): r[3].removesuffix(" |") for r in rows[1:]}
     assert cells[("a", "sbmlsim-core")] == "1"
     assert cells[("a", "roadrunner")] == "2"
     assert cells[("b", "roadrunner")] == "0.5"
@@ -255,9 +253,11 @@ def test_opencor_needs_equivalent_timed_weights(
 def test_timed_settings_are_the_defaults_of_a_simulator() -> None:
     """`TIMED` is what a simulator of the benchmark integrates at, not a copy which drifts."""
     from sbmlsim_compare.benchmark import TIMED, Engine, simulator
+    from sbmlsim_compare.model.tolerances import AbsoluteTolerance
 
     settings = simulator(Engine.CORE).integrator_settings
     absolute = settings["absolute_tolerance"]
+    assert isinstance(absolute, AbsoluteTolerance)
     kinds = {absolute.amount, absolute.concentration, absolute.other}
     assert kinds == {TIMED["absolute_tolerance"]}
     assert settings["relative_tolerance"] == TIMED["relative_tolerance"]

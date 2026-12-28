@@ -3,11 +3,11 @@
 libroadrunner reports an event of the model in the steps of the integrator
 as two rows, the state before it a little before its time and the state after
 it a little after it; up to libroadrunner 2.10 the first integration of the
-process fixed that distance. sbmlsim tells the rows by the markers of the
+process fixed that distance. The package tells the rows by the markers of the
 events, see `sbmlsim_compare.model.event_rows`. The script runs in two fresh
 processes at once: the first integration of the process is one over
-`0..10000` of an unrelated model, either with roadrunner before sbmlsim
-loaded a model or with sbmlsim. Every check is a subtest of one test, so the
+`0..10000` of an unrelated model, either with roadrunner before the package
+loaded a model or with the simulator of the package. Every check is a subtest of one test, so the
 processes run once per session, also with the workers of pytest-xdist.
 """
 
@@ -24,7 +24,7 @@ import pytest
 #: the root of the repository, which the script imports the tests from
 ROOT = Path(__file__).resolve().parents[2]
 
-#: seconds a script may take, a pool which hangs fails the test
+#: seconds a script may take, a script which hangs fails the test
 TIMEOUT = 600
 
 #: the time of the reset of `LATE`, closer to the end 2.5 than 7.1e-9, the
@@ -48,7 +48,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sbmlsim.simulation import Change, Dimension, Scan, Simulation
+from sbmlsim_compare.simulation import Change, Simulation
 from sbmlsim_compare.simulator import Simulator
 from tests.simulator.models import sbml
 from tests.simulator.test_executor import SAWTOOTH
@@ -81,32 +81,43 @@ SHORT = (
 
 
 def rows(path: Path, simulation: Simulation, variables: list[str]) -> dict:
-    simulator = Simulator(n_workers=1)
+    simulator = Simulator()
     result = simulator.simulate(simulator.load(path), simulation)
     return {"time": result.time.tolist()} | {
         v: np.asarray(result[v]).tolist() for v in variables
     }
 
 
-def scans(
+def runs(
     path: Path,
     simulation: Simulation,
-    values: dict,
     grid: list[float],
     variables: list[str],
     out: dict,
     key: str,
 ) -> None:
-    scan = Scan(simulation, [Dimension("rep", values=values)])
-    for n in (1, 2):
-        simulator = Simulator(n_workers=n)
-        model = simulator.load(path)
-        native = simulator.run(model, scan, keep=variables)
-        gridded = simulator.run(model, scan, time=np.array(grid), keep=variables)
-        out[f"{key}native{n}"] = {"time": native.ds["time"].values.tolist()} | {
-            v: native.ds[v].values.tolist() for v in variables
-        }
-        out[f"{key}grid{n}"] = {v: gridded.ds[v].values.tolist() for v in variables}
+    # the simulation twice on one model, in the steps and at the times of a grid
+    simulator = Simulator()
+    model = simulator.load(path)
+    at_times = Simulation(
+        start=simulation.start,
+        end=simulation.end,
+        changes=simulation.changes,
+        times=grid,
+    )
+    native, gridded = [], []
+    for _ in range(2):
+        result = simulator.simulate(model, simulation)
+        native.append(
+            {"time": result.time.tolist()}
+            | {v: np.asarray(result[v]).tolist() for v in variables}
+        )
+        result = simulator.simulate(model, at_times)
+        # the state after an event or a change at a time of the grid
+        last = [int(np.flatnonzero(result.time == t)[-1]) for t in grid]
+        gridded.append({v: np.asarray(result[v])[last].tolist() for v in variables})
+    out[f"{key}native"] = native
+    out[f"{key}grid"] = gridded
 
 
 def main(first: str, directory: Path) -> dict:
@@ -117,7 +128,7 @@ def main(first: str, directory: Path) -> dict:
         r.getIntegrator().setValue("variable_step_size", True)
         r.simulate(0, 10000)
     else:
-        simulator = Simulator(n_workers=1)
+        simulator = Simulator()
         simulator.simulate(simulator.load(sbml(DECAY)), Simulation(end=10000))
     paths = {}
     for name, text in (("sawtooth", SAWTOOTH), ("late", LATE), ("two", TWO), ("dose", DOSE)):
@@ -144,17 +155,15 @@ def main(first: str, directory: Path) -> dict:
         for output, times in (("steps", None), ("times", [0.0, 1.0, 2.0])):
             end = Simulation(end=2.0, times=times)
             out[f"end_{name}_{output}"] = rows(paths[name], end, [variable])
-    ones = {"k": [1.0, 1.0]}
-    scans(paths["sawtooth"], steps, ones, [0.5, 1.0, 1.5], ["X"], out, "")
-    scans(paths["late"], steps, ones, [1.0, LATE_TIME, 2.5], ["X", "Y"], out, "late_")
-    scans(paths["two"], steps, ones, [1.0, TWO_A, TWO_B, 2.5], ["X", "Y"], out, "two_")
-    scans(paths["dose"], dosing, {"amount": [10.0, 10.0]}, [2.0, 3.0, 4.0], ["A"], out, "dose_")
+    runs(paths["sawtooth"], steps, [0.5, 1.0, 1.5], ["X"], out, "")
+    runs(paths["late"], steps, [1.0, LATE_TIME, 2.5], ["X", "Y"], out, "late_")
+    runs(paths["two"], steps, [1.0, TWO_A, TWO_B, 2.5], ["X", "Y"], out, "two_")
+    runs(paths["dose"], dosing, [2.0, 3.0, 4.0], ["A"], out, "dose_")
     for key, c in SHORT_TIMES.items():
         path = directory / f"{key}.xml"
         path.write_text(sbml(SHORT.format(c=c)))
         short = Simulation(end=c + 1.0, changes=[Change(c, {"k": 0.2})])
-        values = {"amount": [10.0, 10.0]}
-        scans(path, short, values, [c, c + 0.5, c + 1.0], ["A"], out, key)
+        runs(path, short, [c, c + 0.5, c + 1.0], ["A"], out, key)
     return out
 
 
@@ -170,7 +179,7 @@ for _name, _time in (
     SCRIPT = SCRIPT.replace(_name, repr(_time))
 
 #: the first integrations of the processes of the script
-FIRSTS = ("roadrunner", "sbmlsim")
+FIRSTS = ("roadrunner", "simulator")
 
 
 def _run(directory: Path) -> dict[str, dict[str, Any]]:
@@ -281,7 +290,7 @@ def check_a_dose_at_0(out: dict[str, Any], name: str) -> None:
     assert rows["Y"][-1] == 1.0
 
 
-#: the values on the grids of the scans: the sawtooth, the late reset, the
+#: the values at the times of the grids: the sawtooth, the late reset, the
 #: two resets and the dose at the change at 2, once, then decaying with 0.2
 EXPECTED = {
     "": {"X": [0.5, 0.0, 0.5]},
@@ -303,69 +312,46 @@ def check_a_time_at_an_event_in_a_run(out: dict[str, Any], key: str) -> None:
     the end did not see it, and the event fired a second time after the
     change.
     """
-    for n in (1, 2):
-        for variable, expected in EXPECTED[key].items():
-            np.testing.assert_allclose(
-                out[f"{key}grid{n}"][variable],
-                [expected] * 2,
-                rtol=1e-3,
-                atol=1e-9,
-            )
+    for variable, expected in EXPECTED[key].items():
+        np.testing.assert_allclose(
+            [run[variable] for run in out[f"{key}grid"]],
+            [expected] * 2,
+            rtol=1e-3,
+            atol=1e-9,
+        )
 
 
-def check_the_number_of_workers(out: dict[str, Any], key: str) -> None:
-    """A scan with two workers has the results of a scan in one process.
-
-    A worker's first integration is its own. After a first integration with
-    sbmlsim every process has the root tolerance of the probe and the results
-    are equal. After one with roadrunner before sbmlsim loaded a model, the
-    process of the run lacks the first step of CVODE after the reset of the
-    sawtooth, which is shorter than its root tolerance and which a worker
-    has: the times of the events agree to rounding, and so do the values of
-    the sawtooth on its grid, which is linear between the steps. The events
-    near the end continue with new steps, which are the ones of a worker.
-    """
-    one, two = out[f"{key}native1"], out[f"{key}native2"]
-    exact = out["first"] == "sbmlsim" or key != ""
-    for variable in EXPECTED[key]:
-        g1, g2 = out[f"{key}grid1"][variable], out[f"{key}grid2"][variable]
-        if exact:
-            np.testing.assert_array_equal(one["time"], two["time"])
-            np.testing.assert_array_equal(one[variable], two[variable])
-            np.testing.assert_array_equal(g1, g2)
-        else:
-            np.testing.assert_allclose(g1, g2, rtol=1e-12, atol=1e-15)
-    if not exact:
-        for k in range(2):
-            t1, t2 = np.asarray(one["time"][k]), np.asarray(two["time"][k])
-            x1, x2 = np.asarray(one["X"][k]), np.asarray(two["X"][k])
-            np.testing.assert_allclose(
-                t1[_event(t1, x1)], t2[_event(t2, x2)], rtol=0.0, atol=1e-15
-            )
+def check_a_simulation_again(out: dict[str, Any], key: str) -> None:
+    """The second simulation of a loaded model is its first one, bitwise."""
+    for name in ("native", "grid"):
+        first, second = out[f"{key}{name}"]
+        assert first == second
 
 
 def check_the_first_integration(
     rr: dict[str, Any], sb: dict[str, Any], key: str
 ) -> None:
-    """A process in which roadrunner integrated first has the results of one
-    in which sbmlsim did, but for the step of CVODE after the reset of the
-    sawtooth, see `check_the_number_of_workers`."""
-    for n in (1, 2):
-        for variable in EXPECTED[key]:
-            if key == "":
-                np.testing.assert_allclose(
-                    rr[f"grid{n}"][variable],
-                    sb[f"grid{n}"][variable],
-                    rtol=1e-12,
-                    atol=1e-15,
-                )
-            else:
-                np.testing.assert_array_equal(
-                    rr[f"{key}native{n}"][variable], sb[f"{key}native{n}"][variable]
-                )
-                np.testing.assert_array_equal(
-                    rr[f"{key}grid{n}"][variable], sb[f"{key}grid{n}"][variable]
-                )
+    """The results do not depend on the first integration of the process.
+
+    A process in which roadrunner integrated first has the results of one in
+    which the simulator did, but for the step of CVODE after the reset of the
+    sawtooth: after a first integration of roadrunner the process lacks that
+    step, which is shorter than its root tolerance, and the values of the
+    sawtooth at the times of its grid agree to rounding.
+    """
+    for variable in EXPECTED[key]:
+        if key == "":
+            np.testing.assert_allclose(
+                [run[variable] for run in rr["grid"]],
+                [run[variable] for run in sb["grid"]],
+                rtol=1e-12,
+                atol=1e-15,
+            )
+        else:
+            for name in ("native", "grid"):
+                assert [run[variable] for run in rr[f"{key}{name}"]] == [
+                    run[variable] for run in sb[f"{key}{name}"]
+                ]
 
 
 def test_the_rows_of_events_do_not_depend_on_the_history_of_the_process(
@@ -386,8 +372,10 @@ def test_the_rows_of_events_do_not_depend_on_the_history_of_the_process(
         for key in EXPECTED:
             with subtests.test("a time at an event in a run", first=first, key=key):
                 check_a_time_at_an_event_in_a_run(out, key)
-            with subtests.test("the number of workers", first=first, key=key):
-                check_the_number_of_workers(out, key)
+            with subtests.test("a simulation again", first=first, key=key):
+                check_a_simulation_again(out, key)
     for key in EXPECTED:
         with subtests.test("the first integration", key=key):
-            check_the_first_integration(results["roadrunner"], results["sbmlsim"], key)
+            check_the_first_integration(
+                results["roadrunner"], results["simulator"], key
+            )

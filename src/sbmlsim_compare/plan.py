@@ -19,8 +19,6 @@ from typing import Final
 #: the corpora of a run, in the order a run walks them
 CORPORA_ORDER: Final[tuple[str, ...]] = (
     "sbml-testsuite",
-    "petab-testsuite",
-    "petab-benchmark",
     "biomodels",
     "complex-models",
 )
@@ -62,7 +60,6 @@ DEFAULT_EXTRAS: Final[str] = "--extra dev"
 #: the corpora of a scope which measures some of them
 SCOPE_CORPORA: Final[Mapping[str, tuple[str, ...]]] = {
     "biomodels-python": ("biomodels",),
-    "petab-python": ("petab-testsuite", "petab-benchmark"),
 }
 
 #: the scopes which measure no corpus, the ones of the native paths
@@ -87,7 +84,6 @@ SMOKE_ENGINES: Final[tuple[str, ...]] = (
 SCOPES: Final[tuple[str, ...]] = (
     "full",
     "biomodels-python",
-    "petab-python",
     "runner-smoke",
     *NATIVE_SCOPES,
 )

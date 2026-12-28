@@ -7,12 +7,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sbmlsim.model.tolerances import AbsoluteTolerance
-from sbmlsim.simulation import Change, Simulation, SteadyState
 
 from sbmlsim_compare import backends
 from sbmlsim_compare.corpora import timecourse
 from sbmlsim_compare.engine import UnsupportedModelError
+from sbmlsim_compare.model.tolerances import AbsoluteTolerance
+from sbmlsim_compare.simulation import Change, Simulation, SteadyState
 from tests.simulator.models import sbml
 
 pytest.importorskip("libopencor")
@@ -69,7 +69,7 @@ TOLERANCES = {"absolute_tolerance": 1e-12, "relative_tolerance": 1e-10}
 
 def _simulate(engine: str, model: str, simulation: Simulation) -> dict[str, np.ndarray]:
     """Simulate a model on an engine, the columns of `SELECTIONS` by name."""
-    simulator = backends.simulator(engine, n_workers=1, **TOLERANCES)
+    simulator = backends.simulator(engine, **TOLERANCES)
     loaded = simulator.load(sbml(model))
     loaded.set_selections(SELECTIONS)
     result = simulator.simulate(loaded, simulation)
@@ -163,14 +163,14 @@ def test_times_off_the_grid_and_the_steps_of_the_integrator() -> None:
     assert opencor["time"].size == 101
 
 
-def test_changes_at_times_values_and_formulas() -> None:
+def test_changes_at_times() -> None:
     _assert_agrees(
         Simulation(
             end=10,
             steps=20,
             changes=[
                 Change(2.25, {"A": 3.0}),
-                Change([4, 6], {"[B]": "[B] + 1"}),
+                Change([4, 6], {"[B]": 1.5}),
                 Change(5, {"k1": 2.0}),
                 Change(7.5, {"C": 3.0}),
             ],
@@ -185,7 +185,6 @@ def test_changes_at_times_values_and_formulas() -> None:
         {"C": 4.0},  # a compartment: converted again
         {"k2": 0.1},  # a change of the first run
         {"[B]": 2.0, "X": 5.0},
-        {"k1": "2 * k2"},  # a formula
     ],
     ids=str,
 )
@@ -194,8 +193,9 @@ def test_values_before_the_initialization(preinit: dict) -> None:
 
 
 def test_a_pre_initialization_converted_again_is_kept_for_the_next_plan() -> None:
-    simulator = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    simulator = backends.simulator("opencor", **TOLERANCES)
     model = simulator.load(sbml(KINDS))
+    assert isinstance(model, OpencorSBMLModel)
     simulation = Simulation(end=1, steps=2, preinit_changes={"a0": 2.0})
     first = simulator.simulate(model, simulation)
     assert len(model._documents) == 1
@@ -220,16 +220,17 @@ def test_a_presimulation_to_a_steady_state() -> None:
     end
     """
     simulation = Simulation(end=5, steps=10, presimulation=SteadyState())
-    core = backends.simulator("core", n_workers=1, **TOLERANCES)
-    opencor = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    core = backends.simulator("core", **TOLERANCES)
+    opencor = backends.simulator("opencor", **TOLERANCES)
     expected = core.simulate(core.load(sbml(model)), simulation)
     result = opencor.simulate(opencor.load(sbml(model)), simulation)
     np.testing.assert_allclose(result.values, expected.values, rtol=1e-6, atol=1e-9)
 
 
 def test_a_run_of_the_same_plan_twice_is_bitwise_the_same() -> None:
-    simulator = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    simulator = backends.simulator("opencor", **TOLERANCES)
     model = simulator.load(sbml(KINDS))
+    assert isinstance(model, OpencorSBMLModel)
     simulation = Simulation(end=10, steps=20, changes=[Change(5, {"k1": 2.0})])
     first = simulator.simulate(model, simulation)
     simulator.simulate(model, Simulation(end=3, steps=3))
@@ -238,8 +239,9 @@ def test_a_run_of_the_same_plan_twice_is_bitwise_the_same() -> None:
 
 
 def test_a_value_which_is_not_finite_is_refused() -> None:
-    simulator = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    simulator = backends.simulator("opencor", **TOLERANCES)
     model = simulator.load(sbml(KINDS))
+    assert isinstance(model, OpencorSBMLModel)
     with pytest.raises(NotImplementedError, match="not finite"):
         simulator.simulate(
             model, Simulation(end=1, steps=2, changes=[Change(0.5, {"k1": np.inf})])
@@ -323,8 +325,9 @@ def test_cellml_error_weights_and_readouts_follow_state_coordinates(
     changing: bool,
 ) -> None:
     text = VOLUMES.replace("end", "small' = 0.01; end") if changing else VOLUMES
-    simulator = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    simulator = backends.simulator("opencor", **TOLERANCES)
     model = simulator.load(sbml(text))
+    assert isinstance(model, OpencorSBMLModel)
     model.set_selections(["time", "small", "A", "[A]", "B", "[B]"])
     result = simulator.simulate(model, Simulation(end=2, steps=4))
     t, volume, amount, concentration, b, bc = result.values.T
@@ -387,8 +390,9 @@ def test_species_rate_rule_can_remain_a_concentration_in_a_varying_volume() -> N
 
 
 def test_changed_fixed_volume_uses_its_current_size_for_conversion() -> None:
-    simulator = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    simulator = backends.simulator("opencor", **TOLERANCES)
     model = simulator.load(sbml(VOLUMES))
+    assert isinstance(model, OpencorSBMLModel)
     for changes, expected in (({"small": 0.02}, 5e-13), ({}, 1e-12)):
         simulator.simulate(model, Simulation(end=1, steps=2, preinit_changes=changes))
         report = model.tolerance_report()
@@ -399,8 +403,9 @@ def test_changed_fixed_volume_uses_its_current_size_for_conversion() -> None:
 
 
 def test_a_time_dependent_algebraic_model_has_an_auxiliary_cellml_clock() -> None:
-    simulator = backends.simulator("opencor", n_workers=1, **TOLERANCES)
+    simulator = backends.simulator("opencor", **TOLERANCES)
     model = simulator.load(sbml("model clock; x := 2*time; end"))
+    assert isinstance(model, OpencorSBMLModel)
     model.set_selections(["time", "x"])
     result = simulator.simulate(model, Simulation(end=2, steps=4))
     np.testing.assert_array_equal(result.values[:, 1], 2 * result.values[:, 0])

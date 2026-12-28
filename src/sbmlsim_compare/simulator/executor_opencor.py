@@ -43,11 +43,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import numpy as np
-from sbmlsim.result import TimecourseResult
-from sbmlsim.simulator.plan import Plan, SteadyStatePlan, preinit_targets
 
 from sbmlsim_compare.model.model_opencor import OpencorSBMLModel
-from sbmlsim_compare.simulator.executor import output_columns, output_time
+from sbmlsim_compare.result import TimecourseResult
+from sbmlsim_compare.simulator.output import output_columns, output_time
+from sbmlsim_compare.simulator.plan import Plan, SteadyStatePlan, preinit_targets
 from sbmlsim_compare.simulator.segments import simulate_segments
 from sbmlsim_compare.simulator.segments import steady_state as integrate_to_steady_state
 

@@ -17,14 +17,13 @@ import pytest
 
 pytest.importorskip("amici")
 
-from sbmlsim.model import AbstractModel
-from sbmlsim.model.symbols import EVENT_PREFIX, ModelSymbols, TargetKind
-from sbmlsim.model.tolerances import AbsoluteTolerance
-from sbmlsim.resources import DEMO_SBML, HCTZ_SBML, MIDAZOLAM_SBML, REPRESSILATOR_SBML
-from sbmlsim.simulator.plan import Assignment
-
 from sbmlsim_compare.engine import Engine
-from sbmlsim_compare.model import RoadrunnerSBMLModel, load_model, model_amici
+from sbmlsim_compare.model import (
+    AbstractModel,
+    RoadrunnerSBMLModel,
+    load_model,
+    model_amici,
+)
 from sbmlsim_compare.model.model_amici import (
     AMICI_ATOL_FACTOR,
     CACHE_ENV,
@@ -41,6 +40,15 @@ from sbmlsim_compare.model.model_amici import (
     compiled_dir,
     using_cache,
 )
+from sbmlsim_compare.model.symbols import EVENT_PREFIX, ModelSymbols, TargetKind
+from sbmlsim_compare.model.tolerances import AbsoluteTolerance
+from sbmlsim_compare.resources import (
+    DEMO_SBML,
+    HCTZ_SBML,
+    MIDAZOLAM_SBML,
+    REPRESSILATOR_SBML,
+)
+from sbmlsim_compare.simulator.plan import Assignment
 from tests.simulator.models import (
     PROBE,
     SPECIES_KINDS,
@@ -288,20 +296,6 @@ def test_preinit_of_the_hctz_model_is_the_one_of_roadrunner() -> None:
     assert _same(_values(a), loaded)
 
 
-def test_preinit_formulas_read_the_parameters() -> None:
-    model = AmiciSBMLModel(source=sbml(PROBE))
-    model.initialize(
-        [_a("f", 3.0), Assignment("k1", TargetKind.PARAMETER, formula="2 * f + a0")]
-    )
-    assert model.value("k1") == 7.0
-    assert model.value("kk") == 9.0
-    # a formula reads an assignment rule on the values which are set
-    model.initialize(
-        [_a("f", 4.0), Assignment("k2", TargetKind.PARAMETER, formula="kk + pinit")]
-    )
-    assert model.value("k2") == 12.0 + 4.0
-
-
 def test_a_reset_leaves_the_model_as_loaded() -> None:
     model = AmiciSBMLModel(source=sbml(SPECIES_KINDS))
     loaded = _values(model)
@@ -422,14 +416,6 @@ def test_a_value_which_is_not_a_number_is_no_state() -> None:
         model.values.setValue("V", 1.0)
     with pytest.raises(NotImplementedError, match=r"'V'.*not a number"):
         model.initialize([_a("V", 3.0, TargetKind.COMPARTMENT)])
-    # also with a formula, which reads the values which are set
-    with pytest.raises(NotImplementedError, match=r"'V'.*not a number"):
-        model.initialize(
-            [
-                _a("V", 3.0, TargetKind.COMPARTMENT),
-                Assignment("p", TargetKind.PARAMETER, formula="2 * X"),
-            ]
-        )
     model.initialize([_a("p", 3.0)])
     assert model.value("p") == 3.0
     model.values.setValue("p", 2.0)
@@ -1053,7 +1039,7 @@ def test_two_processes_compile_a_model_once(tmp_path: Path) -> None:
 
 
 def test_the_states_of_the_events_are_no_selections() -> None:
-    """The records of the events sbmlsim adds are states of AMICI only."""
+    """The records of the events the package adds are states of AMICI only."""
     model = AmiciSBMLModel(source=sbml(EVENTS))
     added = {
         f"{prefix}{k}" for prefix in (FIRED_PREFIX, FIRST_PREFIX) for k in range(3)
@@ -1139,19 +1125,18 @@ end
 """
 
 
-def test_the_debug_messages_of_amici_are_logged_with_sbmlsim(
+def test_the_debug_messages_of_amici_are_logged_with_the_package(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The messages of CVODES of a run do not reach the handler of AMICI."""
-    from sbmlsim.simulation import Simulation
-
+    from sbmlsim_compare.simulation import Simulation
     from sbmlsim_compare.simulator import Simulator
 
-    simulator = Simulator(n_workers=1, engine="amici")
+    simulator = Simulator("amici")
     model = simulator.load(AbstractModel(source=sbml(IDLE_ROOT)))
     with caplog.at_level(logging.DEBUG, logger=model_amici.__name__):
-        res = simulator.run(model, Simulation(start=0, end=2, times=[0, 1, 2]))
-    assert res.ds["n"].values.tolist() == [0, 0, 0]
+        res = simulator.simulate(model, Simulation(start=0, end=2, times=[0, 1, 2]))
+    assert res["n"].tolist() == [0, 0, 0]
     assert not any(record.name.startswith("amici") for record in caplog.records)
     assert any(
         "root functions identically 0" in record.getMessage()
@@ -1161,7 +1146,7 @@ def test_the_debug_messages_of_amici_are_logged_with_sbmlsim(
 
 
 def test_only_the_debug_messages_of_cvodes_of_an_integration_are_moved() -> None:
-    """Every other record of AMICI passes its handler, and so does one outside an integration of sbmlsim."""
+    """Every other record of AMICI passes its handler, and so does one outside an integration of the package."""
 
     def record(level: int, message: str) -> logging.LogRecord:
         return logging.LogRecord("amici", level, __file__, 1, message, None, None)

@@ -1,38 +1,37 @@
 """The semantic cases of the SBML Test Suite on every engine.
 
-The suite is pinned to the commit sbmlsim pins (`SUITE_COMMIT`, a copy of
-`sbmlsim.testsuite.cases.SUITE_COMMIT`, which is no stable name of sbmlsim)
-and its directory `cases/semantic` is unpacked into the cache of the corpus
+The suite is pinned to a commit (`SUITE_COMMIT`) and its directory
+`cases/semantic` is unpacked into the cache of the corpus
 (`~/.cache/sbmlsim-compare/sbml-testsuite/<commit>`, or the directory of
 `SBMLSIM_COMPARE_SBML_TESTSUITE`). Only the timecourse cases are run, each in
 its newest level 3 encoding, a case without one converted to level 3 version
-2 with libsbml as sbmlsim converts it.
+2 with libsbml.
 
-A case is simulated as sbmlsim's runner simulates it: from its start to its
-end in its steps, at absolute and relative tolerances of 1e-12, with the
-selections of its variables (`[S]` for a variable compared as a
-concentration), the engine core through sbmlsim and roadrunner, COPASI and
-AMICI through the executors of the package, on the plans sbmlsim compiles.
-roadrunner integrates with `variable_step_size=False` and its generator of
-the order of simultaneous events seeded before every simulation, as sbmlsim
-0.59 ran it. The result is compared with the expected results of the case by
-the criterion of the suite, `|c - u| <= absolute + relative |c|` with the
-tolerances of the case, and with the result of the engine core by the scaled
-difference of sbmlsim's benchmark. A case which passes runs through the
-repeat check of sbmlsim 0.59 (`repeat_check`): the same simulation again, the
-simulation after one of half its duration and a steady state against the one
-of a fresh model must give the first results bitwise (`repeat`, the
-difference its message), a case of random event execution within its
-tolerances where 0.59 allowed it.
+A case is simulated from its start to its end in its steps, at absolute and
+relative tolerances of 1e-12, with the selections of its variables (`[S]` for
+a variable compared as a concentration), the engine core through the bindings
+of sbmlsim-core and roadrunner, COPASI, AMICI and OpenCOR through the
+executors of the package, on the plans sbmlsim-core compiles. roadrunner
+integrates with `variable_step_size=False` and its generator of the order of
+simultaneous events seeded before every simulation. The result is compared
+with the expected results of the case by the criterion of the suite,
+`|c - u| <= absolute + relative |c|` with the tolerances of the case, and
+with the result of the engine core by the scaled difference of the benchmark.
+A case which passes runs through the repeat check (`repeat_check`): the same
+simulation again, the simulation after one of half its duration and a steady
+state against the one of a fresh model must give the first results bitwise
+(`repeat`, the difference its message), a case of random event execution
+within its tolerances.
 
-The outcome of a case is the status of sbmlsim's runner: `pass`, `tolerance`,
-`not_read`, `simulation_error`, `missing_variable`, `repeat` and
-`not_converted`; the baseline of an engine is the outcome of every case.
+The outcome of a case: `pass`, `tolerance`, `not_read`, `simulation_error`,
+`missing_variable`, `repeat` and `not_converted`; the baseline of an engine is
+the outcome of every case.
 """
 
 from __future__ import annotations
 
 import copy
+import csv
 import logging
 import re
 import time
@@ -42,20 +41,18 @@ from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
-import pandas as pd
-from sbmlsim.simulation import Simulation, SteadyState
 
 from sbmlsim_compare import backends
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.corpora.cache import corpus_path, fetch_archive
+from sbmlsim_compare.simulation import Simulation, SteadyState
 
 logger = logging.getLogger(__name__)
 
 #: the name of the corpus
 CORPUS: Final[str] = "sbml-testsuite"
 
-#: the commit of the suite, the one sbmlsim pins
-#: (`sbmlsim.testsuite.cases.SUITE_COMMIT` of sbmlsim 0.59 and later)
+#: the commit of the suite
 SUITE_COMMIT: Final[str] = "bbcbc80c4daec79fea301299f981746408a1742b"
 
 #: the archive of a commit of the suite
@@ -212,16 +209,22 @@ class Case:
         Raises:
             ValueError: if the results do not have one column per variable.
         """
-        df = pd.read_csv(self.path / f"{self.cid}-results.csv")
-        if len(df.columns) != len(self.variables) + 1:
+        path = self.path / f"{self.cid}-results.csv"
+        with path.open(encoding="utf-8", newline="") as file:
+            rows = [row for row in csv.reader(file) if any(c.strip() for c in row)]
+        header, body = rows[0], rows[1:]
+        if len(header) != len(self.variables) + 1:
             raise ValueError(
                 f"Case '{self.cid}' compares {len(self.variables)} variables and "
-                f"its results have {len(df.columns)} columns."
+                f"its results have {len(header)} columns."
             )
-        return {
-            variable: df.iloc[:, k + 1].to_numpy(dtype=float)
-            for k, variable in enumerate(self.variables)
-        }
+        # a row may end before its last column, whose value is then missing
+        values = np.full((len(body), len(header)), np.nan)
+        for i, row in enumerate(body):
+            for k, cell in enumerate(row[: len(header)]):
+                if cell.strip():
+                    values[i, k] = float(cell)
+        return {variable: values[:, k + 1] for k, variable in enumerate(self.variables)}
 
     def sbml(self) -> tuple[Path | str, str]:
         """Get the model of the case in level 3 and the conversion error.
@@ -285,7 +288,7 @@ def _columns(case: Case, result: Any) -> dict[str, np.ndarray]:
 def _difference(first: Any, second: Any, what: str) -> str:
     """Describe how a later simulation differs from the first, bitwise; empty when equal.
 
-    The description of `repeat_difference` of sbmlsim 0.59: how many values
+    The description says how many values
     differ and the largest difference, its column, time and values.
     """
     a = np.asarray(first.values, dtype=float)
@@ -306,7 +309,7 @@ def _difference(first: Any, second: Any, what: str) -> str:
 
 def _seed(model: Any) -> None:
     """Seed the order of simultaneous events of roadrunner, nothing for another engine."""
-    from sbmlsim_compare.model import RoadrunnerSBMLModel
+    from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
 
     if isinstance(model, RoadrunnerSBMLModel):
         model.r_loaded.setSeed(1, False)
@@ -400,7 +403,7 @@ def run_case(
         "variable_step_size": False,
     }
     try:
-        simulator = backends.simulator(engine, n_workers=1, **settings)
+        simulator = backends.simulator(engine, **settings)
         started = time.perf_counter()
         model = simulator.load(sbml)
         timings["load"] = m.timing([time.perf_counter() - started], calls=1)
@@ -483,7 +486,7 @@ def repeat_check(
 ) -> str:
     """Simulate a case again on its loaded model and describe what differs.
 
-    The repeat check of sbmlsim 0.59 (`testsuite/runner.py`), after a first
+    The repeat check, after a first
     simulation which passed:
 
     1. the same simulation again;

@@ -46,7 +46,6 @@ other value is a change of the run.
 
 from __future__ import annotations
 
-import dataclasses
 import itertools
 import logging
 import math
@@ -63,14 +62,14 @@ from xml.etree import ElementTree
 
 import libsbml
 import numpy as np
-from sbmlsim.engine import UnsupportedModelError
-from sbmlsim.model import AbstractModel
-from sbmlsim.model.model_resources import Source
-from sbmlsim.model.symbols import TargetKind
-from sbmlsim.model.tolerances import AbsoluteTolerance, state_tolerances
-from sbmlsim.units import UnitRegistry
 
-from sbmlsim_compare.engine import OPENCOR_EVENTS, Engine, import_opencor
+from sbmlsim_compare.engine import (
+    OPENCOR_EVENTS,
+    Engine,
+    UnsupportedModelError,
+    import_opencor,
+)
+from sbmlsim_compare.model.model import AbstractModel, Source
 from sbmlsim_compare.model.model_engine import (
     EngineModel,
     EngineSettings,
@@ -78,9 +77,11 @@ from sbmlsim_compare.model.model_engine import (
     IntegratorSetting,
     read_document,
 )
+from sbmlsim_compare.model.symbols import TargetKind
+from sbmlsim_compare.model.tolerances import AbsoluteTolerance, state_tolerances
 
 if TYPE_CHECKING:
-    from sbmlsim.simulator.plan import Assignment
+    from sbmlsim_compare.simulator.plan import Assignment
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +111,7 @@ MODEL_DIRECTORY: Final[str] = "/sbmlsim-compare-opencor"
 _loaded_documents = itertools.count()
 
 #: the steps CVODE may take towards one output time unless a simulator sets
-#: it, the default of the engine core (`maximum_num_steps` of sbmlsim); the
+#: it, the default of the engine core (`maximum_num_steps` of `DEFAULT_SETTINGS`); the
 #: 500 of libOpenCOR stop many models at tight tolerances
 MAXIMUM_NUM_STEPS: Final[int] = 20000
 
@@ -445,7 +446,6 @@ class OpencorSBMLModel(EngineModel):
         sid: str | None = None,
         name: str | None = None,
         selections: list[str] | None = None,
-        ureg: UnitRegistry | None = None,
         settings: dict | None = None,
         parameters: dict[str, float] | None = None,
     ):
@@ -464,7 +464,6 @@ class OpencorSBMLModel(EngineModel):
             sid=sid,
             name=name,
             selections=selections,
-            ureg=ureg,
             parameters=parameters,
         )
         sbml = self._take_engine_sbml()
@@ -540,7 +539,6 @@ class OpencorSBMLModel(EngineModel):
     def from_abstract_model(
         abstract_model: AbstractModel,
         selections: list[str] | None = None,
-        ureg: UnitRegistry | None = None,
     ) -> OpencorSBMLModel:
         """Load the model of a description."""
         return OpencorSBMLModel(
@@ -552,7 +550,6 @@ class OpencorSBMLModel(EngineModel):
             selections=selections
             if selections is not None
             else abstract_model.selections,
-            ureg=ureg,
             parameters=abstract_model.parameters,
         )
 
@@ -815,35 +812,9 @@ class OpencorSBMLModel(EngineModel):
         again (the variable of an assignment rule follows its rule, its value
         is not set), every other value is a change of the first run.
 
-        A formula reads what it reads in roadrunner, the values as loaded with
-        the values which are set, before the initial assignments are evaluated
-        again, and an assignment rule on that state (`_formula_values`); the
-        values of all formulas are evaluated before any of them is set (PEtab
-        v2).
-
         Args:
             assignments: the pre-initialization assignments of a plan.
         """
-        formulas = [a for a in assignments if a.value is None]
-        if formulas:
-            from sbmlsim.simulator.formula import compile_formula
-
-            compiled = [(a, compile_formula(str(a.formula))) for a in formulas]
-            given = [a for a in assignments if a.value is not None]
-            read = self._formula_values(
-                given, {s for _, f in compiled for s in f.symbols}
-            )
-            assignments = [
-                *given,
-                *(
-                    dataclasses.replace(
-                        a,
-                        value=float(f.evaluate([read[s] for s in f.symbols])),
-                        formula=None,
-                    )
-                    for a, f in compiled
-                ),
-            ]
         symbols = self.symbols
         values = [
             a
@@ -867,72 +838,7 @@ class OpencorSBMLModel(EngineModel):
         others = [a for a in values if a not in converted]
         if others:
             for a in others:
-                assert a.value is not None
-                self.set_value(a.target, float(a.value))
-
-    def _formula_values(
-        self, assignments: Sequence[Assignment], read: set[str]
-    ) -> dict[str, float]:
-        """Get the values the formulas of an initialization read.
-
-        The values as loaded with the values which are set, as roadrunner
-        sets them (`RoadrunnerSBMLModel.initialize`, the one of AMICI alike):
-        the compartments first, which keep the concentration of their species
-        whose initial value is a concentration or which are set as a
-        concentration and the amount of every other species, then the other
-        values; the variables of the assignment rules on that state.
-
-        Args:
-            assignments: the values which are set.
-            read: the symbols the formulas read.
-
-        Returns:
-            The value of every symbol which is read.
-        """
-        symbols = self.symbols
-        self.document = self.loaded
-        self._time, self._rates, self._stale, self._constants = 0.0, None, False, set()
-        self._values = self.initial_values().copy()
-        concentrations = {
-            symbols.entity(a.target)
-            for a in assignments
-            if a.kind is TargetKind.SPECIES_CONCENTRATION
-        }
-        amounts = {
-            symbols.entity(a.target)
-            for a in assignments
-            if a.kind is TargetKind.SPECIES_AMOUNT
-        }
-        for a in assignments:
-            if a.kind is not TargetKind.COMPARTMENT:
-                continue
-            assert a.value is not None
-            # a species in concentration keeps it, the others keep the amount
-            kept = {
-                sid_: self.value(sid_)
-                for sid_, cid in symbols.species_compartment.items()
-                if cid == a.target
-                and sid_ not in symbols.assignment_rules
-                and sid_ not in symbols.only_substance
-                and (
-                    sid_ in amounts
-                    or (
-                        sid_ not in symbols.initial_concentration
-                        and sid_ not in concentrations
-                    )
-                )
-            }
-            self.set_value(a.target, float(a.value))
-            for sid_, amount in kept.items():
-                self.set_value(sid_, amount)
-        for a in assignments:
-            if (
-                a.kind is not TargetKind.COMPARTMENT
-                and symbols.entity(a.target) not in symbols.assignment_rules
-            ):
-                assert a.value is not None
-                self.set_value(a.target, float(a.value))
-        return {s: self.value(s) for s in read}
+                self.set_value(a.target, a.value)
 
     def _preinit_document(self, assignments: Sequence[Assignment]) -> OpencorDocument:
         """Get the document of the model with values set before its initialization.
@@ -952,17 +858,16 @@ class OpencorSBMLModel(EngineModel):
         doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(self.engine_sbml())
         model: libsbml.Model = doc.getModel()
         for a in assignments:
-            assert a.value is not None
             entity = self.symbols.entity(a.target)
             model.removeInitialAssignment(entity)
             if a.kind is TargetKind.COMPARTMENT:
-                model.getCompartment(entity).setSize(float(a.value))
+                model.getCompartment(entity).setSize(a.value)
             elif a.kind is TargetKind.PARAMETER:
-                model.getParameter(entity).setValue(float(a.value))
+                model.getParameter(entity).setValue(a.value)
             elif a.kind is TargetKind.SPECIES_AMOUNT:
-                model.getSpecies(entity).setInitialAmount(float(a.value))
+                model.getSpecies(entity).setInitialAmount(a.value)
             else:
-                model.getSpecies(entity).setInitialConcentration(float(a.value))
+                model.getSpecies(entity).setInitialConcentration(a.value)
         cellml, names = convert(libsbml.writeSBMLToString(doc), self.label)
         document = load_document(cellml, self.label, names)
         self._documents[key] = document

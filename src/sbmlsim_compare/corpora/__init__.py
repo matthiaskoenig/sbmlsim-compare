@@ -2,11 +2,9 @@
 
 | corpus | version | what is run | reference |
 | --- | --- | --- | --- |
-| `sbml-testsuite` | the commit sbmlsim pins | the timecourse cases of the semantic suite | the expected results of a case |
-| `petab-testsuite` | the commit sbmlsim pins | the cases of the models, PEtab v2 and v1 converted | the solution of a case |
-| `petab-benchmark` | the commit sbmlsim pins | the problems of the benchmark collection | its simulations and the log-likelihood of AMICI |
+| `sbml-testsuite` | the pinned commit of the suite | the timecourse cases of the semantic suite | the expected results of a case |
 | `biomodels` | the hash of the committed list of entries | the SED-ML time course of every usable curated entry | the engine core |
-| `complex-models` | the hash of the manifests of the committed models | the models of the benchmark and the panels of every variant of the committed models of pkdb_models | the engine core |
+| `complex-models` | the hash of the models and their simulations | the models of the benchmark | the engine core |
 
 A corpus (`Corpus`) is fetched into its cache once (`fetch`), lists its
 models (`items`), runs one model on engines (`run_item`, the engine core
@@ -51,8 +49,7 @@ class Corpus:
         fetch: gets the directory of the corpus, downloading it once.
         items: gets the models of the directory, a selection of ids or all.
         run_item: runs a model on engines into measurements, the fourth
-            argument whether the measurements carry their time courses (a
-            corpus without time courses, the PEtab suites, records none), the
+            argument whether the measurements carry their time courses, the
             fifth called with the measurements of the engines which finished
             after every engine (`spool_writer`), or `None`.
         key: the id of a model.
@@ -91,44 +88,6 @@ def _sbml_testsuite() -> Corpus:
             case, engines, root, message, TIME_LIMIT
         ),
         smoke=("00001", "00026", "00102", "00952", "01160"),
-    )
-
-
-def _petab_testsuite() -> Corpus:
-    from sbmlsim_compare.corpora import petab as p
-
-    return Corpus(
-        name=p.TESTSUITE,
-        version=p.PETAB_SUITE_COMMIT,
-        fetch=p.fetch_testsuite,
-        items=lambda root, ids: p.testsuite_problems(root, ids),
-        run_item=lambda problem, engines, root, timecourses, finished=None: (
-            p.run_engines(problem, engines, finished=finished)
-        ),
-        key=lambda problem: problem.pid,
-        failed=lambda problem, engines, root, message: p.failed_documents(
-            problem, engines, message, TIME_LIMIT
-        ),
-        smoke=("sbml/0001", "sbml/0016"),
-    )
-
-
-def _petab_benchmark() -> Corpus:
-    from sbmlsim_compare.corpora import petab as p
-
-    return Corpus(
-        name=p.BENCHMARK,
-        version=p.BENCHMARK_COMMIT,
-        fetch=p.fetch_benchmark,
-        items=lambda root, ids: p.benchmark_problems(root, ids),
-        run_item=lambda problem, engines, root, timecourses, finished=None: (
-            p.run_engines(problem, engines, finished=finished)
-        ),
-        key=lambda problem: problem.pid,
-        failed=lambda problem, engines, root, message: p.failed_documents(
-            problem, engines, message, TIME_LIMIT
-        ),
-        smoke=("Boehm_JProteomeRes2014",),
     )
 
 
@@ -188,8 +147,6 @@ def _complex_models() -> Corpus:
 #: the corpora by their names
 CORPORA: dict[str, Callable[[], Corpus]] = {
     "sbml-testsuite": _sbml_testsuite,
-    "petab-testsuite": _petab_testsuite,
-    "petab-benchmark": _petab_benchmark,
     "biomodels": _biomodels,
     "complex-models": _complex_models,
 }
@@ -296,8 +253,7 @@ def run(
             see `_run_pooled`.
         timecourses: record the time course of every simulation in its
             measurement, the output `timecourse`, which the published results
-            of a run show (the SBML Test Suite, BioModels and the complex
-            models; the PEtab suites have no time course).
+            of a run show.
 
     Returns:
         The files written.
@@ -417,7 +373,7 @@ def _run_spooled(
     from concurrent.futures import FIRST_COMPLETED, wait
     from concurrent.futures.process import BrokenProcessPool
 
-    from sbmlsim import parallel
+    from sbmlsim_compare.corpora import pool
 
     #: a model by its position, whose spool file is named by it
     queue: deque[tuple[int, int]] = deque((index, 0) for index in range(len(items)))
@@ -426,7 +382,7 @@ def _run_spooled(
     #: by its future: the model, its tries, the time of its submission and
     #: whether it runs alone
     running: dict[Any, tuple[int, int, float, bool]] = {}
-    executor = parallel.pool(workers)
+    executor = pool.start(workers)
 
     def spool(index: int) -> Path:
         return spools / f"{index}.pickle"
@@ -487,7 +443,7 @@ def _run_spooled(
                 failed(index, message)
             if not (expired or broken or rejected):
                 continue
-            parallel.stop(executor)
+            pool.stop(executor)
             for index, solo, err in broken:
                 if solo or (len(broken) == 1 and not running):
                     # alone in its pool, the model ended its worker
@@ -506,7 +462,6 @@ def _run_spooled(
                 else:
                     failed(index, "the pool of the model was stopped twice")
             running.clear()
-            executor = parallel.pool(workers)
-    except BaseException:
-        parallel.stop(executor)
-        raise
+            executor = pool.start(workers)
+    finally:
+        pool.stop(executor)

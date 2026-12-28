@@ -1,38 +1,17 @@
-"""Test the information tables of a roadrunner model."""
+"""Test the parameters and the source of a roadrunner model."""
 
 from pathlib import Path
 
 import pytest
-from sbmlsim.model.model_resources import Source
-from sbmlsim.resources import REPRESSILATOR_SBML
 
-from sbmlsim_compare.model import RoadrunnerSBMLModel
+from sbmlsim_compare.model import RoadrunnerSBMLModel, Source
+from sbmlsim_compare.resources import REPRESSILATOR_SBML
 
 
-def test_species_df() -> None:
-    """Every column of the species table has values."""
+def test_the_parameters_of_a_model() -> None:
+    """The global parameters of a packaged model are listed."""
     model = RoadrunnerSBMLModel(REPRESSILATOR_SBML)
-    assert model.r is not None
-    df = RoadrunnerSBMLModel.species_df(model.r)
-    assert list(df.columns) == [
-        "sid",
-        "concentration",
-        "amount",
-        "unit",
-        "constant",
-        "boundaryCondition",
-        "name",
-    ]
-    assert not df.isna().all().any()
-
-
-def test_parameter_df() -> None:
-    """Every column of the parameter table has values."""
-    model = RoadrunnerSBMLModel(REPRESSILATOR_SBML)
-    assert model.r is not None
-    df = RoadrunnerSBMLModel.parameter_df(model.r)
-    assert list(df.columns) == ["sid", "value", "unit", "constant", "name"]
-    assert len(df) > 0
+    assert "n" in RoadrunnerSBMLModel.parameter_ids(model.r_loaded)
 
 
 def test_a_url_is_no_source(tmp_path: Path) -> None:

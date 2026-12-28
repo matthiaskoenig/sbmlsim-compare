@@ -173,7 +173,7 @@ def test_the_fixtures_job_checks_the_installed_versions_against_the_lock() -> No
         },
     )
     assert done.returncode == 0, done.stdout + done.stderr
-    for package in ("sbmlsim", "sbmlsim-core", "libroadrunner"):
+    for package in ("sbmlsim-core", "libroadrunner"):
         assert f"{package}={_locked()[package]}" in done.stdout
 
 

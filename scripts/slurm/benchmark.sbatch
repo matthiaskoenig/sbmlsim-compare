@@ -127,18 +127,10 @@ for index in "${!channels[@]}"; do
     out=$RUN/benchmark-$channel
     mkdir -p "$out"
     step "the channel $channel on the CPUs $cpus, into $out"
-    workers=$("$SITE_PYTHON" -c '
-import sys
-
-sys.path.insert(0, sys.argv[1])
-from cpuset import parse_list
-
-print(len(parse_list(sys.argv[2])))' "$here" "$cpus")
     (
         cd "$RUN/checkout/benchmark-$channel"
         export BENCHMARK_ENGINES="$channel"
         export BENCHMARK_CPUS="$cpus"
-        export BENCHMARK_WORKERS="$workers"
         export BENCHMARK_CACHE="$RUN_ROOT/cache/benchmark-$channel"
         # the node is held whole, so the load of the sibling slots is expected
         [ -z "${SITE_BENCHMARK_MAX_LOAD:-}" ] ||

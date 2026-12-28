@@ -6,8 +6,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sbmlsim.model.symbols import ModelSymbols, TargetKind
-from sbmlsim.simulator.plan import Assignment
 
 from sbmlsim_compare.model import RoadrunnerSBMLModel
 from sbmlsim_compare.model.model_roadrunner import (
@@ -16,6 +14,8 @@ from sbmlsim_compare.model.model_roadrunner import (
     executable_model,
     reset_all,
 )
+from sbmlsim_compare.model.symbols import ModelSymbols, TargetKind
+from sbmlsim_compare.simulator.plan import Assignment
 from tests.simulator.models import (
     EVENTS_AT_T0,
     OTHER_BODY_WEIGHT,
@@ -307,8 +307,7 @@ def test_a_concentration_follows_its_compartment_of_a_rule(
     volume. roadrunner evaluates the rule with the new value and kept the
     amounts, which scaled the concentrations by the old over the new volume.
     """
-    from sbmlsim.simulation import Simulation
-
+    from sbmlsim_compare.simulation import Simulation
     from sbmlsim_compare.simulator import Simulator
 
     selections = ["time", "V", "[S]", "[T]", "U", "q"]
@@ -316,9 +315,7 @@ def test_a_concentration_follows_its_compartment_of_a_rule(
     def start(source: str, preinit: dict[str, float]) -> np.ndarray:
         model = RoadrunnerSBMLModel(source=source)
         model.set_selections(selections)
-        result = Simulator(n_workers=1).simulate(
-            model, Simulation(end=1, preinit_changes=preinit)
-        )
+        result = Simulator().simulate(model, Simulation(end=1, preinit_changes=preinit))
         return np.array([float(np.asarray(result[s])[0]) for s in selections])
 
     reference = start(
@@ -348,10 +345,9 @@ def test_events_and_a_start_other_than_zero_are_reported(
     """
     import logging
 
-    from sbmlsim.simulation import Simulation
-    from sbmlsim.simulator.plans import simulation_plan
-
+    from sbmlsim_compare.simulation import Simulation
     from sbmlsim_compare.simulator.executor import execute
+    from sbmlsim_compare.simulator.plans import simulation_plan
 
     model = RoadrunnerSBMLModel(
         source=sbml("model ev\n  X = 0\n  E: at (time >= 0), t0=false: X = 5\nend")
@@ -490,23 +486,6 @@ def test_a_reset_after_an_initialization_leaves_the_model_as_loaded(
         )
         model.reset()
         np.testing.assert_array_equal(_values(model), loaded)
-    # a failed initialization, which the next one sets back: the formula reads
-    # a selection the model has not, after the values were set (a division by
-    # zero is infinite, as in the math of SBML, and does not fail)
-    with pytest.raises(RuntimeError, match="no_such_entity"):
-        model.initialize(
-            [
-                _a("FVpa", fraction),
-                _a("[S]", concentration, TargetKind.SPECIES_CONCENTRATION),
-                Assignment(
-                    target="Fblood",
-                    kind=TargetKind.PARAMETER,
-                    formula="1 / (BW - 75) + no_such_entity",
-                ),
-            ]
-        )
-    model.initialize([])
-    np.testing.assert_array_equal(_values(model), loaded)
 
 
 def test_reset_all_misses_the_model_as_loaded_and_a_reset_restores_it() -> None:
@@ -574,12 +553,12 @@ def test_a_reset_leaves_the_model_as_loaded() -> None:
     np.testing.assert_array_equal(_values(model), before)
 
 
-def test_parameter_df_has_no_helpers() -> None:
+def test_the_parameters_have_no_helpers() -> None:
     """The helpers of the initial assignments are not parameters of the model."""
     model = RoadrunnerSBMLModel(source=sbml())
-    df = RoadrunnerSBMLModel.parameter_df(model.r_loaded)
-    assert "pinit__initial" not in set(df["sid"])
-    assert "pinit" in set(df["sid"])
+    sids = set(RoadrunnerSBMLModel.parameter_ids(model.r_loaded))
+    assert "pinit__initial" not in sids
+    assert "pinit" in sids
 
 
 #: a model which enables the package comp without submodels, as the models of

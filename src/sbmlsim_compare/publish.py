@@ -130,8 +130,6 @@ PHASES: Final[tuple[str, ...]] = (
     "instantiate",
     "runtime",
     "simulate",
-    "scan_serial",
-    "scan_parallel",
 )
 
 #: the columns of a summary, `t:<phase>` the median of a phase after them
@@ -222,10 +220,6 @@ DATASET_NOTES: Final[dict[str, str]] = {
         "C++ path with the engine core on BioModels is new in every run until "
         "a run writes its baseline (baselines/native)."
     ),
-    "petab-testsuite": "A PEtab problem has no time course: its values are the "
-    "simulations of its measurements and its log-likelihood.",
-    "petab-benchmark": "A PEtab problem has no time course: its values are the "
-    "simulations of its measurements and its log-likelihood.",
 }
 
 #: the note of a corpus of the sweep over the output times, which names its
@@ -234,8 +228,8 @@ DATASET_NOTES: Final[dict[str, str]] = {
 SWEEP_NOTE: Final[str] = (
     "The models of the benchmark simulated on {points} output times, the "
     "timed simulation alone: the sweep over the output times says how an "
-    "engine scales with the output and measures no load, no compilation and "
-    "no scan, which depend on other things. The 101 output times of the "
+    "engine scales with the output and measures no load and no compilation, "
+    "which depend on other things. The 101 output times of the "
     "benchmark stay in the `benchmark` dataset, so its history is unchanged."
 )
 
@@ -351,31 +345,6 @@ def _opencor_timed_equivalent(document: Mapping[str, Any]) -> bool | None:
         return None
     simulation = document["simulation"]
     reports = simulation.get("absolute_tolerances")
-    if document["corpus"]["name"] in {"petab-testsuite", "petab-benchmark"}:
-        # Legacy PEtab proofs used the ordinary SBMLModel's per-state vector.
-        # The PEtab solver applies its scalar directly to the native state.
-        absolute = (simulation.get("tolerances") or {}).get("absolute")
-        if absolute is None:
-            return None
-        for entry in (reports or {}).get("timed", []):
-            weights = entry["weights"]
-            if weights.get("initial_sample"):
-                continue
-            if (
-                weights.get("core_reference") != m.PETAB_CORE_WEIGHT_REFERENCE
-                or weights.get("core_scalar") != absolute
-            ):
-                return None
-            if weights.get("equivalent") is True and not (
-                weights.get("states")
-                and all(
-                    state.get("core_target")
-                    == absolute
-                    == state.get("applied_in_core_coordinate")
-                    for state in weights["states"]
-                )
-            ):
-                return None
     return m.timed_weights_equivalent(reports)
 
 
@@ -405,7 +374,7 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _sbml_sources(model: Mapping[str, Any]) -> tuple[str, ...]:
-    """Get the verified SBML file digests, including those named by a PEtab problem."""
+    """Get the verified SBML file digests of a model, the ones it lists or the one of its file."""
     if hashes := model.get("sbml_hashes"):
         return tuple(sorted(set(hashes)))
     if model.get("sha256") and Path(model["source"]).suffix.lower() in {
@@ -491,7 +460,7 @@ def _collect(inputs: Sequence[Path], *, check_versions: bool = False) -> _Found:
         )
         environment = document["environment"]
         if check_versions and document["path"] == "python":
-            for package in ("sbmlsim", "sbmlsim-core"):
+            for package in ("sbmlsim-compare", "sbmlsim-core"):
                 version = environment["packages"].get(package)
                 source = environment.get("sources", {}).get(package, {})
                 identity = (version, source.get("commit"), bool(source.get("dirty")))
@@ -827,12 +796,11 @@ def _summary(
 
 #: what a measurement records of the run of one model, which `_measured_block`
 #: publishes so a reader of the dashboard sees what a time was measured with:
-#: the output times of its simulation, the points of its scan, the timed
+#: the output times of its simulation, the timed
 #: simulations of a round, the untimed ones before them and the rounds the
 #: median is over, see `benchmark.ModelConfiguration`
 MEASURED_VALUES: Final[tuple[str, ...]] = (
     "output_times",
-    "points",
     "repetitions",
     "warmups",
     "rounds",
@@ -1335,12 +1303,9 @@ def publish(
 
 def _thinning() -> Any:
     """Get the thinning of the charts of sbmlsim-core, `sbmlsim_core.chart.thinning`."""
-    import importlib
+    from sbmlsim_core.chart import thinning
 
-    from sbmlsim.engine import import_core
-
-    import_core()
-    return importlib.import_module("sbmlsim_core.chart.thinning")
+    return thinning
 
 
 def size_text(size: int) -> str:

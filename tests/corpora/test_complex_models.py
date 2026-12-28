@@ -1,4 +1,4 @@
-"""The corpus of the complex models: the committed models of pkdb_models and the simulations of their panels."""
+"""The corpus of the complex models: the models of the benchmark on every engine."""
 
 import re
 from pathlib import Path
@@ -9,19 +9,10 @@ import pytest
 
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.corpora import complex_models as c
-from sbmlsim_compare.corpora import releases as r
 from sbmlsim_compare.corpora import timecourse as t
 
-#: the projects of the committed corpus and the variants of each
-COMMITTED = {
-    "hctz": ["hctz_body_flat"],
-    "icg": ["icg_body_flat", "icg_body"],
-    "machine_perfusion": ["machine_perfusion_liver_flat"],
-    "rapamycin": ["rapamycin_body_flat"],
-}
 
-
-def test_the_committed_models_load_without_network_or_token(
+def test_the_models_load_without_network_or_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import socket
@@ -33,74 +24,50 @@ def test_the_committed_models_load_without_network_or_token(
     monkeypatch.setattr(subprocess, "run", refused)
     monkeypatch.setattr(subprocess, "Popen", refused)
     monkeypatch.setattr(socket, "socket", refused)
-    for variable in ("GITHUB_TOKEN", "SBMLSIM_COMPARE_GITHUB_TOKEN"):
-        monkeypatch.delenv(variable, raising=False)
-    root = c.fetch()
-    assert root == c.MODELS and root.is_dir()
-    models = list(c.models(root))
-    keys = [model.key for model in models if model.key.startswith(c.PACKAGE)]
-    assert keys == [
-        f"{c.PACKAGE}/{project}/{variant}"
-        for project, variants in COMMITTED.items()
-        for variant in variants
-    ]
+    models = list(c.models(c.fetch()))
+    assert models == c.benchmark_models()
     for model in models:
         assert model.source.is_file()
-        assert model.runs
-        for run in model.runs:
-            assert run.times[0] >= run.start and list(run.times) == sorted(run.times)
-            if model.key.startswith(c.PACKAGE):
-                assert run.selections is not None and run.selections[0] == "time"
-                assert (root / str(run.reference)).is_file()
-                assert any(tag.startswith("source:") for tag in run.tags)
+        (run,) = model.runs
+        assert run.times[0] == run.start and list(run.times) == sorted(run.times)
+        assert run.selections is None
+        assert run.tags[0] == f"package:{c.PACKAGE}"
 
 
-def test_the_manifests_name_the_sha256_and_the_license_of_every_file() -> None:
-    manifests = c.manifests()
-    assert [path.parent.name for path in manifests] == list(COMMITTED)
-    for path in manifests:
-        directory = path.parent
-        manifest = c.read_json(path)
-        assert manifest["schema"] == r.SCHEMA
-        assert manifest["project"] == directory.name
-        assert manifest["repository"].startswith("https://github.com/")
-        assert re.fullmatch(r"[0-9a-f]{40}", manifest["commit"])
-        assert (c.MODELS / r.LICENSE_TEXTS[manifest["license"]]).is_file()
-        for name, described in manifest["files"].items():
-            assert r.sha256(directory / name) == described["sha256"], name
-        simulations = manifest["simulations"]
-        assert r.sha256(directory / simulations["file"]) == simulations["sha256"]
-        assert c.read_json(directory / simulations["file"])["schema"] == (
-            r.SIMULATIONS_SCHEMA
-        )
-        # nothing in the directory of a project which its manifest does not name
-        named = {*manifest["files"], simulations["file"], c.SOURCES_FILE}
-        assert {p.name for p in directory.iterdir()} == named
-        for variant in manifest["variants"].values():
-            assert variant["file"] in manifest["files"]
+def test_the_version_is_the_hash_of_the_models_and_their_simulations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import dataclasses
+
+    from sbmlsim_compare import benchmark
+    from sbmlsim_compare.simulation import Simulation
+
+    version = c.version()
+    assert re.fullmatch(r"[0-9a-f]{12}", version)
+    assert c.version() == version
+    demo = benchmark.MODELS["demo"]
+    changed = dataclasses.replace(demo, simulation=Simulation(end=50, steps=100))
+    monkeypatch.setitem(benchmark.MODELS, "demo", changed)
+    assert c.version() != version
 
 
-def test_the_version_is_the_hash_of_the_manifests(tmp_path: Path) -> None:
-    import shutil
-
-    copy = tmp_path / "complex-models"
-    shutil.copytree(c.MODELS, copy)
-    assert c.version(copy) == c.version()
-    assert re.fullmatch(r"[0-9a-f]{12}", c.version())
-    manifest = copy / "icg" / c.SOURCES_FILE
-    manifest.write_text(manifest.read_text(encoding="utf-8") + " ", encoding="utf-8")
-    assert c.version(copy) != c.version()
+def test_a_packaged_model_is_named_by_its_file_and_a_large_one_by_its_path() -> None:
+    models = {model.key: model for model in c.benchmark_models()}
+    demo, perfusion = models["benchmark/demo"], models["benchmark/perfusion"]
+    assert str(demo.source.relative_to(demo.root)) == "Koenig_demo_14.xml"
+    assert str(perfusion.source.relative_to(perfusion.root)) == (
+        "benchmarks/models/machine_perfusion_liver_flat.xml"
+    )
 
 
 def test_a_selection_of_the_corpus_is_a_model_or_the_models_below_it() -> None:
     root = c.fetch()
-    assert [m.key for m in c.models(root, ["pkdb_models/icg"])] == [
-        "pkdb_models/icg/icg_body_flat",
-        "pkdb_models/icg/icg_body",
+    assert [m.key for m in c.models(root, ["benchmark"])] == [
+        m.key for m in c.benchmark_models()
     ]
     assert [m.key for m in c.models(root, ["benchmark/demo"])] == ["benchmark/demo"]
     with pytest.raises(ValueError, match="No complex models"):
-        list(c.models(root, ["pkdb_models/unknown"]))
+        list(c.models(root, ["benchmark/unknown"]))
 
 
 def test_the_benchmark_models_are_part_of_the_corpus() -> None:
@@ -114,21 +81,16 @@ def test_the_benchmark_models_are_part_of_the_corpus() -> None:
     ]
 
 
-def test_the_engines_agree_on_the_flat_and_the_hierarchical_model() -> None:
-    flat, hierarchical = c.models(c.fetch(), ["pkdb_models/icg"])
-    # the hierarchical model is simulated by the runs of its flattened variant
-    assert [run.preinit for run in hierarchical.runs] == [
-        run.preinit for run in flat.runs
-    ]
-    for model in (flat, hierarchical):
-        documents = t.run_engines(model, ["core", "roadrunner"], c.CORPUS, "test")
-        for document in documents:
-            m.validate(document)
-        outcomes = {d["engine"]["name"]: d["status"]["outcome"] for d in documents}
-        assert outcomes == {"core": "pass", "roadrunner": "pass"}
-        roadrunner = documents[1]
-        assert roadrunner["agreement"]["core"]["passed"]
-        assert roadrunner["model"]["source"] == f"icg/{model.source.name}"
+def test_the_engines_agree_on_a_model_of_the_benchmark() -> None:
+    (model,) = c.models(c.fetch(), ["benchmark/demo"])
+    documents = t.run_engines(model, ["core", "roadrunner"], c.CORPUS, "test")
+    for document in documents:
+        m.validate(document)
+    outcomes = {d["engine"]["name"]: d["status"]["outcome"] for d in documents}
+    assert outcomes == {"core": "pass", "roadrunner": "pass"}
+    roadrunner = documents[1]
+    assert roadrunner["agreement"]["core"]["passed"]
+    assert roadrunner["model"]["source"] == model.source.name
     assert documents[0]["model"]["size"]["species"] >= 1
 
 
@@ -158,17 +120,8 @@ def test_an_engine_beyond_the_core_differs() -> None:
     assert not agreement["passed"]
 
 
-def test_the_variants_are_models_of_the_benchmark() -> None:
-    found = c.catalogue(list(c.models(c.fetch(), ["pkdb_models/icg/icg_body_flat"])))
-    assert list(found) == ["pkdb_models/icg/icg_body_flat"]
-    benchmark = found["pkdb_models/icg/icg_body_flat"]
-    # the first value the simulation sets, the body weight, from half to twice it
-    assert (benchmark.target, benchmark.low, benchmark.high) == ("BW", 37.5, 150.0)
-    assert benchmark.output_times == 361
-
-
 def test_a_run_of_the_time_alone_compares_nothing() -> None:
-    model = c.pkdb_models()[1]
+    model = c.benchmark_models()[1]
     alone = t.TimecourseModel(
         key=model.key,
         source=model.source,
@@ -182,7 +135,7 @@ def test_a_run_of_the_time_alone_compares_nothing() -> None:
 
 
 def test_a_run_records_its_time_course_on_request() -> None:
-    from sbmlsim.resources import REPRESSILATOR_SBML
+    from sbmlsim_compare.resources import REPRESSILATOR_SBML
 
     model = t.TimecourseModel(
         key="repressilator",
@@ -205,7 +158,7 @@ def test_a_run_records_its_time_course_on_request() -> None:
         output = document["outputs"][t.TIMECOURSE]
         assert output["columns"][0] == "time"
         assert sorted(output["columns"][1:]) == ["PX", "PY"]
-        # the units the model states, as sbmlsim reads them
+        # the units the model states
         assert output["units"] == {"time": "min", "PX": "item", "PY": "item"}
         assert [row[0] for row in output["values"]] == [float(x) for x in range(11)]
     [plain] = t.run_engines(model, ["core"], "complex-models", "test")

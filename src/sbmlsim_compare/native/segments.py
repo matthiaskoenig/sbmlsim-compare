@@ -3,7 +3,7 @@
 The C++ path of the native benchmark simulates a task as the Python path of
 roadrunner in sbmlsim-compare does (`sbmlsim_compare.simulator.executor`), so
 that both paths of libroadrunner measure the same simulation. The plan of the
-simulation (`sbmlsim.simulator.plan.Plan`) is written down as the steps the
+simulation (`sbmlsim_compare.simulator.plan.Plan`) is written down as the steps the
 executor takes, with every number it sets and every choice it makes from the
 symbols of the model resolved, so the harness needs no SBML of its own:
 
@@ -34,8 +34,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from sbmlsim.model.symbols import TargetKind
-from sbmlsim.simulator.plan import (
+from sbmlsim_compare.model.symbols import TargetKind
+from sbmlsim_compare.simulator.plan import (
     Assignment,
     OutputMode,
     Plan,
@@ -49,16 +49,8 @@ class Unsupported(ValueError):
 
 
 def _values(assignments: Iterable[Assignment]) -> list[Assignment]:
-    """Get assignments which are numbers, refusing a formula."""
-    found = []
-    for a in assignments:
-        if a.value is None:
-            raise Unsupported(
-                f"the value of '{a.target}' is the formula '{a.formula}', the C++ "
-                "harness sets numbers"
-            )
-        found.append(a)
-    return found
+    """Get the assignments of a plan, numbers in the units of the model."""
+    return list(assignments)
 
 
 def _initialize(model: Any, assignments: list[Assignment]) -> list[dict[str, Any]]:
@@ -88,17 +80,17 @@ def _initialize(model: Any, assignments: list[Assignment]) -> list[dict[str, Any
         return {"compartment": target, **source, "keep": keep}
 
     actions: list[dict[str, Any]] = [
-        compartment(a.target, {"value": float(a.value)})  # ty: ignore[invalid-argument-type]
+        compartment(a.target, {"value": a.value})
         for a in assignments
         if a.kind is TargetKind.COMPARTMENT
     ]
     actions += [
-        {"set": a.target, "value": float(a.value)}  # ty: ignore[invalid-argument-type]
+        {"set": a.target, "value": a.value}
         for a in assignments
         if a.kind is not TargetKind.COMPARTMENT
     ]
     set_concentrations = {
-        symbols.entity(a.target): float(a.value)  # ty: ignore[invalid-argument-type]
+        symbols.entity(a.target): a.value
         for a in assignments
         if a.kind is TargetKind.SPECIES_CONCENTRATION
     }
@@ -144,9 +136,9 @@ def _change(model: Any, assignments: list[Assignment]) -> list[dict[str, Any]]:
             and s not in symbols.assignment_rules
             and s not in targets
         ]
-        actions.append({"compartment": a.target, "value": float(a.value), "keep": keep})  # ty: ignore[invalid-argument-type]
+        actions.append({"compartment": a.target, "value": a.value, "keep": keep})
     actions += [
-        {"set": a.target, "value": float(a.value)}  # ty: ignore[invalid-argument-type]
+        {"set": a.target, "value": a.value}
         for a in assignments
         if a.kind is not TargetKind.COMPARTMENT
     ]

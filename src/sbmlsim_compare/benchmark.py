@@ -1,31 +1,27 @@
-"""Compare five simulation engines: the load, one simulation and a scan.
+"""Compare five simulation engines: the compilation, the load and one simulation.
 
-The engines of `Engine` - the engine core of sbmlsim (sbmlsim-core),
-roadrunner, COPASI, AMICI and OpenCOR, in the order of `ENGINES`, which the
-tables and the figure keep - simulate the same plans, the engine core through
-the simulator of sbmlsim and the four others through the simulator of
-sbmlsim-compare (`simulator`, `load_model`), so their speed and their
-agreement are measured in one run on the four packaged models
-(`repressilator`, `demo`, `midazolam`, `hctz`) and on the large model
-`perfusion` of `benchmarks/models`, which is no part of the package, see
-`MODELS`:
+The engines of `Engine` - the engine core (sbmlsim-core), roadrunner, COPASI,
+AMICI and OpenCOR, in the order of `ENGINES`, which the tables and the figure
+keep - simulate the same plans through the simulator of sbmlsim-compare
+(`simulator`, `load_model`), the engine core through its Python bindings and
+nothing else, so their speed and their agreement are measured in one run on
+the four packaged models (`repressilator`, `demo`, `midazolam`, `hctz`) and on
+the large model `perfusion` of `benchmarks/models`, which is no part of the
+package, see `MODELS`:
 
 ```bash
 # the table of every model and every engine which is installed
 uv run python -m sbmlsim_compare.benchmark
 
 # a quick look at one model, with the measurement JSON next to the table
-uv run python -m sbmlsim_compare.benchmark --models hctz --points 200 \
+uv run python -m sbmlsim_compare.benchmark --models hctz \
     --out table.md --measurements results
 
-# the cold scans of one engine next to its warm ones, in a process of its own
-uv run python -m sbmlsim_compare.benchmark --models hctz --engines core --cold
-
-# the warm scans on another output grid, 26 output times instead of 101
+# another output grid, 26 output times instead of 101
 uv run python -m sbmlsim_compare.benchmark --models hctz --steps 25
 
 # the measurement of the documentation, then its tables and figures
-uv run python -m sbmlsim_compare.benchmark --workers 8 --measurements results
+uv run python -m sbmlsim_compare.benchmark --measurements results
 uv run python -m sbmlsim_compare report results \
     --benchmark-page docs/benchmarks.md --figure docs/images/benchmarks/engines.svg
 ```
@@ -37,14 +33,10 @@ engine, see `sbmlsim_compare.measurement`), from which the tables of
 (`result_from_measurements`, `write_page`, `figure`): a warning of an engine
 goes to the console as well. The agreement is the one with the engine core.
 
-The numbers of a run belong to the machine it ran on: pin the process to a
-fixed set of cores, one per worker of the scans
-(`taskset -c 0,2,4,6,8,10,12,14 uv run python -m sbmlsim_compare.benchmark
---workers 8`, the cores of `docs/benchmarks.md`), and leave the machine alone
-while it runs, as `bench/RESULTS.md` of sbmlsim-core does, else the cells
-move by tens of percent between runs. Pinning the process to one core while
-its scans run on several workers measures nothing: every worker would run on
-that core.
+The numbers of a run belong to the machine it ran on: pin the process to one
+core (`taskset -c 0 uv run python -m sbmlsim_compare.benchmark`) and leave
+the machine alone while it runs, as `bench/RESULTS.md` of sbmlsim-core does,
+else the cells move by tens of percent between runs.
 
 Every timed cell is a median of medians: a round is the median of its timed
 calls and the cell is the median of its rounds (`Measurement`). A mean
@@ -55,8 +47,7 @@ The engines take turns within a model and a model is measured on its own, so
 a change of the load of the machine which outlasts their turns reaches every
 engine of a comparison alike; one which is shorter than a phase of the run
 can still move a single cell, which is why a cell against a measurement of
-another day is read as such. A large model carries fewer points and shorter
-rounds of its own
+another day is read as such. A large model carries shorter rounds of its own
 (`ModelBenchmark`, `ModelConfiguration`), since one of its simulations is
 tens of seconds in some engines.
 
@@ -80,62 +71,24 @@ tens of seconds in some engines.
   defaults are the tolerances of a run and not the tighter ones of the
   agreement, which is measured in simulations of its own: every speed of the
   table is the speed of a run as a user gets it.
-- `scan serial s` and `scan parallel s`: a scan of `points` doses or
-  parameter values of that simulation, `Simulator(n_workers=1)` and
-  `Simulator(n_workers=workers)`, each one run per round after
-  one run which `--cold` reports. A parallel scan is measured for `workers > 1` only. The times
-  are therefore warm: they exclude the pool of worker processes, which
-  `sbmlsim.parallel` keeps per process and number of workers, the model
-  every worker loads and compiles and the first batch of the threads of the
-  sbmlsim-core, so a measurement which includes that first run measures
-  something else and is not a contradiction: it is several times larger for
-  an engine whose parallel scan runs in worker processes, which carries the
-  pool and one compilation of the model per worker, while sbmlsim-core,
-  which starts no pool, pays only its own compilation there. `--cold`
-  reports that first run as `scan serial cold s` and `scan parallel cold s`,
-  which is a cold figure of the first model and engine of its process only,
-  since the pool is kept and the runtime of the core is created once per
-  process: a cold figure of one engine is a run of its own
-  (`--engines core --cold`), which is how `docs/benchmarks.md` measures the
-  cold and the warm scan side by side on the machine it names.
 - `max rel. diff.`, `max abs. diff.` and `diff. / bound`: the agreement with
   sbmlsim-core, see `agreement`.
 
 The tables are narrow and the rows of every one of them are the same in the
 same order (`markdown`): what every model was measured with, the loads, the
-simulation and the scans, the ratio of every engine to sbmlsim-core, the
+simulation, the ratio of every engine to sbmlsim-core, the
 agreement, and the cells which were not measured. `--figure` draws the speeds of them, a figure per model
 with a panel per measure, the dot of an engine its median and below it the
 same median relative to sbmlsim-core, and a figure of the geometric mean over
 the models of the times relative to sbmlsim-core (`figure`).
 
-**The workers of a parallel scan are not the same thing in every engine**, so
-the legend of the tables says what they are: python processes
-for roadrunner, COPASI and AMICI, which load the model again in every worker
-and hand the arrays of a chunk back, and threads of the engine inside one
-python process for sbmlsim-core, which starts no pool at all. The two do
-not scale alike, which is why the legend says so: a process runs the whole
-point, its integration and the python around it, while a thread of the core
-integrates and the rest of the run - the result of a chunk, the
-interpolation, the observables - stays in the one python process of the run,
-so the more output a point has, the less a scan of the core gains from its
-threads (`--steps`, measured on the HCTZ model at 1000 points and 8 workers:
-at 26 output times the core takes 308 ms against roadrunner's 413 ms, at 101
-output times 417 ms against 494 ms and at 401 output times 905 ms against
-795 ms, while its serial scan is half to three fifths of roadrunner's at
-every one of them, see `docs/benchmarks.md`). A parallel scan of the other engines
-starts worker processes, so a script which calls `measure` needs the
-`if __name__ == "__main__":` guard, as this one has.
-
-`--steps` scans every model on another equidistant output grid, which is
-what the parallel scan of sbmlsim-core depends on most and what the
-section The width of the output grid of `docs/benchmarks.md` measures; the
+`--steps` simulates every model on another equidistant output grid; the
 legend of the table names the grid of every model, so a run says which one it
 measured.
 
 **The rule of the agreement.** Every engine simulates the simulation of the
 model at atol 1e-12 and rtol 1e-10, where the engines agree, and its output
-is compared with the one of sbmlsim-core, the engine of sbmlsim, over the
+is compared with the one of sbmlsim-core over the
 columns both have, column by column: the difference of a column is its
 largest difference divided by the largest magnitude of that column in the
 core, which is the metric the tests of the engines use (`_scaled_error` of
@@ -182,29 +135,35 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Final, Unpack
+from typing import TYPE_CHECKING, Any, Final, Unpack
 
-import numpy as np
-from sbmlsim import log
-from sbmlsim.cgroup import available_cpus
-from sbmlsim.plot.chart import Chart, ChartAxis
-from sbmlsim.resources import DEMO_SBML, HCTZ_SBML, MIDAZOLAM_SBML, REPRESSILATOR_SBML
-from sbmlsim.result import TimecourseResult
-from sbmlsim.simulation import Dimension, Scan, Simulation
+from sbmlsim_core.chart import Chart, ChartAxis
 
 from sbmlsim_compare import backends, machine
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.engine import UnsupportedModelError
 from sbmlsim_compare.palette import engine_colour, engine_name
+from sbmlsim_compare.resources import (
+    DEMO_SBML,
+    HCTZ_SBML,
+    MIDAZOLAM_SBML,
+    MODELS_DIR,
+    REPRESSILATOR_SBML,
+)
+from sbmlsim_compare.result import TimecourseResult
+from sbmlsim_compare.simulation import Simulation
 from sbmlsim_compare.simulator import IntegratorSettings
+
+if TYPE_CHECKING:
+    from sbmlsim_compare.model.model_engine import SBMLModel
+    from sbmlsim_compare.simulator import Simulator
 
 
 class Engine(StrEnum):
-    """An engine of the benchmark: the engine core of sbmlsim and the engines of the package.
+    """An engine of the benchmark: the engine core on its two backends and the other engines.
 
     The engine core is measured on its two model backends, the native C model
-    (`CORE`, `native-c`) and the JIT (`CORE_JIT`, `native-jit`, the default
-    of sbmlsim), which a measurement names as the engine `core` with its
+    (`CORE`, `native-c`) and the JIT (`CORE_JIT`, `native-jit`), which a measurement names as the engine `core` with its
     `engine.model_backend` (`engine_of`, `backend_of`, `engine_of_document`).
     """
 
@@ -241,12 +200,8 @@ def engine_of_document(document: Mapping[str, Any]) -> Engine:
     return Engine(name)
 
 
-#: a model of an engine of the benchmark, of sbmlsim (the engine core,
-#: `sbmlsim.model.SBMLModel`) or of the package (`EngineModel`)
-Model = Any
-
-#: a simulator of an engine of the benchmark, of sbmlsim or of the package
-Simulator = Any
+#: a model of an engine of the benchmark, loaded in its engine
+type Model = SBMLModel
 
 
 def resolve_engine(engine: Engine | str) -> Engine:
@@ -270,15 +225,11 @@ def resolve_engine(engine: Engine | str) -> Engine:
         ) from None
 
 
-def simulator(
-    engine: Engine, n_workers: int = 1, **settings: Unpack[IntegratorSettings]
-) -> Simulator:
-    """Get a simulator of an engine: sbmlsim's for the core, the package's otherwise.
+def simulator(engine: Engine, **settings: Unpack[IntegratorSettings]) -> Simulator:
+    """Get a simulator of an engine, the engine core on its model backend.
 
     Args:
         engine: the engine.
-        n_workers: the workers of a scan, processes or, for the engine core,
-            threads of the engine.
         **settings: the settings of the integrator by their names in
             roadrunner.
 
@@ -289,14 +240,14 @@ def simulator(
         ImportError: for an engine whose extra is not installed.
     """
     if engine in CORE_BACKENDS:
-        return backends.core_simulator(backend_of(engine), n_workers, **settings)
-    return backends.simulator(engine.value, n_workers=n_workers, **settings)
+        return backends.core_simulator(backend_of(engine), **settings)
+    return backends.simulator(engine.value, **settings)
 
 
 def load_model(
     source: Path, engine: Engine, *, parameter_jacobian: bool = False
 ) -> Model:
-    """Load a model in an engine: in sbmlsim for the core, in the package otherwise.
+    """Load a model in an engine, the engine core on its model backend.
 
     Args:
         source: the SBML file of the model.
@@ -332,8 +283,8 @@ def engine_label(engine: Engine) -> str:
     return engine_name(engine.value)
 
 
-#: the engines in the order the table shows them, sbmlsim-core first, as
-#: the documentation of sbmlsim names them; `Engine` declares them
+#: the engines in the order the table shows them, sbmlsim-core first;
+#: `Engine` declares them
 #: in the order they were added, which is the order of `resolve_engine`
 ENGINES: Final[tuple[Engine, ...]] = (
     Engine.CORE,
@@ -355,7 +306,6 @@ REFERENCE: Final[Engine] = Engine.CORE
 REFERENCE_RATIO: Final[Engine] = Engine.CORE
 
 #: the settings of the integrator at which the engines agree, see `agreement`
-#: and the section Engines of the documentation of sbmlsim
 TIGHT: Final[IntegratorSettings] = {
     "absolute_tolerance": 1e-12,  # TIGHT_ABSOLUTE_TOLERANCE
     "relative_tolerance": 1e-10,
@@ -368,7 +318,7 @@ TIGHT_ABSOLUTE_TOLERANCE: Final[float] = m.AGREEMENT_ATOL
 #: the settings of the integrator the timed simulations run at, the defaults
 #: of every simulator of `simulator`, which `TIMED` records as numbers so a
 #: measurement says what its times were measured at: the absolute tolerance
-#: of each state (sbmlsim's `AbsoluteTolerance()`, one value per kind) and
+#: of each state (`AbsoluteTolerance()`, one value per kind) and
 #: the relative tolerance. Every engine gets these, so a time is a time of
 #: the same accuracy; COPASI, which has one absolute tolerance for every
 #: state where the others have one per state, gets the smallest of them
@@ -393,7 +343,7 @@ DISTRIBUTIONS: Final[dict[Engine, str]] = {
 #: the timed simulations of a round, the median of this many after `WARMUPS`
 REPETITIONS: Final[int] = 20
 
-#: the rounds of the timed simulations and the scans, whose medians are the
+#: the rounds of the timed simulations, whose medians are the
 #: sample the median of a cell is taken over, so a cell is `rounds`
 #: measurements and never fewer than `MIN_ROUNDS`
 ROUNDS: Final[int] = 5
@@ -404,10 +354,6 @@ MIN_ROUNDS: Final[int] = 3
 
 #: the simulations before the timed ones of a round, which are not measured
 WARMUPS: Final[int] = 3
-
-#: the points of the scans of a cell, which a model of its own number of
-#: points replaces (`ModelBenchmark.points`)
-POINTS: Final[int] = 1000
 
 #: the colour of every engine in the figure, the palette of the site
 #: (`sbmlsim_compare.palette`), so one engine is one colour on every page of the
@@ -439,19 +385,21 @@ class _Measure:
 #: the columns of the figure, a column which no cell was measured in left
 #: out: the speed of a run, which is what the engines are compared on; the
 #: loads of a model, which are paid once, are the table of `_loading_table`
-MEASURES: Final[tuple[_Measure, ...]] = (
-    _Measure("simulate_s", "one simulation"),
-    _Measure("scan_serial_s", "a serial scan"),
-    _Measure("scan_parallel_s", "a parallel scan"),
-)
+MEASURES: Final[tuple[_Measure, ...]] = (_Measure("simulate_s", "one simulation"),)
 
 #: the models which are no part of the package, see `benchmarks/models/README.md`
 BENCHMARK_MODELS: Final[Path] = (
     Path(__file__).resolve().parents[2] / "benchmarks" / "models"
 )
 
-#: the directory of the packaged models of sbmlsim, see `packaged_source`
-PACKAGED_MODELS: Final[Path] = Path(REPRESSILATOR_SBML).resolve().parent
+#: the directory of the packaged models, see `packaged_source`
+PACKAGED_MODELS: Final[Path] = MODELS_DIR
+
+#: the name of the directory of the packaged models in a measurement: the
+#: stable name of a packaged model is `sbmlsim/resources/models/<file>`, under
+#: which the published measurements know the four models (they are the files
+#: sbmlsim ships), wherever the package which carries the file is installed
+PACKAGED_PREFIX: Final[str] = "sbmlsim/resources/models"
 
 #: the liver of a machine perfusion, the large model of the benchmark
 PERFUSION_SBML: Final[Path] = BENCHMARK_MODELS / "machine_perfusion_liver_flat.xml"
@@ -459,17 +407,11 @@ PERFUSION_SBML: Final[Path] = BENCHMARK_MODELS / "machine_perfusion_liver_flat.x
 
 @dataclass(frozen=True)
 class ModelBenchmark:
-    """A model of the benchmark: what every engine loads, simulates and scans.
+    """A model of the benchmark: what every engine loads and simulates.
 
     Attributes:
         source: the SBML of the model, one of the packaged models.
         simulation: the simulation which is timed and compared.
-        target: the entity the scan of the model sets, a dose or a parameter.
-        low: the first value of the scan.
-        high: the last value of the scan.
-        points: the points of the scans of this model, `None` for the points
-            of the measurement: a large model is scanned over fewer points,
-            since one of its simulations is seconds in some engines.
         repetitions: the timed simulations of a round of this model, `None`
             for the ones of the measurement.
         warmups: the simulations before them, `None` for the ones of the
@@ -481,10 +423,6 @@ class ModelBenchmark:
 
     source: Path
     simulation: Simulation
-    target: str
-    low: float
-    high: float
-    points: int | None = None
     repetitions: int | None = None
     warmups: int | None = None
     rounds: int | None = None
@@ -494,8 +432,7 @@ class ModelBenchmark:
         """Get the number of output times of the simulation of the model.
 
         Every model of the benchmark has an equidistant output, `steps + 1`
-        times, which every engine computes alike and which is what a point
-        of a scan costs besides its integration, see `_output_line`.
+        times, which every engine computes alike, see `_output_line`.
 
         Returns:
             The number of output times.
@@ -505,7 +442,7 @@ class ModelBenchmark:
         """
         if self.simulation.steps is None:
             raise ValueError(
-                f"The simulation which scans '{self.target}' has no steps, "
+                f"The simulation of '{Path(self.source).name}' has no steps, "
                 "every model of the benchmark has an equidistant output."
             )
         return self.simulation.steps + 1
@@ -521,37 +458,18 @@ class ModelBenchmark:
             steps: the steps of the output, `steps + 1` output times.
 
         Returns:
-            The model with that output, the rest of its simulation kept: the
-            pre-initialization is handed over as it was declared, an uncertain
-            value as itself (`Simulation.uncertain_preinit`), so that a model
-            of the benchmark which carries one keeps it.
+            The model with that output, the rest of its simulation kept.
         """
         simulation = Simulation(
-            time_unit=self.simulation.time_unit,
             start=self.simulation.start,
             end=self.simulation.end,
-            preinit_changes={
-                **self.simulation.preinit_changes,
-                **self.simulation.uncertain_preinit,
-            },
+            preinit_changes=dict(self.simulation.preinit_changes),
             changes=list(self.simulation.changes),
             presimulation=self.simulation.presimulation,
             steps=steps,
             time_shift=self.simulation.time_shift,
         )
         return replace(self, simulation=simulation)
-
-    def scan(self, points: int) -> Scan:
-        """Get the scan of the model over `points` values of its target.
-
-        Args:
-            points: the points of the scan.
-
-        Returns:
-            The scan, the simulation of the model over one dimension.
-        """
-        values = np.linspace(self.low, self.high, points).tolist()
-        return Scan(self.simulation, [Dimension("dim", values={self.target: values})])
 
 
 #: the models of the benchmark, the packaged ones by their names: a day of an
@@ -562,48 +480,30 @@ MODELS: Final[dict[str, ModelBenchmark]] = {
     "repressilator": ModelBenchmark(
         source=REPRESSILATOR_SBML,
         simulation=Simulation(end=100, steps=100),
-        target="n",
-        low=1.5,
-        high=4.0,
     ),
     "demo": ModelBenchmark(
         source=DEMO_SBML,
         simulation=Simulation(end=100, steps=100),
-        target="Km_A",
-        low=0.5,
-        high=2.0,
     ),
     "midazolam": ModelBenchmark(
         source=MIDAZOLAM_SBML,
         simulation=Simulation(
             end=24 * 60, steps=100, preinit_changes={"PODOSE_mid": 10.0}
         ),
-        target="PODOSE_mid",
-        low=5.0,
-        high=100.0,
     ),
     "hctz": ModelBenchmark(
         source=HCTZ_SBML,
         simulation=Simulation(
             end=24 * 60, steps=100, preinit_changes={"PODOSE_hctz": 25.0}
         ),
-        target="PODOSE_hctz",
-        low=5.0,
-        high=100.0,
     ),
     # an hour of a normothermic machine perfusion of a liver, the large model:
-    # 839 species and 1007 reactions against the 223 kB of HCTZ, scanned over
-    # the flow of the pump, the input of such an experiment. One simulation of
-    # it is tens of seconds in COPASI, so it is scanned over as many points as
-    # the parallel scan has workers, one per worker, and measured in fewer and
+    # 839 species and 1007 reactions against the 223 kB of HCTZ. One simulation
+    # of it is tens of seconds in COPASI, so it is measured in fewer and
     # shorter rounds; `MIN_ROUNDS` keeps the median a median of three
     "perfusion": ModelBenchmark(
         source=PERFUSION_SBML,
         simulation=Simulation(end=60, steps=100),
-        target="Q_pump",
-        low=0.0015,
-        high=0.006,
-        points=8,
         repetitions=3,
         warmups=1,
         rounds=MIN_ROUNDS,
@@ -673,20 +573,17 @@ class Measurement:
 class ModelConfiguration:
     """What one model was measured with, which a cell is read together with.
 
-    A large model is scanned over fewer points and measured in fewer and
-    shorter rounds than a small one (`ModelBenchmark`), so the configuration
+    A large model is measured in fewer and shorter rounds than a small one (`ModelBenchmark`), so the configuration
     belongs to the model and not to the run, see the module.
 
     Attributes:
         output_times: the equidistant output times of its simulation.
-        points: the points of its scans.
         repetitions: the timed simulations of a round.
         warmups: the simulations before them.
         rounds: the rounds the median is over.
     """
 
     output_times: int
-    points: int
     repetitions: int
     warmups: int
     rounds: int
@@ -710,12 +607,6 @@ class BenchmarkRow:
         first_compile_s: the first load of the process, which compiles,
             seconds.
         simulate_s: one simulation, seconds.
-        scan_serial_s: the scan on one worker, seconds.
-        scan_serial_cold_s: the first run of that scan in this process,
-            `--cold`, seconds.
-        scan_parallel_s: the scan on the workers of the run, seconds.
-        scan_parallel_cold_s: the first run of that scan in this process,
-            `--cold`, seconds.
         max_relative_difference: the agreement with sbmlsim-core over the
             columns which are not zero in the core, see `agreement`.
         max_absolute_difference: the agreement over the columns which are.
@@ -724,7 +615,7 @@ class BenchmarkRow:
             `agreement`; `None` for a measurement of the criterion before it.
         note: why the cell was not measured, e.g. a model the engine
             refuses; a cell noted after its load keeps its load and has no
-            simulation, no scan and no agreement, see the module.
+            simulation and no agreement, see the module.
         failed: whether the note is a failure of the engine, e.g. an
             integration which did not reach its end, and not a model the
             engine refuses: the measurement is `failed` with the outcome
@@ -737,10 +628,6 @@ class BenchmarkRow:
     convert_s: Measurement | None = None
     first_compile_s: float | None = None
     simulate_s: Measurement | None = None
-    scan_serial_s: Measurement | None = None
-    scan_serial_cold_s: float | None = None
-    scan_parallel_s: Measurement | None = None
-    scan_parallel_cold_s: float | None = None
     max_relative_difference: float | None = None
     max_absolute_difference: float | None = None
     agreement_ratio: float | None = None
@@ -760,16 +647,13 @@ class BenchmarkResult:
     Attributes:
         rows: what was measured, by the model and the engine.
         repetitions: the timed simulations of a round.
-        rounds: the rounds of the simulations and the scans.
+        rounds: the rounds of the simulations.
         warmups: the simulations before the timed ones of a round.
-        points: the points of the scans.
-        workers: the workers of the parallel scan, processes or threads.
-        cold: whether the first run of every scan is reported, `--cold`.
-        steps: the output grid every model was scanned on, `--steps`, `None`
+        steps: the output grid every model was simulated on, `--steps`, `None`
             for the grid of the model, see `MODELS`.
         configurations: what every model was measured with, by its name: a
-            large model carries fewer points and shorter rounds of its own,
-            so `points`, `repetitions`, `warmups` and `rounds` above are the
+            large model carries shorter rounds of its own,
+            so `repetitions`, `warmups` and `rounds` above are the
             defaults of the run and the configuration is the cell's, see
             `ModelConfiguration`.
         skipped: why an engine was not measured, by the engine.
@@ -780,9 +664,6 @@ class BenchmarkResult:
     repetitions: int
     rounds: int
     warmups: int
-    points: int
-    workers: int
-    cold: bool = False
     steps: int | None = None
     configurations: dict[str, ModelConfiguration] = field(default_factory=dict)
     skipped: dict[Engine, str] = field(default_factory=dict)
@@ -799,9 +680,7 @@ class _Cell:
         benchmark: the model of the benchmark.
         model: the model, loaded in the engine by the first, timed load.
         first_compile_s: that load, which compiled the model, seconds.
-        scan: the scan of the model over the points of the measurement.
-        serial: the simulator of the simulations and of the serial scan.
-        parallel: the simulator of the parallel scan, `None` for one worker.
+        simulator: the simulator of the timed simulations.
     """
 
     name: str
@@ -809,9 +688,7 @@ class _Cell:
     benchmark: ModelBenchmark
     model: Model
     first_compile_s: float
-    scan: Scan
-    serial: Simulator
-    parallel: Simulator | None
+    simulator: Simulator
 
     @property
     def key(self) -> tuple[str, Engine]:
@@ -871,10 +748,7 @@ def measure(
     repetitions: int,
     rounds: int,
     warmups: int,
-    points: int,
-    workers: int,
     min_rounds: int = 1,
-    cold: bool = False,
     steps: int | None = None,
     catalogue: Mapping[str, ModelBenchmark] | None = None,
     phases: frozenset[str] | None = None,
@@ -886,21 +760,15 @@ def measure(
         engines: the engines; one which is not installed is skipped.
         repetitions: the timed simulations of a round.
         min_rounds: minimum warm rounds after applying model settings.
-        rounds: the rounds of the simulations and of the scans.
+        rounds: the rounds of the simulations.
         warmups: the simulations before the timed ones of a round.
-        points: the points of the scans.
-        workers: the workers of the parallel scan, processes or, for the
-            sbmlsim-core, threads of the engine; `1` measures no parallel scan.
-        cold: whether the first run of every scan is reported next to the
-            warm median, see `_scans`.
         steps: the equidistant output grid of every model, `steps + 1` output
             times; `None` keeps the grid of the model, see `MODELS`.
         catalogue: the models by their names, `MODELS` without: any model of
             a corpus is measured by the same method as a `ModelBenchmark`,
-            its SBML, a simulation with an equidistant output and the entity
-            its scan sets.
-        phases: the phases to measure (`load`, `simulate`, `scan_serial`,
-            `scan_parallel`), every one without; the agreement with the
+            its SBML and a simulation with an equidistant output.
+        phases: the phases to measure (`load`, `simulate`), every one
+            without; the agreement with the
             engine core is checked whatever they are, so a measurement of one
             phase is of a simulation which was compared. The sweep measures
             `simulate` alone (`SWEEP_PHASES`).
@@ -912,13 +780,7 @@ def measure(
         ValueError: for a name which is no model of the benchmark, or an
             argument which is not positive.
     """
-    _check(
-        repetitions=repetitions,
-        rounds=rounds,
-        min_rounds=min_rounds,
-        points=points,
-        workers=workers,
-    )
+    _check(repetitions=repetitions, rounds=rounds, min_rounds=min_rounds)
     if warmups < 0:
         raise ValueError(f"The warm ups must not be negative, not {warmups}.")
     if steps is not None:
@@ -936,12 +798,11 @@ def measure(
     # one model after the other, its engines taking turns within it: a
     # comparison is read down a model, so that is where a change of the load
     # of the machine has to hit every engine alike, and a model carries its
-    # own points and rounds, which a measurement of all models at once could
+    # own rounds, which a measurement of all models at once could
     # not give it, see `ModelConfiguration`
     for name, benchmark in benchmarks.items():
         configuration = ModelConfiguration(
             output_times=benchmark.output_times,
-            points=points if benchmark.points is None else benchmark.points,
             repetitions=(
                 repetitions if benchmark.repetitions is None else benchmark.repetitions
             ),
@@ -954,7 +815,7 @@ def measure(
         prepared: list[_Cell] = []
         for engine in available:
             try:
-                cell = _prepare(name, benchmark, engine, configuration.points, workers)
+                cell = _prepare(name, benchmark, engine)
             except UnsupportedModelError as err:
                 rows[name, engine] = BenchmarkRow(note=str(err))
                 continue
@@ -1038,7 +899,7 @@ def measure(
         for cell in cells:
             if cell.engine == Engine.OPENCOR:
                 weights = backends.applied_tolerances(
-                    cell.model, cell.serial, cell.benchmark.simulation
+                    cell.model, cell.simulator, cell.benchmark.simulation
                 )
                 rows[cell.key] = replace(
                     rows[cell.key],
@@ -1047,35 +908,11 @@ def measure(
                         "timed": weights,
                     },
                 )
-        for key, (first, warm) in (
-            _scans(cells, configuration.rounds, failures, parallel=False).items()
-            if measured is None or "scan_serial" in measured
-            else ()
-        ):
-            rows[key] = replace(
-                rows[key],
-                scan_serial_s=warm,
-                scan_serial_cold_s=first if cold else None,
-            )
-        cells = _without_failures(cells, failures, rows)
-        if workers > 1 and (measured is None or "scan_parallel" in measured):
-            for key, (first, warm) in _scans(
-                cells, configuration.rounds, failures, parallel=True
-            ).items():
-                rows[key] = replace(
-                    rows[key],
-                    scan_parallel_s=warm,
-                    scan_parallel_cold_s=first if cold else None,
-                )
-            _without_failures(cells, failures, rows)
     return BenchmarkResult(
         rows=rows,
         repetitions=repetitions,
         rounds=max(rounds, min_rounds),
         warmups=warmups,
-        points=points,
-        workers=workers,
-        cold=cold,
         steps=steps,
         configurations=configurations,
         skipped=skipped,
@@ -1089,7 +926,7 @@ def markdown(result: BenchmarkResult) -> str:
     Every measurement of a cell in one table is thirteen columns of numbers
     which no page displays well, so the measurements are narrow tables of the
     same rows in the same order, sbmlsim-core first: what every model was
-    measured with, the loads, the simulation and the scans, the agreement,
+    measured with, the loads, the simulation, the agreement,
     and the cells which were not measured. The lines after them say with what
     the measurement was made and what every column is, see the module.
 
@@ -1149,7 +986,6 @@ def _configuration_table(result: BenchmarkResult) -> list[str]:
         [
             name,
             str(configuration.output_times),
-            str(configuration.points),
             str(configuration.repetitions),
             str(configuration.warmups),
             str(configuration.rounds),
@@ -1163,12 +999,11 @@ def _configuration_table(result: BenchmarkResult) -> list[str]:
             [
                 "model",
                 "output times",
-                "scan points",
                 "simulations",
                 "warm ups",
                 "rounds",
             ],
-            ["---", "---:", "---:", "---:", "---:", "---:"],
+            ["---", "---:", "---:", "---:", "---:"],
             rows,
         ),
     ]
@@ -1210,7 +1045,7 @@ def _loading_table(result: BenchmarkResult) -> list[str]:
 
 
 def _simulating_table(result: BenchmarkResult) -> list[str]:
-    """Render one simulation and the scans of every cell.
+    """Render one simulation of every cell.
 
     Args:
         result: the measurement.
@@ -1218,33 +1053,21 @@ def _simulating_table(result: BenchmarkResult) -> list[str]:
     Returns:
         The lines of the table.
     """
-    header = ["model", "engine", "simulate ms", "scan serial s", "scan parallel s"]
-    aligned = ["---", "---", "---:", "---:", "---:"]
-    if result.cold:
-        header[4:4] = ["scan serial cold s"]
-        header.append("scan parallel cold s")
-        aligned.extend(["---:", "---:"])
-    rows = []
-    for (name, engine), row in result.rows.items():
-        cells = [
-            name,
-            engine_label(engine),
-            _measurement(row.simulate_s, 1e3),
-            _measurement(row.scan_serial_s),
-            *([_number(row.scan_serial_cold_s)] if result.cold else []),
-            _measurement(row.scan_parallel_s),
-            *([_number(row.scan_parallel_cold_s)] if result.cold else []),
-        ]
-        rows.append(cells)
-    return ["### One simulation and a scan", "", *_table(header, aligned, rows)]
+    rows = [
+        [name, engine_label(engine), _measurement(row.simulate_s, 1e3)]
+        for (name, engine), row in result.rows.items()
+    ]
+    return [
+        "### One simulation",
+        "",
+        *_table(["model", "engine", "simulate ms"], ["---", "---", "---:"], rows),
+    ]
 
 
 #: the measures of the table of the ratios, the field of a row and its column
 RATIO_MEASURES: Final[tuple[tuple[str, str], ...]] = (
     ("load_s", "load"),
     ("simulate_s", "one simulation"),
-    ("scan_serial_s", "a serial scan"),
-    ("scan_parallel_s", "a parallel scan"),
 )
 
 
@@ -1437,8 +1260,8 @@ def _ratio_table(result: BenchmarkResult) -> list[str]:
         engines = list(dict.fromkeys(engine for _name, engine in result.rows))
         for engine in engines:
             cells = []
-            for field, _column in RATIO_MEASURES:
-                mean = means[field].get(engine)
+            for measure, _column in RATIO_MEASURES:
+                mean = means[measure].get(engine)
                 if mean is None:
                     cells.append("")
                 elif len(mean.models) == models:
@@ -1729,7 +1552,7 @@ def figure(result: BenchmarkResult, path: Path) -> None:
 
     A model gets a figure of its own, since the models of this benchmark are
     five orders of magnitude apart and are not comparable with each other
-    anyway: each is its own simulation over its own number of points. Within
+    anyway: each is its own simulation. Within
     a figure a plot is a measure and a row is an engine, on a logarithmic
     axis of its own, so the engines of a model are read against each other,
     which is what the figure is for. Its upper row of plots is the time of a
@@ -1911,15 +1734,13 @@ def _model_figure(
         measured on the model; the rows carry the versions measured
         (`figure_label`).
     """
-    configuration = result.configurations.get(model)
-    points = f", scans of {configuration.points} points" if configuration else ""
     reference = result.rows.get((model, REFERENCE_RATIO))
     rows = 1 if reference is None else 2
     plot_height = 100 + 30 * len(engines)
     chart = Chart(
         width=FIGURE_WIDTH,
         height=50 + plot_height * rows + (34 if rows == 2 else 0),
-        title=f"{model}{points}",
+        title=model,
         rows=rows,
         columns=len(measures),
         wspace=0.12,
@@ -2073,10 +1894,9 @@ SWEEP_PREFIX: Final[str] = "sweep-"
 #: phases it measures, raised when one of them changes
 SWEEP_VERSION: Final[str] = "1"
 
-#: the phases the sweep measures: the timed simulation and nothing else. A
-#: scan depends on its points as well as on the output grid, and the load and
-#: the compilation of a model do not depend on the output at all, so neither
-#: belongs in a figure of the output times
+#: the phases the sweep measures: the timed simulation and nothing else. The
+#: load and the compilation of a model do not depend on the output at all, so
+#: they do not belong in a figure of the output times
 SWEEP_PHASES: Final[frozenset[str]] = frozenset({"simulate"})
 
 
@@ -2097,15 +1917,11 @@ PHASES: Final[dict[str, str]] = {
     "convert": "convert_s",
     "instantiate": "instantiate_s",
     "simulate": "simulate_s",
-    "scan_serial": "scan_serial_s",
-    "scan_parallel": "scan_parallel_s",
 }
 
 #: the fields of a row which are a single time, by their phase
 SINGLE_PHASES: Final[dict[str, str]] = {
     "first_compile": "first_compile_s",
-    "scan_serial_cold": "scan_serial_cold_s",
-    "scan_parallel_cold": "scan_parallel_cold_s",
 }
 
 #: the outcome of an engine which is not installed
@@ -2113,25 +1929,41 @@ NOT_INSTALLED: Final[str] = "not_installed"
 
 
 def packaged_source(source: str | Path) -> str | None:
-    """Get the name of a packaged model of sbmlsim, `sbmlsim/resources/models/<file>`.
+    """Get the name of a packaged model in a measurement, `sbmlsim/resources/models/<file>`.
 
-    The same wherever the package is installed: a virtual environment in the
-    repository (`.venv`, as on hu-hpc) is not part of the name.
+    The stable name of the model (`PACKAGED_PREFIX`), the same wherever the
+    package is installed: a virtual environment in the repository (`.venv`,
+    as on hu-hpc) is not part of the name.
 
     Returns:
-        The name, or None for a file which is no packaged model of sbmlsim.
+        The name, or None for a file which is no packaged model.
     """
     path = Path(source).resolve()
     if not path.is_relative_to(PACKAGED_MODELS):
         return None
-    return f"sbmlsim/resources/models/{path.relative_to(PACKAGED_MODELS).as_posix()}"
+    return f"{PACKAGED_PREFIX}/{path.relative_to(PACKAGED_MODELS).as_posix()}"
+
+
+def packaged_path(name: str) -> Path | None:
+    """Get the file of a packaged model from its name in a measurement.
+
+    Args:
+        name: the source of a measurement, see `packaged_source`.
+
+    Returns:
+        The file in the package, or None for a name of no packaged model.
+    """
+    prefix = f"{PACKAGED_PREFIX}/"
+    if not name.startswith(prefix):
+        return None
+    return PACKAGED_MODELS / name[len(prefix) :]
 
 
 def _source(benchmark: ModelBenchmark, root: Path | None = None) -> str:
     """Get the file of a model of the benchmark as the measurement names it.
 
-    Relative to the root of its corpus; a packaged model of sbmlsim by its
-    name in the package (`packaged_source`); else relative to the
+    Relative to the root of its corpus; a packaged model by its stable
+    name (`packaged_source`); else relative to the
     repository, for the models of `benchmarks/models`.
     """
     path = Path(benchmark.source).resolve()
@@ -2143,7 +1975,7 @@ def _source(benchmark: ModelBenchmark, root: Path | None = None) -> str:
     base = BENCHMARK_MODELS.parent.parent
     if path.is_relative_to(base):
         return str(path.relative_to(base))
-    return f"sbmlsim/resources/models/{path.name}"
+    return f"{PACKAGED_PREFIX}/{path.name}"
 
 
 def measurements(
@@ -2177,11 +2009,7 @@ def measurements(
     for name in names:
         benchmark = (MODELS if catalogue is None else catalogue)[name]
         configuration = result.configurations.get(name)
-        values: dict[str, float | None] = {
-            "workers": result.workers,
-            "cold": float(result.cold),
-            "steps": result.steps,
-        }
+        values: dict[str, float | None] = {"steps": result.steps}
         if configuration is not None:
             values.update(asdict(configuration))
         simulation = {
@@ -2189,7 +2017,6 @@ def measurements(
             "start": float(benchmark.simulation.start),
             "end": float(benchmark.simulation.end),
             "steps": benchmark.simulation.steps,
-            "points": configuration.points if configuration else None,
             "tolerances": {
                 "absolute": TIMED["absolute_tolerance"],
                 "relative": TIMED["relative_tolerance"],
@@ -2384,7 +2211,7 @@ def result_from_measurements(
             engine = engine_of_document(document)
             status = document["status"]
             values = document.get("values", {})
-            if name not in configurations and values.get("points") is not None:
+            if name not in configurations and values.get("output_times") is not None:
                 configurations[name] = ModelConfiguration(
                     **{
                         f.name: int(values[f.name])
@@ -2396,7 +2223,6 @@ def result_from_measurements(
                 continue
             for distribution in (
                 "sbmlsim-compare",
-                "sbmlsim",
                 DISTRIBUTIONS[REFERENCE],
                 DISTRIBUTIONS[engine],
             ):
@@ -2419,10 +2245,6 @@ def result_from_measurements(
                 convert_s=timed(document, "convert"),
                 first_compile_s=single(document, "first_compile"),
                 simulate_s=timed(document, "simulate"),
-                scan_serial_s=timed(document, "scan_serial"),
-                scan_serial_cold_s=single(document, "scan_serial_cold"),
-                scan_parallel_s=timed(document, "scan_parallel"),
-                scan_parallel_cold_s=single(document, "scan_parallel_cold"),
                 max_relative_difference=(
                     (0.0 if status["code"] == m.OK else None)
                     if engine is REFERENCE
@@ -2451,9 +2273,6 @@ def result_from_measurements(
         repetitions=configuration.repetitions if configuration else REPETITIONS,
         rounds=configuration.rounds if configuration else ROUNDS,
         warmups=configuration.warmups if configuration else WARMUPS,
-        points=configuration.points if configuration else POINTS,
-        workers=int(run.get("workers") or 1),
-        cold=bool(run.get("cold")),
         steps=None if steps is None else int(steps),
         configurations=configurations,
         skipped=skipped,
@@ -2578,29 +2397,12 @@ def main(argv: list[str] | None = None) -> int:
         "--rounds",
         type=int,
         default=ROUNDS,
-        help=f"the rounds of the simulations and the scans (default {ROUNDS})",
-    )
-    parser.add_argument(
-        "--points",
-        type=int,
-        default=POINTS,
-        help=f"the points of the scans (default {POINTS})",
-    )
-    parser.add_argument(
-        "--workers",
-        type=int,
-        default=available_cpus(),
-        help="the workers of the parallel scan (default: every CPU)",
-    )
-    parser.add_argument(
-        "--cold",
-        action="store_true",
-        help="report the first run of every scan next to its warm median",
+        help=f"the rounds of the simulations (default {ROUNDS})",
     )
     parser.add_argument(
         "--steps",
         type=int,
-        help="scan every model on an output of this many steps "
+        help="simulate every model on an output of this many steps "
         "(default: the output of the model)",
     )
     parser.add_argument(
@@ -2679,9 +2481,6 @@ def main(argv: list[str] | None = None) -> int:
                 rounds=args.rounds,
                 min_rounds=args.min_rounds,
                 warmups=WARMUPS,
-                points=args.points,
-                workers=args.workers,
-                cold=args.cold,
                 steps=args.steps,
             )
             if args.measurements:
@@ -2714,7 +2513,7 @@ def sweep(args: argparse.Namespace, waits: _Waits) -> int:
     `sweep-<count>`: a model measured at eight counts is eight entries of the
     dashboard, since `publish` keys an entry by its dataset, model, engine
     and path and drops a repeat without a word. The model of a count is
-    measured with its own configuration (its points, repetitions and rounds),
+    measured with its own configuration (its repetitions and rounds),
     as the benchmark measures it, and a count whose measurement failed is a
     failed measurement of its corpus, a gap of the figure, rather than
     carried over from another. An engine which fails at one count, e.g. AMICI
@@ -2748,8 +2547,6 @@ def sweep(args: argparse.Namespace, waits: _Waits) -> int:
                 rounds=args.rounds,
                 min_rounds=args.min_rounds,
                 warmups=WARMUPS,
-                points=args.points,
-                workers=args.workers,
                 steps=points - 1,
                 phases=SWEEP_PHASES,
             )
@@ -2901,8 +2698,6 @@ def _prepare(
     name: str,
     benchmark: ModelBenchmark,
     engine: Engine,
-    points: int,
-    workers: int,
 ) -> _Cell:
     """Prepare a model and an engine for the measurement, which loads the model.
 
@@ -2914,8 +2709,6 @@ def _prepare(
         name: the name of the model.
         benchmark: the model of the benchmark.
         engine: the engine.
-        points: the points of the scans.
-        workers: the workers of the parallel scan.
 
     Returns:
         The cell.
@@ -2957,9 +2750,7 @@ def _prepare(
         benchmark=benchmark,
         model=model,
         first_compile_s=first,
-        scan=benchmark.scan(points),
-        serial=simulator(engine),
-        parallel=None if workers <= 1 else simulator(engine, n_workers=workers),
+        simulator=simulator(engine),
     )
 
 
@@ -3133,7 +2924,7 @@ def _simulations(
         The measurement of one simulation of every cell which did not fail.
     """
     functions = {
-        cell.key: lambda cell=cell: cell.serial.simulate(
+        cell.key: lambda cell=cell: cell.simulator.simulate(
             cell.model, cell.benchmark.simulation
         )
         for cell in cells
@@ -3145,59 +2936,6 @@ def _simulations(
         rounds=rounds,
         failures=failures,
     )
-
-
-def _scans(
-    cells: Sequence[_Cell],
-    rounds: int,
-    failures: dict[tuple[str, Engine], str],
-    *,
-    parallel: bool,
-) -> dict[tuple[str, Engine], tuple[float, Measurement]]:
-    """Measure the scan of every cell, serially or on the workers of the run.
-
-    A scan is run once before the timed ones, which pays the pool of the
-    processes of a parallel run of roadrunner, COPASI or AMICI and the models
-    its workers load, and the threads of a run of sbmlsim-core. That first
-    run is timed as well and returned next to the warm measurement, so the
-    two measurements of a run are the same whether or not `--cold` reports
-    the first one.
-
-    Args:
-        cells: the cells of one model, which take turns.
-        rounds: the timed runs, the sample of the mean and the deviation.
-        failures: where the failure of a cell is written, see `_rounds`.
-        parallel: whether the scan runs on the workers of the measurement.
-
-    Returns:
-        The seconds of the first run and the measurement of the warm scan of
-        every cell; a cell without a parallel simulator, i.e. a measurement
-        of one worker, and a cell which failed are left out.
-    """
-    functions: dict[tuple[str, Engine], Callable[[], object]] = {}
-    for cell in cells:
-        simulator = cell.parallel if parallel else cell.serial
-        if simulator is None:
-            continue
-        functions[cell.key] = lambda simulator=simulator, cell=cell: simulator.run(
-            cell.model, cell.scan, progress=False
-        )
-    # one run of every scan before the timed ones, and not one per round: a
-    # scan is seconds; it is timed too, which is the cold run of `--cold`
-    cold: dict[tuple[str, Engine], float] = {}
-    for key, function in functions.items():
-        try:
-            cold[key] = _timed(function)
-        except Exception as err:  # the failure of one cell, see `_rounds`
-            failures[key] = _failure(err)
-    warm = _rounds(
-        {key: functions[key] for key in cold},
-        repetitions=1,
-        warmups=0,
-        rounds=rounds,
-        failures=failures,
-    )
-    return {key: (cold[key], measurement) for key, measurement in warm.items()}
 
 
 def _rounds[K](
@@ -3302,7 +3040,7 @@ def _without_failures(
     """Note the cells which failed and get the others, the ones measured on.
 
     A cell which failed in a phase keeps what the phases before it measured,
-    e.g. its load and its simulation when its scan fails, and is measured no
+    e.g. its load when its simulation fails, and is measured no
     further: the engine raised, and a later phase would raise again.
 
     Args:
@@ -3334,7 +3072,7 @@ def _timed(function: Callable[[], object]) -> float:
 
 
 def _versions(engines: Sequence[Engine]) -> dict[str, str]:
-    """Get the versions of python, of sbmlsim and of the engines of a measurement.
+    """Get the versions of python, of the package and of the engines of a measurement.
 
     The reference engine is always one of them, also when it was not
     measured: it simulates the reference of the agreement of every table,
@@ -3348,7 +3086,6 @@ def _versions(engines: Sequence[Engine]) -> dict[str, str]:
         The version by name, without a distribution which is not installed.
     """
     names = [
-        "sbmlsim",
         DISTRIBUTIONS[REFERENCE],
         *(DISTRIBUTIONS[engine] for engine in engines),
     ]
@@ -3407,67 +3144,11 @@ def _count(number: int, word: str) -> str:
     return f"{number} {word}" if number == 1 else f"{number} {word}s"
 
 
-def _scan_line() -> str:
-    """Get the legend line which says that the scan times are warm.
-
-    The scans of a cell run once before they are timed, see
-    `_scans`, and the pool of a parallel run is kept per process and number
-    of workers (`sbmlsim.parallel.pool`), so the timed runs pay neither the
-    pool, nor the model every worker loads and compiles, nor the first batch
-    of the threads of sbmlsim-core. A reader who compares a figure of
-    another measurement, which includes the first run, with a column of this
-    table would otherwise read the difference as a contradiction. The line
-    says this qualitatively and names no number: it is rendered into the
-    table of every run, whatever its points, workers, models and machine,
-    while a cold figure belongs to one of them, see `docs/benchmarks.md`.
-
-    Returns:
-        The line.
-    """
-    return (
-        "The scan times are warm: every scan runs once before it is "
-        "timed, so they exclude the pool of worker processes, which is kept "
-        "per process and number of workers, the model every worker loads and "
-        "compiles and the first batch of the threads of sbmlsim-core. A "
-        "measurement which includes that first run is not the same "
-        "measurement: it is several times larger for an engine whose "
-        "parallel scan runs in worker processes, which carries the pool and "
-        "one compilation of the model per worker, while sbmlsim-core, "
-        "which starts no pool, pays only its own compilation there."
-    )
-
-
-def _cold_line() -> str:
-    """Get the legend line of the cold columns of `--cold`.
-
-    The first run of a scan in a process is a cold run only for the first
-    model and engine which runs one: the pool of worker processes is kept per
-    process and number of workers (`sbmlsim.parallel.pool`) and the runtime
-    of sbmlsim-core is created once per process, so a later cell finds
-    them and pays only what is its own. The line says so, since a reader
-    would otherwise compare the cold cells of two engines of one run.
-
-    Returns:
-        The line.
-    """
-    return (
-        "`scan serial cold s` and `scan parallel cold s` are that first run, "
-        "timed: what the scan costs in a process which has not run one yet. "
-        "They are a cold measurement of the first model and engine of the "
-        "run only, since the pool of worker processes is kept per process "
-        "and number of workers and the runtime of sbmlsim-core is created "
-        "once per process, so every later cell finds them started. A cold "
-        "figure of one engine is therefore a run of its own, with that "
-        "engine alone."
-    )
-
-
 def _output_line(result: BenchmarkResult) -> str:
-    """Get the legend line of the simulation and the scan of every model.
+    """Get the legend line of the simulation of every model.
 
-    What a point of the table costs depends on the horizon and the output of
-    its simulation, which the parallel scan of sbmlsim-core depends on
-    most: the line names them, so a row can be placed and reproduced.
+    What a simulation costs depends on its horizon and its output: the line
+    names them, so a row can be placed and reproduced.
 
     Args:
         result: the measurement.
@@ -3483,17 +3164,15 @@ def _output_line(result: BenchmarkResult) -> str:
         if result.steps is not None:
             benchmark = benchmark.with_steps(result.steps)
         parts.append(
-            f"`{name}` to {benchmark.simulation.end} in "
-            f"{_count(benchmark.output_times, 'output time')}, its scan over "
-            f"`{benchmark.target}` from {benchmark.low} to {benchmark.high}"
+            f"`{name}` to {benchmark.simulation.end:g} in "
+            f"{_count(benchmark.output_times, 'output time')}"
         )
     return (
         "The simulation of a model is its horizon with an equidistant "
         "output, which every engine computes alike (the steps of the "
         "integrator are each engine's own), in the time unit of the model: "
         + "; ".join(parts)
-        + ". How much output a point has matters for the parallel scan of "
-        "sbmlsim-core, see the workers of a parallel scan below."
+        + "."
     )
 
 
@@ -3520,10 +3199,8 @@ def _legend(result: BenchmarkResult) -> list[str]:
         f"run measured "
         f"{_count(result.repetitions, 'simulation')} after "
         f"{_count(result.warmups, 'warm up')} in "
-        f"{_count(result.rounds, 'round')} and scanned "
-        f"{_count(result.points, 'point')} unless the model above says "
-        f"otherwise, and the parallel scans ran on "
-        f"{_count(result.workers, 'worker')}.",
+        f"{_count(result.rounds, 'round')} unless the model above says "
+        f"otherwise.",
         "",
         "- A cell is the median of the rounds of its model, each round the "
         "median of its timed calls: a round which was slow because the "
@@ -3564,26 +3241,8 @@ def _legend(result: BenchmarkResult) -> list[str]:
         "`Simulator`, i.e. the tolerances a run has and not the tighter ones "
         "of the agreement below, which is measured in simulations of its "
         "own: every speed of this table is the speed of a run as a user gets "
-        "it. `scan serial s` and `scan parallel s` are that simulation over "
-        "the points of the scan on one worker and on the workers of "
-        "the parallel scan below.",
-        "- " + _scan_line(),
-        *(["- " + _cold_line()] if result.cold else []),
+        "it.",
         "- " + _output_line(result),
-        f"- The workers of a parallel scan are {result.workers} python "
-        "processes for roadrunner, COPASI, AMICI and OpenCOR, which load the "
-        "model in "
-        "every worker, and for sbmlsim-core the threads of the engine "
-        f"inside one python process: `Simulator.run` hands the scan to the "
-        "planner of sbmlsim-core, which integrates its points in batches on "
-        f"{result.workers} threads of the engine (`scan_core.run_core`), so "
-        "a run of the engine core starts no pool of processes at all and "
-        "loads the model once. "
-        "The two do not scale alike: a process runs the whole point, its "
-        "integration and the python around it, while a thread of the engine "
-        "integrates only and the one python process of the run assembles the "
-        "result of every point itself, so the more output a point has, the "
-        "less the threads gain.",
         "- `max rel. diff.` and `max abs. diff.` are the agreement with "
         "sbmlsim-core at atol 1e-12 and rtol 1e-10: the largest difference of "
         "a column divided by the largest magnitude of that column in the "
@@ -3614,5 +3273,5 @@ def _legend(result: BenchmarkResult) -> list[str]:
 if __name__ == "__main__":
     # the warnings of the engines, e.g. a setting of roadrunner another engine
     # ignores, and not the messages of every one of the many loads of a model
-    log.enable_rich_logging(level=logging.WARNING)
+    logging.basicConfig(level=logging.WARNING)
     sys.exit(main())

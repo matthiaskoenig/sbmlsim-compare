@@ -125,17 +125,11 @@ import math
 from collections.abc import Sequence
 
 import numpy as np
-from sbmlsim.result import TimecourseResult
-from sbmlsim.simulator.plan import (
-    Plan,
-    SteadyStatePlan,
-    preinit_targets,
-    time_tolerance,
-)
 
 from sbmlsim_compare.engine import UnsupportedModelError, kept_encoding
 from sbmlsim_compare.model.event_rows import EPSILON
 from sbmlsim_compare.model.model_copasi import COPASI, CopasiSBMLModel, drain_messages
+from sbmlsim_compare.result import TimecourseResult
 from sbmlsim_compare.simulator.changes import fire_events, fire_start_events, triggers
 from sbmlsim_compare.simulator.executor import (
     integrable,
@@ -143,13 +137,18 @@ from sbmlsim_compare.simulator.executor import (
     output_columns,
     output_time,
 )
+from sbmlsim_compare.simulator.plan import (
+    Plan,
+    SteadyStatePlan,
+    preinit_targets,
+    time_tolerance,
+)
 from sbmlsim_compare.simulator.segments import simulate_segments, state_row
 from sbmlsim_compare.simulator.segments import steady_state as integrate_to_steady_state
 
 #: the resolutions of the time after an event of the model at which a piece of
 #: a run ends, see `_TimeCourse._walk`: an event whose crossing COPASI missed
-#: fires there, at most one resolution late, as a time of a grid sees it, see
-#: `sbmlsim.result.timecourse.grid_weights`
+#: fires there, at most one resolution late, as a time of a grid sees it
 PIECE_RESOLUTIONS = 1.0
 
 #: the times a run which LSODA fails with a critical time behind its output
@@ -170,7 +169,7 @@ class _TimeCourse:
         names: the common names of the values of the selections, see
             `CopasiSBMLModel.output_cns`.
         resolution: the resolution of the time of the simulation, see
-            `sbmlsim.simulator.plan.time_tolerance`, `None` for the one of
+            `sbmlsim_compare.simulator.plan.time_tolerance`, `None` for the one of
             every run.
     """
 

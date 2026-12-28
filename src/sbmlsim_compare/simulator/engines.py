@@ -1,13 +1,14 @@
 """The executor of the engine of a model.
 
 `execute_plan` runs a plan on a loaded model with the executor of its engine:
+`sbmlsim_compare.simulator.executor_core` for the engine core,
 `sbmlsim_compare.simulator.executor` for roadrunner,
 `sbmlsim_compare.simulator.executor_copasi` for COPASI,
 `sbmlsim_compare.simulator.executor_amici` for AMICI,
 `sbmlsim_compare.simulator.executor_opencor` for OpenCOR, which are imported
-when a model of their engine runs, so a run of roadrunner never imports
-COPASI, AMICI or OpenCOR. Every simulation of the package outside the executors runs
-through it: the simulator and the workers of a scan.
+when a model of their engine runs, so a run of the engine core imports no
+other engine. Every simulation of the package outside the executors runs
+through it.
 """
 
 from __future__ import annotations
@@ -15,22 +16,21 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from sbmlsim.result import TimecourseResult
-from sbmlsim.simulator.plan import Plan
-
 from sbmlsim_compare.engine import Engine
-from sbmlsim_compare.model.model_engine import EngineModel
-from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
-from sbmlsim_compare.simulator import executor
+from sbmlsim_compare.model.model_engine import SBMLModel
+from sbmlsim_compare.result import TimecourseResult
+from sbmlsim_compare.simulator.plan import Plan
 
 if TYPE_CHECKING:
     from sbmlsim_compare.model.model_amici import AmiciSBMLModel
     from sbmlsim_compare.model.model_copasi import CopasiSBMLModel
+    from sbmlsim_compare.model.model_core import CoreSBMLModel
     from sbmlsim_compare.model.model_opencor import OpencorSBMLModel
+    from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
 
 
 def execute_plan(
-    plan: Plan, model: EngineModel, selections: Sequence[str]
+    plan: Plan, model: SBMLModel, selections: Sequence[str]
 ) -> TimecourseResult:
     """Run a plan on a loaded model with the executor of its engine.
 
@@ -50,7 +50,15 @@ def execute_plan(
         TypeError: if the model is not a model of its engine.
         ValueError: for an engine without an executor.
     """
+    if model.engine is Engine.CORE:
+        # the bindings of sbmlsim-core and nothing of another engine
+        from sbmlsim_compare.simulator import executor_core
+
+        return executor_core.execute(plan, _core(model), selections)
     if model.engine is Engine.ROADRUNNER:
+        # imports roadrunner, which only a model of roadrunner needs
+        from sbmlsim_compare.simulator import executor
+
         return executor.execute(plan, _roadrunner(model), selections)
     if model.engine is Engine.COPASI:
         # imports COPASI, which only a model of COPASI needs
@@ -70,12 +78,12 @@ def execute_plan(
     raise ValueError(f"The engine '{model.engine}' has no executor.")
 
 
-def check_plan(plan: Plan, model: EngineModel) -> None:
+def check_plan(plan: Plan, model: SBMLModel) -> None:
     """Check that the engine of a model simulates a plan, before it runs.
 
     A feature the engine does not simulate is the same for every point of a
-    plan, so a run checks it once before it runs a point, serially or in a
-    pool; the executor checks every plan as well. roadrunner simulates every
+    plan, so a run checks it once before it runs; the executor checks every plan
+    as well. roadrunner simulates every
     plan, COPASI refuses a change of a conversion factor and a delayed event
     of the model in a plan which sets values between two runs, see
     `sbmlsim_compare.simulator.executor_copasi.check_supported`, and AMICI a change
@@ -93,7 +101,7 @@ def check_plan(plan: Plan, model: EngineModel) -> None:
         TypeError: if the model is not a model of its engine.
         ValueError: for an engine without an executor.
     """
-    if model.engine is Engine.ROADRUNNER:
+    if model.engine in (Engine.CORE, Engine.ROADRUNNER):
         return
     if model.engine is Engine.COPASI:
         from sbmlsim_compare.simulator import executor_copasi
@@ -113,8 +121,21 @@ def check_plan(plan: Plan, model: EngineModel) -> None:
     raise ValueError(f"The engine '{model.engine}' has no executor.")
 
 
-def _roadrunner(model: EngineModel) -> RoadrunnerSBMLModel:
-    """Get a model of the engine roadrunner as its class."""
+def _core(model: SBMLModel) -> CoreSBMLModel:
+    """Get a model of the engine core as its class."""
+    from sbmlsim_compare.model.model_core import CoreSBMLModel
+
+    if not isinstance(model, CoreSBMLModel):
+        raise TypeError(
+            f"The model '{model.label}' of the engine core is no `CoreSBMLModel`."
+        )
+    return model
+
+
+def _roadrunner(model: SBMLModel) -> RoadrunnerSBMLModel:
+    """Get a model of the engine roadrunner as its class, imports roadrunner."""
+    from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+
     if not isinstance(model, RoadrunnerSBMLModel):
         raise TypeError(
             f"The model '{model.label}' of the engine roadrunner is no "
@@ -123,7 +144,7 @@ def _roadrunner(model: EngineModel) -> RoadrunnerSBMLModel:
     return model
 
 
-def _copasi(model: EngineModel) -> CopasiSBMLModel:
+def _copasi(model: SBMLModel) -> CopasiSBMLModel:
     """Get a model of the engine COPASI as its class, imports COPASI."""
     from sbmlsim_compare.model.model_copasi import CopasiSBMLModel
 
@@ -134,7 +155,7 @@ def _copasi(model: EngineModel) -> CopasiSBMLModel:
     return model
 
 
-def _amici(model: EngineModel) -> AmiciSBMLModel:
+def _amici(model: SBMLModel) -> AmiciSBMLModel:
     """Get a model of the engine AMICI as its class.
 
     The module of the model does not import AMICI, a model of AMICI which is
@@ -149,7 +170,7 @@ def _amici(model: EngineModel) -> AmiciSBMLModel:
     return model
 
 
-def _opencor(model: EngineModel) -> OpencorSBMLModel:
+def _opencor(model: SBMLModel) -> OpencorSBMLModel:
     """Get a model of the engine OpenCOR as its class.
 
     The module of the model does not import libOpenCOR, a model of OpenCOR

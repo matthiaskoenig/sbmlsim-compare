@@ -100,7 +100,7 @@ def test_a_uniform_sedml_grid_matches_the_explicit_simulation(engine: str) -> No
     explicit = run.simulation(explicit_times=True)
     assert uniform.times is None and uniform.steps == 17
     assert explicit.steps is None and explicit.times == run.times
-    simulator = backends.simulator(engine, n_workers=1, **t.TOLERANCES)
+    simulator = backends.simulator(engine, **t.TOLERANCES)
     loaded = simulator.load(str(model.source))
     loaded.set_selections(list(run.selections or ()))
     expected = simulator.simulate(loaded, explicit)

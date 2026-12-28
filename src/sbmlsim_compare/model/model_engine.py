@@ -1,8 +1,9 @@
 """The model of an engine of the comparison, independent of the engine.
 
 `EngineModel` is the base of the models of roadrunner, COPASI and AMICI with
-the hooks their executors need; sbmlsim's own model is the model of the
-engine core, which this package compares them with. `EngineModel` reads the
+the hooks their executors need; `SBMLModel` is what they share with the model
+of the engine core (`sbmlsim_compare.model.model_core.CoreSBMLModel`), which
+this package compares them with. `SBMLModel` reads the
 SBML of a model once, flattens a hierarchical model, adds the parameters of
 its description and derives its symbols and units, which the compile step and
 the results need whatever engine simulates the model. An engine subclasses it
@@ -24,22 +25,17 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypedDict
 
-import libsbml
-from pint.facets.plain import PlainUnit
-from sbmlsim.model import AbstractModel
-from sbmlsim.model.model_resources import Source
-from sbmlsim.model.symbols import ModelSymbols
-from sbmlsim.model.tolerances import AbsoluteTolerance
-from sbmlsim.units import Quantity, UnitRegistry, UnitsInformation
-from sbmlsim.units import ureg as package_ureg
-
 from sbmlsim_compare.engine import Engine, resolve_engine
 from sbmlsim_compare.model.event_rows import MARKER_PREFIX
+from sbmlsim_compare.model.model import AbstractModel, Source
+from sbmlsim_compare.model.symbols import ModelSymbols
+from sbmlsim_compare.model.tolerances import AbsoluteTolerance
 
 if TYPE_CHECKING:
-    from sbmlsim.simulator.plan import Assignment
+    import libsbml
 
     from sbmlsim_compare.model.model_roadrunner import JitOptimization
+    from sbmlsim_compare.simulator.plan import Assignment
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +52,8 @@ _documents = _AdapterDocuments()
 
 def read_document(sbml: str) -> libsbml.SBMLDocument:
     """Share one read-only libSBML document per thread across external engines."""
+    import libsbml
+
     last = _documents.last
     if last is None or last[0] != sbml:
         last = (sbml, libsbml.readSBMLFromString(sbml))
@@ -77,7 +75,7 @@ class IntegratorSettings(TypedDict, total=False):
     `relative_tolerance`, `absolute_tolerance`, `maximum_num_steps` and
     `maximum_time_step` and ignores the others, see
     `sbmlsim_compare.model.model_copasi.CopasiSBMLModel.set_integrator_settings`.
-    `sbmlsim.simulator.Simulator(**settings)` checks the names and types of
+    `sbmlsim_compare.simulator.Simulator(**settings)` checks the names and types of
     a dictionary of this type; a dictionary of settings of other names or
     types, `dict[str, IntegratorSetting]`, e.g. of another integrator of
     roadrunner, is set with `Simulator.set_integrator_settings` or
@@ -118,23 +116,18 @@ class SBMLIds:
     species: tuple[str, ...]
 
 
-class EngineModel(AbstractModel, ABC):
+class SBMLModel(AbstractModel, ABC):
     """An SBML model, loaded by an engine, see the module.
 
     Attributes:
         engine: the engine which simulates the model.
-        sbml: the SBML of the model as sbmlsim hands it to the engine,
-            flattened, before the added parameters: the units of the model
-            are read from it and a worker loads it, so it derives the symbols
-            and the units the parent has, see
-            `sbmlsim_compare.simulator.worker.ModelSpec`.
+        sbml: the SBML of the model as the package hands it to the engine,
+            flattened, before the added parameters.
         hierarchical: whether the model uses the package `comp` of
             hierarchical models, i.e. `sbml` is its flattened SBML.
         symbols: the symbols of the model with the added parameters.
-        uinfo: the units of the model.
         reported_triggers: the events whose trigger was reported as no formula
-            the simulator evaluates, once per event of this instance (a worker
-            of a pool loads its own instance and reports it once as well), see
+            the simulator evaluates, once per event of this instance, see
             `sbmlsim_compare.simulator.changes`.
         warned_start: whether the start of a simulation was reported, see
             `sbmlsim_compare.simulator.executor`.
@@ -154,10 +147,9 @@ class EngineModel(AbstractModel, ABC):
         sid: str | None = None,
         name: str | None = None,
         selections: list[str] | None = None,
-        ureg: UnitRegistry | None = None,
         parameters: dict[str, float] | None = None,
     ):
-        """Read the SBML of the model, its symbols and its units.
+        """Read the SBML of the model and its symbols.
 
         The `parameters` are added to the model as constant parameters, see
         `AbstractModel`. The changes are normalized to the units of the model.
@@ -166,7 +158,6 @@ class EngineModel(AbstractModel, ABC):
         """
         super().__init__(
             source=source,
-            language_type=AbstractModel.LanguageType.SBML,
             changes=changes,
             sid=sid,
             name=name,
@@ -175,25 +166,11 @@ class EngineModel(AbstractModel, ABC):
             parameters=parameters,
         )
 
-        # check SBML
-        if self.language_type != AbstractModel.LanguageType.SBML:
-            raise ValueError(f"language_type not supported '{self.language_type}'.")
-
         # the SBML of the model and its symbols, read once
-        sbml: str = (
-            self.source.content
-            if self.source.content is not None
-            else Path(str(self.source.path)).read_text(encoding="utf-8")
-        )
-        sbml, self.hierarchical = _flat_level3(
-            sbml,
-            self.sid or str(self.source.path or "model"),
-            path=self.source.path,
-            base_path=self.base_path,
-        )
+        sbml, self.hierarchical = self._prepared(self._read_source())
         self.sbml: str = sbml
-        sbml = _with_added_parameters(sbml, self.parameters)
-        self.symbols: ModelSymbols = ModelSymbols.from_sbml(sbml)
+        sbml = self._added_parameters(sbml)
+        self.symbols: ModelSymbols = self._symbols(sbml)
         #: the SBML the engine loads, `sbml` with the added parameters, until
         #: the subclass takes it, see `_take_engine_sbml`
         self._engine_sbml: str | None = sbml
@@ -207,11 +184,36 @@ class EngineModel(AbstractModel, ABC):
         self.reported_triggers: set[str] = set()
         self.selections_given: bool = selections is not None
 
-        # normalize model changes
-        self.uinfo: UnitsInformation = self.parse_units(
-            ureg if ureg is not None else package_ureg
+    def _read_source(self) -> str:
+        """Read the SBML of the source of the model."""
+        if self.source.content is not None:
+            return self.source.content
+        return Path(str(self.source.path)).read_text(encoding="utf-8")
+
+    def _symbols(self, sbml: str) -> ModelSymbols:
+        """Get the symbols of the SBML the engine loads."""
+        return ModelSymbols.from_sbml(sbml)
+
+    def _added_parameters(self, sbml: str) -> str:
+        """Get an SBML with the added parameters of the model."""
+        return _with_added_parameters(sbml, self.parameters)
+
+    def _prepared(self, sbml: str) -> tuple[str, bool]:
+        """Get the SBML as the engine simulates it and whether it was hierarchical.
+
+        Level 3 and flat for the engines which read no other SBML, see
+        `_flat_level3`; the engine core reads every level, see
+        `sbmlsim_compare.model.model_core.CoreSBMLModel`.
+
+        Raises:
+            ValueError: if the model cannot be converted or flattened.
+        """
+        return _flat_level3(
+            sbml,
+            self.sid or str(self.source.path or "model"),
+            path=self.source.path,
+            base_path=self.base_path,
         )
-        self.normalize(uinfo=self.uinfo)
 
     def planning_model(self) -> Any:
         """Get the model sbmlsim-core compiles the plans of this model against.
@@ -219,7 +221,7 @@ class EngineModel(AbstractModel, ABC):
         The SBML of the model with its added parameters, the SBML the engine
         loads, compiled by sbmlsim-core once, so the plans of every engine
         have the units and the kinds of the targets of the engine core, see
-        `sbmlsim.simulator.plans`.
+        `sbmlsim_compare.simulator.plans`.
 
         Returns:
             The `CompiledModel` (or a `LoadedModel`) of the bindings.
@@ -228,7 +230,7 @@ class EngineModel(AbstractModel, ABC):
             UnsupportedModelError: for a model sbmlsim-core cannot compile.
         """
         if self._planning is None:
-            from sbmlsim.simulator.plans import planning_model
+            from sbmlsim_compare.simulator.plans import planning_model
 
             self._planning = planning_model(
                 self.engine_sbml(), self.label, self.engine.value
@@ -241,7 +243,7 @@ class EngineModel(AbstractModel, ABC):
         The model does not keep it, so it is built again from `sbml`; a model
         without added parameters gives `sbml` itself.
         """
-        return _with_added_parameters(self.sbml, self.parameters)
+        return self._added_parameters(self.sbml)
 
     def _take_engine_sbml(self) -> str:
         """Hand the SBML the engine loads over to the subclass, once.
@@ -263,9 +265,7 @@ class EngineModel(AbstractModel, ABC):
 
         They are read from `sbml`, the SBML the engine simulates without the
         added parameters, once per model and kept: parsing the SBML on every
-        call took 4.8 s of the 8.6 s of the initialization of the experiments
-        of the acetaminophen model of pkdb_models (403 kB of SBML), which call
-        `sampling.parameters_of` for 133 simulations (sbmlsim#332). They are the same
+        call costs seconds for a large model (sbmlsim#332). They are the same
         for every engine.
 
         Returns:
@@ -303,37 +303,6 @@ class EngineModel(AbstractModel, ABC):
             return "model"
         return str(model.getId() or model.getName() or "model")
 
-    def Q(self, value: Any, unit: str | PlainUnit | None = None) -> Quantity:
-        """Create a quantity in a unit of pint and of the unit ids of the model.
-
-        A unit id of the model is its expression, e.g. `mg_per_min/kg` is a
-        milligram per minute and kilogram for a model whose unit definition
-        `mg_per_min` is a milligram per minute, see
-        `UnitsInformation.quantity`. `sbmlsim.Q` takes the units of pint only.
-        A unit of pint, e.g. the `units` of a quantity, is taken as it is.
-
-        Args:
-            value: the magnitude, a number or an array.
-            unit: the unit, a string or a unit of pint, dimensionless without
-                one.
-
-        Returns:
-            The quantity.
-
-        Raises:
-            UndefinedUnitError: for a unit which is neither a unit of pint nor
-                a unit id of the model.
-        """
-        return self.uinfo.quantity(value, unit)
-
-    def parse_units(self, ureg: UnitRegistry) -> UnitsInformation:
-        """Parse the units of the model from its SBML, see `sbml`.
-
-        A hierarchical model has the units of its flattened SBML, which include
-        the ones of its submodels.
-        """
-        return UnitsInformation.from_sbml(sbml=self.sbml, ureg=ureg)
-
     def default_selections(self) -> list[str]:
         """Get the selections of a model loaded without selections.
 
@@ -353,7 +322,7 @@ class EngineModel(AbstractModel, ABC):
         size is `NaN` and set by no initial assignment or rule, e.g. a
         membrane whose area the model does not use, has no value to record (a
         compartment without a size has the size 1 in roadrunner); the
-        parameters added to the model and the helpers of sbmlsim are not
+        parameters added to the model and the helpers of the package are not
         selected.
 
         Returns:
@@ -406,22 +375,6 @@ class EngineModel(AbstractModel, ABC):
         ]
 
     @abstractmethod
-    def initialize(self, assignments: Sequence[Assignment]) -> None:
-        """Initialize the model with values before its initialization.
-
-        Args:
-            assignments: the pre-initialization assignments of a plan.
-        """
-
-    @abstractmethod
-    def reset(self) -> None:
-        """Set the model to the state it was loaded in, without a simulation."""
-
-    @abstractmethod
-    def simulated(self) -> None:
-        """Record that the model was simulated since its last initialization."""
-
-    @abstractmethod
     def loaded_value(self, selection: str) -> float:
         """Get the value of a parameter, a compartment or a species of the model as loaded.
 
@@ -434,22 +387,6 @@ class EngineModel(AbstractModel, ABC):
 
         Raises:
             KeyError: if the selection is none of these.
-        """
-
-    @abstractmethod
-    def value(self, selection: str) -> float:
-        """Get the current value of a selection.
-
-        Args:
-            selection: the selection, e.g. `S`, `[S]`, a parameter or a
-                reaction.
-
-        Returns:
-            The value in the current state of the model.
-
-        Raises:
-            RuntimeError: if the model has no selection of the name, in
-                every engine.
         """
 
     @abstractmethod
@@ -522,13 +459,60 @@ class EngineModel(AbstractModel, ABC):
         """
 
     @abstractmethod
+    def state_ids(self) -> list[str]:
+        """Get the ids of the states which the integrator integrates."""
+
+
+class EngineModel(SBMLModel, ABC):
+    """The model of an engine which keeps the state of its simulation.
+
+    roadrunner, COPASI, AMICI and OpenCOR hold a model whose values an
+    executor sets and reads between the integrations of a plan: the hooks of
+    this class are what the executors need of them. The engine core holds no
+    state, a request carries its whole simulation, see
+    `sbmlsim_compare.model.model_core.CoreSBMLModel`.
+    """
+
+    @abstractmethod
+    def initialize(self, assignments: Sequence[Assignment]) -> None:
+        """Initialize the model with values before its initialization.
+
+        Args:
+            assignments: the pre-initialization assignments of a plan.
+        """
+
+    @abstractmethod
+    def reset(self) -> None:
+        """Set the model to the state it was loaded in, without a simulation."""
+
+    @abstractmethod
+    def simulated(self) -> None:
+        """Record that the model was simulated since its last initialization."""
+
+    @abstractmethod
+    def value(self, selection: str) -> float:
+        """Get the current value of a selection.
+
+        Args:
+            selection: the selection, e.g. `S`, `[S]`, a parameter or a
+                reaction.
+
+        Returns:
+            The value in the current state of the model.
+
+        Raises:
+            RuntimeError: if the model has no selection of the name, in
+                every engine.
+        """
+
+    @abstractmethod
     def set_integrator_state(
         self, state: tuple[str, tuple[tuple[str, Any], ...]]
     ) -> None:
         """Set the integrator of the model and its settings, see `integrator_state`.
 
-        A worker of a pool loads a model with the state of the integrator of
-        the model of the parent, see `sbmlsim_compare.simulator.worker.ModelSpec`.
+        A model which is loaded again from a loaded one gets the state of
+        its integrator, see `load_model`.
 
         Args:
             state: the name of the integrator and its settings.
@@ -538,12 +522,8 @@ class EngineModel(AbstractModel, ABC):
                 integrator has no setting of a name.
         """
 
-    @abstractmethod
-    def state_ids(self) -> list[str]:
-        """Get the ids of the states which the integrator integrates."""
 
-
-def description(model: EngineModel) -> AbstractModel:
+def description(model: SBMLModel) -> AbstractModel:
     """Get the description of a loaded model, which loads it again in any engine.
 
     It is what does not depend on the engine of the model: its `sbml` as the
@@ -565,7 +545,6 @@ def description(model: EngineModel) -> AbstractModel:
         ),
         sid=model.sid,
         name=model.name,
-        language_type=model.language_type,
         base_path=model.base_path,
         changes=dict(model.changes),
         selections=(
@@ -581,28 +560,30 @@ def load_model(
     model: AbstractModel | str | Path,
     engine: Engine | str,
     *,
-    ureg: UnitRegistry | None = None,
     jit_optimization: JitOptimization | str | None = None,
     reload: bool = False,
-) -> EngineModel:
+    backend: str | None = None,
+    parameter_jacobian: bool = False,
+) -> SBMLModel:
     """Load a model in an engine.
 
-    A model of the engine is the model itself, as it is: `ureg` and
-    `jit_optimization` do not apply to it, unless `reload` loads it again. A
+    A model of the engine is the model itself, as it is:
+    `jit_optimization` does not apply to it, unless `reload` loads it again. A
     model of another engine is loaded again from its `description`; a state
     set on the model of the other engine is not carried over.
 
     Args:
         model: a loaded model, the description of a model or its path or SBML.
         engine: the engine or its name.
-        ureg: the unit registry of the units of the model, the registry of
-            the package without one; a loaded model which is loaded again
-            keeps its own without one.
         jit_optimization: the optimization level of the compilation of a
             model of roadrunner, see
             `sbmlsim_compare.model.model_roadrunner.resolve_jit_optimization`.
         reload: load a model of the engine again as well, e.g. with another
-            unit registry or optimization level.
+            optimization level.
+        backend: the model backend of the engine core, see
+            `sbmlsim_compare.model.model_core.BACKENDS`; its default without.
+        parameter_jacobian: generate the analytic parameter derivatives of
+            a model of the engine core.
 
     Returns:
         The model of the engine.
@@ -613,50 +594,61 @@ def load_model(
             AMICI, OpenCOR without libOpenCOR and sbml2cellml.
     """
     engine = resolve_engine(engine)
-    if isinstance(model, EngineModel):
-        if model.engine is engine and not reload:
+    if isinstance(model, SBMLModel):
+        # a model of the engine core is the model itself on its own backend
+        # only, another backend compiles the model again
+        same_backend = backend is None or getattr(model, "backend", None) == backend
+        if model.engine is engine and not reload and same_backend:
             return model
-        if ureg is None:
-            ureg = model.uinfo.ureg
         model = description(model)
+    if engine is Engine.CORE:
+        # the module of the engine core imports this module
+        from sbmlsim_compare.model.model_core import BACKEND, CoreSBMLModel
+
+        description_ = (
+            model if isinstance(model, AbstractModel) else AbstractModel(model)
+        )
+        return CoreSBMLModel.from_abstract_model(
+            description_,
+            backend=BACKEND if backend is None else backend,
+            parameter_jacobian=parameter_jacobian,
+        )
     if engine is Engine.ROADRUNNER:
         # the module of roadrunner imports this module
         from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
 
         if isinstance(model, AbstractModel):
             return RoadrunnerSBMLModel.from_abstract_model(
-                abstract_model=model, ureg=ureg, jit_optimization=jit_optimization
+                abstract_model=model, jit_optimization=jit_optimization
             )
-        return RoadrunnerSBMLModel(
-            source=model, ureg=ureg, jit_optimization=jit_optimization
-        )
+        return RoadrunnerSBMLModel(source=model, jit_optimization=jit_optimization)
     if engine is Engine.COPASI:
         # COPASI is an optional extra, imported when a model is loaded in it
         from sbmlsim_compare.model.model_copasi import CopasiSBMLModel
 
         if isinstance(model, AbstractModel):
-            return CopasiSBMLModel.from_abstract_model(abstract_model=model, ureg=ureg)
-        return CopasiSBMLModel(source=model, ureg=ureg)
+            return CopasiSBMLModel.from_abstract_model(abstract_model=model)
+        return CopasiSBMLModel(source=model)
     if engine is Engine.AMICI:
         # AMICI is an optional extra, imported when a model is loaded in it
         from sbmlsim_compare.model.model_amici import AmiciSBMLModel
 
         if isinstance(model, AbstractModel):
-            return AmiciSBMLModel.from_abstract_model(abstract_model=model, ureg=ureg)
-        return AmiciSBMLModel(source=model, ureg=ureg)
+            return AmiciSBMLModel.from_abstract_model(abstract_model=model)
+        return AmiciSBMLModel(source=model)
     if engine is Engine.OPENCOR:
         # libOpenCOR and sbml2cellml are an optional extra, imported when a
         # model is loaded in it
         from sbmlsim_compare.model.model_opencor import OpencorSBMLModel
 
         if isinstance(model, AbstractModel):
-            return OpencorSBMLModel.from_abstract_model(abstract_model=model, ureg=ureg)
-        return OpencorSBMLModel(source=model, ureg=ureg)
+            return OpencorSBMLModel.from_abstract_model(abstract_model=model)
+        return OpencorSBMLModel(source=model)
     raise ValueError(f"The engine '{engine}' loads no models.")
 
 
 def _is_helper(sid: str) -> bool:
-    """Whether a parameter is a helper of sbmlsim and no parameter of the model.
+    """Whether a parameter is a helper of the package and no parameter of the model.
 
     The helpers are the parameters of the initial assignments, see
     `sbmlsim_compare.model.model_roadrunner`, and the markers of the events, see
@@ -688,8 +680,10 @@ def to_level3(sbml: str, label: str) -> str:
             which the converted model would silently lose. A document which is
             level 3 already is not converted and so loses nothing, it is
             returned as it is whatever it contains; the refusal is about what a
-            conversion drops, not about what sbmlsim can simulate.
+            conversion drops, not about what an engine can simulate.
     """
+    import libsbml
+
     doc: libsbml.SBMLDocument = read_document(sbml)
     log: libsbml.SBMLErrorLog = doc.getErrorLog()
     # a document libsbml could not read is no document below level 3: level 0
@@ -746,7 +740,7 @@ def engine_sbml(
 
     The steps of `EngineModel`: level 3, the package `comp` flattened and the
     added parameters, e.g. for the plans of a model which is not loaded, see
-    `sbmlsim.simulator.plans.SBMLPlanned`.
+    `sbmlsim_compare.simulator.plans.SBMLPlanned`.
 
     Args:
         path: the file of the SBML.
@@ -827,6 +821,8 @@ def _flatten(sbml: str, path: Path | None, base_path: Path | None = None) -> str
     Raises:
         ValueError: if the model cannot be flattened.
     """
+    import libsbml
+
     doc: libsbml.SBMLDocument = (
         libsbml.readSBMLFromFile(str(path))
         if path is not None
@@ -867,6 +863,8 @@ def _with_parameters(sbml: str, parameters: Mapping[str, float]) -> str:
         ValueError: if the model already has an entity of the id of a
             parameter.
     """
+    import libsbml
+
     doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(sbml)
     model: libsbml.Model = doc.getModel()
     for pid, value in parameters.items():
@@ -943,11 +941,15 @@ def reads_csymbol(math_: libsbml.ASTNode | None, url: str, kind: int) -> bool:
 
 def reads_delay(math_: libsbml.ASTNode | None) -> bool:
     """Whether a math reads the delay csymbol, see `reads_csymbol`."""
+    import libsbml
+
     return reads_csymbol(math_, DELAY_URL, libsbml.AST_FUNCTION_DELAY)
 
 
 def reads_rate_of(math_: libsbml.ASTNode | None) -> bool:
     """Whether a math reads the csymbol rateOf, see `reads_csymbol`."""
+    import libsbml
+
     return reads_csymbol(math_, RATE_OF_URL, libsbml.AST_FUNCTION_RATE_OF)
 
 

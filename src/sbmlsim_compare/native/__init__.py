@@ -1,13 +1,13 @@
 """The native benchmark: one simulation measured through Python and natively.
 
-The engine core of sbmlsim is driven through its Python bindings by sbmlsim,
-and the same engine is a set of Rust crates of sbmlsim-core; libroadrunner is
+The engine core is driven through the Python bindings of sbmlsim-core by
+sbmlsim-compare, and the same engine is a set of Rust crates; libroadrunner is
 a C++ library which sbmlsim-compare drives through its Python bindings, and
 so are AMICI, libOpenCOR and COPASI. The native benchmark measures the same
 simulation on the paths of these engines, so the difference of two paths of
 an engine is what its Python layer costs:
 
-- `core`, `python`: the engine core through sbmlsim (`Simulator.simulate`),
+- `core`, `python`: the engine core through its Python bindings (`Simulator.simulate`),
   the path of the Python benchmark (`sbmlsim_compare.benchmark`);
 - `core`, `rust`: the binary `sbmlsim-compare-native` of `native/rust`, which
   compiles, instantiates and simulates with the crates of sbmlsim-core the

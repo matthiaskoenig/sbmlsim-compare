@@ -90,7 +90,7 @@ with open(sys.argv[1], "rb") as file:
     lock = tomllib.load(file)
 pinned = {package["name"]: package.get("version") for package in lock["package"]}
 print(" ".join(f"{name}={pinned[name]}" for name in sys.argv[2:]))
-' "${LOCK:-uv.lock}" sbmlsim sbmlsim-core libroadrunner libopencor)
+' "${LOCK:-uv.lock}" sbmlsim-core libroadrunner libopencor)
 uv run --no-sync python - "$expected" <<'PY'
 import sys
 from importlib.metadata import version

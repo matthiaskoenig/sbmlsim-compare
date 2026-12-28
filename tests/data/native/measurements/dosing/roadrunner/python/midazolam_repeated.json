@@ -1,6 +1,6 @@
 {
  "schema": "measurement/1",
- "created": "2026-12-21T08:25:51+00:00",
+ "created": "2026-12-28T14:14:40+00:00",
  "corpus": {
   "name": "dosing",
   "version": "1"
@@ -152,7 +152,7 @@
  },
  "engine": {
   "name": "roadrunner",
-  "version": "2.12.0",
+  "version": "2.13.0.dev800",
   "options": {
    "jit_optimization": "O2"
   }
@@ -165,25 +165,25 @@
  },
  "timings": {
   "load": {
-   "median": 0.021962873999882504,
+   "median": 0.01751981902634725,
    "rounds": [
-    0.017274806499926854,
-    0.022224596499881955,
-    0.021962873999882504,
-    0.01647662250002213,
-    0.04283759749978344
+    0.016982558008749038,
+    0.01751981902634725,
+    0.017805801500799134,
+    0.017537876003189012,
+    0.016931230493355542
    ],
    "calls": 20,
    "warmups": 0
   },
   "simulate": {
-   "median": 0.004569182000068395,
+   "median": 0.001841367979068309,
    "rounds": [
-    0.004569182000068395,
-    0.004881297499878201,
-    0.004741936500067823,
-    0.004240887000150906,
-    0.004461420500092572
+    0.0018507259956095368,
+    0.00184886998613365,
+    0.0018308724684175104,
+    0.001841367979068309,
+    0.0018362305127084255
    ],
    "calls": 20,
    "warmups": 3
@@ -197,7 +197,7 @@
   "python": "3.14.10",
   "machine": {
    "system": "Linux",
-   "release": "7.0.0-44-generic",
+   "release": "7.0.0-56-generic",
    "architecture": "x86_64",
    "processor": "x86_64",
    "cpus": 20,
@@ -213,33 +213,29 @@
      "fma"
     ]
    },
-   "memory": 67093471232,
+   "memory": 67093454848,
    "os": "Ubuntu 24.04.5 LTS",
-   "affinity": "6-8",
-   "load": 23.63
+   "affinity": "0-19",
+   "load": 12.76
   },
   "packages": {
-   "sbmlsim-compare": "0.1.0a1",
-   "sbmlsim": "0.87.0",
-   "sbmlsim-core": "0.100.0",
-   "libroadrunner": "2.12.0",
+   "sbmlsim-compare": "0.1.0a2",
+   "sbmlsim-core": "0.110.0",
+   "libroadrunner": "2.13.0.dev800",
    "python-copasi": "4.49.313",
-   "amici": null,
+   "amici": "1.3.0",
    "libopencor": "2.20261211.0",
    "sbml2cellml": "0.7.3",
    "python-libsbml": "5.22.0",
-   "sbmlutils": "0.30.1",
-   "petab": null,
    "numpy": "2.5.5",
    "scipy": null,
-   "pandas": "3.1.2",
-   "xarray": "2026.12.0"
+   "sympy": "1.14.0"
   },
   "sources": {
    "sbmlsim-compare": {
     "kind": "directory",
     "editable": true,
-    "commit": "54c034cf4d6161cd265167e7e3b040fbf599c9af",
+    "commit": "a2c01b63f96e16069e685f6d4de2d0076b0e34d1",
     "dirty": false
    }
   }

@@ -658,14 +658,10 @@ def test_a_value_of_an_output_which_is_no_number_is_refused() -> None:
         outputs.decode({"columns": columns, "values": [[0.0]]})
 
 
-def test_the_units_of_a_model_sbmlsim_cannot_read_are_none_and_logged(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+def test_a_unit_of_a_kind_sbml_does_not_have_is_none() -> None:
     from sbmlsim_compare.native import outputs
 
-    # a unit of a kind which SBML does not have, which sbmlsim reads no unit of
-    # (the kinds avogadro and celsius of level 2 version 1, which this test used
-    # before, it reads since 0.60.1 and 0.61.0)
+    # a unit of a kind which SBML does not have, which is no unit of a column
     sbml = """<?xml version="1.0" encoding="UTF-8"?>
 <sbml xmlns="http://www.sbml.org/sbml/level2" level="2" version="1">
   <model id="m">
@@ -681,9 +677,17 @@ def test_the_units_of_a_model_sbmlsim_cannot_read_are_none_and_logged(
     </listOfParameters>
   </model>
 </sbml>"""
+    assert outputs.units_of(sbml, ["time", "T"]) == {"time": "second"}
+
+
+def test_the_units_of_a_model_the_core_cannot_read_are_none_and_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from sbmlsim_compare.native import outputs
+
     with caplog.at_level("WARNING", logger="sbmlsim_compare.native.outputs"):
-        assert outputs.units_of(sbml, ["time", "T"]) == {}
-    assert "sbmlsim cannot read them" in caplog.text
+        assert outputs.units_of("<sbml/>", ["time", "T"]) == {}
+    assert "sbmlsim-core cannot read them" in caplog.text
 
 
 def test_a_check_of_no_results_reports_nothing_compared(

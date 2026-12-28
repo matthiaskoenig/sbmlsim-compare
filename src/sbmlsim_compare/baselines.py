@@ -7,7 +7,8 @@ were recorded), the number of models and of the ones which pass, and the
 outcome of every model (`outcomes`), e.g. `pass`, `tolerance` or
 `not_read`. It is written from the measurements of a run (`write`) and a
 run is checked against it (`differences`), so a change of an engine, of
-sbmlsim or of the package which changes an outcome shows up as a difference.
+sbmlsim-core or of the package which changes an outcome shows up as a
+difference.
 """
 
 from __future__ import annotations

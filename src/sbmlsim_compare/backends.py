@@ -1,22 +1,23 @@
-"""The five engines of a comparison: the engine core of sbmlsim and the engines of the package.
+"""The five engines of a comparison, behind one simulator and one load.
 
-The engine core (`core`, sbmlsim-core) is simulated through sbmlsim, which
-has no other engine: `sbmlsim.model.load_model` and `sbmlsim.simulator.Simulator`.
-roadrunner, COPASI, AMICI and OpenCOR are the engines of this package
-(`sbmlsim_compare.model.load_model`, `sbmlsim_compare.simulator.Simulator`),
-which run the plans sbmlsim compiles. `simulator(engine)` and `load(engine,
-source)` hide the difference, so a runner of a corpus and the benchmark treat
-the four alike; `missing(engine)` says why an engine is not installed.
+The engine core (`core`, sbmlsim-core) runs through its Python bindings and
+nothing else (`sbmlsim_compare.model.model_core`,
+`sbmlsim_compare.simulator.executor_core`); roadrunner, COPASI, AMICI and
+OpenCOR run the plans sbmlsim-core compiles
+(`sbmlsim_compare.simulator.plans`). `simulator(engine)` and `load(engine,
+source)` give every engine through the simulator and the models of the
+package, so a runner of a corpus and the benchmark treat the five alike;
+`missing(engine)` says why an engine is not installed.
 
 The engine core runs a model on one of two model backends of sbmlsim-core
 (`CORE_BACKENDS`): the native C model (`native-c`), the C of the model
 compiled by the C compiler of the machine into a library which is cached
-across processes, and the JIT (`native-jit`, the default of sbmlsim), which
-compiles the same functions in the process with Cranelift, in milliseconds
-and again in every process. Every function here names the backend it runs and
-checks that it got it (`native_build`), so a measurement is labelled with the
-code which ran: a model the JIT does not compile, which sbmlsim-core runs on
-the C model instead, is refused for the JIT and not measured as one.
+across processes, and the JIT (`native-jit`), which compiles the same
+functions in the process with Cranelift, in milliseconds and again in every
+process. Every function here names the backend it runs and checks that it got
+it (`native_build`), so a measurement is labelled with the code which ran: a
+model the JIT does not compile, which sbmlsim-core runs on the C model
+instead, is refused for the JIT and not measured as one.
 """
 
 from __future__ import annotations
@@ -25,18 +26,23 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
-from typing import Any, Final, overload
+from typing import TYPE_CHECKING, Any, Final, Literal, cast, overload
 
-from sbmlsim.engine import UnsupportedModelError
-from sbmlsim.model import AbstractModel
-
-from sbmlsim_compare.engine import OPENCOR_EVENTS
+from sbmlsim_compare.engine import OPENCOR_EVENTS, UnsupportedModelError
 from sbmlsim_compare.measurement import (
     ENGINE_DISTRIBUTIONS,
     NATIVE_C,
     NATIVE_JIT,
     version_of,
 )
+from sbmlsim_compare.model.model import AbstractModel
+
+if TYPE_CHECKING:
+    from sbmlsim_compare.model.model_engine import SBMLModel
+    from sbmlsim_compare.simulator import Simulator
+
+#: a model backend of the bindings of sbmlsim-core
+type CoreBackend = Literal["native-jit", "native-c", "native-tiered"]
 
 #: the engines in the order of every table: the engine core first
 ENGINES: Final[tuple[str, ...]] = ("core", "roadrunner", "copasi", "amici", "opencor")
@@ -137,54 +143,45 @@ def core_backend(backend: str) -> str:
     return backend
 
 
-def simulator(engine: str, n_workers: int = 1, **settings: Any) -> Any:
-    """Get the simulator of an engine: sbmlsim's for the core, the package's otherwise.
+def simulator(engine: str, **settings: Any) -> Simulator:
+    """Get the simulator of an engine.
 
     The engine core runs on its native C model, `core_simulator` on another
     of its model backends.
 
     Args:
         engine: the engine.
-        n_workers: the workers of a scan, threads of the core, processes of
-            the other engines.
         **settings: the settings of the integrator by their names in
             roadrunner; a setting of roadrunner alone is given to roadrunner
             only.
 
     Returns:
-        The simulator, with `load`, `simulate` and `run`.
+        The simulator, with `load` and `simulate`.
 
     Raises:
         ImportError: for an engine whose extra is not installed.
     """
     if check(engine) == CORE:
-        return core_simulator(NATIVE_C, n_workers, **settings)
-    from sbmlsim_compare.simulator import Simulator as EngineSimulator
+        return core_simulator(NATIVE_C, **settings)
+    from sbmlsim_compare.simulator import Simulator
 
-    return EngineSimulator(
-        n_workers=n_workers, engine=engine, **settings_of(engine, settings)
-    )
+    return Simulator(engine, **settings_of(engine, settings))
 
 
-def core_simulator(backend: str, n_workers: int = 1, /, **settings: Any) -> Any:
-    """Get the simulator of sbmlsim on a model backend of the engine core.
+def core_simulator(backend: str, /, **settings: Any) -> Simulator:
+    """Get the simulator of the engine core on one of its model backends.
 
     Args:
         backend: the model backend (`CORE_BACKENDS`).
-        n_workers: the threads of a scan.
         **settings: the settings of the integrator by their names in
             roadrunner; a setting of roadrunner alone is left out.
 
     Returns:
-        The simulator, with `load`, `simulate` and `run`.
+        The simulator, with `load` and `simulate`.
     """
-    from sbmlsim.simulator import Simulator
+    from sbmlsim_compare.simulator import Simulator
 
-    return Simulator(
-        n_workers=n_workers,
-        backend=core_backend(backend),
-        **settings_of(CORE, settings),
-    )
+    return Simulator(CORE, backend=core_backend(backend), **settings_of(CORE, settings))
 
 
 def load(
@@ -193,7 +190,7 @@ def load(
     *,
     parameter_jacobian: bool = False,
     backend: str = NATIVE_C,
-) -> Any:
+) -> SBMLModel:
     """Load a model in an engine.
 
     Args:
@@ -208,17 +205,16 @@ def load(
     Raises:
         UnsupportedModelError: for a model the engine refuses.
     """
-    if check(engine) == CORE:
-        from sbmlsim.model import load_model
+    from sbmlsim_compare.model.model_engine import load_model
 
+    if check(engine) == CORE:
         return load_model(
             source,
+            CORE,
             backend=core_backend(backend),
             parameter_jacobian=parameter_jacobian,
         )
-    from sbmlsim_compare.model import load_model as load_engine_model
-
-    return load_engine_model(source, engine)
+    return load_model(source, engine)
 
 
 @overload
@@ -234,7 +230,7 @@ def native_build(loaded: Any, backend: str = NATIVE_C) -> dict[str, Any] | None:
 
     Args:
         loaded: the loaded model of sbmlsim-core, `planning_model()` of a
-            model of sbmlsim.
+            model of the engine core.
         backend: the model backend it was loaded on (`CORE_BACKENDS`).
 
     Returns:
@@ -289,11 +285,13 @@ def cold_native_compile(
         ValueError: for a build other than `expected`, or a model the JIT
             does not run.
     """
-    from sbmlsim.engine import import_core
+    import sbmlsim_core
 
     with TemporaryDirectory() as cache:
-        runtime = import_core().Runtime(
-            backend=core_backend(backend), cache_dir=cache, timeout_ms=0
+        runtime = sbmlsim_core.Runtime(
+            backend=cast(CoreBackend, core_backend(backend)),
+            cache_dir=cache,
+            timeout_ms=0,
         )
         started = perf_counter()
         loaded = runtime.load_sbml(sbml, parameter_jacobian=parameter_jacobian)

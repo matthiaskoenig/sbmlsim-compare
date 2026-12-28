@@ -8,9 +8,9 @@
 [![python](https://img.shields.io/badge/python-3.14%2B-blue.svg)](https://www.python.org/)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-Comparison of simulators of models in the [Systems Biology Markup Language](https://sbml.org) (SBML) in two things: the **numerical results** they compute and the **speed of their integration**. It runs the Rust engine of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), through [sbmlsim](https://github.com/matthiaskoenig/sbmlsim) and natively, against [libroadrunner](https://libroadrunner.org), [COPASI](https://copasi.org), [AMICI](https://github.com/AMICI-dev/AMICI) and [OpenCOR](https://opencor.ws), each through Python and, where it has one, through its native API.
+Comparison of simulators of models in the [Systems Biology Markup Language](https://sbml.org) (SBML) in two things: the **numerical results** they compute and the **speed of their integration**. It runs the Rust engine of [sbmlsim-core](https://github.com/matthiaskoenig/sbmlsim-core), through its Python bindings and natively, against [libroadrunner](https://libroadrunner.org), [COPASI](https://copasi.org), [AMICI](https://github.com/AMICI-dev/AMICI) and [OpenCOR](https://opencor.ws), each through Python and, where it has one, through its native API.
 
-Every engine runs the plans which sbmlsim compiles, so every engine simulates exactly what sbmlsim specifies and a difference between two engines is a difference of their integrators.
+Every engine runs the plans which the planner of sbmlsim-core compiles, so every engine simulates exactly the same simulation and a difference between two engines is a difference of their integrators. sbmlsim-core is the only simulation dependency of the package besides the engines it is compared with: its engine is measured through its bindings alone, with no layer in between.
 
 ## → [Open the results dashboard](https://matthiaskoenig.github.io/sbmlsim-compare/dashboard/)
 
@@ -24,7 +24,7 @@ The dashboard is the result of this project: the run times of every engine on ev
 |---|---|
 | [Installation](https://matthiaskoenig.github.io/sbmlsim-compare/installation/) | the versions of the engines it runs on |
 | [The engines](https://matthiaskoenig.github.io/sbmlsim-compare/engines/) | how each simulator is driven, with the code of every one |
-| [Corpora](https://matthiaskoenig.github.io/sbmlsim-compare/corpora/) | the SBML Test Suite, the PEtab suites, BioModels and the complex models |
+| [Corpora](https://matthiaskoenig.github.io/sbmlsim-compare/corpora/) | the SBML Test Suite, BioModels and the benchmark models |
 | [Benchmarks](https://matthiaskoenig.github.io/sbmlsim-compare/benchmarks/) | the speed of the engines, and **[what this benchmark is and is not](https://matthiaskoenig.github.io/sbmlsim-compare/benchmarks/#how-fair-is-this-benchmark)** |
 | [Native benchmarks](https://matthiaskoenig.github.io/sbmlsim-compare/native/) | one simulation through Python and through the native API of its engine |
 | [Measurements](https://matthiaskoenig.github.io/sbmlsim-compare/measurement/) | the JSON every run writes |

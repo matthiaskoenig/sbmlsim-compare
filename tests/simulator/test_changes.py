@@ -4,12 +4,12 @@ import logging
 
 import libsbml
 import pytest
-from sbmlsim.model.symbols import EventSymbols, ModelSymbols
-from sbmlsim.simulation import Change, Simulation
-from sbmlsim.simulator.plans import SBMLPlanned, simulation_plan
-from sbmlsim.units import UnitsInformation
 
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+from sbmlsim_compare.model.symbols import EventSymbols, ModelSymbols
+from sbmlsim_compare.simulation import Change, Simulation
 from sbmlsim_compare.simulator.changes import apply_changes, fire_events, triggers
+from sbmlsim_compare.simulator.plans import simulation_plan
 from tests.simulator.models import sbml
 
 
@@ -117,32 +117,11 @@ end
 
 def test_apply_changes_keeps_the_concentration_of_a_compartment_change() -> None:
     source = sbml(COMPARTMENT_MODEL)
-    model = SBMLPlanned(
-        source, ModelSymbols.from_sbml(source), UnitsInformation.from_sbml(source)
-    )
-    plan = simulation_plan(
-        model, Simulation(end=2, changes=[Change(1, {"c": 2.0})]), model_changes=False
-    )
+    model = RoadrunnerSBMLModel(source=source)
+    plan = simulation_plan(model, Simulation(end=2, changes=[Change(1, {"c": 2.0})]))
     (event,) = plan.events
     values = FakeValues({"c": 1.0, "S": 3.0, "p": 1.0}, compartments={"S": "c"})
     apply_changes(event, values, plan)
     assert values["c"] == 2.0
     assert values["[S]"] == 3.0
     assert values["S"] == 6.0
-
-
-def test_apply_changes_evaluates_every_value_before_it_sets_one() -> None:
-    source = sbml(COMPARTMENT_MODEL)
-    model = SBMLPlanned(
-        source, ModelSymbols.from_sbml(source), UnitsInformation.from_sbml(source)
-    )
-    plan = simulation_plan(
-        model,
-        Simulation(end=2, changes=[Change(1, {"p": "S", "S": "p + time"})]),
-        model_changes=False,
-    )
-    (event,) = plan.events
-    values = FakeValues({"c": 1.0, "S": 3.0, "p": 1.0}, compartments={"S": "c"})
-    apply_changes(event, values, plan)
-    assert values["p"] == 3.0
-    assert values["S"] == 2.0

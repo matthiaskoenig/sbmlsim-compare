@@ -17,17 +17,26 @@ with contextlib.suppress(ImportError):
     import_copasi()
 COPASI = pytest.importorskip("COPASI")
 
-from sbmlsim.engine import UnsupportedModelError  # noqa: E402
-from sbmlsim.model import AbstractModel  # noqa: E402
-from sbmlsim.model.symbols import TargetKind  # noqa: E402
-from sbmlsim.model.tolerances import AbsoluteTolerance  # noqa: E402
-from sbmlsim.resources import DEMO_SBML, HCTZ_SBML, MIDAZOLAM_SBML, REPRESSILATOR_SBML  # noqa: E402
-from sbmlsim.simulator.plan import Assignment  # noqa: E402
-
-from sbmlsim_compare.engine import Engine  # noqa: E402
-from sbmlsim_compare.model import RoadrunnerSBMLModel, load_model  # noqa: E402
+from sbmlsim_compare.engine import (  # noqa: E402
+    Engine,
+    UnsupportedModelError,
+)
+from sbmlsim_compare.model import (  # noqa: E402
+    AbstractModel,
+    RoadrunnerSBMLModel,
+    load_model,
+)
 from sbmlsim_compare.model.model_copasi import COPASI_ATOL_FACTOR, CopasiSBMLModel  # noqa: E402
 from sbmlsim_compare.model.model_engine import to_level3  # noqa: E402
+from sbmlsim_compare.model.symbols import TargetKind  # noqa: E402
+from sbmlsim_compare.model.tolerances import AbsoluteTolerance  # noqa: E402
+from sbmlsim_compare.resources import (  # noqa: E402
+    DEMO_SBML,
+    HCTZ_SBML,
+    MIDAZOLAM_SBML,
+    REPRESSILATOR_SBML,
+)
+from sbmlsim_compare.simulator.plan import Assignment  # noqa: E402
 from tests.simulator.models import (  # noqa: E402
     PROBE,
     SPECIES_KINDS,
@@ -195,15 +204,6 @@ def test_preinit_values_are_the_ones_of_roadrunner(
         r.simulated()
     c.initialize([])
     assert _same(_values(c), loaded)
-
-
-def test_preinit_formulas_read_the_parameters() -> None:
-    model = CopasiSBMLModel(source=sbml(PROBE))
-    model.initialize(
-        [_a("f", 3.0), Assignment("k1", TargetKind.PARAMETER, formula="2 * f + a0")]
-    )
-    assert model.value("k1") == 7.0
-    assert model.value("kk") == 9.0
 
 
 def test_a_reset_leaves_the_model_as_loaded() -> None:
@@ -468,7 +468,7 @@ def test_a_conversion_factor_multiplies_the_rates(
             model.getSpecies("A").setConversionFactor("k1")
 
     plain = CopasiSBMLModel(source=_probe_with(lambda model: None))
-    with caplog.at_level(logging.WARNING, logger="sbmlsim"):
+    with caplog.at_level(logging.WARNING, logger="sbmlsim_compare"):
         model = CopasiSBMLModel(source=_probe_with(edit))
     assert not caplog.records
     assert model.conversion_factors == {"k1": "k1"}
@@ -669,6 +669,7 @@ def test_copasi_imports_a_model_without_its_annotations_and_uncertainties() -> N
     imported = _importable(DISTRIB, "decay")
     assert "distrib" not in imported and "<annotation" not in imported
     model = load_model(AbstractModel(DISTRIB), Engine.COPASI)
+    assert isinstance(model, CopasiSBMLModel)
     assert model.value("k") == 0.5
     drawn = DISTRIB.replace(
         "<apply><times/><ci>k</ci><ci>A</ci></apply>",

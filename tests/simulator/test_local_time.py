@@ -7,13 +7,12 @@ from dataclasses import replace
 import numpy as np
 import pytest
 import roadrunner
-from sbmlsim import Q
-from sbmlsim.simulation import Change, Simulation
-from sbmlsim.simulator.plans import simulation_plan
 
-from sbmlsim_compare.model import RoadrunnerSBMLModel
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
+from sbmlsim_compare.simulation import Change, Simulation
 from sbmlsim_compare.simulator import Simulator
 from sbmlsim_compare.simulator.executor import execute
+from sbmlsim_compare.simulator.plans import simulation_plan
 from tests.simulator.models import sbml
 
 SEL = ["time", "[A]", "[B]", "X", "C", "k1"]
@@ -51,7 +50,7 @@ end
 def _run(model: RoadrunnerSBMLModel, sim: Simulation, local: bool, sel: list[str]):
     """Run a plan in local or in absolute time."""
     model.symbols = replace(model.symbols, time_dependent=not local)
-    plan = simulation_plan(model, sim, model_changes=False)
+    plan = simulation_plan(model, sim)
     return execute(plan, model, sel)
 
 
@@ -60,7 +59,7 @@ def _run(model: RoadrunnerSBMLModel, sim: Simulation, local: bool, sel: list[str
     [
         Simulation(end=30, changes=[Change([10, 20], {"[A]": 2.0})], steps=30),
         Simulation(start=-20, end=10, changes=[Change(-10, {"X": 0.0})], steps=30),
-        Simulation(end=30, changes=[Change(10, {"[A]": "[A] + 1"})]),
+        Simulation(end=30, changes=[Change(10, {"[A]": 3.0})]),
     ],
 )
 def test_local_time_equals_absolute_time(sim: Simulation) -> None:
@@ -89,13 +88,6 @@ def test_the_output_times_are_the_absolute_times() -> None:
     assert res["[A]"][3] == pytest.approx(2.0)
 
 
-def test_a_change_formula_reads_the_absolute_time() -> None:
-    """`time` in the formula of a change is the time of the change."""
-    sim = Simulation(end=20, changes=[Change(10, {"[A]": "time"})], times=[10, 20])
-    res = _run(RoadrunnerSBMLModel(source=sbml()), sim, True, SEL)
-    assert res["[A]"][1] == pytest.approx(10.0)
-
-
 def test_an_event_fires_in_local_time() -> None:
     """An event which does not read the time fires as in absolute time."""
     sim = Simulation(end=40, changes=[Change(20, {"[A]": 0.1})], steps=400)
@@ -113,9 +105,11 @@ def test_a_pending_delayed_event_fires_at_its_time() -> None:
     """An event which is pending at a change fires its delay after the trigger."""
     # A < 0.5 at t = ln(2) / 0.1 = 6.93, the event is pending at the change at 10
     sim = Simulation(end=40, changes=[Change(10, {"k": 0.1})], steps=40)
-    res = Simulator(n_workers=1).run(RoadrunnerSBMLModel(source=sbml(DELAYED)), sim)
-    fired = np.asarray(res["n"], dtype=float) > 0
-    assert np.asarray(res["time"], dtype=float)[np.argmax(fired)] == pytest.approx(12.0)
+    res = Simulator("roadrunner").simulate(
+        RoadrunnerSBMLModel(source=sbml(DELAYED)), sim
+    )
+    fired = res["n"] > 0
+    assert res["time"][np.argmax(fired)] == pytest.approx(12.0)
 
 
 def test_a_model_which_reads_the_time_keeps_the_absolute_time() -> None:
@@ -125,7 +119,6 @@ def test_a_model_which_reads_the_time_keeps_the_absolute_time() -> None:
     plan = simulation_plan(
         model,
         Simulation(end=30, changes=[Change(10, {"[A]": 2.0})], times=[0, 15, 30]),
-        model_changes=False,
     )
     res = execute(plan, model, ["time", "k"])
     np.testing.assert_allclose(res["k"], [1.0, 16.0, 31.0])
@@ -134,24 +127,24 @@ def test_a_model_which_reads_the_time_keeps_the_absolute_time() -> None:
 def _late_dose_output(capfd, local: bool) -> str:
     """Get the output of C of a dose into an empty state at a late time.
 
-    In absolute time the first step after the dose at 9600 hr is below the
+    In absolute time the first step after the dose at 9600 hr (the model is
+    in minutes and mg) is below the
     resolution of the time ("t + h = t"). CVODE writes the warning with the
     buffered streams of C, which are flushed first.
     """
-    from sbmlsim.resources import HCTZ_SBML as MODEL_PATH
+    from sbmlsim_compare.resources import HCTZ_SBML as MODEL_PATH
 
     sim = Simulation(
-        time_unit="hr",
-        end=10000,
+        end=10000 * 60,
         steps=100,
-        changes=[Change(9600, {"PODOSE_hctz": Q(25, "mg")})],
+        changes=[Change(9600 * 60, {"PODOSE_hctz": 25.0})],
     )
     model = RoadrunnerSBMLModel(source=MODEL_PATH)
     assert not model.symbols.time_dependent
-    plan = simulation_plan(model, sim, model_changes=False)
+    plan = simulation_plan(model, sim)
     capfd.readouterr()
     if local:
-        Simulator(n_workers=1).run(model, sim)
+        Simulator("roadrunner").simulate(model, sim)
     else:
         model.symbols = replace(model.symbols, time_dependent=True)
         execute(plan, model, ["time"])

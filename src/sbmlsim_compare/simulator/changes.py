@@ -15,11 +15,9 @@ import logging
 from collections.abc import Sequence
 from typing import Protocol
 
-from sbmlsim.model.symbols import EventSymbols, TargetKind
-from sbmlsim.simulator.formula import compile_formula
-from sbmlsim.simulator.plan import Plan, PlanEvent
-
 from sbmlsim_compare.model.model_engine import real_value
+from sbmlsim_compare.model.symbols import EventSymbols, TargetKind
+from sbmlsim_compare.simulator.plan import Plan, PlanEvent
 
 logger = logging.getLogger(__name__)
 
@@ -72,33 +70,15 @@ def apply_changes(event: PlanEvent, values: ModelValues, plan: Plan) -> None:
     them as well, which the test of the harness
     (`tests/native/test_cpp_harness.py`) holds to bit for bit.
 
-    Every value is evaluated first, with the state at the time of the change,
-    then every target is set; a compartment keeps the concentration of the
+    Every target is set; a compartment keeps the concentration of the
     concentration species in it (PEtab v2).
 
     Args:
         event: the assignments at one time.
         values: the values of the model.
         plan: the plan, whose symbols resolve the targets.
-
-    Raises:
-        ValueError: if an assignment has neither a value nor a formula.
     """
-    assigned: list[tuple[str, TargetKind, float]] = []
-    for a in event.assignments:
-        if a.value is not None:
-            value = a.value
-        elif a.formula is None:
-            raise ValueError(f"The assignment of '{a.target}' has no value.")
-        else:
-            formula = compile_formula(a.formula)
-            value = formula.evaluate(
-                [
-                    event.time if s == "time" else real_value(values.getValue(s))
-                    for s in formula.symbols
-                ]
-            )
-        assigned.append((a.target, a.kind, value))
+    assigned = [(a.target, a.kind, a.value) for a in event.assignments]
 
     symbols = plan.symbols
     targets = {symbols.entity(target) for target, _, _ in assigned}
@@ -133,9 +113,9 @@ def triggers(
     """Evaluate the triggers of the events, `None` for one which is not evaluated.
 
     A trigger which is no math the simulator evaluates, one with `rateOf` or
-    `delay`, see `sbmlsim.sbml_math.compile_math`, is not evaluated, so a
+    `delay`, see `sbmlsim_compare.simulator.formula.compile_math`, is not evaluated, so a
     change does not fire its event; it is reported once per event of a model
-    instance, so once per worker of a pool, which loads its own instance.
+    instance.
 
     Args:
         events: the events of the model.
@@ -147,7 +127,7 @@ def triggers(
         The value of every trigger.
     """
     # sbmlmath is imported by the first model with events, see `sbml_math`
-    from sbmlsim.sbml_math import compile_math, math_formula
+    from sbmlsim_compare.simulator.formula import compile_math, math_formula
 
     result: list[bool | None] = []
     for event in events:
@@ -255,7 +235,7 @@ def fire_events(
         The events which fired, by their positions, in the order of their
         executions; an event which fired twice is listed twice.
     """
-    from sbmlsim.sbml_math import compile_math
+    from sbmlsim_compare.simulator.formula import compile_math
 
     def evaluate(mathml: str) -> float:
         compiled = compile_math(mathml)

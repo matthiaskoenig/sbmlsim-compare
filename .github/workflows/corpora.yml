@@ -2,12 +2,12 @@ name: corpora
 
 # The full corpora on every engine, on demand, on the newest
 # versions of every package: the lock is resolved fresh (`uv lock --upgrade`)
-# and sbmlsim follows the head of its branch, so a change of any engine or of
-# sbmlsim shows up as a change between two runs; every measurement records
+# so a change of any engine shows up as a change between two runs; every
+# measurement records
 # the exact versions it ran with. The measurement JSON of a run is uploaded as
 # an artifact, and its outcomes are compared with the committed baselines.
 # The native benchmark (docs/native.md) runs the benchmark, its dosed
-# simulations, the complex models and BioModels through the Python paths, the
+# simulations and BioModels through the Python paths, the
 # Rust path on the release of sbmlsim-core the bindings of the run installed
 # (the newest, as every package of the run) and the C++ path on the build of
 # libroadrunner the Python path installed, checks every native path
@@ -24,7 +24,7 @@ on:
       scope:
         description: Measurements to run
         type: choice
-        options: [full, biomodels-python, petab-python, runner-smoke, native-profile, native-fixtures]
+        options: [full, biomodels-python, runner-smoke, native-profile, native-fixtures]
         default: full
       released-comparison:
         description: Compare released Core and OpenCOR only (native-profile)
@@ -44,10 +44,6 @@ on:
       input-cache-key:
         description: Optional exact trusted corpora cache key for biomodels-python
         type: string
-      sbmlsim-branch:
-        description: sbmlsim main, develop or a published release tag
-        required: false
-        default: develop
 
 permissions:
   contents: read
@@ -58,7 +54,8 @@ concurrency:
 
 jobs:
   fetch:
-    # every corpus but the complex models (committed in corpora/complex-models)
+    # every corpus but the complex models (the models of the benchmark, files
+    # of the repository)
     # is downloaded once per run into one entry of the cache,
     # which every corpus and native job restores: six jobs which downloaded
     # the 957 entries of BioModels at once were refused by its API (HTTP 429).
@@ -73,7 +70,6 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
       valid: ${{ steps.validate.outputs.valid }}
-      source: ${{ steps.source.outputs.sha }}
       matrix: ${{ steps.matrix.outputs.jobs }}
     steps:
     - uses: actions/checkout@v7
@@ -84,13 +80,6 @@ jobs:
       env:
         SCOPE: ${{ inputs.scope }}
       run: echo "jobs=$(python3 scripts/benchmark/runner/corpus-matrix.py "$SCOPE")" >> "$GITHUB_OUTPUT"
-    - name: Resolve approved sbmlsim source
-      id: source
-      env:
-        REF: ${{ inputs.scope == 'native-fixtures' && '0.87.0' || inputs.scope == 'native-profile' && '0.70.0' || inputs.sbmlsim-branch || 'develop' }}
-      run: |
-        sha=$(scripts/benchmark/runner/resolve-source.sh "$REF")
-        echo "sha=$sha" >> "$GITHUB_OUTPUT"
     - name: Validate the refresh inputs
       id: validate
       env:
@@ -113,16 +102,7 @@ jobs:
           echo "::error::candidate-comparison requires native-profile without jacobian-comparison"
           exit 1
         fi
-        if [[ "$SCOPE" == petab-python ]]; then
-          [[ "$BASE_RUN" == 47606099410 && -z "$PRIOR_KEY" ]] || { echo "::error::Select the reviewed full run and its input artifact"; exit 1; }
-          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$BASE_RUN"
-          for entry in run jobs artifacts; do
-            url="$api"
-            if [[ "$entry" != run ]]; then url="$api/$entry?per_page=100"; fi
-            curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" "$url" > "$RUNNER_TEMP/$entry.json"
-          done
-          python3 scripts/benchmark/runner/check-petab-base.py "$RUNNER_TEMP"/{run,jobs,artifacts}.json
-        elif [[ "$SCOPE" == biomodels-python ]]; then
+        if [[ "$SCOPE" == biomodels-python ]]; then
           [[ "$BASE_RUN" =~ ^[0-9]+$ ]] || { echo "::error::Provide a numeric base-run"; exit 1; }
           [[ -z "$PRIOR_KEY" || "$PRIOR_KEY" =~ ^corpora-(biomodels-)?[0-9a-f]{64}$ ]] || { echo "::error::Invalid exact input-cache-key"; exit 1; }
           curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" \
@@ -135,27 +115,23 @@ jobs:
         fi
         echo "valid=true" >> "$GITHUB_OUTPUT"
     - name: Set up uv and python
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       uses: ./.github/actions/setup
       with:
         python-version: "3.14"
         cache-suffix: corpora-base
     - name: Resolve the newest versions
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
-      env:
-        SBMLSIM_SHA: ${{ steps.source.outputs.sha }}
-      # the versions of the corpus jobs, whose sbmlsim converts the PEtab
-      # benchmark collection into the cache
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
+      # the versions of the corpus jobs
       run: |
-        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_SHA}"
         uv lock --upgrade
         uv sync --extra dev
     - name: The key of the corpora
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       id: key
       run: echo "key=corpora-${{ inputs.scope == 'biomodels-python' && 'biomodels-' || '' }}${{ hashFiles('src/sbmlsim_compare/corpora/*.py', 'src/sbmlsim_compare/resources/biomodels*.json') }}" >> "$GITHUB_OUTPUT"
     - name: Restore the corpora
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       id: restore
       uses: actions/cache/restore@v4
       with:
@@ -170,9 +146,9 @@ jobs:
         key: ${{ inputs.input-cache-key }}
         fail-on-cache-miss: true
     - name: Download the corpora
-      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' }}
+      if: ${{ inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
       id: download
-      run: uv run --no-sync python -m sbmlsim_compare fetch ${{ inputs.scope == 'biomodels-python' && 'biomodels' || 'sbml-testsuite petab-testsuite petab-benchmark biomodels' }}
+      run: uv run --no-sync python -m sbmlsim_compare fetch ${{ inputs.scope == 'biomodels-python' && 'biomodels' || 'sbml-testsuite biomodels' }}
     - name: Save the corpora
       if: ${{ steps.download.outcome == 'success' && steps.restore.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@v4
@@ -186,12 +162,12 @@ jobs:
         path: ~/.cache/sbmlsim-compare
         key: ${{ steps.key.outputs.key }}-partial-${{ github.run_id }}
     - name: Pack the fetched inputs for the private runner slots
-      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' && steps.validate.outputs.valid == 'true' }}
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && steps.validate.outputs.valid == 'true' }}
       run: |
         mkdir -p ~/.cache/sbmlsim-compare
         tar --zstd -cf "$RUNNER_TEMP/corpora-inputs.tar.zst" -C ~/.cache/sbmlsim-compare .
     - name: Share the inputs of this run
-      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' && steps.validate.outputs.valid == 'true' }}
+      if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && steps.validate.outputs.valid == 'true' }}
       uses: actions/upload-artifact@v7
       with:
         name: corpora-inputs
@@ -207,7 +183,7 @@ jobs:
     name: ${{ matrix.corpus }} (${{ matrix.name }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     needs: fetch
     # also after a fetch which failed: a job downloads what the cache lacks
-    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && ((inputs.scope != 'biomodels-python' && inputs.scope != 'petab-python') || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: hu-gpu-corpora
     # a full run of AMICI on the SBML Test Suite compiles about 1100 models
     # from cold, about an hour on four cores of a workstation; the AMICI rows
@@ -234,12 +210,7 @@ jobs:
         cache: "false"
         cache-suffix: corpora-${{ matrix.name == 'amici' && 'amici' || 'base' }}
     - name: Resolve the newest versions
-      env:
-        SBMLSIM_SHA: ${{ needs.fetch.outputs.source }}
-      # `uv add` replaces the pinned commit of the source of sbmlsim with the
-      # head of the branch (`rev = "<branch>"`), which the lock then resolves
       run: |
-        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_SHA}"
         uv lock --upgrade
         uv sync ${{ matrix.extras || '--extra dev --extra amici' }}
     - name: Download the immutable corpus inputs
@@ -247,7 +218,7 @@ jobs:
       uses: actions/download-artifact@v8
       with:
         github-token: ${{ github.token }}
-        run-id: ${{ inputs.scope == 'petab-python' && inputs.base-run || github.run_id }}
+        run-id: ${{ github.run_id }}
         name: corpora-inputs
         path: ${{ runner.temp }}
     - name: Unpack the inputs in the job directory
@@ -291,17 +262,6 @@ jobs:
           cat "$group/memory.events" >> results/memory.txt
         fi
         exit $status
-    - name: Compare PEtab numeric and DataFrame clients
-      if: ${{ inputs.scope == 'petab-python' && matrix.corpus == 'petab-benchmark' && matrix.name == 'core roadrunner copasi' }}
-      timeout-minutes: 45
-      run: uv run --no-sync python scripts/benchmark/petab-client-profile.py "$RUNNER_TEMP/petab-client-profile"
-    - name: Upload the PEtab client controls
-      if: ${{ always() && inputs.scope == 'petab-python' && matrix.corpus == 'petab-benchmark' && matrix.name == 'core roadrunner copasi' }}
-      uses: actions/upload-artifact@v7
-      with:
-        name: petab-client-profile
-        path: ${{ runner.temp }}/petab-client-profile
-        if-no-files-found: error
     - name: Save the compiled models of AMICI
       # also for a job which failed, e.g. on a difference of its baselines, so
       # the next run does not compile them again
@@ -326,11 +286,6 @@ jobs:
         set -o pipefail
         uv run --no-sync python -m sbmlsim_compare report results --out results/summary.md
         cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
-        if [ "$CORPUS" = complex-models ]; then
-          # the agreement report of the committed models of pkdb_models is part
-          # of the artifact
-          uv run --no-sync python -m sbmlsim_compare agreement pkdb_models results --out results/agreement/pkdb_models
-        fi
         if [ -n "$SHARD" ]; then
           # a shard measures a part of the corpus; the job `shards` checks that
           # the shards together measured every model (`--full`)
@@ -355,7 +310,7 @@ jobs:
     # also after a shard which failed, whose missing entries this job names
     name: biomodels (amici, every shard)
     needs: corpus
-    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && inputs.scope != 'petab-python' && needs.corpus.result != 'skipped' }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && needs.corpus.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -380,7 +335,7 @@ jobs:
   native:
     name: native (${{ matrix.corpus }})
     needs: fetch
-    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'biomodels-python' && inputs.scope != 'petab-python' }}
+    if: ${{ !cancelled() && github.repository == 'matthiaskoenig/sbmlsim-compare' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && needs.fetch.outputs.valid == 'true' && inputs.scope != 'biomodels-python' }}
     permissions:
       contents: read
       actions: read
@@ -389,7 +344,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: ${{ fromJSON(inputs.scope == 'native-profile' && '["biomodels"]' || (inputs.scope == 'runner-smoke' || inputs.scope == 'native-fixtures') && '["benchmark"]' || '["benchmark","dosing","complex-models","biomodels"]') }}
+        corpus: ${{ fromJSON(inputs.scope == 'native-profile' && '["biomodels"]' || (inputs.scope == 'runner-smoke' || inputs.scope == 'native-fixtures') && '["benchmark"]' || '["benchmark","dosing","biomodels"]') }}
     defaults:
       run:
         # bash with pipefail: a failure piped through `tee` fails the step
@@ -413,15 +368,12 @@ jobs:
     - name: Install the matched release fixtures
       if: ${{ inputs.scope == 'native-fixtures' }}
       run: |
-        uv add --no-sync "sbmlsim==0.87.0" "sbmlsim-core==0.100.0" "libroadrunner==2.12.0"
+        uv add --no-sync "sbmlsim-core==0.110.0" "libroadrunner==2.13.0.dev800"
         uv add --no-sync --optional opencor "libopencor==2.20261211.0" "sbml2cellml==0.7.3"
         uv sync --frozen --extra dev
     - name: Resolve the newest versions
       if: ${{ inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' }}
-      env:
-        SBMLSIM_SHA: ${{ needs.fetch.outputs.source }}
       run: |
-        uv add --no-sync "sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@${SBMLSIM_SHA}"
         uv lock --upgrade
         uv sync --extra dev
     - name: Install the Rust toolchain
@@ -496,7 +448,7 @@ jobs:
     - name: Generate the two release fixtures
       if: ${{ inputs.scope == 'native-fixtures' }}
       run: |
-        uv run --no-sync python -c "from importlib.metadata import version; assert (version('sbmlsim'), version('sbmlsim-core')) == ('0.87.0', '0.100.0')"
+        uv run --no-sync python -c "from importlib.metadata import version; assert (version('sbmlsim-core'), version('libroadrunner')) == ('0.110.0', '2.13.0.dev800')"
         uv run --no-sync python -m sbmlsim_compare native tasks benchmark --models repressilator --out fixtures/tasks
         uv run --no-sync python -m sbmlsim_compare native tasks dosing --models midazolam_repeated --out fixtures/tasks
         uv run --no-sync python -m sbmlsim_compare native python fixtures/tasks --out fixtures/measurements
@@ -570,7 +522,7 @@ jobs:
     # failed, as long as the run was not cancelled
     name: publish
     needs: [corpus, native, fetch]
-    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'petab-python' || needs.corpus.result == 'success') && ((inputs.scope != 'biomodels-python' && inputs.scope != 'petab-python') || needs.fetch.result == 'success') }}
+    if: ${{ !cancelled() && inputs.scope != 'runner-smoke' && inputs.scope != 'native-profile' && inputs.scope != 'native-fixtures' && needs.fetch.outputs.valid == 'true' && (inputs.scope != 'biomodels-python' || needs.fetch.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # one publication of the branch `results` at a time, with the one of the benchmark
@@ -599,12 +551,12 @@ jobs:
         pattern: measurements-*
         path: artifacts
     - name: Download unchanged measurements from the full run
-      if: ${{ inputs.scope == 'biomodels-python' || inputs.scope == 'petab-python' }}
+      if: ${{ inputs.scope == 'biomodels-python' }}
       uses: actions/download-artifact@v8
       with:
         github-token: ${{ github.token }}
         run-id: ${{ inputs.base-run }}
-        pattern: ${{ inputs.scope == 'petab-python' && 'measurements-!(petab-*)' || 'measurements-!(biomodels-*)' }}
+        pattern: measurements-!(biomodels-*)
         path: reused
     - name: Check out the published results
       # the token of the job reaches git through the configuration of this
@@ -618,7 +570,6 @@ jobs:
       env:
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         TRIGGER: ${{ github.event_name }}
-        SCOPE: ${{ inputs.scope }}
         BASE_RUN: ${{ inputs.base-run }}
       # the measurements of the jobs of the core, roadrunner and COPASI first,
       # so a model the core measured in two jobs is published from the job its
@@ -646,17 +597,12 @@ jobs:
           base_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BASE_RUN"
           base_commit=$(jq -er --arg url "$base_url" '
             select(.run_url == $url and .kind == "corpora")
-            | select((["sbml-testsuite","petab-testsuite","petab-benchmark","biomodels","complex-models",
-                       "native-benchmark","native-dosing","native-complex-models","native-biomodels"]
+            | select((["sbml-testsuite","biomodels","complex-models",
+                       "native-benchmark","native-dosing","native-biomodels"]
                       - [.datasets[].id]) == [])
             | .commit' "${base[0]}/run.json")
           prefix=biomodels
           refreshed="BioModels Python"
-          if [[ "$SCOPE" == petab-python ]]; then
-            prefix=petab
-            refreshed="PEtab testsuite and benchmark Python"
-            [[ "$base_commit" == eb5bb97891ae243839ebfe9a090fa17988f5483e ]]
-          fi
           if compgen -G "reused/measurements-$prefix-*" >/dev/null; then
             echo "::error::Received superseded Python artifacts"
             exit 1

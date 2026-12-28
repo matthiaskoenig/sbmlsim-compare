@@ -9,10 +9,10 @@ compartment whose size is not one.
 from typing import Any
 
 import antimony
-import numpy as np
 
 from sbmlsim_compare.engine import Engine
-from sbmlsim_compare.model import EngineModel, RoadrunnerSBMLModel
+from sbmlsim_compare.model.model_engine import SBMLModel
+from sbmlsim_compare.model.model_roadrunner import RoadrunnerSBMLModel
 from sbmlsim_compare.simulator import Simulator
 
 PROBE = """
@@ -26,28 +26,6 @@ model probe
   A = a0; B = b0; X = 3*pinit
   J1: A -> B; k1*A
   J2: B -> A; k2*B
-end
-"""
-
-#: a pre-initialization formula reads parameters: `q` is set, `p` follows it
-#: by an initial assignment, `u` is unrelated, `rq` and `rp` follow `q` and `p`
-#: by assignment rules and `rc` and `ra` the concentration and the amount of
-#: `S`, whose compartment `c` is set
-PREINIT_FORMULAS = """
-model preinit_formulas
-  compartment c = 1
-  species S in c
-  S = 2
-  q = 1
-  p = 2 * q
-  u = 7
-  rq := 3 * q
-  rp := 3 * p
-  rc := S
-  ra := S * c
-  y = 0
-  k = 0.1
-  J: S -> ; k * S
 end
 """
 
@@ -271,36 +249,6 @@ end
 """
 
 
-def auc_of_c(time: np.ndarray, values: dict[str, Any]) -> float:
-    """A custom observable: the trapezoidal area under `[C]`."""
-    return float(np.trapezoid(values["[C]"], time))
-
-
-def doubled(time: np.ndarray, values: dict[str, Any]) -> np.ndarray:
-    """A custom timecourse: twice `[C]`."""
-    return 2.0 * values["[C]"]
-
-
-def scalar_of_peak(time: np.ndarray, values: dict[str, Any]) -> float:
-    """A custom observable of a value per simulation, which must be a float."""
-    peak = values["peak"]
-    if not isinstance(peak, float):
-        raise TypeError(f"the value per simulation is no float: {peak!r}")
-    return peak + 1.0
-
-
-def last_value(time: np.ndarray, values: dict[str, Any]) -> float:
-    """A custom observable: the last value of `S`."""
-    return float(values["S"][-1])
-
-
-def fails_for_large_k1(time: np.ndarray, values: dict[str, Any]) -> float:
-    """A custom observable which fails for a point whose `k1` is above one."""
-    if values["k1"][0] > 1.0:
-        raise ValueError("k1 is too large")
-    return 0.0
-
-
 #: a one-compartment model with a first-order absorption from the depot
 #: `PODOSE`: for a dose D at 0, C(t) = D ka / (V (ka - ke)) (exp(-ke t) - exp(-ka t))
 PK_MODEL = """
@@ -375,35 +323,7 @@ def sbml_pk(ke: float = 0.2, blowup: bool = False, urine: bool = False) -> str:
     return libsbml.writeSBMLToString(doc)
 
 
-def doubled_c(time: np.ndarray, values: dict[str, Any]) -> np.ndarray:
-    """A custom timecourse: twice the concentration `c`."""
-    return 2.0 * values["c"]
-
-
-def clearance_of(covariates: dict[str, Any]) -> dict[str, Any]:
-    """A population function: k1 scales with the body weight to the power 0.75."""
-    bw = np.asarray(
-        getattr(covariates["BW"], "magnitude", covariates["BW"]), dtype=float
-    )
-    return {"k1": 0.8 * (bw / 70.0) ** 0.75}
-
-
-def no_mapping(covariates: dict[str, Any]) -> Any:
-    """A wrong population function, which returns a list."""
-    return [1.0]
-
-
-def wrong_length(covariates: dict[str, Any]) -> dict[str, Any]:
-    """A wrong population function, which returns one value too many."""
-    return {"k1": np.ones(len(covariates["BW"]) + 1)}
-
-
-def covariate_as_target(covariates: dict[str, Any]) -> dict[str, Any]:
-    """A wrong population function, which returns a covariate."""
-    return {"BW": covariates["BW"]}
-
-
-def roadrunner_model(model: EngineModel) -> RoadrunnerSBMLModel:
+def roadrunner_model(model: SBMLModel) -> RoadrunnerSBMLModel:
     """Get a model which a simulator of roadrunner loaded as a model of roadrunner."""
     assert isinstance(model, RoadrunnerSBMLModel)
     return model
@@ -412,11 +332,9 @@ def roadrunner_model(model: EngineModel) -> RoadrunnerSBMLModel:
 def roadrunner_simulator(**kwargs: Any) -> Simulator:
     """Get a simulator of roadrunner, whatever the default engine is.
 
-    sbmlsim-core is the default engine of the package (`DEFAULT_ENGINE`),
-    so a test of what roadrunner itself does - its instance `r`, its pool of
-    workers, its tolerance vector, the regeneration of its model, the numbers
-    it computes bitwise - names roadrunner through this instead of relying on
-    the default (sbmlsim#607).
+    A test of what roadrunner itself does - its instance `r`, its tolerance
+    vector, the regeneration of its model, the numbers it computes bitwise -
+    names roadrunner through this instead of relying on the default engine.
     """
     return Simulator(engine=Engine.ROADRUNNER, **kwargs)
 
@@ -445,56 +363,3 @@ ALGEBRAIC = """<?xml version="1.0" encoding="UTF-8"?>
   </model>
 </sbml>
 """
-
-
-#: a fraction whose reference is close to its upper bound, the parameters of a
-#: physiologically based model which state a domain: `f_renal` lies in `[0, 1]`
-#: and a relative step of 15% would leave it (sbmlsim#592), `stage` is a class
-#: of `[0, 3]` and `k` states no domain
-FRACTION = """
-model fraction
-  compartment C = 1
-  species A in C = 1
-  f_renal = 0.94
-  stage = 2
-  k = 0.5
-  J1: A -> ; k*f_renal*A
-end
-"""
-
-
-def with_domains(sbml_text: str, domains: dict[str, Any]) -> str:
-    """Get the SBML with the domains of `sbmlsim.domains` on its parameters.
-
-    Args:
-        sbml_text: the SBML of the model.
-        domains: the domain of a parameter, compartment or species, by its id.
-
-    Returns:
-        The SBML, with a distrib uncertainty named `domain` of one `range` span
-        on every such element, as the factory of a model writes it.
-    """
-    import libsbml
-    from sbmlsim.domains import DOMAIN, VALUE_SET_URL
-
-    doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(sbml_text)
-    doc.enablePackage(libsbml.DistribExtension.getXmlnsL3V1V1(), "distrib", True)
-    doc.setPackageRequired("distrib", True)
-    model: libsbml.Model = doc.getModel()
-    for sid, domain in domains.items():
-        sbase: libsbml.SBase = model.getElementBySId(sid)
-        uncertainty: libsbml.Uncertainty = sbase.getPlugin(
-            "distrib"
-        ).createUncertainty()
-        uncertainty.setName(DOMAIN)
-        span: libsbml.UncertSpan = uncertainty.createUncertSpan()
-        span.setType(libsbml.DISTRIB_UNCERTTYPE_RANGE)
-        span.setValueLower(float(domain.lower))
-        span.setValueUpper(float(domain.upper))
-        url = VALUE_SET_URL.get(domain.values)
-        if url is not None:
-            child: libsbml.UncertParameter = uncertainty.createUncertParameter()
-            child.setType(libsbml.DISTRIB_UNCERTTYPE_EXTERNALPARAMETER)
-            child.setDefinitionURL(url)
-            child.setValue(1.0)
-    return libsbml.writeSBMLToString(doc)

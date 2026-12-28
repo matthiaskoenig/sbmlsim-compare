@@ -6,7 +6,7 @@ A complete run of sbmlsim-compare is 22 measurements of the corpora and one spee
 
 `sbmlsim_compare.plan` holds the work units of a run. A unit is a corpus, an engine group, an optional shard of it, and the hints of what it needs: `python -m sbmlsim_compare plan full` prints them as a table, `--format github` as the matrix of the trusted dispatch of `corpora.yml`, `--format slurm` as the lines a job array reads. `scripts/benchmark/runner/corpus-matrix.py` is a wrapper of that module, so the matrix of the workflow and the tasks of the array are two readings of one list and cannot drift apart.
 
-Two settings of a unit are measurement relevant and live only there: `WORKERS` (4) and `TIMEOUT` (1800 s). A timing is comparable only against one measured with the same number of workers, so no profile, variable or flag of the harness changes them, and `site.sh` refuses a profile which tries to.
+Two settings of a unit are measurement relevant and live only there: `WORKERS` (4) and `TIMEOUT` (1800 s). `WORKERS` is the number of processes the models of a corpus run in, each model in one process. A timing is comparable only against one measured with the same number of processes beside it, so no profile, variable or flag of the harness changes them, and `site.sh` refuses a profile which tries to.
 
 ```bash
 python -m sbmlsim_compare plan full                      # the units of a complete run

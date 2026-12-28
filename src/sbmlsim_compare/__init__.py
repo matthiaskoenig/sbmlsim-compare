@@ -1,11 +1,12 @@
 """sbmlsim-compare: comparison and benchmarking of SBML simulators.
 
-The engines roadrunner, COPASI and AMICI run the plans which sbmlsim (and with
-it sbmlsim-core) compiles, so every engine simulates what sbmlsim specifies and
-a difference between two engines points at their integrators.
+The engine core (sbmlsim-core) is compared with roadrunner, COPASI, AMICI and
+OpenCOR. Every engine runs the plans which sbmlsim-core compiles, so every
+engine simulates the same simulation and a difference between two engines
+points at their integrators.
 
-`simulate` and `run` (`sbmlsim_compare.runner`) are the entry points; they are
-imported on first use, so `import sbmlsim_compare` imports no engine. The
+`simulate` (`sbmlsim_compare.runner`) is the entry point; it is imported on
+first use, so `import sbmlsim_compare` imports no engine. The
 import checks the installed libroadrunner against the requirement of the
 package, see `sbmlsim_compare.engine.check_roadrunner`.
 """
@@ -14,16 +15,16 @@ from typing import Any
 
 from sbmlsim_compare.engine import check_roadrunner
 
-__version__ = "0.1.0a1"
+__version__ = "0.1.0a2"
 
 check_roadrunner()
 
-__all__ = ["check_roadrunner", "run", "simulate"]
+__all__ = ["check_roadrunner", "simulate"]
 
 
 def __getattr__(name: str) -> Any:
-    """Get the entry points `simulate` and `run` on first use."""
-    if name in ("simulate", "run"):
+    """Get the entry point `simulate` on first use."""
+    if name == "simulate":
         from sbmlsim_compare import runner
 
         return getattr(runner, name)

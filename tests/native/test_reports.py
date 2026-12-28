@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from sbmlsim_compare import agreement, baselines, benchmark, report
+from sbmlsim_compare import baselines, benchmark, report
 from sbmlsim_compare import measurement as m
 from sbmlsim_compare.native import check
 
@@ -14,39 +14,7 @@ MEASUREMENTS = Path(__file__).resolve().parents[1] / "data" / "native" / "measur
 
 @pytest.fixture
 def documents() -> list[dict[str, Any]]:
-    found = [d for d in m.read(MEASUREMENTS) if d["corpus"]["name"] == "benchmark"]
-    for document in found:
-        document["model"]["tags"] = ["package:sbmlsim", "project:repressilator"]
-    return found
-
-
-def test_the_agreement_report_groups_the_engines_by_path(
-    documents: list[dict[str, Any]], tmp_path: Path
-) -> None:
-    data = agreement.report(documents, "sbmlsim", tmp_path / "no-baseline.json")
-    assert list(data["engines"]) == [
-        "core",
-        "core (python-jit)",
-        "core (rust)",
-        "core (rust-jit)",
-        "roadrunner",
-        "roadrunner (cpp)",
-    ]
-    assert data["engines"]["core (rust)"] == {
-        "engine": "core",
-        "path": "rust",
-        "simulations": 1,
-        "outcomes": {"ok": 1},
-    }
-    [run] = data["simulations"]
-    assert run["engines"]["core (rust)"]["passed"] is True
-    assert run["engines"]["roadrunner (cpp)"]["max_rel"] < m.AGREEMENT_RTOL
-    page = agreement.markdown(data)
-    assert "| engine | path | version | simulations | outcomes |" in page
-    # the crates of the Rust path are the locked release of sbmlsim-core
-    assert f"| sbmlsim-core | rust | {m.version_of('sbmlsim-core')} (git " in page
-    assert "| roadrunner | cpp | 2.12.0 (git " in page
-    assert agreement.figure(data) is not None
+    return [d for d in m.read(MEASUREMENTS) if d["corpus"]["name"] == "benchmark"]
 
 
 def test_the_summary_has_a_row_per_engine_and_path(

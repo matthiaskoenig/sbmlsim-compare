@@ -18,13 +18,13 @@ from sbmlsim_compare import measurement as m
 ROOT = Path(__file__).resolve().parents[1]
 
 
-#: the releases the fixtures of `tests/data/native` are recorded at: sbmlsim,
+#: the releases the fixtures of `tests/data/native` are recorded at:
 #: sbmlsim-core and libroadrunner, the versions of the lock
 #: (`test_the_fixtures_are_recorded_at_the_releases_of_the_lock`)
-FIXTURE_RELEASES = ("0.87.0", "0.100.0", "2.12.0")
+FIXTURE_RELEASES = ("0.110.0", "2.13.0.dev800")
 
 #: the packages of `FIXTURE_RELEASES` in its order
-FIXTURE_PACKAGES = ("sbmlsim", "sbmlsim-core", "libroadrunner")
+FIXTURE_PACKAGES = ("sbmlsim-core", "libroadrunner")
 
 
 def _locked(package: str) -> str:
@@ -354,10 +354,12 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
         return json.loads(subprocess.check_output([sys.executable, script, scope]))
 
     full = selection("full")
-    assert len(full) == 22
-    assert selection("petab-python") == [
-        r for r in full if r["corpus"].startswith("petab-")
-    ]
+    assert len(full) == 16
+    assert {r["corpus"] for r in full} == {
+        "sbml-testsuite",
+        "biomodels",
+        "complex-models",
+    }
     bio = selection("biomodels-python")
     assert bio == [r for r in full if r["corpus"] == "biomodels"]
     assert {r["shard"] for r in bio if r["name"] == "amici"} == {
@@ -411,8 +413,8 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     for package, version in zip(FIXTURE_PACKAGES, FIXTURE_RELEASES, strict=True):
         assert f'"{package}=={version}"' in install["run"]
     assert '"libopencor==2.20261211.0" "sbml2cellml==0.7.3"' in install["run"]
-    sbmlsim, core, _ = FIXTURE_RELEASES
-    assert f"('{sbmlsim}', '{core}')" in fixtures["run"]
+    core, roadrunner = FIXTURE_RELEASES
+    assert f"('{core}', '{roadrunner}')" in fixtures["run"]
     assert "fixture_provenance.py fixtures" in fixtures["run"]
     assert "--models repressilator" in fixtures["run"]
     assert "--models midazolam_repeated" in fixtures["run"]
@@ -424,81 +426,6 @@ def test_full_refresh_and_validation_select_the_intended_jobs() -> None:
     assert (
         steps["Upload the checked native fixtures"]["with"]["name"]
         == "native-release-fixtures"
-    )
-
-
-def test_source_resolver_rejects_an_arbitrary_ref_before_git_or_http(
-    tmp_path: Path,
-) -> None:
-    p = HOOK.with_name("resolve-source.sh")
-    for ref in ("feature", "refs/pull/42/head", "main:other", "0.69.7^{}"):
-        result = subprocess.run(["bash", p, ref], capture_output=True, text=True)
-        assert result.returncode != 0 and "Unsupported sbmlsim ref" in result.stderr
-
-    # Redirect the upstream Git URL to a local repository to exercise the real ref lookup.
-    repo = tmp_path / "source"
-    subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            repo,
-            "-c",
-            "user.name=test",
-            "-c",
-            "user.email=test@invalid",
-            "commit",
-            "-qm",
-            "initial",
-            "--allow-empty",
-        ],
-        check=True,
-    )
-    env = {
-        **os.environ,
-        "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": f"url.{repo}.insteadOf",
-        "GIT_CONFIG_VALUE_0": "https://github.com/matthiaskoenig/sbmlsim",
-    }
-    assert subprocess.check_output(
-        ["bash", p, "main"], env=env
-    ) == subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"])
-
-    # Exercise the actual release runner, stopping at dependency installation.
-    git = [
-        "git",
-        "-C",
-        str(repo),
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@invalid",
-    ]
-    subprocess.run([*git, "tag", "-a", "0.70.0", "-m", "release"], check=True)
-    curl = tmp_path / "curl"
-    curl.write_text("""#!/bin/sh
-echo '{"tag_name":"0.70.0","draft":false,"prerelease":false}'
-""")
-    uv = tmp_path / "uv"
-    uv.write_text('#!/bin/sh\necho "$@"\nexit 76\n')
-    for exe in (curl, uv):
-        exe.chmod(0o755)
-    result = subprocess.run(
-        ["bash", ROOT / "scripts/benchmark/run.sh", tmp_path / "out"],
-        env={
-            **env,
-            "PATH": f"{tmp_path}:{env['PATH']}",
-            "SBMLSIM_BRANCH": "0.70.0",
-            "BENCHMARK_CACHE": str(tmp_path / "cache"),
-        },
-        capture_output=True,
-        text=True,
-    )
-    sha = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
-    assert result.returncode == 76, result.stderr
-    assert (
-        f"sbmlsim @ git+https://github.com/matthiaskoenig/sbmlsim@{sha}"
-        in result.stdout
     )
 
 
@@ -560,84 +487,6 @@ def test_fixture_provenance_checks_complete_pairs_and_records_both_locks(
     (tmp_path / "check.json").write_text(json.dumps(check))
     failed = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True)
     assert failed.returncode and "matched native fixture" in failed.stderr
-
-
-def test_petab_refresh_refuses_incomplete_or_replaced_base() -> None:
-    import runpy
-
-    module = runpy.run_path(str(HOOK.with_name("check-petab-base.py")))
-    check = module["check"]
-    run = {
-        "id": module["BASE_RUN"],
-        "head_sha": module["BASE_SHA"],
-        "head_branch": "develop",
-        "event": "workflow_dispatch",
-        "path": ".github/workflows/corpora.yml",
-        "status": "completed",
-        "conclusion": "failure",
-        "run_attempt": 1,
-        "head_repository": {"full_name": module["BASE_REPOSITORY"]},
-    }
-    jobs: list[dict] = [
-        {"name": name, "conclusion": "success"} for name in ("fetch", "publish")
-    ]
-    for name, step in module["DIFFERENCES"].items():
-        jobs.append(
-            {
-                "name": name,
-                "conclusion": "failure",
-                "steps": [
-                    {"name": step, "conclusion": "failure"},
-                    {"name": "Run the corpus", "conclusion": "success"},
-                    {"name": "Upload the measurements", "conclusion": "success"},
-                ],
-            }
-        )
-    full = json.loads(
-        subprocess.check_output(
-            [sys.executable, HOOK.with_name("corpus-matrix.py"), "full"]
-        )
-    )
-    names = ["corpora-inputs"] + [
-        f"measurements-{row['corpus']}-{row['name'].replace(' ', '-')}"
-        + (f"-{row['part']}" if "part" in row else "")
-        for row in full
-    ]
-    names += [
-        f"measurements-native-{corpus}"
-        for corpus in ("benchmark", "dosing", "complex-models", "biomodels")
-    ]
-    artifacts = [
-        {
-            "name": name,
-            "size_in_bytes": 1,
-            "expired": False,
-            "digest": "sha256:" + module["REVIEWED_DIGESTS"].get(name, "f" * 64),
-        }
-        for name in names
-    ]
-    check(run, jobs, artifacts)
-    with pytest.raises(ValueError, match="Unrecognized"):
-        check({**run, "head_sha": "0" * 40}, jobs, artifacts)
-    with pytest.raises(ValueError, match="publication"):
-        check(run, jobs[1:], artifacts)
-    with pytest.raises(ValueError, match="Missing immutable"):
-        check(run, jobs, artifacts[:-1])
-    with pytest.raises(ValueError, match="replaced"):
-        check(
-            run,
-            jobs,
-            [{**artifacts[0], "digest": "sha256:" + "0" * 64}, *artifacts[1:]],
-        )
-    with pytest.raises(ValueError, match="Incomplete"):
-        check(
-            run,
-            [*jobs, {"name": "native (biomodels)", "conclusion": "timed_out"}],
-            artifacts,
-        )
-    jobs[-2]["steps"][-1]["conclusion"] = "failure"
-    with pytest.raises(ValueError, match="Missing complete"):
-        check(run, jobs, artifacts)
 
 
 def test_fixture_provenance_records_a_producer_which_is_no_workflow(

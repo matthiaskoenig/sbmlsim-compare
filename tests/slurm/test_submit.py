@@ -98,7 +98,7 @@ def test_the_dry_run_prints_the_jobs_in_order_with_their_dependencies(
     assert "bootstrap.sbatch" in lines[0]
     assert "--dependency" not in lines[0]
     assert "corpora.sbatch" in lines[1]
-    assert "--array=1-22%22" in lines[1]
+    assert "--array=1-16%16" in lines[1]
     assert "--dependency=afterok:" in lines[1]
     assert "benchmark.sbatch" in lines[2]
     assert "--dependency=afterok:" in lines[2]
@@ -238,7 +238,7 @@ def test_the_shards_of_the_command_line_reach_the_plan(tmp_path: Path) -> None:
         "--run-root",
         str(tmp_path),
     )
-    assert "--array=1-16%22" in next(line for line in lines if "corpora.sbatch" in line)
+    assert "--array=1-10%16" in next(line for line in lines if "corpora.sbatch" in line)
 
 
 def test_an_unknown_scope_is_refused(tmp_path: Path) -> None:

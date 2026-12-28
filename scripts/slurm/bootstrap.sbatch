@@ -234,7 +234,7 @@ if would builds "$builds"; then
 fi
 
 # 7. the corpora, into the cache every job shares; `complex-models` is
-#    committed in the repository, so fetching it validates its models
+#    read from the repository, so fetching it downloads nothing
 # the corpora of the run are the corpora of its units; `corpus-matrix.py` is
 # the one program which prints the plan without an installed environment,
 # which there is none of before the step `sync`

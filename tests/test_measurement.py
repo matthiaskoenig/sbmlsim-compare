@@ -65,7 +65,10 @@ def test_a_measurement_is_valid_and_records_its_environment() -> None:
     assert document["schema"] == "measurement/1"
     assert document["engine"]["version"] == m.version_of("sbmlsim-core")
     assert "model_backend" not in document["engine"]
-    assert document["environment"]["packages"]["sbmlsim"] == m.version_of("sbmlsim")
+    assert document["environment"]["packages"]["sbmlsim-core"] == m.version_of(
+        "sbmlsim-core"
+    )
+    assert "sbmlsim" not in document["environment"]["packages"]
     assert document["environment"]["machine"]["cpus"] >= 1
     assert document["timings"]["load"] == {
         "median": 0.2,
@@ -151,7 +154,7 @@ def test_a_missing_column_or_nothing_compared_fails_the_agreement() -> None:
 
 
 def test_a_value_not_finite_in_either_result_is_left_out() -> None:
-    """The rule of sbmlsim's benchmark, which the benchmark of the package shares."""
+    """The rule of the engine benchmark, which every corpus shares."""
     agreement = m.scaled_agreement(
         {"x": np.array([1.0, np.nan, 2.0])}, {"x": np.array([1.0, 2.0, np.inf])}, 1e-12
     )
@@ -358,13 +361,13 @@ def test_a_wheel_built_from_a_commit_has_the_source_its_build_declares(
 
 def test_the_exact_version_names_the_commit() -> None:
     env = {
-        "packages": {"sbmlsim": "0.59.1", "numpy": "2.5.5"},
-        "sources": {"sbmlsim": {"kind": "vcs", "commit": "b31b9a00452522ad"}},
+        "packages": {"sbmlsim-core": "0.59.1", "numpy": "2.5.5"},
+        "sources": {"sbmlsim-core": {"kind": "vcs", "commit": "b31b9a00452522ad"}},
     }
-    assert m.exact_version("sbmlsim", env) == "0.59.1 (git b31b9a00)"
+    assert m.exact_version("sbmlsim-core", env) == "0.59.1 (git b31b9a00)"
     assert m.exact_version("numpy", env) == "2.5.5"
     assert m.exact_version("missing", env) is None
-    # this environment records where sbmlsim came from
+    # this environment records where its distributions came from
     assert "sources" in m.environment()
 
 

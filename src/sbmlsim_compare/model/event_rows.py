@@ -14,7 +14,7 @@ which roadrunner does not report, and the first step of CVODE after an event
 can be shorter than it, so the times do not tell the rows of an event from
 two steps.
 
-sbmlsim marks the events instead: `with_event_markers` adds a parameter which
+The package marks the events instead: `with_event_markers` adds a parameter which
 every event of the model counts, `EVENT_COUNTER`, which nothing of the model
 reads, and the executor selects it, and the other markers, as the last
 columns of its integrations, see `sbmlsim_compare.simulator.executor`. Two adjacent
@@ -30,7 +30,7 @@ steps, the row at its time (libroadrunner reported it as two rows of equal
 values until the fix of roadrunner #1446, which `event_pairs` paired by
 their values and their distance).
 
-The behavior of roadrunner which sbmlsim depends on is pinned by the tests a
+The behavior of roadrunner which the package depends on is pinned by the tests a
 new release of roadrunner has to pass: `tests/model/test_event_rows.py`,
 `tests/simulator/test_event_rows.py` (the rows of events and their
 independence of the history of the process and of the number of workers),
@@ -42,7 +42,6 @@ roadrunner and the runs again past the end) and
 
 from __future__ import annotations
 
-import libsbml
 import numpy as np
 
 #: the machine epsilon, which roadrunner subtracts from the end of a step of
@@ -77,6 +76,8 @@ def with_event_markers(sbml: str) -> tuple[str, tuple[str, ...]]:
     Raises:
         ValueError: if the model already has an entity of the id of a marker.
     """
+    import libsbml
+
     doc: libsbml.SBMLDocument = libsbml.readSBMLFromString(sbml)
     model: libsbml.Model = doc.getModel()
 
