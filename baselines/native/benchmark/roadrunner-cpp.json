@@ -16,12 +16,12 @@
  },
  "growth": 10.0,
  "n_models": 5,
- "n_passed": 5,
+ "n_passed": 4,
  "outcomes": {
   "demo": "pass",
   "hctz": "pass",
   "midazolam": "pass",
-  "perfusion": "pass",
+  "perfusion": "differs",
   "repressilator": "pass"
  },
  "differences": {
@@ -32,28 +32,28 @@
    "worst": "time"
   },
   "hctz": {
-   "max_rel": 7.275325740604495e-11,
+   "max_rel": 3.990821819864013e-09,
    "max_abs": 0.0,
-   "ratio": 0.0002579100815963268,
-   "worst": "transport_re_hctz"
+   "ratio": 0.013713752441370535,
+   "worst": "[Aurine_hctz]"
   },
   "midazolam": {
-   "max_rel": 1.6953040240373712e-08,
+   "max_rel": 6.958762310026356e-08,
    "max_abs": 0.0,
-   "ratio": 0.017176727686723695,
+   "ratio": 0.06015193875419687,
    "worst": "GU__MID1OHEX"
   },
   "perfusion": {
-   "max_rel": 7.411697704034895e-06,
+   "max_rel": 6.873959900560451e-06,
    "max_abs": 0.0,
-   "ratio": 0.40774890933449404,
-   "worst": "BUF_z10"
+   "ratio": 3.1606730883746703,
+   "worst": "BUF_z17"
   },
   "repressilator": {
-   "max_rel": 4.2837803201208525e-12,
+   "max_rel": 4.1036658114539536e-10,
    "max_abs": null,
-   "ratio": 1.5865852993510235e-05,
-   "worst": "PY"
+   "ratio": 0.0015198760387321755,
+   "worst": "Reaction6"
   }
  },
  "unstable": []
