@@ -2,9 +2,12 @@
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 BOOTSTRAP = ROOT / "scripts/slurm/bootstrap.sbatch"
@@ -125,16 +128,63 @@ def test_the_fetch_names_every_corpus_of_the_plan(tmp_path: Path) -> None:
         assert corpus in fetch
 
 
-def test_the_source_of_the_run_is_recorded_with_its_commit(tmp_path: Path) -> None:
-    _bootstrap(tmp_path, dry_run=False, BOOTSTRAP_ONLY="checkout")
+@pytest.fixture
+def source(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Make a checkout which no test writes into while it is copied.
+
+    The repository itself is no source for a test of the copy: the tests which
+    run beside it write into its folders (the caches of python, the builds of
+    the native paths), and `rsync` ends with 24 when a file it listed is gone,
+    which failed the step now and then.
+    """
+    checkout = tmp_path_factory.mktemp("source")
+    # the tracked files the bootstrap reads of its source, as they are now
+    tracked = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "-z", "pyproject.toml", "scripts", "src"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    for name in filter(None, tracked.split("\0")):
+        if not (ROOT / name).is_file():
+            continue
+        target = checkout / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / name, target)
+    git = [
+        "git",
+        "-C",
+        str(checkout),
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@example.org",
+    ]
+    for command in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "source"]):
+        subprocess.run([*git, *command], check=True, capture_output=True)
+    return checkout
+
+
+def test_the_source_of_the_run_is_recorded_with_its_commit(
+    tmp_path: Path, source: Path
+) -> None:
+    done = _bootstrap(
+        tmp_path, dry_run=False, BOOTSTRAP_ONLY="checkout", SOURCE=str(source)
+    )
+    assert done.returncode == 0, done.stderr
     recorded = json.loads((tmp_path / "source.json").read_text())
     assert re.fullmatch(r"[0-9a-f]{40}", recorded["commit"])
-    assert recorded["dirty"] in (True, False)
+    assert recorded["dirty"] is False
+    assert recorded["source"] == str(source)
     assert recorded["site"] == "default"
 
 
-def test_the_checkout_of_a_channel_is_a_copy_of_the_source(tmp_path: Path) -> None:
-    done = _bootstrap(tmp_path, dry_run=False, BOOTSTRAP_ONLY="checkout")
+def test_the_checkout_of_a_channel_is_a_copy_of_the_source(
+    tmp_path: Path, source: Path
+) -> None:
+    done = _bootstrap(
+        tmp_path, dry_run=False, BOOTSTRAP_ONLY="checkout", SOURCE=str(source)
+    )
     assert done.returncode == 0, done.stderr
     for name in ("corpora", "benchmark-release", "benchmark-develop"):
         assert (tmp_path / "checkout" / name / "pyproject.toml").is_file()
