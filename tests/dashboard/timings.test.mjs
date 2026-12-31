@@ -40,6 +40,7 @@ import {
   seriesOf,
   swatchSvg,
   taskKey,
+  timingExclusion,
   trend,
   withPhases,
 } from "../../docs/dashboard/timings.js";
@@ -418,6 +419,17 @@ test("failed references and unverified native comparisons cannot populate relati
   assert.equal(c.series[1].failed["missing Python agreement"], 1);
   assert.equal(c.series[2].items.length, 0);
   assert.equal(c.series[2].failed["unverified physical tolerances"], 1);
+});
+
+test("a row within the integration error of the core is timed, a row which differs is not", () => {
+  const row = { code: "ok", engine: "roadrunner", path: "python", result: "sensitive", core_passed: false, core_sensitive: true };
+  assert.equal(timingExclusion(row), null);
+  assert.equal(timingExclusion({ ...row, engine: "core" }), null);
+  assert.equal(timingExclusion({ ...row, result: "differs", core_sensitive: false }), "differs");
+  // the word alone does not time a row whose agreement does not say so
+  assert.equal(timingExclusion({ ...row, core_sensitive: false }), "differs");
+  assert.equal(timingExclusion({ ...row, reference_passed: false }), "differs");
+  assert.equal(timingExclusion({ ...row, result: "pass", core_passed: true, core_sensitive: false }), null);
 });
 
 test("the JIT of sbmlsim-core is a row of its path, Python or native", async () => {

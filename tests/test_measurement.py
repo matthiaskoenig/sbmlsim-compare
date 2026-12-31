@@ -1,6 +1,7 @@
 """The measurement JSON and its schema."""
 
 import json
+import math
 from pathlib import Path
 
 import jsonschema
@@ -187,6 +188,30 @@ def test_a_column_at_the_tolerance_of_the_integration_agrees() -> None:
     agreement = m.scaled_agreement(reference, far, 1e-12)
     assert agreement["ratio"] > 1.0
     assert not agreement["passed"]
+
+
+def test_the_error_multiple_is_the_difference_beyond_the_bound_over_the_error() -> None:
+    """A column beyond its bound is measured in the integration error of the baseline."""
+    time = np.array([0.0, 1.0, 2.0])
+    reference = {"time": time, "A": np.array([1.0, 2.0, 4.0]), "B": np.ones(3)}
+    baseline = {"time": time, "A": np.array([1.0, 2.0, 4.0004]), "B": np.ones(3)}
+    # within the bound of every column: nothing to explain
+    assert m.error_multiple(reference, baseline, reference, 1e-12) is None
+    assert m.error_multiple(reference, baseline, baseline, 1e-12) == pytest.approx(1.0)
+    # three times the error of the baseline in the column which amplifies it
+    thrice = {**reference, "A": np.array([1.0, 2.0, 4.0012])}
+    assert m.error_multiple(reference, baseline, thrice, 1e-12) == pytest.approx(3.0)
+    # the largest column decides
+    both = {**thrice, "A": np.array([1.0, 2.0008, 4.0012])}
+    assert m.error_multiple(reference, baseline, both, 1e-12) == pytest.approx(3.0)
+    # a column the baseline has no error in is explained by none
+    other = {**reference, "B": np.array([1.0, 1.0, 1.1])}
+    assert m.error_multiple(reference, baseline, other, 1e-12) == math.inf
+    # values which are not finite are left out, as the criterion leaves them out
+    holes = {**thrice, "A": np.array([1.0, np.nan, 4.0012])}
+    assert m.error_multiple(reference, baseline, holes, 1e-12) == pytest.approx(3.0)
+    # a column which is missing fails the agreement and is no part of the measure
+    assert m.error_multiple(reference, baseline, {"time": time}, 1e-12) is None
 
 
 def test_the_mixed_criterion() -> None:

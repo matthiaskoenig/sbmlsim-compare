@@ -114,8 +114,8 @@
       "required": ["code"],
       "properties": {
         "code": {"enum": ["ok", "unsupported", "failed"], "description": "ok: simulated; unsupported: the engine refuses the model or the simulation; failed: the load or the simulation failed"},
-        "message": {"type": ["string", "null"], "description": "the reason of an unsupported or failed measurement"},
-        "outcome": {"type": ["string", "null"], "description": "the outcome in the words of the corpus, the value of its baseline, e.g. pass, tolerance, not_read, simulation_error, missing_variable, not_converted, repeat or error"}
+        "message": {"type": ["string", "null"], "description": "the reason of an unsupported or failed measurement, a remark on one which is ok"},
+        "outcome": {"type": ["string", "null"], "description": "the outcome in the words of the corpus, the value of its baseline, e.g. pass, sensitive, differs, tolerance, not_read, simulation_error, missing_variable, not_converted, repeat or error"}
       },
       "allOf": [
         {"if": {"properties": {"code": {"const": "ok"}}}, "else": {"required": ["message"], "properties": {"message": {"type": "string"}}}}
@@ -130,7 +130,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "core": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/agreement"}], "description": "against the engine core on the same simulation, null for the core itself or when the core has no result"},
+        "core": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/agreement"}], "description": "against the engine core on the same simulation, null when the core has no result; the reference is the core at the tolerances of the simulation, then null for the core itself, or the core at tighter tolerances (reference_tolerances), then the agreement of the core is its own integration error"},
         "python": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/agreement"}], "description": "a native path against the Python path of its own engine on the same task (the native benchmark), by the native rule"},
         "reference": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/agreement"}], "description": "against the reference of the corpus, e.g. the expected results of a case of the SBML Test Suite or the simulations of a PEtab problem"}
       }
@@ -361,6 +361,16 @@
           }
         },
         "passed": {"type": "boolean"},
+        "reference_tolerances": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["absolute", "relative"],
+          "properties": {"absolute": {"type": "number"}, "relative": {"type": "number"}},
+          "description": "the tolerances of the integration of the reference when it is the engine core at tighter tolerances than the simulation (the corpora of time courses, docs/corpora.md); absent when the reference is the engine core at the tolerances of the simulation"
+        },
+        "reference_error": {"type": ["number", "null"], "description": "with reference_tolerances: the integration error of the engine core at the tolerances of the simulation, the ratio of its agreement with the reference (its largest difference of a column over the bound of the column); over 1 the bound of the criterion decides nothing on the simulation"},
+        "error_multiple": {"type": ["number", "null"], "description": "with reference_tolerances: the largest difference of a column beyond its bound in units of the integration error of the engine core in that column; null within the bound and when a column is beyond its bound which the core has no error in"},
+        "sensitive": {"type": "boolean", "description": "with reference_tolerances: the agreement did not pass and the integration error of the core explains the difference (error_multiple at most 10), the outcome sensitive"},
         "unstable": {"type": "string", "description": "why a failed agreement is known and no finding: a comparison of two paths which its baseline lists as unstable (`native_unstable` of a baseline of the native benchmark), with the issue which tracks it"}
       }
     }

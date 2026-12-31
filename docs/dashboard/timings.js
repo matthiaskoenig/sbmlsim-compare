@@ -670,13 +670,19 @@ export function medianOf(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-/** Give the exclusion reason for speed comparisons; raw measurement tables keep every row. */
+/**
+ * Give the exclusion reason for speed comparisons; raw measurement tables keep every row.
+ *
+ * A row which is `sensitive` is timed: its engine integrated the simulation within the measured
+ * integration error of sbmlsim-core, beyond the bound of the agreement as the core itself is.
+ */
 export function timingExclusion(row) {
   if (row.code !== "ok") return row.result || row.code || "status unknown";
-  if (row.reference_passed === false || row.python_passed === false || row.core_passed === false) return "differs";
-  if (row.result && row.result !== "pass" && row.result !== "ok") return row.result;
+  const sensitive = row.result === "sensitive" && row.core_sensitive === true;
+  if (row.reference_passed === false || row.python_passed === false || (row.core_passed === false && !sensitive)) return "differs";
+  if (row.result && row.result !== "pass" && row.result !== "ok" && !sensitive) return row.result;
   if (row.path !== "python" && row.python_passed !== true) return "missing Python agreement";
-  if (row.engine !== "core" && row.core_passed !== true) return "missing Core agreement";
+  if (row.engine !== "core" && row.core_passed !== true && !sensitive) return "missing Core agreement";
   if (row.engine === "opencor" && row.opencor_timed_equivalent !== true) return "unverified physical tolerances";
   return null;
 }

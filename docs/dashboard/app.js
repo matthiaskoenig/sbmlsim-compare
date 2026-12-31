@@ -501,11 +501,22 @@ function engineCell(engine) {
   return `<span class="engine-swatch" style="background:${engineColor(engine, currentTheme())}" aria-hidden="true"></span>${escape(engineName(engine))}`;
 }
 
-/** A difference with a mark when its agreement failed, so a failure is not told by colour alone. */
-function difference(value, passed) {
+/**
+ * A difference with a mark when its agreement failed, so a failure is not told by colour alone;
+ * one the integration error of sbmlsim-core explains (`sensitive`) is marked as such and no failure.
+ */
+function difference(value, passed, sensitive = false) {
   const text = formatNumber(value);
+  if (passed === false && sensitive) {
+    return `${escape(text)} <span title="beyond the bound, within the integration error of sbmlsim-core" aria-label="within the integration error">≈</span>`;
+  }
   if (passed === false) return `<span class="fail-text">${escape(text)} <span aria-label="failed">✕</span></span>`;
   return escape(text);
+}
+
+/** A multiple of a bound or of an error, e.g. `73.1×`, `-` without one. */
+function errorText(value) {
+  return value == null || !Number.isFinite(value) ? "-" : `${formatNumber(value)}×`;
 }
 
 function modelHref(row) {
@@ -555,7 +566,7 @@ function agreementTable(rows, all, showDataset) {
   const lead = leadColumns(showDataset);
   const head1 = [
     ...lead.map(() => '<th scope="col"></th>'),
-    ...groups.map((g) => `<th scope="colgroup" colspan="${g.name === "reference" || g.name === "python" ? 2 : 3}">${escape(g.label)}</th>`),
+    ...groups.map((g) => `<th scope="colgroup" colspan="${g.name === "reference" || g.name === "python" ? 2 : 4}">${escape(g.label)}</th>`),
     '<th scope="col"></th>',
   ].join("");
   const head2 = [
@@ -563,21 +574,23 @@ function agreementTable(rows, all, showDataset) {
     ...groups.flatMap((g) => [
       sortHeader(`${g.name}_rel`, "max rel.", true),
       sortHeader(`${g.name}_abs`, "max abs.", true),
-      ...(g.name === "core" ? [sortHeader("core_worst", "worst column")] : []),
+      ...(g.name === "core" ? [sortHeader("core_error", "core error", true), sortHeader("core_worst", "worst column")] : []),
     ]),
     sortHeader("message", "Message"),
   ].join("");
   const body = rows
     .map((row) => {
       const cells = groups.flatMap((g) => [
-        `<td class="num">${difference(row[`${g.name}_rel`], row[`${g.name}_passed`])}</td>`,
+        `<td class="num">${difference(row[`${g.name}_rel`], row[`${g.name}_passed`], g.name === "core" && row.core_sensitive === true)}</td>`,
         `<td class="num">${escape(formatNumber(row[`${g.name}_abs`]))}</td>`,
-        ...(g.name === "core" ? [`<td class="mono">${escape(row.core_worst ?? "-")}</td>`] : []),
+        ...(g.name === "core"
+          ? [`<td class="num" title="the integration error of sbmlsim-core over the bound of the agreement">${escape(errorText(row.core_error))}</td>`, `<td class="mono">${escape(row.core_worst ?? "-")}</td>`]
+          : []),
       ]);
       return `<tr>${leadCells(row, showDataset)}${cells.join("")}<td class="message-short" title="${escape(row.message ?? "")}">${escape(row.message ?? "")}</td></tr>`;
     })
     .join("");
-  const span = lead.length + groups.reduce((n, g) => n + (g.name === "core" ? 3 : 2), 0) + 1;
+  const span = lead.length + groups.reduce((n, g) => n + (g.name === "core" ? 4 : 2), 0) + 1;
   return `<table class="table" id="table"><thead><tr class="group">${head1}</tr><tr>${head2}</tr></thead><tbody>${
     body || `<tr><td colspan="${span}" class="empty">No measurement matches the filters.</td></tr>`
   }</tbody></table>`;
@@ -1610,7 +1623,18 @@ function agreementLines(m) {
       const criterion = a.criterion
         ? `${a.criterion.kind}${a.criterion.relative != null ? `, rel. ${a.criterion.relative}` : ""}${a.criterion.absolute != null ? `, abs. ${a.criterion.absolute}` : ""}`
         : "";
-      return `<div><strong>${name === "core" ? engineName(name) : name}</strong>: ${difference(a.max_rel, a.passed)} rel., ${escape(formatNumber(a.max_abs))} abs.${a.worst ? ` in <code>${escape(a.worst)}</code>` : ""}${criterion ? ` <span class="count">(${escape(criterion)})</span>` : ""}</div>`;
+      const error =
+        a.reference_error != null
+          ? `<div class="agreement-note">${[
+              a.reference_tolerances ? `reference at abs. ${a.reference_tolerances.absolute}, rel. ${a.reference_tolerances.relative}` : "",
+              `integration error of ${engineName("core")} ${errorText(a.reference_error)} the bound`,
+              a.error_multiple != null && m.engine?.name !== "core" ? `this result ${errorText(a.error_multiple)} that error` : "",
+            ]
+              .filter(Boolean)
+              .map(escape)
+              .join("; ")}</div>`
+          : "";
+      return `<div><strong>${name === "core" ? engineName(name) : name}</strong>: ${difference(a.max_rel, a.passed, a.sensitive === true)} rel., ${escape(formatNumber(a.max_abs))} abs.${a.worst ? ` in <code>${escape(a.worst)}</code>` : ""}${criterion ? ` <span class="count">(${escape(criterion)})</span>` : ""}${error}</div>`;
     })
     .join("");
 }
@@ -1656,7 +1680,16 @@ function measurementsOfRows(rows) {
     agreement: Object.fromEntries(
       ["core", "reference", "python"]
         .filter((name) => row[`${name}_passed`] != null)
-        .map((name) => [name, { max_rel: row[`${name}_rel`], max_abs: row[`${name}_abs`], worst: row[`${name}_worst`], passed: row[`${name}_passed`] }]),
+        .map((name) => [
+          name,
+          {
+            max_rel: row[`${name}_rel`],
+            max_abs: row[`${name}_abs`],
+            worst: row[`${name}_worst`],
+            passed: row[`${name}_passed`],
+            ...(name === "core" ? { reference_error: row.core_error, error_multiple: row.core_multiple, sensitive: row.core_sensitive } : {}),
+          },
+        ]),
     ),
     timings: Object.fromEntries(
       Object.entries(row)

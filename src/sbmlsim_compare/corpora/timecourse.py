@@ -5,24 +5,43 @@ this runner: a model (`TimecourseModel`) is an SBML file with one or more
 simulations (`TimecourseRun`), each a time course at given output times with
 values set before the initialization and changes at times (the doses of a
 dosing scheme). Every engine loads the model once and simulates its runs in turn; the
-engine core runs first and every other engine is compared with it by the
-scaled measure of the benchmark (`measurement.scaled_agreement`), at the
-tolerances `TOLERANCES`.
+engine core runs first, at the tolerances `TOLERANCES` like every engine and
+a second time at the tighter `REFERENCE_TOLERANCES`. That second result is
+the reference: every engine, the core at the tolerances of the simulation
+among them, is compared with it by the mixed criterion of the benchmark
+(`measurement.scaled_agreement`).
+
+The difference of the core at the tolerances of the simulation from the
+reference is the integration error of the core, and it is measured because
+it is not small on every model: a solution which amplifies the error of an
+integration (an oscillator whose phase drifts, a switch near its threshold)
+is further from the reference than the bound of the criterion on a correct
+engine. On such a run the bound decides nothing, and an engine whose
+difference is explained by the integration error is `sensitive` and not
+`differs`: every column which is beyond its bound differs from the reference
+by at most `SENSITIVE_FACTOR` times the error of the core in that column
+(`measurement.error_multiple`). An engine which is further away differs, and
+so does an engine beyond the bound in a column the core integrates to less
+than a `SENSITIVE_FACTOR`th of it.
 
 The outcome of a run, the word of its baseline:
 
 | outcome | engine | meaning |
 | --- | --- | --- |
-| `pass` | the core | it simulates the run |
-| `pass` | another | it simulates the run within the criterion of the core |
-| `differs` | another | it simulates the run beyond the criterion of the core |
+| `pass` | any | it simulates the run within the criterion of the reference |
+| `sensitive` | any | beyond the criterion, within the measured integration error of the core |
+| `differs` | another | beyond the criterion and the integration error of the core |
 | `no_reference` | another | it simulates the run, the core does not |
 | `not_read` | any | the engine does not load the model |
 | `simulation_error` | any | the engine does not simulate the run |
 | `not_compared` | any | the run selects nothing of the model but the time |
 
 A comparison of the time alone does not pass either: nothing of the model is
-compared.
+compared. A run the core does not integrate at the tolerances of the
+reference (it stops at the limit of its steps, or the step falls below the
+resolution of the time) has no measured error: the core at the tolerances of
+the simulation is its reference, the core passes with the reason as its
+message and the other engines pass or differ by the criterion alone.
 
 With `timecourses` a measurement of a simulated run carries its time course
 as the output `timecourse` (`TIMECOURSE`), which the published results of a
@@ -54,7 +73,25 @@ TOLERANCES: Final[dict[str, float]] = {
     "relative_tolerance": 1e-10,
 }
 
+#: the settings of the integrator of the reference, the engine core a
+#: thousand times tighter than the simulation in both tolerances
+REFERENCE_TOLERANCES: Final[dict[str, float]] = {
+    "absolute_tolerance": 1e-15,
+    "relative_tolerance": 1e-13,
+}
+
+#: the steps the integration of the reference may take between two output
+#: times, a hundred times the limit of a simulation: an integration at tighter
+#: tolerances takes more steps
+REFERENCE_STEPS: Final = 2_000_000
+
+#: the largest difference of a column beyond its bound, in units of the
+#: integration error of the core in that column, which the error explains
+#: (`measurement.error_multiple`)
+SENSITIVE_FACTOR: Final = 10.0
+
 PASS: Final = "pass"
+SENSITIVE: Final = "sensitive"
 DIFFERS: Final = "differs"
 NO_REFERENCE: Final = "no_reference"
 NOT_READ: Final = "not_read"
@@ -319,6 +356,99 @@ def columns_of(result: Any, selections: Sequence[str]) -> dict[str, np.ndarray]:
     return {name: values[:, names.index(name)] for name in selections if name in names}
 
 
+@dataclass(frozen=True)
+class Reference:
+    """The result of the engine core which the engines are compared with.
+
+    Attributes:
+        columns: the columns of the reference.
+        core: the columns of the core at the tolerances of the simulation
+            when the reference is the core at `REFERENCE_TOLERANCES`, `None`
+            when the reference is the core at the tolerances of the
+            simulation itself.
+        error: the integration error of the core over its bound, the ratio
+            of the agreement of `core` with the reference, `None` without a
+            measured one.
+    """
+
+    columns: Mapping[str, np.ndarray]
+    core: Mapping[str, np.ndarray] | None = None
+    error: float | None = None
+
+
+def reference_columns(
+    loaded: Any, run: TimecourseRun, selections: Sequence[str]
+) -> dict[str, np.ndarray]:
+    """Simulate a run on the loaded model of the engine core at the tolerances of the reference.
+
+    The settings of the model are the ones of the simulation again after it.
+
+    Raises:
+        Exception: if the core does not simulate the run at these tolerances.
+    """
+    from sbmlsim_compare.model.model_core import DEFAULT_SETTINGS
+
+    simulator = backends.simulator(
+        backends.CORE, **REFERENCE_TOLERANCES, maximum_num_steps=REFERENCE_STEPS
+    )
+    try:
+        result = simulator.simulate(loaded, run.simulation())
+    finally:
+        loaded.set_integrator_settings(
+            **TOLERANCES, maximum_num_steps=DEFAULT_SETTINGS["maximum_num_steps"]
+        )
+    columns = columns_of(result, selections)
+    if missing := [s for s in selections if s not in columns]:
+        raise ValueError(f"the columns {missing} are not simulated")
+    return columns
+
+
+def judged(
+    reference: Reference, columns: Mapping[str, np.ndarray]
+) -> tuple[dict[str, Any], str]:
+    """Get the agreement of a result with the reference and its outcome, see the module.
+
+    Args:
+        reference: the reference of the run.
+        columns: the columns an engine simulated.
+
+    Returns:
+        The agreement (`measurement.scaled_agreement`) and the outcome. With
+        a measured error of the core the agreement also carries the
+        tolerances of the reference (`reference_tolerances`), the error of
+        the core over its bound (`reference_error`), the difference of the
+        result beyond its bound in units of the error of the core
+        (`error_multiple`, `None` within the bound and for one which is not
+        finite) and whether the error explains the difference (`sensitive`).
+    """
+    absolute = TOLERANCES["absolute_tolerance"]
+    agreement = m.scaled_agreement(reference.columns, columns, absolute)
+    if not set(reference.columns) - {"time"}:
+        # nothing of the model is compared, the time alone
+        agreement["passed"] = False
+    if reference.core is None:
+        return agreement, PASS if agreement["passed"] else DIFFERS
+    multiple = m.error_multiple(reference.columns, reference.core, columns, absolute)
+    sensitive = (
+        not agreement["passed"]
+        and not agreement["missing"]
+        and multiple is not None
+        and multiple <= SENSITIVE_FACTOR
+    )
+    agreement["reference_tolerances"] = {
+        "absolute": REFERENCE_TOLERANCES["absolute_tolerance"],
+        "relative": REFERENCE_TOLERANCES["relative_tolerance"],
+    }
+    agreement["reference_error"] = reference.error
+    agreement["error_multiple"] = (
+        multiple if multiple is not None and np.isfinite(multiple) else None
+    )
+    agreement["sensitive"] = bool(sensitive)
+    if agreement["passed"]:
+        return agreement, PASS
+    return agreement, SENSITIVE if sensitive else DIFFERS
+
+
 def run_engines(
     model: TimecourseModel,
     engines: Sequence[str],
@@ -346,7 +476,7 @@ def run_engines(
     source = str(Path(model.source).relative_to(model.root))
     sha256 = m.file_sha256(model.source)
     size = m.model_size(model.source)
-    core: dict[str, dict[str, np.ndarray] | None] = {}
+    core: dict[str, Reference | None] = {}
     documents: list[dict[str, Any]] = []
     #: the measurements of every run with the columns they simulated
     pending: dict[
@@ -458,10 +588,40 @@ def run_engines(
                 )
                 continue
             if engine == backends.CORE:
-                core[run.id] = columns
+                try:
+                    tight = reference_columns(loaded, run, wanted)
+                except Exception as err:  # no measured error of the core
+                    core[run.id] = Reference(columns)
+                    reason = (
+                        "no reference at tighter tolerances, "
+                        f"{_first_line(err, model.root)}"
+                    )
+                    documents.append(
+                        document(
+                            run,
+                            m.status(m.OK, reason[:300], PASS),
+                            timings,
+                            columns=columns,
+                        )
+                    )
+                    continue
+                error = m.scaled_differences(
+                    tight, columns, TOLERANCES["absolute_tolerance"]
+                ).ratio
+                measured = Reference(
+                    tight,
+                    columns,
+                    error if error is not None and np.isfinite(error) else None,
+                )
+                core[run.id] = measured
+                agreement, outcome = judged(measured, columns)
                 documents.append(
                     document(
-                        run, m.status(m.OK, outcome=PASS), timings, columns=columns
+                        run,
+                        m.status(m.OK, outcome=outcome),
+                        timings,
+                        agreement,
+                        columns=columns,
                     )
                 )
                 continue
@@ -476,16 +636,11 @@ def run_engines(
                     )
                 )
                 continue
-            agreement = m.scaled_agreement(
-                reference, columns, TOLERANCES["absolute_tolerance"]
-            )
-            if not set(reference) - {"time"}:
-                # nothing of the model is compared, the time alone
-                agreement["passed"] = False
+            agreement, outcome = judged(reference, columns)
             documents.append(
                 document(
                     run,
-                    m.status(m.OK, outcome=PASS if agreement["passed"] else DIFFERS),
+                    m.status(m.OK, outcome=outcome),
                     timings,
                     agreement,
                     columns=columns,

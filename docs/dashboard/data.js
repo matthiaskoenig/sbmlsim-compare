@@ -114,6 +114,9 @@ export function resultStyle(result) {
     case "tolerance":
     case "repeat":
       return { symbol: "≠", tone: "warning" };
+    case "sensitive":
+      // beyond the bound of the agreement, within the measured integration error: no finding
+      return { symbol: "≈", tone: "neutral" };
     case "unstable":
       return { symbol: "~", tone: "warning" };
     case "time_limit":

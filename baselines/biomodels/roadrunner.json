@@ -8,7 +8,7 @@
  "n_models": 957,
  "n_passed": 805,
  "outcomes": {
-  "BIOMD0000000001": "differs",
+  "BIOMD0000000001": "sensitive",
   "BIOMD0000000002": "differs",
   "BIOMD0000000003": "pass",
   "BIOMD0000000004": "pass",

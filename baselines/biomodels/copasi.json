@@ -6,9 +6,9 @@
   "4.49.313"
  ],
  "n_models": 957,
- "n_passed": 728,
+ "n_passed": 729,
  "outcomes": {
-  "BIOMD0000000001": "differs",
+  "BIOMD0000000001": "pass",
   "BIOMD0000000002": "differs",
   "BIOMD0000000003": "pass",
   "BIOMD0000000004": "pass",
