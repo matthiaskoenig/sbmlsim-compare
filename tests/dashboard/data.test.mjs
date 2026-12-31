@@ -134,6 +134,11 @@ test("the phases, labels, numbers and results as the page writes them", () => {
   // a known difference listed unstable is not told by colour alone either
   assert.equal(resultStyle("unstable").tone, "warning");
   assert.notEqual(resultStyle("unstable").symbol, resultStyle("differs").symbol);
+  // within the integration error of the core: no pass and no finding, with a symbol of its own
+  assert.equal(resultStyle("sensitive").tone, "neutral");
+  for (const other of ["pass", "differs", "unstable", "no_reference"]) {
+    assert.notEqual(resultStyle("sensitive").symbol, resultStyle(other).symbol);
+  }
 });
 
 test("a time course decodes from its scale", () => {

@@ -847,6 +847,67 @@ def scaled_agreement(
     }
 
 
+def error_multiple(
+    reference: Mapping[str, np.ndarray],
+    baseline: Mapping[str, np.ndarray],
+    observed: Mapping[str, np.ndarray],
+    absolute: float,
+    relative: float = AGREEMENT_RTOL,
+) -> float | None:
+    """Get the largest difference of a result beyond its bound in units of the error of a baseline.
+
+    The reference is a result of higher accuracy than the baseline, e.g. the
+    engine core at tighter tolerances and the engine core at the tolerances
+    of the simulation, so the difference of the baseline from it in a column
+    is the integration error of that column at the tolerances of the
+    simulation. The difference of a column of the other result which is
+    beyond its bound (`mixed_bound`) over that error says whether the
+    integration error explains it: a result of the accuracy of the baseline
+    is within a small multiple of its error, a result of another system is
+    not, and neither is a result beyond the bound in a column the baseline
+    integrates far within it.
+
+    Args:
+        reference: the columns of the reference.
+        baseline: the columns of the baseline, whose error is the unit.
+        observed: the columns of the other result.
+        absolute: the absolute term of the bound of every column.
+        relative: the relative term of the bound.
+
+    Returns:
+        The largest difference of a column beyond its bound over the error
+        of the baseline in that column, infinite for a column the baseline
+        has no error in (or lacks), `None` when no column is beyond its
+        bound. The columns `scaled_differences` leaves out or lists as
+        missing are left out.
+    """
+
+    def largest(name: str, other: Mapping[str, np.ndarray]) -> float | None:
+        a = np.asarray(reference[name], dtype=float).ravel()
+        if name not in other:
+            return None
+        b = np.asarray(other[name], dtype=float).ravel()
+        if a.size != b.size:
+            return None
+        finite = np.isfinite(a) & np.isfinite(b)
+        return float(np.max(np.abs(a[finite] - b[finite]))) if finite.any() else None
+
+    multiple: float | None = None
+    for name, ref in reference.items():
+        difference = largest(name, observed)
+        if difference is None:
+            continue
+        a = np.asarray(ref, dtype=float).ravel()
+        scale = float(np.max(np.abs(a[np.isfinite(a)])))
+        if not difference > mixed_bound(scale, absolute, relative):
+            continue
+        error = largest(name, baseline)
+        column = difference / error if error else math.inf
+        if multiple is None or column > multiple:
+            multiple = column
+    return multiple
+
+
 def pointwise_agreement(
     expected: Mapping[str, np.ndarray],
     observed: Mapping[str, np.ndarray],
@@ -924,7 +985,7 @@ def status(
 
     Args:
         code: `ok`, `unsupported` or `failed`.
-        message: the reason of a status which is not `ok`.
+        message: the reason of a status which is not `ok`, a remark on one which is.
         outcome: the outcome in the words of the corpus.
 
     Returns:

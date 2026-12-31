@@ -39,7 +39,7 @@ The models of the latest `KEEP_MODELS` runs are published; an older run
 keeps its `run.json` and its summaries, which every run keeps for good.
 
 The result of a measurement is the outcome of its corpus, the word of its
-baseline (`pass`, `differs`, `not_read`, ...); the native benchmark and the
+baseline (`pass`, `sensitive`, `differs`, `not_read`, ...); the native benchmark and the
 Python benchmark of the engines record none, so a measurement of them which
 ran is `pass` when every agreement it carries passed, `unstable` when an
 agreement which failed is listed as unstable by its baseline
@@ -144,6 +144,9 @@ SUMMARY_COLUMNS: Final[tuple[str, ...]] = (
     "core_abs",
     "core_worst",
     "core_passed",
+    "core_error",
+    "core_multiple",
+    "core_sensitive",
     "reference_rel",
     "reference_abs",
     "reference_worst",
@@ -368,6 +371,11 @@ def _row(document: Mapping[str, Any]) -> dict[str, Any]:
             row[f"{name}_abs"] = _number(agreement.get("max_abs"))
             row[f"{name}_worst"] = agreement.get("worst")
             row[f"{name}_passed"] = bool(agreement["passed"])
+            if name == "core" and "reference_tolerances" in agreement:
+                # the reference is the core at tighter tolerances
+                row["core_error"] = _number(agreement.get("reference_error"))
+                row["core_multiple"] = _number(agreement.get("error_multiple"))
+                row["core_sensitive"] = bool(agreement.get("sensitive"))
     for phase, timing in document["timings"].items():
         row[f"t:{phase}"] = _number(timing["median"])
     return row
