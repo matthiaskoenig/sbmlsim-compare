@@ -1,12 +1,12 @@
 {
-  "FIXTURE_RUN": "Local Linux x86_64 release check on 2026-12-28, Python 3.14.10, Rust 1.100.0, RoadRunner 2.13.0.dev800",
-  "PRODUCER_SHA": "a2c01b63f96e16069e685f6d4de2d0076b0e34d1",
+  "FIXTURE_RUN": "Local Linux x86_64 release check on 2027-01-02, Python 3.14.10, Rust 1.100.0, RoadRunner 2.13.0.dev800",
+  "PRODUCER_SHA": "1e74ad5b2e35e1862e2c12251a0a47d902f887a0",
   "input_locks": {
-    "uv.lock": "debc61823b832c23fe960693afa3d709314997f7ce5b0f841a289f385f342620",
-    "native/rust/Cargo.lock": "57653b63c8d0ba11ad309314406e92b3e086fc93aebd0b0b0740face2d778e8f"
+    "uv.lock": "002d8b0f2811d325f8284409180e55bb116080d265ed12e8237858bcdb67391b",
+    "native/rust/Cargo.lock": "95f9f1b407889ba8e64327d40dd587279160acf0e21d7ec7c58aeaa4bda60f3c"
   },
   "locks": {
-    "uv.lock": "debc61823b832c23fe960693afa3d709314997f7ce5b0f841a289f385f342620",
-    "native/rust/Cargo.lock": "57653b63c8d0ba11ad309314406e92b3e086fc93aebd0b0b0740face2d778e8f"
+    "uv.lock": "002d8b0f2811d325f8284409180e55bb116080d265ed12e8237858bcdb67391b",
+    "native/rust/Cargo.lock": "95f9f1b407889ba8e64327d40dd587279160acf0e21d7ec7c58aeaa4bda60f3c"
   }
 }
