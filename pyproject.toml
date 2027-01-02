@@ -42,7 +42,7 @@ dependencies = [
 	# compiles the plan of a simulation for every engine, its reader of SBML
 	# and its charts. It is the only simulation dependency besides the
 	# engines it is compared with; the package does not depend on sbmlsim
-	"sbmlsim-core>=0.110.0",
+	"sbmlsim-core>=0.111.0",
 	# the validation of the measurement JSON against its JSON Schema
 	# (`sbmlsim_compare.measurement`)
 	"jsonschema>=4.25.1",

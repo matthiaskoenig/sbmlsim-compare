@@ -1279,7 +1279,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.4" },
     { name = "sbml2cellml", marker = "extra == 'dev'", specifier = ">=0.7.3" },
     { name = "sbml2cellml", marker = "extra == 'opencor'", specifier = ">=0.7.3" },
-    { name = "sbmlsim-core", specifier = ">=0.110.0" },
+    { name = "sbmlsim-core", specifier = ">=0.111.0" },
     { name = "sympy", specifier = ">=1.14.0" },
     { name = "ty", marker = "extra == 'dev'", specifier = ">=0.0.100" },
     { name = "zensical", marker = "extra == 'dev'", specifier = ">=0.0.68" },
@@ -1288,17 +1288,17 @@ provides-extras = ["amici", "copasi", "dev", "opencor", "wasm"]
 
 [[package]]
 name = "sbmlsim-core"
-version = "0.110.0"
+version = "0.111.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/24/20/b03622020c31b03a2733a3cf149b7a8bb418ca773987a7b869449868fe63/sbmlsim_core-0.110.0-cp312-abi3-macosx_10_12_x86_64.whl", hash = "sha256:1cc35a293b52adad764ecee38b636243fb595501e76e53e578344d638ff13ac3", size = 24013081, upload-time = "2026-12-28T11:30:47.565Z" },
-    { url = "https://files.pythonhosted.org/packages/a8/e7/e15b113e4fc616b0ec5975021d9db812b48970f5640498e968c63efaff28/sbmlsim_core-0.110.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:9b27b640d7f4f83ccc44fbc86ad516b8bff003d3bcb963a66cb39b3c5bb9294c", size = 22738666, upload-time = "2026-12-28T11:30:50.755Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/90/30e2e76439fc8c075022ddbeb5637c37d022b6936e516cda5a4f1be149ee/sbmlsim_core-0.110.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:3d1f2204cf0bf12ed561d010d3c8b7ec74d781d66b5ccd1528057d9664062bf7", size = 21346878, upload-time = "2026-12-28T11:30:53.259Z" },
-    { url = "https://files.pythonhosted.org/packages/2f/ca/2dcdcdf698d5c431ee9397318d4cb41948fbb2bac6cdff747c1f749ce34e/sbmlsim_core-0.110.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:c220e6937a6b770314da79fff95bce25d087cf6fa814567a4c48670d44f01bb1", size = 23115047, upload-time = "2026-12-28T11:30:55.986Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/d7/a62c5d5b006e78244646859fe3e78233ebe9259eaadb430ca2d34e6f85e7/sbmlsim_core-0.110.0-cp312-abi3-win_amd64.whl", hash = "sha256:70e336fcf0d01a8c027e8aa7f4bf6c16ed2ac1b90ab7e0c2c04c527ab8fb5e91", size = 23324988, upload-time = "2026-12-28T11:30:58.823Z" },
+    { url = "https://files.pythonhosted.org/packages/42/3b/dbdb2cab9b26dcf0e3db6a72f3518020d588ce543de6ebf34493874460e5/sbmlsim_core-0.111.0-cp312-abi3-macosx_10_12_x86_64.whl", hash = "sha256:59920a7fa78d72db8e437ff67ef5889a74b7fee899dcdb3c754771f4f8f0c3c6", size = 24123972, upload-time = "2026-12-28T23:09:35.314Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/55/513adfb7aebd80ddcb72bc2eb3d62e0f2b9da6e567eb09d3362546c3b12f/sbmlsim_core-0.111.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:bac59a7094364314a59534aa7febbe09ec7d193c84f9c8dd9f9972a1496a67d2", size = 22835117, upload-time = "2026-12-28T23:09:38.112Z" },
+    { url = "https://files.pythonhosted.org/packages/db/dc/be82e975afedbd4464bfe21713fdd79be398bc0f6a2a2b3e7b32064add1c/sbmlsim_core-0.111.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:1975f516ceb9acb8d43bd3e01077dcddbd645b360e9bd3c2a870f0a862ce035d", size = 21434510, upload-time = "2026-12-28T23:09:40.82Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/74/99c9c508107b01509e8d5458345bcbb90f611a5f32824ea7d4282b4d5279/sbmlsim_core-0.111.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:1b3d0b3941bc5c9ff8f20c8fd7abf0711810e8e528adea82525d80cd5e6dd4f0", size = 23210061, upload-time = "2026-12-28T23:09:43.427Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/bc/e0d370443983d08848374147836215bd5ced686fbaa973342ba6edd47d6f/sbmlsim_core-0.111.0-cp312-abi3-win_amd64.whl", hash = "sha256:167593f8962bc2c455548ca0090dd77d9e0dab5b1e5e4ef9d21f4717179dc48b", size = 23438905, upload-time = "2026-12-28T23:09:46.122Z" },
 ]
 
 [[package]]
