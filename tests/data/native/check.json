@@ -12,10 +12,10 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "compile": 0.12314668501494452,
-    "instantiate": 1.5212019206956029e-05,
-    "load": 0.00037707199226133525,
-    "simulate": 0.0004578355001285672
+    "compile": 0.08536444802302867,
+    "instantiate": 6.455520633608103e-06,
+    "load": 0.0001545345294289291,
+    "simulate": 0.00034779153065755963
    },
    "core_outcome": null,
    "baseline": null,
@@ -32,8 +32,8 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "load": 0.02009049800108187,
-    "simulate": 0.0008687145018484443
+    "load": 0.013378832547459751,
+    "simulate": 0.000637418997939676
    },
    "core_outcome": null,
    "baseline": null,
@@ -62,9 +62,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 0.251732863,
-    "instantiate": 1.87375e-05,
-    "simulate": 0.0007711899999999999
+    "compile": 0.105905734,
+    "instantiate": 9.647499999999999e-06,
+    "simulate": 0.0003354665
    },
    "core_outcome": null,
    "baseline": null,
@@ -93,10 +93,10 @@
     "passed": true
    },
    "timings": {
-    "compile": 0.002426719496725127,
-    "instantiate": 8.23699519969523e-06,
-    "load": 0.0002009160234592855,
-    "simulate": 0.00044108700240030885
+    "compile": 0.0016694855294190347,
+    "instantiate": 6.5604690462350845e-06,
+    "load": 0.00015151791740208864,
+    "simulate": 0.00034724449506029487
    },
    "core_outcome": null,
    "baseline": null,
@@ -125,9 +125,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 0.004180847,
-    "instantiate": 1.3516e-05,
-    "simulate": 0.0008170040000000001
+    "compile": 0.0016373475,
+    "instantiate": 6.329499999999999e-06,
+    "simulate": 0.00032494900000000005
    },
    "core_outcome": null,
    "baseline": null,
@@ -156,8 +156,8 @@
     "passed": true
    },
    "timings": {
-    "load": 0.008041875,
-    "simulate": 0.001515775
+    "load": 0.0029356695,
+    "simulate": 0.0005135715
    },
    "core_outcome": null,
    "baseline": null,
@@ -202,10 +202,10 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "compile": 0.7060695759719238,
-    "instantiate": 9.031451190821826e-05,
-    "load": 0.0007558115175925195,
-    "simulate": 0.0006964860076550394
+    "compile": 0.5157418040325865,
+    "instantiate": 7.046095561236143e-05,
+    "load": 0.000593445438425988,
+    "simulate": 0.0005145599716342986
    },
    "core_outcome": null,
    "baseline": null,
@@ -222,8 +222,8 @@
    "message": null,
    "agreement": null,
    "timings": {
-    "load": 0.01751981902634725,
-    "simulate": 0.001841367979068309
+    "load": 0.011044384038541466,
+    "simulate": 0.0013274425291456282
    },
    "core_outcome": null,
    "baseline": null,
@@ -252,9 +252,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 1.370440366,
-    "instantiate": 0.00014642650000000002,
-    "simulate": 0.0015658915
+    "compile": 0.507640207,
+    "instantiate": 0.0001342945,
+    "simulate": 0.0005426834999999999
    },
    "core_outcome": null,
    "baseline": null,
@@ -283,10 +283,10 @@
     "passed": true
    },
    "timings": {
-    "compile": 0.012199176504509524,
-    "instantiate": 8.794700261205435e-05,
-    "load": 0.0011189175129402429,
-    "simulate": 0.000712002016371116
+    "compile": 0.008615336497314274,
+    "instantiate": 7.077603368088603e-05,
+    "load": 0.0006228404818102717,
+    "simulate": 0.0005418580258265138
    },
    "core_outcome": null,
    "baseline": null,
@@ -315,9 +315,9 @@
     "passed": true
    },
    "timings": {
-    "compile": 0.023205531,
-    "instantiate": 0.0001654685,
-    "simulate": 0.001563404
+    "compile": 0.008443622500000001,
+    "instantiate": 6.97095e-05,
+    "simulate": 0.000548457
    },
    "core_outcome": null,
    "baseline": null,
@@ -346,8 +346,8 @@
     "passed": true
    },
    "timings": {
-    "load": 0.0160151475,
-    "simulate": 0.0015486990000000002
+    "load": 0.007249348,
+    "simulate": 0.001070552
    },
    "core_outcome": null,
    "baseline": null,
